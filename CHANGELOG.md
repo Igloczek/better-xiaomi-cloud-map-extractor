@@ -1,16 +1,24 @@
 # Changelog
 
-## Unreleased
+## 1.0.9 - 2026-12-01
 
-### Changed
+Testing the Roborock-without-the-local-network or Jonr P20 / Roidmi sdj60 pre-releases? Take
+`v1.0.10-beta.1` or `v1.0.10-beta.2` instead of the `v1.0.9` betas: they contain everything in this release.
 
-- A docked or idle vacuum's map is no longer downloaded every minute (1.0.8 did, 1440 times a day,
-  and a Roborock uploaded its map for each). Edits made in the Xiaomi Home app still show up within
-  about a minute where the vacuum tells about them without a download: on Xiaomi vacuums that report
-  their current map (the S20+ and newer, such as the S40, X20, H40 and H50), another map, renamed or
-  changed rooms and new no-go zones or walls; on a Roborock, another map selected.
-  Everything else shows up at the next clean, within an hour, or at once with the "Force map update"
-  button.
+### Fixed
+
+- A docked or idle vacuum's map is no longer downloaded every minute. 1.0.8 did, 1440 times a day,
+  and Roborock and Dreame vacuums uploaded their map to the cloud for each download. Now the
+  integration downloads it only when the vacuum signals a map change, which it checks cheaply once a
+  minute without a download:
+  - Xiaomi vacuums that report their current map (the S20+ and newer, such as the S40, X20, H40 and
+    H50): another map selected, rooms renamed, split or merged, and new no-go zones or walls show up
+    within about a minute.
+  - Roborock: another map selected shows up within about a minute.
+  - Every other edit, and every other vacuum, shows up at the next clean, within an hour, or at once
+    with the "Force map update" button (enable it on the device page first; it's disabled by default).
+  - A Roborock that doesn't answer on the local network is still not checked; its repair explains
+    what to do.
 
 ## 1.0.8 - 2026-12-01
 
