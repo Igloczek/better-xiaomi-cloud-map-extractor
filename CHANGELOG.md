@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 1.0.8 - 2026-12-01
+
+Testing the Roborock-without-the-local-network or Jonr P20 / Roidmi sdj60 pre-releases? Take
+`v1.0.9-beta.1` or `v1.0.9-beta.2` instead of the `v1.0.8` betas: they contain everything in this release.
+
+### Fixed
+
+- Map edits made in the Xiaomi Home app while the vacuum sits on its dock (rooms renamed, split or
+  merged, no-go zones, another map selected) show up in Home Assistant within about a minute. Before,
+  a docked or idle vacuum's map was only downloaded again once the vacuum moved or the "Force map
+  update" button was pressed. An unchanged map writes no new state. A Roborock that doesn't answer on
+  the local network is still not checked; its repair explains what to do.
+
 ## 1.0.7 - 2026-11-27
 
 Testing the Roborock-without-the-local-network or Jonr P20 / Roidmi sdj60 pre-releases? Take
