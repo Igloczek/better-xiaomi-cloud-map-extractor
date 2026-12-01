@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Hashable
 from typing import Self, Any
 
 from vacuum_map_parser_base.config.color import ColorsPalette
@@ -60,6 +61,16 @@ class BaseXiaomiCloudVacuum(ABC):
 
         None when the vacuum cannot tell (no status on the local network); the connector then
         downloads less often once the map stops changing.
+        """
+        return None
+
+    async def map_signal(self: Self) -> Hashable | None:
+        """A value read without downloading the map that changes when an idle vacuum's map changes.
+
+        Another map, rooms or no-go zones edited in the Xiaomi Home app while the vacuum stands still.
+        Read once a minute while `should_update_map` says the vacuum is idle; None when the vendor has
+        no such value or it could not be read, and then the shown map is kept until the vacuum moves.
+        Never raises: the map download handles the session and reports failures.
         """
         return None
 

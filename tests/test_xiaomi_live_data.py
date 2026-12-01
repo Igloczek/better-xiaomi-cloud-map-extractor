@@ -453,6 +453,31 @@ def test_property_layout_matches_the_miot_spec(model: str) -> None:
     assert "Idle" in {values[str(v)] for v in layout.idle_at if str(v) in values}
 
 
+# What an edit in the Xiaomi Home app changes, by MIoT spec property name (miot_spec.json `map_edit`).
+ROOMS = {"room-information", "room-info"}
+ZONES = {"restricted-sweep-areas", "restricted-walls"}
+
+
+@pytest.mark.parametrize("model", sorted(MIOT_SPEC))
+def test_map_signal_reads_the_properties_an_app_edit_changes(model: str) -> None:
+    """An idle vacuum's map is downloaded when its map signal changes (connector/__init__.py). A property
+    of another kind there (a firmware version, a battery level) would download it every minute; a
+    missing rooms or zones property would never show an edit made in the app."""
+    from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.xiaomi_miot import layout_for
+
+    edit = {name: tuple(prop) for name, prop in MIOT_SPEC[model].get("map_edit", {}).items()}
+    layout = layout_for(model)
+
+    assert set(layout.map_signal) <= set(edit.values())
+    if layout.map_obj_name is not None:
+        assert layout.map_obj_name in layout.map_signal
+        assert {edit[name] for name in edit.keys() & (ROOMS | ZONES)} <= set(layout.map_signal)
+    if layout.current_map_id is not None:
+        assert layout.current_map_id in layout.map_signal
+    if "restricted-sweep-areas" in edit:
+        assert edit["restricted-sweep-areas"] in layout.map_signal
+
+
 def test_unknown_model_keeps_the_previous_properties() -> None:
     """A model the spec fixture does not list reads what v3.0.0-alpha-24 read (map 10/1, status 2/1)."""
     from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.xiaomi_miot import layout_for
@@ -462,6 +487,7 @@ def test_unknown_model_keeps_the_previous_properties() -> None:
     assert layout.status == (2, 1)
     assert layout.map_obj_name == (10, 1)
     assert layout.current_map_id is None
+    assert layout.map_signal == ()  # nothing known to read: the hourly check and the button
 
 
 def tuple_or_none(value: list[int] | None) -> tuple[int, int] | None:

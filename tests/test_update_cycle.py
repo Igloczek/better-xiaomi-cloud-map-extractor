@@ -34,6 +34,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.config_flow import Xiao
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base import (
     BaseXiaomiCloudVacuum,
 )
+from custom_components.better_xiaomi_cloud_map_extractor.connector import UNCHANGED_MAP_DOWNLOADS
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.backoff import Backoff
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_roborock import (
     RoborockCloudVacuum,
@@ -77,6 +78,9 @@ class Vendor:
     cleaning: dict[tuple[int, int] | str, object]
     # Builds the map the cloud serves; `version` makes a different map.
     raw_map: Callable[[int], bytes]
+    # What a map edit in the Xiaomi Home app changes on the vacuum besides the map object (its map
+    # signal); None for vendors without one, whose edits show at the next clean or "Force map update".
+    edit: Callable[[FakeLanVacuum], None] | None = None
 
     @property
     def secrets(self) -> dict[str, str]:
@@ -114,6 +118,22 @@ def _opaque_map(version: int) -> bytes:
 
 OBJ_NAME = {(10, 1): json.dumps({"obj_name": f"{USER_ID}/{DEVICE_ID}/0"})}
 IJAI_SN = {(1, 3): WIFI_SN}
+# The rooms and no-go zones of the service-10 models (2/16 room-information, 2/13 restricted-sweep-areas)
+# and the S20+ (6/10 room-info, 2/11); the app writes a no-go zone to the zones property.
+SERVICE_10_MAP = {(2, 16): json.dumps([{"id": 1, "name": "Kitchen"}]), (2, 13): "[]"}
+B108GL_MAP = {(6, 10): json.dumps([{"id": 1, "name": "Kitchen"}]), (2, 11): "[]"}
+NO_GO_ZONE = json.dumps([[100, 100, 900, 900]])
+
+
+def _write(prop: tuple[int, int], value: object) -> Callable[[FakeLanVacuum], None]:
+    def edit(lan: FakeLanVacuum) -> None:
+        lan.properties[prop] = value
+
+    return edit
+
+
+def _switch_roborock_map(lan: FakeLanVacuum) -> None:
+    lan.roborock_map_status = 7  # map 1
 
 VENDORS = [
     # Viomi, Roidmi and Dreame report their state only through the cloud (python-miio mappings):
@@ -125,21 +145,24 @@ VENDORS = [
     # A model with no known state property: the map tells whether it moves.
     Vendor("viomi.vacuum.x1", "VIOMI", {}, {}, _opaque_map),
     # Roborock reports its state through miIO `get_status`, set on FakeLanVacuum.
-    Vendor("roborock.vacuum.s5", "ROBOROCK", {}, {}, _opaque_map),
+    Vendor("roborock.vacuum.s5", "ROBOROCK", {}, {}, _opaque_map, edit=_switch_roborock_map),
     Vendor("ijai.vacuum.v3", "IJAI", {**IJAI_SN, (2, 1): 2}, {**IJAI_SN, (2, 1): 5}, _ijai_map("ijai.vacuum.v3")),
     # Statuses where miot_spec.json has them: on the S40 and the H50, 2/1 is the firmware version and the
     # status is 2/2 (upstream #764); on the S20+ it is 2/1, where 4 is "Sweeping" (upstream PR #781).
     Vendor(
-        "xiaomi.vacuum.ov81gl", "XIAOMI", {**OBJ_NAME, (2, 1): "4.3.3_0016", (2, 2): 2},
-        {**OBJ_NAME, (2, 1): "4.3.3_0016", (2, 2): 4}, _xiaomi_map("xiaomi.vacuum.ov81gl"),
+        "xiaomi.vacuum.ov81gl", "XIAOMI", {**OBJ_NAME, **SERVICE_10_MAP, (2, 1): "4.3.3_0016", (2, 2): 2},
+        {**OBJ_NAME, **SERVICE_10_MAP, (2, 1): "4.3.3_0016", (2, 2): 4}, _xiaomi_map("xiaomi.vacuum.ov81gl"),
+        edit=_write((2, 13), NO_GO_ZONE),
     ),
     Vendor(
-        "xiaomi.vacuum.ov43gb", "XIAOMI", {**OBJ_NAME, (2, 1): "4.3.3_0016", (2, 2): 9},
-        {**OBJ_NAME, (2, 1): "4.3.3_0016", (2, 2): 16}, _xiaomi_map("xiaomi.vacuum.ov43gb"),
+        "xiaomi.vacuum.ov43gb", "XIAOMI", {**OBJ_NAME, **SERVICE_10_MAP, (2, 1): "4.3.3_0016", (2, 2): 9},
+        {**OBJ_NAME, **SERVICE_10_MAP, (2, 1): "4.3.3_0016", (2, 2): 16}, _xiaomi_map("xiaomi.vacuum.ov43gb"),
+        edit=_write((2, 16), json.dumps([{"id": 1, "name": "Kitchen"}, {"id": 2, "name": "Hall"}])),
     ),
     Vendor(
-        "xiaomi.vacuum.b108gl", "XIAOMI", {(7, 1): OBJ_NAME[(10, 1)], (2, 1): 2},
-        {(7, 1): OBJ_NAME[(10, 1)], (2, 1): 4}, _xiaomi_map("xiaomi.vacuum.b108gl"),
+        "xiaomi.vacuum.b108gl", "XIAOMI", {(7, 1): OBJ_NAME[(10, 1)], **B108GL_MAP, (2, 1): 2},
+        {(7, 1): OBJ_NAME[(10, 1)], **B108GL_MAP, (2, 1): 4}, _xiaomi_map("xiaomi.vacuum.b108gl"),
+        edit=_write((2, 11), NO_GO_ZONE),
     ),
 ]
 UNSUPPORTED = Vendor("unknown.vacuum.x1", "UNSUPPORTED", {}, {}, _opaque_map)
@@ -193,6 +216,12 @@ class VacuumHome:
     def dock(self) -> None:
         self.lan.properties = dict(self.vendor.docked)
         self.lan.roborock_state = 8
+
+    def edit_map(self) -> None:
+        """A map edited in the Xiaomi Home app while the vacuum stays where it is."""
+        self.map_version += 1
+        if self.vendor.edit is not None:
+            self.vendor.edit(self.lan)
 
 
 def _draw_map(self: BaseXiaomiCloudVacuum, raw_map: bytes):
@@ -410,20 +439,160 @@ async def test_cleaning_start_is_followed_at_the_next_update(
     assert hass.states.get(IMAGE).state != shown
 
 
-@pytest.mark.parametrize("vendor", VENDORS, ids=str)
+# A map edit in the app changes these vendors' map signal (Xiaomi: rooms, no-go zones; Roborock: the
+# current map). The other vendors that report their state have none.
+SIGNALLED = [v for v in REPORTS_STATE if v.edit is not None]
+UNSIGNALLED = [v for v in REPORTS_STATE if v.edit is None]
+HOUR_CYCLES = 60 * CYCLES_PER_MINUTE
+
+
+@pytest.mark.parametrize("vendor", REPORTS_STATE, ids=str)
+async def test_docked_vacuum_with_an_unchanged_map_is_not_downloaded(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """1.0.8 downloaded a docked vacuum's map every minute (on a Roborock the vacuum uploads it for each),
+    1440 times a day, to catch an edit made in the app. Idle, nothing is downloaded while the vacuum's
+    map signal holds, until the hourly check."""
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+
+    before = vacuum.home.downloads
+    await vacuum.cycles(freezer, HOUR_CYCLES - 3 * CYCLES_PER_MINUTE)
+
+    assert vacuum.home.downloads == before
+
+
+@pytest.mark.parametrize("vendor", REPORTS_STATE, ids=str)
+async def test_idle_map_is_still_downloaded_once_an_hour(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """What no map signal shows (an edit on a vendor without one) reaches Home Assistant within an hour."""
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    vacuum.home.map_version += 1  # edited in the app, no signal changed
+    shown = hass.states.get(IMAGE).state
+
+    before = vacuum.home.downloads
+    await vacuum.cycles(freezer, HOUR_CYCLES)
+
+    assert vacuum.home.downloads - before == 1
+    assert hass.states.get(IMAGE).state != shown
+
+
+@pytest.mark.parametrize("vendor", SIGNALLED, ids=str)
 async def test_map_edited_while_docked_shows_up_within_a_minute(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
 ) -> None:
-    """A map edited in the Xiaomi Home app while the vacuum sat on its dock (rooms renamed, split or
-    merged, no-go zones, another map) never reached Home Assistant until the vacuum moved: every
-    vendor that reports "docked" stopped downloading for good."""
+    """A map edited in the Xiaomi Home app while the vacuum sat on its dock (rooms, no-go zones, another
+    map) never reached Home Assistant until the vacuum moved. Its map signal shows it without a download
+    every minute."""
     vacuum = setup_vacuum(vendor)
     await vacuum.setup()
     await vacuum.cycles(freezer, DOCKED_MINUTES * CYCLES_PER_MINUTE)  # long docked: nothing moves
 
-    vacuum.home.map_version += 1  # edited in the app; the vacuum stays docked
+    vacuum.home.edit_map()
     shown = hass.states.get(IMAGE).state
+    before = vacuum.home.downloads
     await vacuum.cycles(freezer, CYCLES_PER_MINUTE)
+
+    assert hass.states.get(IMAGE).state != shown
+    assert vacuum.home.downloads - before == 1
+
+
+@pytest.mark.parametrize("vendor", SIGNALLED, ids=str)
+async def test_changed_map_signal_is_followed_until_the_edited_map_is_uploaded(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """The app changes the property first and the vacuum uploads the edited map after it: a download
+    right after the signal changed may still get the old map, and must not lose the edit."""
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+
+    vacuum.home.edit_map()
+    vacuum.home.map_version -= 1  # not uploaded yet
+    shown = hass.states.get(IMAGE).state
+    before = vacuum.home.downloads
+    for _ in range(CYCLES_PER_MINUTE):
+        await vacuum.cycles(freezer, 1)
+        if vacuum.home.downloads > before:
+            break
+    assert vacuum.home.downloads - before == 1  # the signal changed
+    assert hass.states.get(IMAGE).state == shown
+
+    vacuum.home.map_version += 1  # uploaded
+    await vacuum.cycles(freezer, 1)  # the next update downloads again
+
+    assert vacuum.home.downloads - before == 2
+    assert hass.states.get(IMAGE).state != shown
+    before = vacuum.home.downloads
+    await vacuum.cycles(freezer, DOCKED_MINUTES * CYCLES_PER_MINUTE)
+    assert vacuum.home.downloads == before  # followed, then quiet again
+
+
+async def test_map_signal_that_keeps_changing_without_a_new_map_is_ignored(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """A property that changes on its own (not only on edits) must not make an idle vacuum download more
+    than 1.0.8 did: after three changes without a new map the signal is ignored until restart."""
+    vendor = next(v for v in SIGNALLED if v.api == "XIAOMI")
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+
+    before = vacuum.home.downloads
+    for minute in range(DOCKED_MINUTES * 2):
+        vacuum.home.lan.properties[(2, 13)] = json.dumps([[minute, 0, 10, 10]])
+        await vacuum.cycles(freezer, CYCLES_PER_MINUTE)
+        if minute == DOCKED_MINUTES:
+            ignored_from = vacuum.home.downloads
+
+    assert ignored_from - before <= 3 * UNCHANGED_MAP_DOWNLOADS
+    assert vacuum.home.downloads == ignored_from
+
+
+async def test_map_object_upload_index_alone_downloads_nothing(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """`map-obj-name` carries an `index` (a Unix time, upstream #720) that may change at every upload of
+    the same map; only another object name is another map."""
+    vendor = next(v for v in SIGNALLED if v.model == "xiaomi.vacuum.ov81gl")
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+
+    before = vacuum.home.downloads
+    for minute in range(DOCKED_MINUTES):
+        vacuum.home.lan.properties[(10, 1)] = json.dumps(
+            {"index": 1770742602 + minute, "obj_name": f"{USER_ID}/{DEVICE_ID}/0"})
+        await vacuum.cycles(freezer, CYCLES_PER_MINUTE)
+    assert vacuum.home.downloads == before
+
+    vacuum.home.lan.properties[(10, 1)] = json.dumps({"index": 1770742700, "obj_name": f"{USER_ID}/{DEVICE_ID}/3"})
+    vacuum.home.map_version += 1  # switched to map 3 in the app
+    await vacuum.cycles(freezer, CYCLES_PER_MINUTE)
+    assert vacuum.home.downloads > before
+
+
+@pytest.mark.parametrize("vendor", UNSIGNALLED, ids=str)
+async def test_map_edit_without_a_signal_shows_at_force_update(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """Vendors without a map signal keep the shown map while docked, as before 1.0.8 (until the hourly
+    check); "Force map update" downloads it at once."""
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    vacuum.home.edit_map()
+    shown = hass.states.get(IMAGE).state
+    await vacuum.cycles(freezer, DOCKED_MINUTES * CYCLES_PER_MINUTE)
+    assert hass.states.get(IMAGE).state == shown
+
+    with lan_vacuum(vacuum.home.lan):
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+        await hass.async_block_till_done()
 
     assert hass.states.get(IMAGE).state != shown
 
@@ -439,8 +608,7 @@ async def test_cloud_state_works_without_the_lan(
     await _settle_docked(vacuum, freezer)
     before = vacuum.home.downloads
     await vacuum.cycles(freezer, DOCKED_MINUTES * CYCLES_PER_MINUTE)
-    # Docked: a check a minute for a map edited in the app, not a download every update.
-    assert vacuum.home.downloads - before <= DOCKED_MINUTES
+    assert vacuum.home.downloads == before, "a vacuum the cloud reports docked needs no map check"
 
     vacuum.home.start_cleaning()
     before = vacuum.home.downloads

@@ -4,6 +4,7 @@ import contextlib
 import json
 import logging
 import zlib
+from collections.abc import Hashable
 from typing import Self, Any
 
 from miio.exceptions import DeviceException
@@ -94,6 +95,27 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
             return self._off_counter <= OFF_UPDATES
         self._off_counter = 0
         return True
+
+    async def map_signal(self: Self) -> Hashable | None:
+        """The properties an app edit changes (xiaomi_miot.py `map_signal`), on the LAN only.
+
+        Read apart from the status, so a property a model lacks or a large answer never costs the
+        status. `map-obj-name` counts by its object name: its `index` may change at every upload.
+        """
+        properties = list(self._layout.map_signal)
+        if not properties:
+            return None
+        try:
+            values = await self._read_lan(properties)
+        except DeviceException as de:
+            _LOGGER.debug("The vacuum did not report its map signal on the local network (%s)", type(de).__name__)
+            return None
+        if all(values.get(p) is None for p in properties):
+            return None
+        return tuple(
+            object_path(values.get(p)) if p == self._layout.map_obj_name else json.dumps(values.get(p), sort_keys=True)
+            for p in properties
+        )
 
     @staticmethod
     def vacuum_platform() -> VacuumApi:

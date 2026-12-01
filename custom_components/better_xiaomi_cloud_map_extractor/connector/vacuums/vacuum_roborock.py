@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections.abc import Hashable
 from typing import Self
 
 from miio import RoborockVacuum, DeviceException
@@ -35,6 +36,7 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         self._vacuum = RoborockVacuum(vacuum_config.host, vacuum_config.token)
         self._backoff = Backoff(0.2, 15)
         self._off_counter = 0
+        self._map_status: int | None = None
 
     async def get_map_url(self: Self, map_name: str) -> str | None:
         url = self._connector.get_api_url(self._server) + "/home/getmapfileurl"
@@ -46,8 +48,10 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
 
     async def should_update_map(self: Self) -> bool | None:
         try:
-            code = (await asyncio.to_thread(self._vacuum.status)).state_code
+            status = await asyncio.to_thread(self._vacuum.status)
+            code = status.state_code
             self.lan_reachable = True
+            self._map_status = status.data.get("map_status")
             _LOGGER.debug("Vacuum status: %d", code)
             is_moving = code in [
                 1,  # Starting
@@ -75,7 +79,14 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
             if "token" in repr(de):
                 raise InvalidDeviceTokenException()
             self.lan_reachable = False
+            self._map_status = None
             return False
+
+    async def map_signal(self: Self) -> Hashable | None:
+        """`map_status` of the last `get_status` (python-miio, python-roborock: the current map is
+        `map_status >> 2`), so switching to another map is noticed while docked. Roborock has no known
+        status that changes when rooms or zones are edited."""
+        return self._map_status
 
     @staticmethod
     def vacuum_platform() -> VacuumApi:

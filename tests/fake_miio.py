@@ -48,6 +48,8 @@ class FakeLanVacuum:
     properties: dict[tuple[int, int] | str, Any] = field(default_factory=dict)
     # Roborock `get_status` state: 8 is "Charging" (docked), 5 is "Cleaning".
     roborock_state: int = 8
+    # Roborock `get_status` `map_status`: the current map flag is `map_status >> 2` (3 is map 0, 7 map 1).
+    roborock_map_status: int = 3
     roborock_map_name: str = "map-name"
     reachable: bool = True
     # Whether the vacuum is connected to the Xiaomi cloud, which forwards `/v2/home/rpc` to it.
@@ -81,7 +83,7 @@ class FakeLanVacuum:
         if command == "action":
             return {"code": 0}
         if command == "get_status":
-            return [{"state": self.roborock_state}]
+            return [{"state": self.roborock_state, "map_status": self.roborock_map_status}]
         if command == "get_map_v1":
             return [self.roborock_map_name]
         raise AssertionError(f"Unexpected miIO command {command}")
