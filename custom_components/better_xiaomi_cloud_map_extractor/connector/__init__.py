@@ -46,6 +46,9 @@ _LOGGER = logging.getLogger(__name__)
 # A vacuum that cannot report whether it moves (no status over the local network) gets its map
 # downloaded every update only while the map changes. After this many identical downloads it is
 # checked once per UNCHANGED_MAP_CHECK_INTERVAL until it changes again (upstream #764, #719).
+# A vacuum that reports it is idle or docked is checked once per UNCHANGED_MAP_CHECK_INTERVAL too:
+# a map edited in the Xiaomi Home app while it sits on the dock (rooms, no-go zones, another map)
+# changes in the cloud without the vacuum moving.
 UNCHANGED_MAP_DOWNLOADS = 3
 UNCHANGED_MAP_CHECK_INTERVAL = timedelta(minutes=1)
 
@@ -144,13 +147,15 @@ class XiaomiCloudMapExtractorConnector:
             return False
         moving = await self._vacuum_connector.should_update_map()
         self._map_cache.lan_reachable = self._vacuum_connector.lan_reachable
-        if moving is not None:
-            return moving
-        return (
-            self._unchanged_downloads < UNCHANGED_MAP_DOWNLOADS
-            or self._last_download is None
-            or datetime.now() - self._last_download >= UNCHANGED_MAP_CHECK_INTERVAL
-        )
+        if moving:
+            return True
+        if moving is None and self._unchanged_downloads < UNCHANGED_MAP_DOWNLOADS:
+            return True
+        if moving is False and self._map_cache.lan_reachable is False:
+            # Not moving because the vacuum did not answer on the LAN (Roborock), where it names its
+            # current map: a download would fail. The LAN repair tells the user.
+            return False
+        return self._last_download is None or datetime.now() - self._last_download >= UNCHANGED_MAP_CHECK_INTERVAL
 
     async def _get_map(self: Self) -> None:
         self._last_download = datetime.now()

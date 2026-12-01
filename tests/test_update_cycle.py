@@ -410,6 +410,24 @@ async def test_cleaning_start_is_followed_at_the_next_update(
     assert hass.states.get(IMAGE).state != shown
 
 
+@pytest.mark.parametrize("vendor", VENDORS, ids=str)
+async def test_map_edited_while_docked_shows_up_within_a_minute(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """A map edited in the Xiaomi Home app while the vacuum sat on its dock (rooms renamed, split or
+    merged, no-go zones, another map) never reached Home Assistant until the vacuum moved: every
+    vendor that reports "docked" stopped downloading for good."""
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    await vacuum.cycles(freezer, DOCKED_MINUTES * CYCLES_PER_MINUTE)  # long docked: nothing moves
+
+    vacuum.home.map_version += 1  # edited in the app; the vacuum stays docked
+    shown = hass.states.get(IMAGE).state
+    await vacuum.cycles(freezer, CYCLES_PER_MINUTE)
+
+    assert hass.states.get(IMAGE).state != shown
+
+
 @pytest.mark.parametrize("vendor", CLOUD_STATE, ids=str)
 async def test_cloud_state_works_without_the_lan(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
@@ -421,9 +439,11 @@ async def test_cloud_state_works_without_the_lan(
     await _settle_docked(vacuum, freezer)
     before = vacuum.home.downloads
     await vacuum.cycles(freezer, DOCKED_MINUTES * CYCLES_PER_MINUTE)
-    assert vacuum.home.downloads == before, "a vacuum the cloud reports docked needs no map check"
+    # Docked: a check a minute for a map edited in the app, not a download every update.
+    assert vacuum.home.downloads - before <= DOCKED_MINUTES
 
     vacuum.home.start_cleaning()
+    before = vacuum.home.downloads
     await vacuum.cycles(freezer, 3)
 
     assert vacuum.home.downloads - before == 3
@@ -630,6 +650,23 @@ CLOUD_ONLY = [v for v in VENDORS if v not in LAN_STATUS]
 
 def _lan_issue(hass: HomeAssistant, entry_id: str) -> ir.IssueEntry | None:
     return ir.async_get(hass).async_get_issue(DOMAIN, f"vacuum_unreachable_{entry_id}")
+
+
+async def test_roborock_off_the_lan_is_not_checked_while_docked(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """A Roborock names its current map only on the LAN: the minute check for a map edited while docked
+    must not turn a vacuum off the LAN into failed downloads (the LAN repair says what to do)."""
+    vendor = next(v for v in VENDORS if v.api == "ROBOROCK")
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    vacuum.home.lan.reachable = False
+    before = vacuum.home.downloads
+
+    with patch.object(Backoff, "sleep", AsyncMock()):
+        await vacuum.cycles(freezer, DOCKED_MINUTES * CYCLES_PER_MINUTE, failing=False)
+
+    assert vacuum.home.downloads == before
 
 
 @pytest.mark.parametrize("vendor", LAN_STATUS, ids=str)
