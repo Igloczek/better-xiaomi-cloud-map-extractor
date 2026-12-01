@@ -7,7 +7,7 @@ import asyncio
 import dataclasses
 import hashlib
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from datetime import datetime, timedelta
 from typing import Self
 
@@ -46,11 +46,19 @@ _LOGGER = logging.getLogger(__name__)
 # A vacuum that cannot report whether it moves (no status over the local network) gets its map
 # downloaded every update only while the map changes. After this many identical downloads it is
 # checked once per UNCHANGED_MAP_CHECK_INTERVAL until it changes again (upstream #764, #719).
-# A vacuum that reports it is idle or docked is checked once per UNCHANGED_MAP_CHECK_INTERVAL too:
-# a map edited in the Xiaomi Home app while it sits on the dock (rooms, no-go zones, another map)
-# changes in the cloud without the vacuum moving.
 UNCHANGED_MAP_DOWNLOADS = 3
 UNCHANGED_MAP_CHECK_INTERVAL = timedelta(minutes=1)
+# A vacuum that reports it is idle or docked is not downloaded every minute: a download costs cloud
+# calls and parsing, and makes a Roborock upload its map. A map edited in the Xiaomi Home app meanwhile
+# (another map, rooms, no-go zones) is noticed from the vendor's map signal, a few properties read
+# without downloading (`BaseXiaomiCloudVacuum.map_signal`) once per MAP_SIGNAL_CHECK_INTERVAL. A changed
+# signal is followed by up to UNCHANGED_MAP_DOWNLOADS downloads until the map changes (the vacuum
+# uploads the edited map after the property changes). A signal that changes NOISY_SIGNAL_CHANGES times
+# without the map changing is ignored until restart. Every idle vacuum is still downloaded once per
+# IDLE_MAP_CHECK_INTERVAL, for what no signal shows; "Force map update" downloads at once.
+MAP_SIGNAL_CHECK_INTERVAL = timedelta(minutes=1)
+NOISY_SIGNAL_CHANGES = 3
+IDLE_MAP_CHECK_INTERVAL = timedelta(hours=1)
 
 
 class XiaomiCloudMapExtractorConnector:
@@ -86,6 +94,12 @@ class XiaomiCloudMapExtractorConnector:
         self._last_hash = None
         self._unchanged_downloads = 0
         self._last_download: datetime | None = None
+        # The map signal the shown map matches, a changed one being followed, and when it was last read.
+        self._map_signal: Hashable | None = None
+        self._new_map_signal: Hashable | None = None
+        self._signal_downloads = 0
+        self._signal_misses = 0
+        self._last_signal_check: datetime | None = None
 
     async def get_data(self: Self) -> XiaomiCloudMapExtractorData:
         async with self._lock:
@@ -149,16 +163,73 @@ class XiaomiCloudMapExtractorConnector:
         self._map_cache.lan_reachable = self._vacuum_connector.lan_reachable
         if moving:
             return True
-        if moving is None and self._unchanged_downloads < UNCHANGED_MAP_DOWNLOADS:
+        if moving is None:
+            return (
+                self._unchanged_downloads < UNCHANGED_MAP_DOWNLOADS
+                or self._last_download is None
+                or datetime.now() - self._last_download >= UNCHANGED_MAP_CHECK_INTERVAL
+            )
+        return await self._idle_map_changed()
+
+    async def _idle_map_changed(self: Self) -> bool:
+        """Whether an idle vacuum's map may have changed since it was shown."""
+        if self._signal_downloads:
+            return True  # a changed signal is followed until the map changes
+        if await self._map_signal_changed():
+            self._signal_downloads = UNCHANGED_MAP_DOWNLOADS
             return True
-        if moving is False and self._map_cache.lan_reachable is False:
+        if self._map_cache.lan_reachable is False:
             # Not moving because the vacuum did not answer on the LAN (Roborock), where it names its
             # current map: a download would fail. The LAN repair tells the user.
             return False
-        return self._last_download is None or datetime.now() - self._last_download >= UNCHANGED_MAP_CHECK_INTERVAL
+        return self._last_download is None or datetime.now() - self._last_download >= IDLE_MAP_CHECK_INTERVAL
+
+    async def _map_signal_changed(self: Self) -> bool:
+        now = datetime.now()
+        if self._signal_misses >= NOISY_SIGNAL_CHANGES:
+            return False
+        if self._last_signal_check is not None and now - self._last_signal_check < MAP_SIGNAL_CHECK_INTERVAL:
+            return False
+        self._last_signal_check = now
+        signal = await self._vacuum_connector.map_signal()
+        if signal is None:
+            return False  # none, or unreadable: the hourly check and the button still work
+        if self._map_signal is None:
+            # The first idle read after setup, which downloaded the map. Later downloads do not move it,
+            # so an edit made while the vacuum moved is not missed: a changed signal is followed instead.
+            self._map_signal = signal
+            return False
+        if signal == self._map_signal:
+            return False
+        _LOGGER.debug("The map signal changed while the vacuum is idle, downloading the map")
+        self._new_map_signal = signal
+        return True
+
+    def _follow_map_signal(self: Self, downloaded: bool) -> None:
+        """After a download that followed a changed signal: done once the map changed."""
+        if not self._signal_downloads:
+            return
+        if not downloaded:
+            # Failed: the signal stays changed, so it is read and followed again a minute later.
+            self._signal_downloads = 0
+            return
+        if self._unchanged_downloads == 0:
+            self._signal_downloads = 0
+            self._signal_misses = 0
+            self._map_signal = self._new_map_signal
+            return
+        self._signal_downloads -= 1
+        if self._signal_downloads:
+            return
+        self._map_signal = self._new_map_signal
+        self._signal_misses += 1
+        if self._signal_misses >= NOISY_SIGNAL_CHANGES:
+            _LOGGER.debug("The map signal changed %d times without the map changing; ignoring it until restart",
+                          self._signal_misses)
 
     async def _get_map(self: Self) -> None:
         self._last_download = datetime.now()
+        downloaded = False
         try:
             await self._update()
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.OK
@@ -175,6 +246,7 @@ class XiaomiCloudMapExtractorConnector:
             else:
                 _LOGGER.debug("Hash not changed: '%s'", self._last_hash)
                 self._unchanged_downloads += 1
+            downloaded = True
 
         except DeviceNotFoundException:
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.DEVICE_NOT_FOUND
@@ -205,6 +277,7 @@ class XiaomiCloudMapExtractorConnector:
             self._map_cache.two_factor_url = e.url
             raise
         finally:
+            self._follow_map_signal(downloaded)
             self._map_cache.last_update_timestamp = datetime.now()
             if self._vacuum_connector:
                 self._map_cache.additional_vacuum_data = self._vacuum_connector.additional_data()

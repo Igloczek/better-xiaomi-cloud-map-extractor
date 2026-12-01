@@ -9,6 +9,10 @@ families. The layouts below come from each model's spec on miot-spec.org (record
 - `trajectory-obj-name` names a second cloud object holding the path of the current clean, and
   `vacuum-position` is `{"position": [x, y, yaw in mrad]}` (upstream PR #781). The cloud map object
   itself has neither (upstream #720).
+- `map_signal` are the properties a map edit in the Xiaomi Home app changes, read while the vacuum is
+  idle instead of downloading the map: the current map (`map-obj-name`, `current-map-id`,
+  `map-management`), the rooms (`room-information`, `room-info` on the S20+) and the no-go zones and
+  walls (`restricted-sweep-areas`, `restricted-walls`, which the app writes).
 """
 
 from __future__ import annotations
@@ -42,28 +46,35 @@ class XiaomiMiotLayout:
     current_map_id: Property | None = None
     trajectory_obj_name: Property | None = None
     vacuum_position: Property | None = None
+    map_signal: tuple[Property, ...] = ()
 
 
-# b106, b112, c101-c104, e101gl: `cur-map-id` (10/2) is a number; no live position.
-_LEGACY = XiaomiMiotLayout(status=(2, 1), idle_at=(0, 1, 2, 4, 8, 10), current_map_id=(10, 2))
+# b106, b112, c101-c104, e101gl: `cur-map-id` (10/2) is a number; no live position. Their spec has no
+# room or no-go zone property, so the map signal is the current map only.
+_LEGACY = XiaomiMiotLayout(
+    status=(2, 1), idle_at=(0, 1, 2, 4, 8, 10), current_map_id=(10, 2), map_signal=((10, 2),),
+)
 # S20+: map service 7; 1 Idle, 2 Charging, 3 BreakCharging, 5 Paused, 8 Charged, 10 Updating.
 _B108GL = XiaomiMiotLayout(
     status=(2, 1), idle_at=(1, 2, 3, 5, 8, 10), docked_at=(2, 8),
     map_obj_name=(7, 1), trajectory_obj_name=(7, 2), vacuum_position=(7, 4),
+    map_signal=((7, 1), (6, 10), (2, 11), (2, 12)),
 )
 # Map service 9; the status is only 1 Idle, 2 Busy, 3 Delay.
 _SERVICE_9 = XiaomiMiotLayout(
     status=(2, 2), idle_at=(1, 3),
     map_obj_name=(9, 1), current_map_id=(9, 6), trajectory_obj_name=(9, 2), vacuum_position=(9, 4),
+    map_signal=((9, 1), (9, 6), (9, 5), (2, 16), (2, 13), (2, 14)),
 )
 # Map service 10, 2/1 is the firmware version; 1 Idle, 2 Charging, 3 BreakCharging, 5 Paused,
 # 9 Charged, 11 Updating.
 _SERVICE_10 = XiaomiMiotLayout(
     status=(2, 2), idle_at=(1, 2, 3, 5, 9, 11), docked_at=(2, 9),
     map_obj_name=(10, 1), current_map_id=(10, 6), trajectory_obj_name=(10, 2), vacuum_position=(10, 4),
+    map_signal=((10, 1), (10, 6), (10, 5), (2, 16), (2, 13), (2, 14)),
 )
 # Models whose spec has no map property; their own status values.
-_B108 = XiaomiMiotLayout(status=(2, 1), idle_at=(1,))
+_B108 = XiaomiMiotLayout(status=(2, 1), idle_at=(1,), map_signal=((2, 17), (2, 19)))
 _C108 = XiaomiMiotLayout(status=(2, 1), idle_at=(1, 3, 5, 7), docked_at=(5, 7))
 _C102CN = XiaomiMiotLayout(status=(2, 1), idle_at=(2, 3, 6, 13, 14), docked_at=(6, 13))
 
