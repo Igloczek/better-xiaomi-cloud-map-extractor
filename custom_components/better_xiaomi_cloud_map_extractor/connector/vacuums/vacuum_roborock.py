@@ -45,6 +45,15 @@ def roborock_state(response: Any) -> int | None:
     return state if isinstance(state, int) and not isinstance(state, bool) else None
 
 
+def roborock_map_status(response: Any) -> int | None:
+    """The `map_status` of a `get_status` answer forwarded by the cloud (`[{"map_status": 3, ...}]`)."""
+    result = path_extractor(response, "result")
+    if not isinstance(result, list) or len(result) != 1 or not isinstance(result[0], dict):
+        return None
+    map_status = result[0].get("map_status")
+    return map_status if isinstance(map_status, int) and not isinstance(map_status, bool) else None
+
+
 def roborock_map_name(response: Any) -> str | None:
     """The map name of a `get_map_v1` answer forwarded by the cloud (`["<map name>"]`)."""
     result = path_extractor(response, "result")
@@ -100,7 +109,6 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
             if "token" in repr(de):
                 raise InvalidDeviceTokenException()
             self.lan_reachable = False
-            self._map_status = None
             code = await self._cloud_state()
             if code is None:
                 # Neither tells: the connector checks the map for changes less often instead.
@@ -115,11 +123,14 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         return self._off_counter <= OFF_UPDATES
 
     async def _cloud_state(self: Self) -> int | None:
+        """The state code of `get_status` through the cloud; its `map_status` becomes the map signal."""
+        self._map_status = None
         try:
             response = await self._cloud_rpc("get_status")
         except Exception as ex:  # the map download that may follow handles the session and reports failures
             _LOGGER.debug("Could not read the state through the cloud: %r", ex)
             return None
+        self._map_status = roborock_map_status(response)
         code = roborock_state(response)
         if code is None:
             _LOGGER.debug("The cloud did not report a state (code %s)",

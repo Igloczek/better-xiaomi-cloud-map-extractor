@@ -731,6 +731,23 @@ async def test_roborock_off_the_lan_gets_its_first_map_through_the_cloud(
     backoff.assert_not_awaited()  # no LAN retries before asking the cloud
 
 
+async def test_roborock_neither_on_the_lan_nor_online_is_asked_once_per_source(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """Neither the LAN nor the cloud answering is not retried with a backoff: each try waits python-miio's
+    timeout, and ten of them held Home Assistant's start-up for minutes (#75)."""
+    vacuum = setup_vacuum(ROBOROCK)
+    vacuum.home.lan.reachable = False
+    vacuum.home.lan.online = False
+
+    with patch.object(Backoff, "sleep", AsyncMock()) as backoff:
+        await vacuum.setup()
+
+    assert vacuum.home.lan.cloud_calls.count(GET_MAP) == 1
+    assert sum(call.command == "get_map_v1" for call in vacuum.home.lan.calls) <= 1
+    backoff.assert_not_awaited()
+
+
 async def test_roborock_off_the_lan_renews_a_rejected_session_before_retrying(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
@@ -781,8 +798,8 @@ async def test_roborock_off_the_lan_follows_a_clean_through_the_cloud(
         await _settle_docked(vacuum, freezer)
         before = vacuum.home.downloads
         await vacuum.cycles(freezer, DOCKED_MINUTES * CYCLES_PER_MINUTE)
-        # Docked: a check a minute for a map edited in the app, not a download every update.
-        assert vacuum.home.downloads - before <= DOCKED_MINUTES
+        # Docked with an unchanged map signal: no downloads, as on the LAN.
+        assert vacuum.home.downloads == before
         vacuum.home.lan.cloud_calls.clear()
         await vacuum.cycles(freezer, 1)
         assert vacuum.home.lan.cloud_calls == [GET_STATUS], "one small cloud request per docked update"
@@ -990,22 +1007,34 @@ def _lan_issue(hass: HomeAssistant, entry_id: str) -> ir.IssueEntry | None:
     return ir.async_get(hass).async_get_issue(DOMAIN, f"vacuum_unreachable_{entry_id}")
 
 
-async def test_roborock_off_the_lan_shows_a_map_edited_while_docked_within_a_minute(
+async def test_roborock_off_the_lan_shows_another_map_selected_while_docked_within_a_minute(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Off the LAN the map name comes through the cloud, so a map edited in the Xiaomi Home app while
-    the Roborock sits docked shows up within a minute like on every other vacuum, with no failed
-    downloads (the LAN repair still says the vacuum does not answer there)."""
+    """Off the LAN the map signal (`map_status` of `get_status`) was read only on the LAN, so another map
+    selected in the Xiaomi Home app while the Roborock sat docked waited for the hourly check. The cloud
+    `get_status` carries it too: the switch shows within a minute, as on the LAN. Other edits have no
+    signal on a Roborock and show at the hourly check (or "Force map update"); the LAN repair still says
+    the vacuum does not answer there."""
     vacuum = setup_vacuum(ROBOROCK)
     vacuum.home.lan.reachable = False
     with patch.object(Backoff, "sleep", AsyncMock()):
         await vacuum.setup()
         await _settle_docked(vacuum, freezer)
+        before = vacuum.home.downloads
         await vacuum.cycles(freezer, DOCKED_MINUTES * CYCLES_PER_MINUTE)
+        assert vacuum.home.downloads == before, "docked with an unchanged map: no downloads"
 
-        vacuum.home.map_version += 1  # edited in the app; the vacuum stays docked
+        vacuum.home.edit_map()  # another map selected in the app; the vacuum stays docked
         shown = hass.states.get(IMAGE).state
         await vacuum.cycles(freezer, CYCLES_PER_MINUTE)
+        assert hass.states.get(IMAGE).state != shown
+        assert vacuum.home.downloads - before == 1
+
+        vacuum.home.map_version += 1  # a room edited: nothing a Roborock reports changes
+        shown = hass.states.get(IMAGE).state
+        await vacuum.cycles(freezer, DOCKED_MINUTES * CYCLES_PER_MINUTE)
+        assert hass.states.get(IMAGE).state == shown
+        await vacuum.cycles(freezer, HOUR_CYCLES)
 
     assert hass.states.get(IMAGE).state != shown
     assert _lan_issue(hass, vacuum.entry.entry_id) is not None
