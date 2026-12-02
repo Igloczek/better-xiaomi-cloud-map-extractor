@@ -4,19 +4,21 @@ import binascii
 import hashlib
 import json
 import logging
+import struct
 import time
 import zlib
-from collections.abc import Hashable
+from collections.abc import Hashable, Iterator
 from typing import Final, Self, Any
 
 from miio import DreameVacuum, DeviceException
 
 from vacuum_map_parser_base.map_data import MapData
 
-from vacuum_map_parser_dreame.map_data_parser import DreameMapDataParser
+from vacuum_map_parser_dreame.map_data_parser import DreameMapDataParser, FrameType
 from .base.model import VacuumConfig, VacuumApi
 from .base.cloud_run_state import DREAME_RUN_STATES, CloudRunState
 from .base.interim_file import BaseInterimFileVacuum
+from .base.vacuum_base import MapDownload, MapUpdateTimings
 from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import EncryptedMapUnsupportedException, FailedMapParseException
 
@@ -45,22 +47,33 @@ EXTRA_IVS: Final[dict[str, str]] = {
 # Models that announce each map upload only through the object-name property (siid 23, piid 3,
 # "<user id>/<device id>/<slot>,<key>", notify only, so it cannot be read with get_properties) and
 # answer no map request with the object name. The cloud keeps the property's history, newest first.
-# Slot 1 is the saved map as an I-frame; slot 0 holds P-frames, which the parser cannot draw.
+# Slot 1 is the saved map as an I-frame; slot 0 holds live frames while cleaning (an I-frame if
+# action A 23.1 triggers one, otherwise P-frames whose 27-byte header carries the live robot pose).
 OBJECT_NAME_HISTORY_MODELS: Final = frozenset({"dreame.vacuum.md1808"})
 _OBJECT_NAME_PROPERTY = "23.3"
+_LIVE_MAP_SLOT = "0"
 _SAVED_MAP_SLOT = "1"
 _OBJECT_NAME_HISTORY_LIMIT = 10
+# MIoT action map-req (siid 23, aiid 1, in piid 2): asks for a live I-frame while cleaning.
+_MAP_REQ_SIID = 23
+_MAP_REQ_AIID = 1
+_MAP_REQ_PIID = 2
+# DreameMapDataParser's 27-byte header: unknown int16, frame id int16, frame type byte, then the robot
+# (x, y, angle) as three signed little-endian int16 at offset 5.
+_FRAME_HEADER = struct.Struct("<hhB3h")
+_VACUUM_POSITION_OFFSET = 5
+_VACUUM_POSITION_END = _VACUUM_POSITION_OFFSET + 6
 
 
 def has_known_iv(model: str) -> bool:
     return model in DreameMapDataParser.IVs or model in EXTRA_IVS
 
 
-def saved_map_from_history(response: Any) -> tuple[str, str] | None:
-    """The newest saved map (slot 1) in an object-name history answer, as (map name, key)."""
+def _history_entries(response: Any) -> Iterator[tuple[str, str]]:
+    """(slot, key) of each upload in an object-name history answer, newest first."""
     entries = path_extractor(response, "result")
     if not isinstance(entries, list):
-        return None
+        return
     for entry in entries:
         try:
             values = json.loads(entry["value"])
@@ -68,9 +81,32 @@ def saved_map_from_history(response: Any) -> tuple[str, str] | None:
             path, _, key = str(object_name).partition(",")
         except (KeyError, TypeError, IndexError, ValueError):
             continue
-        if key and path.rsplit("/", 1)[-1] == _SAVED_MAP_SLOT:
+        slot = path.rsplit("/", 1)[-1]
+        if key and slot:
+            yield slot, key
+
+
+def saved_map_from_history(response: Any) -> tuple[str, str] | None:
+    """The newest saved map (slot 1) in an object-name history answer, as (map name, key)."""
+    for slot, key in _history_entries(response):
+        if slot == _SAVED_MAP_SLOT:
             return _SAVED_MAP_SLOT, key
     return None
+
+
+def live_map_key_from_history(response: Any) -> str | None:
+    """The key of the live frame (slot 0) when it is the newest upload in the history, else None."""
+    for slot, key in _history_entries(response):
+        return key if slot == _LIVE_MAP_SLOT else None
+    return None
+
+
+def _frame_header(unpacked: bytes) -> tuple[int, int, tuple[int, int, int]] | None:
+    """(frame id, frame type, robot (x, y, angle)) from an unpacked Dreame frame, None when too short."""
+    if len(unpacked) < max(DreameMapDataParser.HEADER_SIZE, _FRAME_HEADER.size):
+        return None
+    _, frame_id, frame_type, robot_x, robot_y, robot_angle = _FRAME_HEADER.unpack_from(unpacked, 0)
+    return frame_id, frame_type, (robot_x, robot_y, robot_angle)
 
 
 # A zlib stream starts with this CMF byte (deflate, 32 KiB window), whatever the compression level.
@@ -114,6 +150,10 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
             self._dreame_map_data_parser._iv = extra_iv.encode("utf8")
         self._robot_stamp = 0
         self._enc_key = None
+        # The saved slot-1 I-frame a live P-frame's robot pose is drawn onto: (key, unpacked frame).
+        self._saved_frame: tuple[str, bytes] | None = None
+        # A history answer read for a live map, reused by the saved-map fallback in the same update.
+        self._history_response: Any = None
         self._dreame_vacuum = DreameVacuum(vacuum_config.host, vacuum_config.token, model=vacuum_config.model)
 
     async def should_update_map(self: Self) -> bool | None:
@@ -234,7 +274,10 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
                 self._record_health("map_name", "ok", "ok", {"mode": "map_view"})
             return await super().get_map_name()
 
-    async def _saved_map_name_from_history(self: Self) -> str | None:
+    async def _fetch_object_name_history(self: Self) -> Any:
+        if self._history_response is not None:
+            response, self._history_response = self._history_response, None
+            return response
         url = self._client.get_api_url(self._server) + "/user/get_user_device_data"
         params = {
             "data": json.dumps({
@@ -246,7 +289,10 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
                 "limit": _OBJECT_NAME_HISTORY_LIMIT,
             }, separators=(",", ":"))
         }
-        response = await self._client.execute_api_call_encrypted(url, params)
+        return await self._client.execute_api_call_encrypted(url, params)
+
+    async def _saved_map_name_from_history(self: Self) -> str | None:
+        response = await self._fetch_object_name_history()
         saved_map = saved_map_from_history(response)
         if saved_map is None:
             self._record_health("map_name", "failed", "no_saved_map_in_history", {"mode": "history_23_3"})
@@ -265,6 +311,146 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
 
     def _parse_cache_extra(self: Self) -> bytes:
         return self._enc_key.encode("utf-8") if self._enc_key else b""
+
+    async def get_map(self: Self, *, map_needed: bool = False) -> MapDownload:
+        try:
+            if self.model in OBJECT_NAME_HISTORY_MODELS and self._run_state.is_moving:
+                try:
+                    live = await self._get_live_map()
+                finally:
+                    self._active_timings = None
+                if live is not None:
+                    return live
+            return await super().get_map(map_needed=map_needed)
+        finally:
+            self._history_response = None
+
+    async def _get_live_map(self: Self) -> MapDownload | None:
+        """While an md1808 cleans: its live slot-0 frame, drawn directly (an I-frame) or as the robot
+        pose of a P-frame on the saved slot-1 map. None falls back to the saved map, with the reason
+        in the health record."""
+        timings = MapUpdateTimings()
+        self._active_timings = timings
+        total_start = time.perf_counter()
+        await self._request_live_map()
+        history = await self._fetch_object_name_history()
+        self._history_response = history
+        live_key = live_map_key_from_history(history)
+        if live_key is None:
+            self._record_live_fallback("no_live_frame")
+            return None
+        saved = saved_map_from_history(history)
+        raw_live = await self.get_raw_map_data(_LIVE_MAP_SLOT)
+        if raw_live is None:
+            self._record_live_fallback("live_download_failed")
+            return None
+        parse_start = time.perf_counter()
+        try:
+            unpacked_live = await asyncio.to_thread(self.map_data_parser.unpack_map, raw_live, enckey=live_key)
+        except Exception as err:  # whatever the parser hits is a frame it could not read
+            self._record_live_fallback("live_unpack_failed", error_type=type(err).__name__)
+            return None
+        header = _frame_header(unpacked_live)
+        if header is None:
+            self._record_live_fallback("live_header_too_short")
+            return None
+        frame_id, frame_type, robot = header
+        if frame_type == FrameType.I_FRAME:
+            frame, frame_name = unpacked_live, "I"
+        elif frame_type == FrameType.P_FRAME:
+            saved_frame = await self._saved_frame_for(saved)
+            if saved_frame is None:
+                self._record_live_fallback("no_saved_frame_for_p_frame")
+                return None
+            frame = (
+                saved_frame[:_VACUUM_POSITION_OFFSET]
+                + unpacked_live[_VACUUM_POSITION_OFFSET:_VACUUM_POSITION_END]
+                + saved_frame[_VACUUM_POSITION_END:]
+            )
+            frame_name = "P"
+        else:
+            self._record_live_fallback("live_frame_type_unsupported", frame_type=frame_type)
+            return None
+        try:
+            map_data = await asyncio.to_thread(self.map_data_parser.parse, frame)
+        except Exception as err:  # whatever the parser hits is a frame it could not read
+            self._record_live_fallback("live_parse_failed", frame=frame_name, error_type=type(err).__name__)
+            return None
+        if map_data is None or map_data.image is None:
+            self._record_live_fallback("live_parse_failed", frame=frame_name)
+            return None
+        timings.parse_ms = (time.perf_counter() - parse_start) * 1000
+        _LOGGER.debug("Drew the %s live %s-frame %d (robot %s)", self.model, frame_name, frame_id, robot)
+        if saved is not None:
+            self._enc_key = saved[1]
+        # The map stays the saved map (slot 1) for the attributes; the live frame only updates it.
+        map_data.map_name = _SAVED_MAP_SLOT
+        self._record_health("live_position", "ok", "ok", {"frame": frame_name})
+        self._record_health("map_name", "ok", "ok", {"mode": "live_23_3", "frame": frame_name})
+        if self._health is not None:
+            self._health.record_map_name_request("named")
+        self._record_health("map_download", "ok", "ok", {"http_status": 200, "bytes": len(raw_live)})
+        self._record_health(
+            "map_parse",
+            "ok",
+            "ok",
+            {
+                "rooms_count": len(map_data.rooms) if map_data.rooms else 0,
+                "has_path": bool(map_data.path and map_data.path.path),
+                "has_vacuum_position": map_data.vacuum_position is not None,
+                "has_charger": map_data.charger is not None,
+                "frame": frame_name,
+                **self._parse_health_detail(),
+            },
+        )
+        timings.total_ms = (time.perf_counter() - total_start) * 1000
+        return MapDownload(map_data, raw_live, timings)
+
+    def _record_live_fallback(self: Self, reason: str, **detail: Any) -> None:
+        self._record_health("live_position", "degraded", reason, {"fallback": "saved_map", **detail})
+        _LOGGER.debug("No live %s map (%s), drawing the saved map", self.model, reason)
+
+    async def _request_live_map(self: Self) -> None:
+        """Best-effort MIoT action A 23.1 (map-req) asking for a live I-frame while cleaning."""
+        params = {
+            "did": str(self._device_id),
+            "siid": _MAP_REQ_SIID,
+            "aiid": _MAP_REQ_AIID,
+            "in": [{"piid": _MAP_REQ_PIID, "value": '{"frame_type":"I"}'}],
+        }
+        try:
+            response = await self._client.execute_api_call_encrypted(
+                self._client.get_api_url(self._server) + "/v2/miotspec/action",
+                {"data": json.dumps({"params": params}, separators=(",", ":"))},
+            )
+        except Exception as err:  # the request is only a hint; the history read decides
+            self._record_health(
+                "live_position", "degraded", "map_request_failed", {"error_type": type(err).__name__}
+            )
+            _LOGGER.debug("Live map request (A 23.1) failed (%s)", type(err).__name__)
+            return
+        code = response.get("code") if isinstance(response, dict) else None
+        _LOGGER.debug("Live map request (A 23.1) answered code %s", code)
+
+    async def _saved_frame_for(self: Self, saved: tuple[str, str] | None) -> bytes | None:
+        """The unpacked saved slot-1 I-frame, downloaded once per key; None when there is none to draw on."""
+        if saved is None:
+            return None
+        key = saved[1]
+        if self._saved_frame is not None and self._saved_frame[0] == key:
+            return self._saved_frame[1]
+        raw_saved = await self.get_raw_map_data(_SAVED_MAP_SLOT)
+        if raw_saved is None:
+            return None
+        try:
+            unpacked = await asyncio.to_thread(self.map_data_parser.unpack_map, raw_saved, enckey=key)
+        except Exception:  # the caller records the fallback
+            return None
+        header = _frame_header(unpacked)
+        if header is None or header[1] != FrameType.I_FRAME:
+            return None
+        self._saved_frame = (key, unpacked)
+        return unpacked
 
     def additional_data(self: Self) -> dict[str, Any]:
         super_data = super().additional_data()

@@ -9,6 +9,7 @@ and the key of its saved map from the cloud's object-name history.
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import base64
 import logging
@@ -20,19 +21,25 @@ from unittest.mock import AsyncMock
 import pytest
 from miio.exceptions import DeviceException
 from vacuum_map_parser_base.config.color import ColorsPalette
+from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
+from vacuum_map_parser_base.map_data import Point
 from vacuum_map_parser_dreame.map_data_parser import DreameMapDataParser
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     EncryptedMapUnsupportedException,
+    FailedMapDownloadException,
     FailedMapParseException,
+    MapNotUploadedException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_dreame import (
     DreameCloudVacuum,
     saved_map_from_history,
 )
+from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.api import ApiReply, FileDownload
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import (
     XiaomiCloudClient,
     XiaomiCloudDeviceInfo,
@@ -41,6 +48,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.
 from .const import TOKEN
 from .dreame_map import (
     MD1808_IV,
+    P_FRAME,
     UNKNOWN_IV_ENCRYPTED_MAP,
     build_frame,
     encrypted_map,
@@ -57,7 +65,10 @@ ENCRYPTED_MODEL = "dreame.vacuum.r2209"
 MAP_KEY = "made-up-dreame-map-key"
 
 
-def dreame(model: str, enc_key: str | None = None) -> DreameCloudVacuum:
+def dreame(
+    model: str, enc_key: str | None = None, drawables: list[Drawable] | None = None,
+    health: HealthRecorder | None = None,
+) -> DreameCloudVacuum:
     device_info = XiaomiCloudDeviceInfo(
         device_id=DEVICE_ID, name="Vacuum", model=model, token=TOKEN, spec_type="", local_ip="192.0.2.10",
         mac="aa:bb:cc:dd:ee:01", server="de", home_id=1, user_id=1,
@@ -65,7 +76,8 @@ def dreame(model: str, enc_key: str | None = None) -> DreameCloudVacuum:
     config = VacuumConfig(
         client=MagicMock(spec=XiaomiCloudClient), device_info=device_info, server="de", device_id=DEVICE_ID,
         host="192.0.2.10", token=TOKEN, model=model,
-        palette=ColorsPalette(), drawables=[], image_config=ImageConfig(), sizes=Sizes({}), texts=[],
+        palette=ColorsPalette(), drawables=drawables or [], image_config=ImageConfig(), sizes=Sizes({}), texts=[],
+        health=health,
     )
     vacuum = DreameCloudVacuum(config)
     vacuum._enc_key = enc_key
@@ -238,3 +250,291 @@ async def test_map_name_answer_in_an_unexpected_shape_gives_no_map_name(value: s
     assert await vacuum.get_map_name() is None
     stage = vacuum._health.as_dict()["stages"]["map_name"]
     assert (stage["status"], stage["reason"]) == ("failed", "unexpected_map_key")
+
+
+async def test_md1808_run_state_comes_from_the_cloud() -> None:
+    """The md1808 reports its status on MIoT 3/2, like the mc1808: 6 Charging is idle, 1 Sweeping moves."""
+    vacuum = dreame(MD1808)
+    vacuum._client.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
+    status = 6
+
+    async def rpc(url: str, params: dict) -> dict:
+        assert url == f"https://de.api.io.mi.com/app/v2/home/rpc/{DEVICE_ID}"
+        assert json.loads(params["data"]) == {
+            "method": "get_properties", "params": [{"did": DEVICE_ID, "siid": 3, "piid": 2}],
+        }
+        return {"code": 0, "result": [{"did": DEVICE_ID, "siid": 3, "piid": 2, "code": 0, "value": status}]}
+
+    vacuum._client.execute_api_call_encrypted = AsyncMock(side_effect=rpc)
+
+    # The first OFF_UPDATES idle reads still download, so the map after a clean shows.
+    assert [await vacuum.should_update_map() for _ in range(4)] == [True, True, True, False]
+    assert vacuum._run_state.is_moving is False
+    status = 1
+    assert await vacuum.should_update_map() is True
+    assert vacuum._run_state.is_moving is True
+
+
+def _md1808_cloud(
+    vacuum: DreameCloudVacuum,
+    *,
+    run_state: int,
+    history: dict,
+    slots: dict[str, bytes | None],
+    action_error: Exception | None = None,
+) -> dict[str, list]:
+    """A mocked Xiaomi cloud for an md1808; returns the calls it received, by kind."""
+    calls: dict[str, list] = {"action": [], "history": [], "downloads": []}
+    vacuum._client.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
+
+    async def encrypted(url: str, params: dict) -> dict:
+        if url.endswith(f"/v2/home/rpc/{DEVICE_ID}"):
+            return {"code": 0, "result": [{"did": DEVICE_ID, "siid": 3, "piid": 2, "code": 0, "value": run_state}]}
+        if url.endswith("/v2/miotspec/action"):
+            calls["action"].append(json.loads(params["data"]))
+            if action_error is not None:
+                raise action_error
+            return {"code": 0, "result": {"code": 0}}
+        if url.endswith("/user/get_user_device_data"):
+            calls["history"].append(json.loads(params["data"]))
+            return history
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    async def call_api(url: str, params: dict) -> ApiReply:
+        assert url.endswith("/v2/home/get_interim_file_url"), url
+        slot = json.loads(params["data"])["obj_name"].rsplit("/", 1)[-1]
+        return ApiReply({"code": 0, "result": {"url": f"https://maps.example.com/{slot}"}})
+
+    async def download(url: str | None) -> FileDownload:
+        if url is None:
+            return FileDownload(None)
+        slot = url.rsplit("/", 1)[-1]
+        calls["downloads"].append(slot)
+        data = slots.get(slot)
+        return FileDownload(data, http_status=None if data is not None else 404)
+
+    vacuum._client.execute_api_call_encrypted = AsyncMock(side_effect=encrypted)
+    vacuum._client.call_api = AsyncMock(side_effect=call_api)
+    vacuum._client.download_file = AsyncMock(side_effect=download)
+    return calls
+
+
+async def test_md1808_docked_draws_the_saved_map_without_a_live_request() -> None:
+    """Docked, the md1808 draws its saved slot-1 map and sends no live map request (A 23.1)."""
+    vacuum = dreame(MD1808)
+    saved_raw = encrypted_map(build_frame(width=12, height=8), MAP_KEY, MD1808_IV)
+    calls = _md1808_cloud(
+        vacuum, run_state=6, history=object_name_history(("0", "made-up-live-key"), ("1", MAP_KEY)),
+        slots={"1": saved_raw},
+    )
+
+    await vacuum.should_update_map()
+    download = await vacuum.get_map()
+
+    assert calls["action"] == []
+    assert calls["downloads"] == ["1"]
+    assert download.map_data.map_name == "1"
+    assert (download.map_data.image.dimensions.width, download.map_data.image.dimensions.height) == (12, 8)
+    assert download.raw_map_data == saved_raw
+
+
+async def test_md1808_cleaning_draws_a_live_i_frame(caplog: pytest.LogCaptureFixture) -> None:
+    """Cleaning, the md1808 is asked for a live I-frame (A 23.1); one in slot 0 is drawn as it is, and the
+    map keeps its saved map's name and key for the attributes."""
+    caplog.set_level(logging.DEBUG)
+    live_key = "made-up-live-iframe-key"
+    live_raw = encrypted_map(
+        build_frame(map_id=7, width=20, height=15, frame_id=42, vacuum_position=(350, -150, 90)), live_key, MD1808_IV,
+    )
+    saved_raw = encrypted_map(build_frame(map_id=1, width=10, height=10), MAP_KEY, MD1808_IV)
+    vacuum = dreame(MD1808, drawables=[Drawable.VACUUM_POSITION])
+    calls = _md1808_cloud(
+        vacuum, run_state=1, history=object_name_history(("0", live_key), ("1", MAP_KEY)),
+        slots={"0": live_raw, "1": saved_raw},
+    )
+
+    assert await vacuum.should_update_map() is True
+    download = await vacuum.get_map()
+
+    assert calls["action"] == [{
+        "params": {"did": DEVICE_ID, "siid": 23, "aiid": 1, "in": [{"piid": 2, "value": '{"frame_type":"I"}'}]},
+    }]
+    assert calls["downloads"] == ["0"]
+    data = download.map_data
+    assert data.map_name == "1"
+    assert vacuum.additional_data()["enc_key"] == MAP_KEY
+    assert (data.image.dimensions.width, data.image.dimensions.height) == (20, 15)
+    assert data.vacuum_position == Point(350, -150, 90)
+    assert download.raw_map_data == live_raw
+    assert download.timings.total_ms > 0
+    assert_no_secrets(caplog, {"live key": live_key, "saved key": MAP_KEY})
+
+
+async def test_md1808_cleaning_draws_a_live_p_frame_pose_on_the_saved_map(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A live slot-0 P-frame carries the robot pose only: it is drawn on the saved slot-1 map, which is
+    downloaded once while its key stays the same."""
+    caplog.set_level(logging.DEBUG)
+    p1_key, p2_key = "made-up-pframe-key-1", "made-up-pframe-key-2"
+    saved_raw = encrypted_map(build_frame(map_id=1, width=16, height=12), MAP_KEY, MD1808_IV)
+    p1_raw = encrypted_map(
+        build_frame(map_id=1, frame_id=5, frame_type=P_FRAME, vacuum_position=(120, -80, 90)), p1_key, MD1808_IV,
+    )
+    p2_raw = encrypted_map(
+        build_frame(map_id=1, frame_id=6, frame_type=P_FRAME, vacuum_position=(240, -40, 180)), p2_key, MD1808_IV,
+    )
+    vacuum = dreame(MD1808, drawables=[Drawable.VACUUM_POSITION])
+    slots: dict[str, bytes | None] = {"0": p1_raw, "1": saved_raw}
+    history = object_name_history(("0", p1_key), ("1", MAP_KEY))
+    calls = _md1808_cloud(vacuum, run_state=1, history=history, slots=slots)
+
+    assert await vacuum.should_update_map() is True
+    first = (await vacuum.get_map()).map_data
+
+    assert first.vacuum_position == Point(120, -80, 90)
+    assert (first.image.dimensions.width, first.image.dimensions.height) == (16, 12)
+    assert calls["downloads"] == ["0", "1"]
+
+    slots["0"] = p2_raw
+    history["result"] = object_name_history(("0", p2_key), ("1", MAP_KEY))["result"]
+    second = (await vacuum.get_map()).map_data
+
+    assert second.vacuum_position == Point(240, -40, 180)
+    assert calls["downloads"] == ["0", "1", "0"]
+    assert_no_secrets(caplog, {"p1 key": p1_key, "p2 key": p2_key, "saved key": MAP_KEY})
+
+
+@pytest.mark.parametrize(
+    ("action_error", "history_entries", "slot0_data", "reason"),
+    [
+        (RuntimeError("refused"), (("0", "made-up-live-key"), ("1", MAP_KEY)), None, "live_download_failed"),
+        (None, (("1", MAP_KEY),), None, "no_live_frame"),
+        (None, (("0", "made-up-live-key"), ("1", MAP_KEY)), b"not-valid-base64***", "live_unpack_failed"),
+    ],
+    ids=["request_refused_and_no_slot0_file", "no_slot0_in_history", "unreadable_slot0"],
+)
+async def test_md1808_cleaning_without_a_usable_live_frame_draws_the_saved_map(
+    action_error: Exception | None,
+    history_entries: tuple[tuple[str, str], ...],
+    slot0_data: bytes | None,
+    reason: str,
+) -> None:
+    """No usable live frame while cleaning: the saved slot-1 map is drawn, the history is read once, and
+    Download diagnostics records why."""
+    saved_raw = encrypted_map(build_frame(width=14, height=10), MAP_KEY, MD1808_IV)
+    health = HealthRecorder()
+    vacuum = dreame(MD1808, health=health)
+    calls = _md1808_cloud(
+        vacuum, run_state=1, history=object_name_history(*history_entries),
+        slots={"0": slot0_data, "1": saved_raw}, action_error=action_error,
+    )
+
+    assert await vacuum.should_update_map() is True
+    download = await vacuum.get_map()
+
+    assert download.map_data.map_name == "1"
+    assert (download.map_data.image.dimensions.width, download.map_data.image.dimensions.height) == (14, 10)
+    assert download.raw_map_data == saved_raw
+    assert len(calls["history"]) == 1
+    live = health.as_dict()["stages"]["live_position"]
+    assert (live["status"], live["reason"]) == ("degraded", reason)
+
+
+LIVE_KEY = "made-up-live-key"
+SAVED_I_FRAME = encrypted_map(build_frame(width=14, height=10), MAP_KEY, MD1808_IV)
+LIVE_P_FRAME = encrypted_map(build_frame(frame_type=P_FRAME, vacuum_position=(1, 2, 3)), LIVE_KEY, MD1808_IV)
+# Live frames that cannot be drawn, by the reason recorded, and what the update then does: the saved map
+# is drawn (None), or the update fails as the saved map alone would.
+UNDRAWABLE_LIVE_FRAMES = {
+    "empty history": ((), {}, "no_live_frame", MapNotUploadedException),
+    "short frame": (
+        (("0", LIVE_KEY), ("1", MAP_KEY)),
+        {"0": encrypted_map(bytes(10), LIVE_KEY, MD1808_IV), "1": SAVED_I_FRAME},
+        "live_header_too_short", None,
+    ),
+    "unknown frame type": (
+        (("0", LIVE_KEY), ("1", MAP_KEY)),
+        {"0": encrypted_map(build_frame(frame_type=99), LIVE_KEY, MD1808_IV), "1": SAVED_I_FRAME},
+        "live_frame_type_unsupported", None,
+    ),
+    "P-frame without a saved map": (
+        (("0", LIVE_KEY),), {"0": LIVE_P_FRAME}, "no_saved_frame_for_p_frame", MapNotUploadedException,
+    ),
+    "P-frame, saved map not downloaded": (
+        (("0", LIVE_KEY), ("1", MAP_KEY)), {"0": LIVE_P_FRAME, "1": None},
+        "no_saved_frame_for_p_frame", FailedMapDownloadException,
+    ),
+    "P-frame, saved map unreadable": (
+        (("0", LIVE_KEY), ("1", MAP_KEY)), {"0": LIVE_P_FRAME, "1": b"not-valid-base64***"},
+        "no_saved_frame_for_p_frame", FailedMapParseException,
+    ),
+    "P-frame, saved map is a P-frame": (
+        (("0", LIVE_KEY), ("1", MAP_KEY)),
+        {"0": LIVE_P_FRAME, "1": encrypted_map(build_frame(frame_type=P_FRAME), MAP_KEY, MD1808_IV)},
+        "no_saved_frame_for_p_frame", FailedMapParseException,
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("history_entries", "slots", "reason", "failure"),
+    UNDRAWABLE_LIVE_FRAMES.values(),
+    ids=UNDRAWABLE_LIVE_FRAMES.keys(),
+)
+async def test_md1808_live_frame_that_cannot_be_drawn_says_why(
+    history_entries: tuple[tuple[str, str], ...],
+    slots: dict[str, bytes | None],
+    reason: str,
+    failure: type[Exception] | None,
+) -> None:
+    """A live frame that cannot be drawn never fails the update by itself: the saved map is drawn when
+    it can be, and Download diagnostics names why the live frame was not."""
+    health = HealthRecorder()
+    vacuum = dreame(MD1808, health=health)
+    _md1808_cloud(vacuum, run_state=1, history=object_name_history(*history_entries), slots=slots)
+    assert await vacuum.should_update_map() is True
+
+    if failure is None:
+        download = await vacuum.get_map()
+        assert download.raw_map_data == SAVED_I_FRAME
+    else:
+        with pytest.raises(failure):
+            await vacuum.get_map()
+
+    live = health.as_dict()["stages"]["live_position"]
+    assert (live["status"], live["reason"]) == ("degraded", reason)
+
+
+@pytest.mark.parametrize("parsed", [ValueError("broken frame"), None], ids=["parser_raises", "nothing_parsed"])
+async def test_md1808_live_frame_the_parser_cannot_draw_falls_back_to_the_saved_map(
+    monkeypatch: pytest.MonkeyPatch, parsed: Exception | None,
+) -> None:
+    """A live frame the parser fails on, or parses to nothing, falls back to the saved map."""
+    health = HealthRecorder()
+    vacuum = dreame(MD1808, health=health)
+    live_raw = encrypted_map(build_frame(width=3, height=3), LIVE_KEY, MD1808_IV)
+    _md1808_cloud(
+        vacuum, run_state=1, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)),
+        slots={"0": live_raw, "1": SAVED_I_FRAME},
+    )
+    parse = vacuum.map_data_parser.parse
+    calls = 0
+
+    def first_parse_fails(frame: bytes) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            return parse(frame)
+        if parsed is not None:
+            raise parsed
+        return None
+
+    monkeypatch.setattr(vacuum.map_data_parser, "parse", first_parse_fails)
+    assert await vacuum.should_update_map() is True
+
+    download = await vacuum.get_map()
+
+    assert download.raw_map_data == SAVED_I_FRAME
+    live = health.as_dict()["stages"]["live_position"]
+    assert (live["status"], live["reason"]) == ("degraded", "live_parse_failed")
