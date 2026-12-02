@@ -66,12 +66,15 @@ ROIDMI_RUN_STATES = _models(
 )
 
 # python-miio DreameVacuum (miio/integrations/vacuum/dreame/dreamevacuum_miot.py): "device_status"
-# is siid 3 piid 2 on the 1C (mc1808) and siid 2 piid 1 on the models with the F9 mapping.
-# DeviceStatus: 1 Sweeping, 2 Idle, 3 Paused, 4 Error, 5 GoCharging, 6 Charging, 7 Mopping,
-# 13 ManualSweeping.
+# is siid 3 piid 2 on the 1C (mc1808) and 2C (md1808, miot-spec), and siid 2 piid 1 on the models
+# with the F9 mapping. DeviceStatus: 1 Sweeping, 2 Idle, 3 Paused, 4 Error, 5 GoCharging,
+# 6 Charging, 7 Mopping, 13 ManualSweeping.
 _DREAME_IDLE = frozenset({2, 3, 4, 6})
 DREAME_RUN_STATES = {
-    **_models(["dreame.vacuum.mc1808"], CloudRunStateProperty(idle_at=_DREAME_IDLE, siid=3, piid=2)),
+    **_models(
+        ["dreame.vacuum.mc1808", "dreame.vacuum.md1808"],
+        CloudRunStateProperty(idle_at=_DREAME_IDLE, siid=3, piid=2),
+    ),
     **_models(
         ["dreame.vacuum.p2008", "dreame.vacuum.p2009", "dreame.vacuum.p2028", "dreame.vacuum.p2041o",
          "dreame.vacuum.p2150a", "dreame.vacuum.p2150o"],
@@ -91,18 +94,23 @@ class CloudRunState:
         self._device_id = str(device_id)
         self._prop = prop
         self._off_counter = 0
+        self.is_moving: bool | None = None
 
     async def should_update_map(self: Self) -> bool | None:
         """True while the vacuum moves, False once it stopped, None when the cloud cannot tell."""
         if self._prop is None:
+            self.is_moving = None
             return None
         value = await self._read()
         if not isinstance(value, int) or isinstance(value, bool):
+            self.is_moving = None
             return None
         if value in self._prop.idle_at:
+            self.is_moving = False
             self._off_counter += 1
             _LOGGER.debug("Run state from the cloud: %d (not moving). Off counter: %d", value, self._off_counter)
             return self._off_counter <= OFF_UPDATES
+        self.is_moving = True
         if self._off_counter:
             _LOGGER.debug("Run state from the cloud: %d (moving), updating the map every time", value)
         self._off_counter = 0
