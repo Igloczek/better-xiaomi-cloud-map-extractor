@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.10 - 2026-12-02
+
+Testing the Roborock-without-the-local-network or Jonr P20 / Roidmi sdj60 pre-releases? Take
+`v1.0.11-beta.1` or `v1.0.11-beta.2` instead of the `v1.0.10` betas: they contain everything in this release.
+
+### Fixed
+
+- Dreame `dreame.vacuum.md1808` (Xiaomi Robot Vacuum-Mop 2C) now decrypts and displays its saved map
+  from cloud history instead of failing with an unsupported encrypted map error (PR #66 by
+  `@GabrielGGuerreiro`; fixes upstream #450, #757 and #772). Only the saved map is supported on this
+  model — the live map while cleaning is not available because the vacuum only uploads P-frames to the
+  live slot.
+
 ## 1.0.9 - 2026-12-01
 
 Testing the Roborock-without-the-local-network or Jonr P20 / Roidmi sdj60 pre-releases? Take
