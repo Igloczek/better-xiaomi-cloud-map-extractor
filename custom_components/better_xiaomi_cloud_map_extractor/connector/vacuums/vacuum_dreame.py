@@ -1,9 +1,11 @@
 import asyncio
 import base64
 import binascii
+import json
 import logging
+import time
 import zlib
-from typing import Self, Any
+from typing import Final, Self, Any
 
 from miio import DreameVacuum, DeviceException
 
@@ -31,6 +33,44 @@ class _RedactMapKey(logging.Filter):
 
 logging.getLogger(DreameMapDataParser.__module__).addFilter(_RedactMapKey())
 
+# AES IVs of models vacuum-map-parser-dreame does not know, from each model's Xiaomi Home plugin
+# (`global.Const.AES_IV`). They are the same for every vacuum of the model, like the parser's own table.
+EXTRA_IVS: Final[dict[str, str]] = {
+    # Upstream #450, #757, #772: Xiaomi Robot Vacuum-Mop 2C.
+    "dreame.vacuum.md1808": "OWJlY2QzZDM4MDc0",
+}
+
+# Models that announce each map upload only through the object-name property (siid 23, piid 3,
+# "<user id>/<device id>/<slot>,<key>", notify only, so it cannot be read with get_properties) and
+# answer no map request with the object name. The cloud keeps the property's history, newest first.
+# Slot 1 is the saved map as an I-frame; slot 0 holds P-frames, which the parser cannot draw.
+OBJECT_NAME_HISTORY_MODELS: Final = frozenset({"dreame.vacuum.md1808"})
+_OBJECT_NAME_PROPERTY = "23.3"
+_SAVED_MAP_SLOT = "1"
+_OBJECT_NAME_HISTORY_LIMIT = 10
+
+
+def has_known_iv(model: str) -> bool:
+    return model in DreameMapDataParser.IVs or model in EXTRA_IVS
+
+
+def saved_map_from_history(response: Any) -> tuple[str, str] | None:
+    """The newest saved map (slot 1) in an object-name history answer, as (map name, key)."""
+    entries = path_extractor(response, "result")
+    if not isinstance(entries, list):
+        return None
+    for entry in entries:
+        try:
+            values = json.loads(entry["value"])
+            object_name = values[0] if isinstance(values, list) else values
+            path, _, key = str(object_name).partition(",")
+        except (KeyError, TypeError, IndexError, ValueError):
+            continue
+        if key and path.rsplit("/", 1)[-1] == _SAVED_MAP_SLOT:
+            return _SAVED_MAP_SLOT, key
+    return None
+
+
 # A zlib stream starts with this CMF byte (deflate, 32 KiB window), whatever the compression level.
 _ZLIB_CMF = 0x78
 _AES_BLOCK = 16
@@ -40,7 +80,7 @@ def _looks_encrypted(raw_map: bytes) -> bool:
     """Whether a map the parser could not inflate is an AES ciphertext: whole AES blocks, not zlib.
 
     Upstream #450: dreame.vacuum.md1808 serves standard base64 of an AES-CBC ciphertext like the
-    models in `DreameMapDataParser.IVs`, but its IV is not published, so it reached zlib as is.
+    models in `DreameMapDataParser.IVs`; a model whose IV is in neither table reaches zlib as is.
     """
     try:
         decoded = base64.b64decode(raw_map.decode().replace("_", "/").replace("-", "+"), validate=False)
@@ -66,6 +106,10 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
             vacuum_config.texts,
             vacuum_config.model,
         )
+        extra_iv = EXTRA_IVS.get(vacuum_config.model)
+        if extra_iv is not None and vacuum_config.model not in DreameMapDataParser.IVs:
+            # The parser reads its IV table only in __init__ and keeps the IV in `_iv`.
+            self._dreame_map_data_parser._iv = extra_iv.encode("utf8")
         self._robot_stamp = 0
         self._enc_key = None
         self._dreame_vacuum = DreameVacuum(vacuum_config.host, vacuum_config.token, model=vacuum_config.model)
@@ -79,7 +123,7 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
 
     @property
     def map_archive_extension(self: Self) -> str:
-        if self.model in DreameMapDataParser.IVs:
+        if has_known_iv(self.model):
             return "enc.b64"
         return "b64"
 
@@ -93,7 +137,7 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
         try:
             decoded_map = self.map_data_parser.unpack_map(raw_map, enckey=self._enc_key)
         except (zlib.error, binascii.Error, ValueError) as err:
-            if self.model not in DreameMapDataParser.IVs and _looks_encrypted(raw_map):
+            if not has_known_iv(self.model) and _looks_encrypted(raw_map):
                 failure = EncryptedMapUnsupportedException(self.model)
                 _LOGGER.debug("%s", failure)  # the update failure and Repairs say it
                 raise failure from err
@@ -106,6 +150,8 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
             raise FailedMapParseException() from err
 
     async def get_map_name(self: Self) -> str | None:
+        if self.model in OBJECT_NAME_HISTORY_MODELS:
+            return await self._saved_map_name_from_history()
         if self.model in DreameMapDataParser.IVs:
             if self._robot_stamp != 0:
                 parameters = [{'piid': 2, 'value': f'{{"req_type":1,"frame_type":"I","time":{self._robot_stamp}}}'}]
@@ -141,6 +187,26 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
             except DeviceException as e:
                 _LOGGER.debug("Error while calling map_view: %s", e)
             return await super().get_map_name()
+
+    async def _saved_map_name_from_history(self: Self) -> str | None:
+        url = self._connector.get_api_url(self._server) + "/user/get_user_device_data"
+        params = {
+            "data": json.dumps({
+                "did": self._device_id,
+                "key": _OBJECT_NAME_PROPERTY,
+                "type": "prop",
+                "time_start": 0,
+                "time_end": int(time.time()),
+                "limit": _OBJECT_NAME_HISTORY_LIMIT,
+            }, separators=(",", ":"))
+        }
+        response = await self._connector.execute_api_call_encrypted(url, params)
+        saved_map = saved_map_from_history(response)
+        if saved_map is None:
+            _LOGGER.debug("No saved map in the %s object-name history", self.model)
+            return None
+        map_name, self._enc_key = saved_map
+        return map_name
 
     def additional_data(self: Self) -> dict[str, Any]:
         super_data = super().additional_data()

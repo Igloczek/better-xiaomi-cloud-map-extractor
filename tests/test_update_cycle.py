@@ -51,8 +51,10 @@ from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_T
 
 from .const import ENTRY_DATA, HOST, MAC, TOKEN
 from .fake_miio import FakeLanVacuum, lan_vacuum
-from .dreame_map import MD1808_ENCRYPTED_MAP, build_frame, plain_map
-from .fake_xiaomi import API, USER_ID, FakeResponse, FakeXiaomiCloud, bad_gateway, connection_timeout
+from .dreame_map import MD1808_IV, UNKNOWN_IV_ENCRYPTED_MAP, build_frame, encrypted_map, object_name_history, plain_map
+from .fake_xiaomi import (
+    API, USER_ID, FakeResponse, FakeXiaomiCloud, bad_gateway, connection_timeout, rc4_request_value,
+)
 from .ijai_map import DEVICE_ID, WIFI_SN, build_map, encrypt_map, map_key
 from .log_secrets import MAP_URL_QUERY, assert_no_secrets, leaked
 from .test_session_lifecycle import stored_session
@@ -166,8 +168,14 @@ VENDORS = [
     ),
 ]
 UNSUPPORTED = Vendor("unknown.vacuum.x1", "UNSUPPORTED", {}, {}, _opaque_map)
-# Upstream #450, #757, #772: the cloud serves the map encrypted, with a per-model IV nobody published.
-MD1808 = Vendor("dreame.vacuum.md1808", "DREAME", {}, {}, lambda _version: MD1808_ENCRYPTED_MAP.read_bytes())
+# Upstream #450: a Dreame model whose cloud map is encrypted with an IV in no table.
+UNKNOWN_IV = Vendor("dreame.vacuum.made-up", "DREAME", {}, {}, lambda _version: UNKNOWN_IV_ENCRYPTED_MAP.read_bytes())
+MD1808_MAP_KEY = "made-up-md1808-map-key"
+# Upstream #450, #757, #772: the md1808 map, encrypted with its plugin's IV and the key of its saved map.
+MD1808 = Vendor(
+    "dreame.vacuum.md1808", "DREAME", {}, {},
+    lambda version: encrypted_map(build_frame(map_id=version), MD1808_MAP_KEY, MD1808_IV),
+)
 
 
 class VacuumHome:
@@ -712,10 +720,11 @@ async def test_first_map_is_retried_while_docked(
 async def test_encrypted_dreame_map_says_it_cannot_be_decrypted(
     hass: HomeAssistant, setup_vacuum
 ) -> None:
-    """Upstream #450, #757, #772: a dreame.vacuum.md1808 map is AES-encrypted, and zlib's "incorrect
-    header check" reached the user as an unknown error. Setup is retried with a message that says the
-    map of this model cannot be decrypted, and after a few updates Repairs says so too."""
-    vacuum = setup_vacuum(MD1808)
+    """Upstream #450, #757, #772: an AES-encrypted Dreame map went into zlib, and "incorrect header
+    check" reached the user as an unknown error. For a model whose IV is in no table, setup is retried
+    with a message that says the map of this model cannot be decrypted, and after a few updates Repairs
+    says so too."""
+    vacuum = setup_vacuum(UNKNOWN_IV)
     vacuum.entry.add_to_hass(hass)
     with lan_vacuum(vacuum.home.lan):
         await hass.config_entries.async_setup(vacuum.entry.entry_id)
@@ -734,7 +743,25 @@ async def test_encrypted_dreame_map_says_it_cannot_be_decrypted(
     assert vacuum.entry.state is ConfigEntryState.SETUP_RETRY
     issue = ir.async_get(hass).async_get_issue(DOMAIN, f"map_encrypted_{vacuum.entry.entry_id}")
     assert issue is not None and not issue.is_fixable
-    assert issue.translation_placeholders["model"] == MD1808.model
+    assert issue.translation_placeholders["model"] == UNKNOWN_IV.model
+
+
+async def test_md1808_saved_map_is_downloaded_and_drawn(hass: HomeAssistant, setup_vacuum) -> None:
+    """Upstream #450, #757, #772: the md1808 map is found in the object-name history of property 23/3
+    (newest saved map, slot 1), downloaded under that object name and opened with its key."""
+    vacuum = setup_vacuum(MD1808)
+    vacuum.home.cloud.encrypted_api(
+        "/user/get_user_device_data",
+        object_name_history(("0", "made-up-p-frame-key"), ("1", MD1808_MAP_KEY), user_id=int(USER_ID),
+                            device_id=DEVICE_ID),
+    )
+    await vacuum.setup()
+
+    assert vacuum.entry.runtime_data.coordinator.data.map_data is not None
+    assert vacuum.home.downloads >= 1
+    requested = {json.loads(rc4_request_value(r, "data"))["obj_name"]
+                 for r in vacuum.home.cloud.calls(f"{API}/v2/home/get_interim_file_url")}
+    assert requested == {f"{USER_ID}/{DEVICE_ID}/1"}
 
 
 # --- secrets ---------------------------------------------------------------------------------------

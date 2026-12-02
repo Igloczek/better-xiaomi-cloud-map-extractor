@@ -214,6 +214,7 @@ listed below, it often works by picking its brand's format there.
   - `chuangmi.vacuum.hmi707` (IMILAB V1 Vacuum)
 - **Dreame** (`dreame.vacuum.*`):
   - `dreame.vacuum.mc1808` (Xiaomi Mi Mop / Xiaomi Mijia 1C)
+  - `dreame.vacuum.md1808` (Xiaomi Robot Vacuum-Mop 2C; the saved map, not the live one)
   - `dreame.vacuum.p2008` (Dreame F9)
   - `dreame.vacuum.p2009` (Dreame D9)
   - `dreame.vacuum.p2028` (Dreame Z10 Pro)
