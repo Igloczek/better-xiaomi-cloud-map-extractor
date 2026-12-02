@@ -39,6 +39,14 @@ Compared with the original [Xiaomi Cloud Map Extractor](https://github.com/Piotr
 
 Installs alongside the original and keeps your login, entity IDs and dashboards: [switching takes a minute](#coming-from-xiaomi-cloud-map-extractor).
 
+<a href="https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/releases">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/installs-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/media/installs-light.svg">
+    <img alt="Installs per release" src="docs/media/installs-light.svg">
+  </picture>
+</a>
+
 ## Features
 
 **A map that stays connected**
