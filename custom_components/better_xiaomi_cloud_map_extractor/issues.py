@@ -11,7 +11,7 @@
 - `map_saving_disabled`: an Ijai vacuum reports map saving off in the Xiaomi Home app, FAILURE_THRESHOLD
   map updates in a row. Only the app can fix it, so the issue just says so; the next good map clears it.
 - `map_encrypted`: the cloud serves the map of this model encrypted with a scheme the integration does
-  not know (Dreame md1808, upstream #450). Nothing the user changes fixes it, so the issue names the
+  not know (a Dreame model whose IV is in no table, upstream #450). Nothing the user changes fixes it, so the issue names the
   model and where support for it is tracked; the next good map clears it.
 - `vacuum_unreachable`: the vacuum has not answered on the local network for LAN_UNREACHABLE_UPDATES
   updates. Same fix as a refused token (IP address and token); it goes away once the vacuum answers,

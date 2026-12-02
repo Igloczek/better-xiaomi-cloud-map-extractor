@@ -19,9 +19,12 @@ from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad
 
 FIXTURES = Path(__file__).parent / "fixtures" / "dreame"
-# Upstream #450: what a dreame.vacuum.md1808 serves from the cloud, rebuilt from a made-up map with a
-# made-up key and IV (see fixtures/dreame/README.md).
-MD1808_ENCRYPTED_MAP = FIXTURES / "md1808_encrypted_map.b64.txt"
+# The shape of what an encrypted Dreame model serves from the cloud (upstream #450), rebuilt from a
+# made-up map with a made-up key and an IV no model uses (see fixtures/dreame/README.md).
+UNKNOWN_IV_ENCRYPTED_MAP = FIXTURES / "md1808_encrypted_map.b64.txt"
+# dreame.vacuum.md1808's IV, from its Xiaomi Home plugin (`global.Const.AES_IV`). Written out here, not
+# imported, so a typo in the integration's table fails the tests.
+MD1808_IV = "OWJlY2QzZDM4MDc0"
 
 I_FRAME = 73
 
@@ -51,3 +54,13 @@ def encrypted_map(frame: bytes, map_key: str, iv: str) -> bytes:
     """Encrypted upload: standard base64 of the AES-CBC encrypted zlib stream."""
     cipher = AES.new(aes_key(map_key), AES.MODE_CBC, iv=iv.encode())
     return base64.b64encode(cipher.encrypt(pad(zlib.compress(frame), AES.block_size)))
+
+
+def object_name_history(*uploads: tuple[str, str], user_id: int = 1, device_id: str = "100000001") -> dict:
+    """The cloud's answer to the history of property 23/3 (`/user/get_user_device_data`), newest first:
+    one entry per map upload, `(slot, key)`."""
+    return {"code": 0, "message": "ok", "result": [
+        {"did": device_id, "key": "23.3", "type": "prop", "time": 1_700_000_000 - index,
+         "value": json.dumps([f"{user_id}/{device_id}/{slot},{key}"])}
+        for index, (slot, key) in enumerate(uploads)
+    ]}

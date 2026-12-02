@@ -10,6 +10,10 @@
   scheme of the encrypted Dreame models: a per-map key that comes with the map name, and a
   per-model IV that is not published for md1808.
 
+  The md1808 IV has since been found in its Xiaomi Home plugin (`MD1808_IV` in `tests/dreame_map.py`)
+  and the map key in the cloud history of property 23/3 (FORK.md "Dreame md1808 maps"). The file now
+  stands for an encrypted map of a model whose IV is in no table (`UNKNOWN_IV_ENCRYPTED_MAP`).
+
   This file is a 40 x 30 empty I-frame (`tests/dreame_map.py`, `build_frame(width=40, height=30)`)
   encrypted the same way, with the made-up key `made-up-md1808-map-key` and the made-up IV
   `MadeUpMd1808IV00`:

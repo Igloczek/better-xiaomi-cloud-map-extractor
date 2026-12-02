@@ -2,7 +2,8 @@
 
 Maps are built by tests/dreame_map.py the way the vacuums upload them. Upstream #450, #757 and
 #772: a dreame.vacuum.md1808 serves an AES-encrypted map, which the integration fed straight into
-zlib ("incorrect header check", shown as an unknown error).
+zlib ("incorrect header check", shown as an unknown error). Its IV comes from its Xiaomi Home plugin
+and the key of its saved map from the cloud's object-name history.
 """
 
 from __future__ import annotations
@@ -27,18 +28,30 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     FailedMapParseException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
-from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_dreame import DreameCloudVacuum
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_dreame import (
+    DreameCloudVacuum,
+    saved_map_from_history,
+)
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
     XiaomiCloudConnector,
     XiaomiCloudDeviceInfo,
 )
 
 from .const import TOKEN
-from .dreame_map import MD1808_ENCRYPTED_MAP, build_frame, encrypted_map, plain_map
+from .dreame_map import (
+    MD1808_IV,
+    UNKNOWN_IV_ENCRYPTED_MAP,
+    build_frame,
+    encrypted_map,
+    object_name_history,
+    plain_map,
+)
 from .log_secrets import assert_no_secrets
 
 DEVICE_ID = "100000001"
 MD1808 = "dreame.vacuum.md1808"
+# A Dreame model whose IV is in no table: its encrypted map cannot be opened.
+UNKNOWN_IV_MODEL = "dreame.vacuum.made-up"
 ENCRYPTED_MODEL = "dreame.vacuum.r2209"
 MAP_KEY = "made-up-dreame-map-key"
 
@@ -71,10 +84,10 @@ def test_encrypted_map_with_its_key_is_drawn() -> None:
     assert data.image is not None
 
 
-def test_md1808_fixture_has_the_shape_of_the_reported_map() -> None:
-    """The fixture stands in for the map attached to upstream #450: standard base64, whole AES blocks,
-    no zlib header."""
-    text = MD1808_ENCRYPTED_MAP.read_bytes()
+def test_unknown_iv_fixture_has_the_shape_of_the_reported_map() -> None:
+    """The fixture has the shape of the map attached to upstream #450: standard base64, whole AES
+    blocks, no zlib header."""
+    text = UNKNOWN_IV_ENCRYPTED_MAP.read_bytes()
     raw = base64.b64decode(text, validate=True)
 
     assert b"\n" not in text and len(raw) % 16 == 0 and raw[0] != 0x78
@@ -82,18 +95,78 @@ def test_md1808_fixture_has_the_shape_of_the_reported_map() -> None:
         zlib.decompress(raw)
 
 
-def test_md1808_encrypted_map_says_it_cannot_be_decrypted(caplog: pytest.LogCaptureFixture) -> None:
-    """Upstream #450: "incorrect header check" became an unknown error. The failure now says the map is
+def test_encrypted_map_of_a_model_without_a_known_iv_says_it_cannot_be_decrypted(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Upstream #450: "incorrect header check" became an unknown error. The failure says the map is
     encrypted and names the model, and logs no map content."""
     caplog.set_level(logging.DEBUG)
 
     with pytest.raises(EncryptedMapUnsupportedException) as failure:
-        dreame(MD1808).decode_and_parse(MD1808_ENCRYPTED_MAP.read_bytes())
+        dreame(UNKNOWN_IV_MODEL).decode_and_parse(UNKNOWN_IV_ENCRYPTED_MAP.read_bytes())
 
-    assert failure.value.model == MD1808
-    assert MD1808 in str(failure.value) and "encrypted" in str(failure.value)
-    assert_no_secrets(caplog, {"map key": "made-up-md1808-map-key", "map": MD1808_ENCRYPTED_MAP.read_text()[:24]},
-                      str(failure.value))
+    assert failure.value.model == UNKNOWN_IV_MODEL
+    assert UNKNOWN_IV_MODEL in str(failure.value) and "encrypted" in str(failure.value)
+    assert_no_secrets(caplog, {"map key": "made-up-md1808-map-key",
+                               "map": UNKNOWN_IV_ENCRYPTED_MAP.read_text()[:24]}, str(failure.value))
+
+
+def test_md1808_map_with_its_key_is_drawn(caplog: pytest.LogCaptureFixture) -> None:
+    """Upstream #450, #757, #772: the md1808 map opens with the IV of its Xiaomi Home plugin and the key
+    that comes with its object name, and the key stays out of the log."""
+    caplog.set_level(logging.DEBUG)
+    raw = encrypted_map(build_frame(width=40, height=30), MAP_KEY, MD1808_IV)
+
+    data = dreame(MD1808, MAP_KEY).decode_and_parse(raw)
+
+    assert (data.image.dimensions.width, data.image.dimensions.height) == (40, 30)
+    assert_no_secrets(caplog, {"map key": MAP_KEY})
+
+
+def test_md1808_map_with_the_wrong_key_is_a_parse_failure() -> None:
+    """md1808 is no longer a model whose map cannot be decrypted: a key that does not open the map is a
+    map that could not be read, retried on the next update."""
+    raw = encrypted_map(build_frame(), MAP_KEY, MD1808_IV)
+
+    with pytest.raises(FailedMapParseException) as failure:
+        dreame(MD1808, "another-made-up-key").decode_and_parse(raw)
+
+    assert not isinstance(failure.value, EncryptedMapUnsupportedException)
+
+
+async def test_md1808_map_name_and_key_come_from_the_newest_saved_map() -> None:
+    """The md1808 answers no map request with its object name: the newest saved map (slot 1, an I-frame)
+    and its key come from the cloud's history of property 23/3, newest first. Slot 0 holds P-frames."""
+    vacuum = dreame(MD1808)
+    vacuum._connector.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
+    vacuum._connector.execute_api_call_encrypted = AsyncMock(return_value=object_name_history(
+        ("0", "made-up-p-frame-key"), ("1", MAP_KEY), ("1", "made-up-older-key"),
+    ))
+
+    assert await vacuum.get_map_name() == "1"
+    assert vacuum._enc_key == MAP_KEY
+
+    url, params = vacuum._connector.execute_api_call_encrypted.call_args.args
+    assert url == "https://de.api.io.mi.com/app/user/get_user_device_data"
+    request = json.loads(params["data"])
+    assert {k: request[k] for k in ("did", "key", "type")} == {"did": DEVICE_ID, "key": "23.3", "type": "prop"}
+    assert request["time_end"] > request["time_start"]
+
+
+NO_SAVED_MAP = {
+    "no answer": None,
+    "an error": {"code": -1, "message": "error"},
+    "empty history": object_name_history(),
+    "only P-frames": object_name_history(("0", "made-up-p-frame-key")),
+    "no key": {"result": [{"value": json.dumps(["1/100000001/1"])}]},
+    "not JSON": {"result": [{"value": "not json"}, {"time": 1}]},
+}
+
+
+@pytest.mark.parametrize("response", NO_SAVED_MAP.values(), ids=NO_SAVED_MAP.keys())
+def test_history_without_a_saved_map_gives_no_map_name(response: object) -> None:
+    """No usable saved map in the history: no map name, so the download is retried on the next update."""
+    assert saved_map_from_history(response) is None
 
 
 def test_encrypted_model_with_the_wrong_key_is_a_parse_failure() -> None:
