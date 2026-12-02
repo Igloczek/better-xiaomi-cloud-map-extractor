@@ -27,17 +27,29 @@ UNKNOWN_IV_ENCRYPTED_MAP = FIXTURES / "md1808_encrypted_map.b64.txt"
 MD1808_IV = "OWJlY2QzZDM4MDc0"
 
 I_FRAME = 73
+P_FRAME = 80
 
 
-def build_frame(map_id: int = 0, width: int = 2, height: int = 2) -> bytes:
-    """An I-frame of `width` x `height` empty pixels; `map_id` makes a different map."""
+def build_frame(
+    map_id: int = 0,
+    width: int = 2,
+    height: int = 2,
+    *,
+    frame_id: int = 0,
+    frame_type: int = I_FRAME,
+    vacuum_position: tuple[int, int, int] = (0, 0, 0),
+    charger_position: tuple[int, int, int] = (0, 0, 0),
+) -> bytes:
+    """A Dreame frame (I-frame by default); `map_id` makes a different map."""
     header = struct.pack(
         "<hhB3h3h5h",
-        map_id, 0, I_FRAME,
-        0, 0, 0,  # robot x, y, angle
-        0, 0, 0,  # charger x, y, angle
+        map_id, frame_id, frame_type,
+        *vacuum_position,
+        *charger_position,
         50, width, height, 0, 0,  # pixel size, width, height, left, top
     )
+    if frame_type == P_FRAME:
+        return header + json.dumps({}).encode()
     return header + bytes(width * height) + json.dumps({}).encode()
 
 
