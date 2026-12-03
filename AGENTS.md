@@ -22,6 +22,9 @@ Priorities, in order:
 
 When two pieces of work compete, the one higher on this list goes first. [`ROADMAP.md`](ROADMAP.md) is ranked by it.
 
+- **Answer as soon as the data allows, with no fixed waits.** Return results (such as `Force map update`, config-flow checks, and status updates) as soon as the cloud or map state is known — never pad with artificial delays or unnecessary work when the answer is already known.
+- **Don't rush user-facing craft.** Every config-flow screen, repair message, error text, and release note gets real care: clear, plain language, actionable, and never generic or sloppy.
+
 ## Chief of staff
 
 A standing pinned thread titled `Chief of staff` owns day-to-day delivery for this repository, backed by a daily scheduled sweep (`Chief of staff (daily sweep)`). It makes sure the job gets done; it does not do the job itself. It watches `master` CI after every push and release (never treating a red check as harmless) and delegates each fix, reviews and merges open pull requests, decides on feature and follow-up proposals, launches and steers `Build #N` threads (without waiting idly on silent reporters when a problem can already be investigated or proven locally), gets confirmed fixes shipped immediately instead of stalling for every other model, has pre-release beta feedback followed up, revives any failed triage runs, decides when a batch is ready and delegates the stable release (with user-friendly notes) to a release thread, then checks its result, has `ROADMAP.md` kept current and fixed issues closed with clear explanations by delegated threads, and settles completed threads.
