@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from aiohttp import ClientSession
+from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN
 from homeassistant.const import (
     CONF_HOST,
     CONF_TOKEN,
@@ -22,6 +24,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import discovery_flow
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -31,6 +34,7 @@ from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.config.image_config import ImageConfig, TrimConfig
 from vacuum_map_parser_base.config.size import Sizes, Size
 
+from .button import FORCE_UPDATE_KEY
 from .connector import XiaomiCloudMapExtractorConnector
 from .connector.model import XiaomiCloudMapExtractorConnectorConfiguration
 from .connector.xiaomi_cloud.connector import XiaomiCloudConnectorConfig
@@ -97,10 +101,35 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+@callback
+def _async_enable_force_update_button(
+    hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry
+) -> None:
+    """Re-enable the force_update button when it was only disabled or hidden by the integration."""
+    device_id = entry.data.get(CONF_DEVICE_ID)
+    if not device_id:
+        return
+    expected_unique_id = f"{device_id}_{BUTTON_DOMAIN}_{FORCE_UPDATE_KEY}"
+    registry = er.async_get(hass)
+    for entity_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity_entry.domain != BUTTON_DOMAIN or entity_entry.unique_id != expected_unique_id:
+            continue
+        if entity_entry.disabled_by is er.RegistryEntryDisabler.USER:
+            continue
+        updates: dict[str, Any] = {}
+        if entity_entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+            updates["disabled_by"] = None
+        if entity_entry.hidden_by is er.RegistryEntryHider.INTEGRATION:
+            updates["hidden_by"] = None
+        if updates:
+            registry.async_update_entity(entity_entry.entity_id, **updates)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> bool:
     async_fill_unique_id(hass, entry)
     async_check_original_yaml(hass, entry)
     await async_adopt_original_entities(hass, entry)
+    _async_enable_force_update_button(hass, entry)
     async_warn_unknown_format(hass, entry)
     async_check_format_upgrade(hass, entry)
     xcme_configuration = to_configuration(entry)

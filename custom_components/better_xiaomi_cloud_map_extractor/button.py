@@ -19,6 +19,9 @@ from .entity import XiaomiCloudMapExtractorEntity
 from .types import XiaomiCloudMapExtractorConfigEntry
 
 
+FORCE_UPDATE_KEY = "force_update"
+
+
 @dataclass(frozen=True, kw_only=True)
 class XiaomiCloudMapExtractorButtonEntityDescription(ButtonEntityDescription):
     press_fn: Callable[[XiaomiCloudMapExtractorDataUpdateCoordinator], Coroutine[Any, Any, None]]
@@ -26,13 +29,13 @@ class XiaomiCloudMapExtractorButtonEntityDescription(ButtonEntityDescription):
 
 BUTTON_TYPES: tuple[XiaomiCloudMapExtractorButtonEntityDescription, ...] = (
     XiaomiCloudMapExtractorButtonEntityDescription(
-        key="force_update",
-        translation_key="force_update",
+        key=FORCE_UPDATE_KEY,
+        translation_key=FORCE_UPDATE_KEY,
         press_fn=lambda coordinator: coordinator.force_update_data(),
         device_class=ButtonDeviceClass.UPDATE,
         entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        entity_registry_visible_default=False,
+        entity_registry_enabled_default=True,
+        entity_registry_visible_default=True,
     ),
 )
 
