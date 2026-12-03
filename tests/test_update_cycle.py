@@ -22,6 +22,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -811,7 +812,10 @@ async def test_failed_updates_show_no_secrets(
     with patch.object(Backoff, "sleep", AsyncMock()):  # Roborock retries the map name off the LAN
         await vacuum.cycles(freezer, 3, failing=None)
         with lan_vacuum(vacuum.home.lan):
-            await vacuum.entry.runtime_data.coordinator.force_update_data()
+            try:
+                await vacuum.entry.runtime_data.coordinator.force_update_data()
+            except HomeAssistantError as err:
+                vacuum.failure_messages.append(str(err))
             await hass.async_block_till_done()
 
     if failure == "cloud API timeout":

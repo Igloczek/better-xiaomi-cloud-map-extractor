@@ -950,6 +950,9 @@
     },
     "vacuum_token_refused": {
       "message": "The vacuum refused the stored token. If this continues, Settings → Repairs offers to update it."
+    },
+    "force_update_failed": {
+      "message": "Failed to update the map: {error}"
     }
   }
 }
