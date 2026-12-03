@@ -3,6 +3,7 @@ import base64
 import contextlib
 import json
 import logging
+import time
 import zlib
 from collections.abc import Hashable
 from typing import Self, Any
@@ -69,6 +70,7 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         self._live_path: list[dict[str, Any]] = []
         self._live_position: dict[str, Any] | None = None
         self._logged_room_key_rules: set[str] = set()
+        self._last_room_key_rule: str | None = None
 
     @property
     def _model_key(self: Self) -> str:
@@ -129,7 +131,7 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
     def map_data_parser(self) -> XiaomiMapDataParser:
         return self._xiaomi_map_data_parser
 
-    async def get_map(self: Self) -> tuple[MapData, bytes]:
+    async def _prepare_get_map(self: Self) -> None:
         self._state = await self._read_state()
         layout = self._layout
         self._object_paths = {
@@ -138,7 +140,19 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
             if prop and (path := object_path(self._state.get(prop))) is not None
         }
         self._live_path, self._live_position = await self._read_live_data(self._state)
-        return await super().get_map()
+
+    def _parse_cache_extra(self: Self) -> bytes:
+        # Live position and trajectory are overlaid onto the parsed map payload by with_live_data().
+        return json.dumps((self._live_path, self._live_position), sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+    def _log_room_key_rule(self: Self, rule: str | None) -> None:
+        # Once per rule and vacuum, counted only when the line is really written.
+        if rule and rule not in self._logged_room_key_rules and _LOGGER.isEnabledFor(logging.DEBUG):
+            self._logged_room_key_rules.add(rule)
+            _LOGGER.debug(ROOM_KEY_LOG[rule], self.model)
+
+    def _on_map_cache_hit(self: Self) -> None:
+        self._log_room_key_rule(self._last_room_key_rule)
 
     async def get_map_name(self: Self) -> str:
         state = self._state if self._state is not None else await self._read_state()
@@ -251,8 +265,14 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         """
         path = self._object_paths.get(map_name) if map_name is not None else None
         if path is not None and path != self._account_path(map_name):
+            t0 = time.perf_counter()
             url = await self.get_fallback_map_url(map_name, obj_name=path)
+            t1 = time.perf_counter()
             raw = await self._connector.get_raw_map_data(url) if url is not None else None
+            t2 = time.perf_counter()
+            if self._active_timings is not None:
+                self._active_timings.url_ms += (t1 - t0) * 1000
+                self._active_timings.download_ms += (t2 - t1) * 1000
             if raw is not None:
                 return raw
             _LOGGER.debug("Nothing at the object path the vacuum reported, trying the account's")
@@ -283,10 +303,8 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
                     raise
             if isinstance(payload, dict):
                 rule = room_key_rule(payload, self.model)
-                # Once per rule and vacuum, counted only when the line is really written.
-                if rule and rule not in self._logged_room_key_rules and _LOGGER.isEnabledFor(logging.DEBUG):
-                    self._logged_room_key_rules.add(rule)
-                    _LOGGER.debug(ROOM_KEY_LOG[rule], self.model)
+                self._last_room_key_rule = rule
+                self._log_room_key_rule(rule)
                 payload = with_unique_room_ids(payload, self.model)
                 payload = with_live_data(payload, self._live_path, self._live_position)
             return self.map_data_parser.parse(payload)

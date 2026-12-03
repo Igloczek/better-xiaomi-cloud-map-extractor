@@ -333,6 +333,9 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
                 return fitted
         return self.map_data_parser
 
+    def _parse_cache_extra(self: Self) -> bytes:
+        return self._wifi_info_sn.encode("utf-8") if self._wifi_info_sn else b""
+
     def additional_data(self: Self) -> dict[str, Any]:
         super_data = super().additional_data()
         if self._wifi_info_sn is None:
