@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.13 - 2026-12-03
+
+### Fixed
+
+- Unchanged map updates (including **Force map update**) now skip re-parsing and re-rendering the
+  map image when the downloaded map has not changed — and skip the cloud download altogether on
+  Dreame `dreame.vacuum.md1808` when cloud history reports the same map upload — making manual
+  refreshes faster while still verifying the map is current and reporting any failure.
+- Added per-step timing lines (`name`, `url`, `download`, `parse`, `render`, `total`) to debug logs
+  to help diagnose slow map refreshes without logging any tokens, URLs, or keys.
+
 ## 1.0.12 - 2026-12-03
 
 ### Fixed
