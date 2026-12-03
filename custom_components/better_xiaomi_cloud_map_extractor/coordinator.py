@@ -7,11 +7,14 @@ from miio import DeviceException
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .connector import XiaomiCloudMapExtractorConnector
-from .connector.model import XiaomiCloudMapExtractorData
+from .connector.model import (
+    XiaomiCloudMapExtractorConnectorStatus,
+    XiaomiCloudMapExtractorData,
+)
 from .connector.utils.exceptions import (
     XiaomiCloudMapExtractorException,
     FailedLoginException,
@@ -77,6 +80,14 @@ def update_failure_key(err: Exception) -> str:
     return "unexpected_error"
 
 
+_STATUS_FAILURE_KEYS: dict[XiaomiCloudMapExtractorConnectorStatus, str] = {
+    XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD: "map_download_failed",
+    XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_PARSING: "map_parse_failed",
+    XiaomiCloudMapExtractorConnectorStatus.MAP_SAVING_DISABLED: "map_saving_disabled",
+    XiaomiCloudMapExtractorConnectorStatus.MAP_ENCRYPTED: "map_encrypted",
+}
+
+
 class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiCloudMapExtractorData]):
 
     def __init__(
@@ -125,7 +136,30 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
 
     async def force_update_data(self) -> None:
         self.connector.force_refresh()
-        await self.async_request_refresh()
+        await self.async_refresh()
+        if not self.last_update_success:
+            err = self.last_exception
+            if (
+                isinstance(err, HomeAssistantError)
+                and err.translation_domain == DOMAIN
+                and err.translation_key
+            ):
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key=err.translation_key,
+                    translation_placeholders=err.translation_placeholders,
+                ) from err
+            detail = str(err) if err is not None else ""
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="force_update_failed",
+                translation_placeholders={"error": detail or "unknown error"},
+            ) from err
+        if self.data is not None and (status_key := _STATUS_FAILURE_KEYS.get(self.data.status)):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key=status_key,
+            )
 
     async def set_auto_updating(self, updating: bool) -> None:
         self.connector.set_auto_updating(updating)
