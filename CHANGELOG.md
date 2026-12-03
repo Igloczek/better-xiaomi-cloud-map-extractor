@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.11 - 2026-12-03
+
+Testing the Roborock-without-the-local-network or Jonr P20 / Roidmi sdj60 pre-releases? Take
+`v1.1.0-beta.2` or `v1.1.0-beta.3` instead of the `v1.0.11` betas: they contain everything in this release.
+
+### Fixed
+
+- The Force map update button is now enabled automatically, so the map card's refresh button works
+  without extra setup. Existing installations where it was disabled by default are re-enabled
+  automatically; if you disabled it yourself, it stays off.
+
 ## 1.0.10 - 2026-12-02
 
 Testing the Roborock-without-the-local-network or Jonr P20 / Roidmi sdj60 pre-releases? Take
