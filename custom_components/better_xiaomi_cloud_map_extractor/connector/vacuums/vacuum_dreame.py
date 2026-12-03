@@ -1,10 +1,12 @@
 import asyncio
 import base64
 import binascii
+import hashlib
 import json
 import logging
 import time
 import zlib
+from collections.abc import Hashable
 from typing import Final, Self, Any
 
 from miio import DreameVacuum, DeviceException
@@ -207,6 +209,16 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
             return None
         map_name, self._enc_key = saved_map
         return map_name
+
+    def _download_cache_key(self: Self, map_name: str | None) -> Hashable | None:
+        # Each upload on OBJECT_NAME_HISTORY_MODELS (md1808) writes a new enc_key to property 23.3
+        # history, so an unchanged (slot, enc_key) proves the cloud file has not changed.
+        if self.model in OBJECT_NAME_HISTORY_MODELS and map_name is not None and self._enc_key:
+            return (map_name, hashlib.sha256(self._enc_key.encode("utf-8")).digest())
+        return None
+
+    def _parse_cache_extra(self: Self) -> bytes:
+        return self._enc_key.encode("utf-8") if self._enc_key else b""
 
     def additional_data(self: Self) -> dict[str, Any]:
         super_data = super().additional_data()

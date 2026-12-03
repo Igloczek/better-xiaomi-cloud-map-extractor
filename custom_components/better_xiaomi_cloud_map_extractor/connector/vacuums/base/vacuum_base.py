@@ -1,7 +1,10 @@
 import asyncio
+import hashlib
 import logging
+import time
 from abc import ABC, abstractmethod
 from collections.abc import Hashable
+from dataclasses import dataclass
 from typing import Self, Any
 
 from vacuum_map_parser_base.config.color import ColorsPalette
@@ -17,6 +20,22 @@ from ...utils.exceptions import FailedMapDownloadException, FailedMapParseExcept
 from ...xiaomi_cloud.connector import XiaomiCloudConnector
 
 _LOGGER = logging.getLogger(__name__)
+
+
+@dataclass
+class MapUpdateTimings:
+    """Per-step timings (ms) and cache-skip flags for one map update."""
+
+    name_ms: float = 0.0
+    url_ms: float = 0.0
+    download_ms: float = 0.0
+    parse_ms: float = 0.0
+    render_ms: float = 0.0
+    total_ms: float = 0.0
+    unchanged: bool = False
+    skipped_download: bool = False
+    skipped_parse: bool = False
+    skipped_render: bool = False
 
 
 class BaseXiaomiCloudVacuum(ABC):
@@ -45,6 +64,12 @@ class BaseXiaomiCloudVacuum(ABC):
         self._image_config = vacuum_config.image_config
         self._sizes = vacuum_config.sizes
         self._texts = vacuum_config.texts
+        self.last_timings: MapUpdateTimings | None = None
+        self._active_timings: MapUpdateTimings | None = None
+        self._last_download_key: Hashable | None = None
+        self._last_parse_key: bytes | None = None
+        self._last_map_data: MapData | None = None
+        self._last_raw_map_data: bytes | None = None
 
     @staticmethod
     @abstractmethod
@@ -98,30 +123,109 @@ class BaseXiaomiCloudVacuum(ABC):
     async def get_map_name(self: Self) -> str | None:
         return "0"
 
+    async def _prepare_get_map(self: Self) -> None:
+        """Vendor hook called before get_map_name (e.g. reading MIoT state and live pose/path)."""
+        return None
+
+    def _download_cache_key(self: Self, map_name: str | None) -> Hashable | None:
+        """A key that provably identifies the cloud object version without downloading it, or None."""
+        return None
+
+    def _parse_cache_extra(self: Self) -> bytes:
+        """Extra inputs outside raw_map_data that affect decode_and_parse."""
+        return b""
+
+    def _parse_cache_key(self: Self, raw_map_data: bytes) -> bytes:
+        digest = hashlib.sha256(raw_map_data)
+        extra = self._parse_cache_extra()
+        if extra:
+            digest.update(b"\x00")
+            digest.update(extra)
+        return digest.digest()
+
+    def _on_map_cache_hit(self: Self) -> None:
+        """Vendor hook called when get_map returns a cached MapData."""
+        return None
+
     async def get_map(self: Self) -> tuple[MapData, bytes]:
-        _LOGGER.debug("Getting map name...")
-        map_name = await self.get_map_name()
-        _LOGGER.debug("Got map name: \"%s\".", map_name)
-        _LOGGER.debug("Downloading map...")
-        raw_map_data = await self.get_raw_map_data(map_name)
-        if raw_map_data is None:
-            _LOGGER.error("FailedMapDownloadException")
-            raise FailedMapDownloadException()
-        _LOGGER.debug("Downloaded raw map: \"%d\".", len(raw_map_data))
-        _LOGGER.debug("Parsing map...")
-        map_data = await asyncio.to_thread(self.decode_and_parse, raw_map_data)
-        if map_data is None or map_data.image is None:
-            _LOGGER.debug("The %s map parsed to nothing", self.model)
-            raise FailedMapParseException()
-        _LOGGER.debug("Parsed map: (%d x %d)", map_data.image.dimensions.height, map_data.image.dimensions.width)
-        map_data.map_name = map_name
-        return map_data, raw_map_data
+        timings = MapUpdateTimings()
+        self._active_timings = timings
+        total_start = time.perf_counter()
+        try:
+            name_start = time.perf_counter()
+            await self._prepare_get_map()
+            _LOGGER.debug("Getting map name...")
+            map_name = await self.get_map_name()
+            timings.name_ms = max(
+                0.0,
+                (time.perf_counter() - name_start) * 1000 - timings.url_ms - timings.download_ms,
+            )
+            _LOGGER.debug("Got map name: \"%s\".", map_name)
+
+            download_key = self._download_cache_key(map_name)
+            if (
+                download_key is not None
+                and download_key == self._last_download_key
+                and self._last_map_data is not None
+                and self._last_raw_map_data is not None
+            ):
+                _LOGGER.debug("Map object unchanged, skipping download and parse.")
+                timings.unchanged = True
+                timings.skipped_download = True
+                timings.skipped_parse = True
+                self._last_map_data.map_name = map_name
+                self._on_map_cache_hit()
+                return self._last_map_data, self._last_raw_map_data
+
+            _LOGGER.debug("Downloading map...")
+            raw_map_data = await self.get_raw_map_data(map_name)
+            if raw_map_data is None:
+                _LOGGER.error("FailedMapDownloadException")
+                raise FailedMapDownloadException()
+            _LOGGER.debug("Downloaded raw map: \"%d\".", len(raw_map_data))
+
+            parse_key = self._parse_cache_key(raw_map_data)
+            if parse_key == self._last_parse_key and self._last_map_data is not None:
+                _LOGGER.debug("Raw map unchanged, skipping parse.")
+                timings.unchanged = True
+                timings.skipped_parse = True
+                self._last_map_data.map_name = map_name
+                self._last_raw_map_data = raw_map_data
+                self._last_download_key = download_key
+                self._on_map_cache_hit()
+                return self._last_map_data, raw_map_data
+
+            _LOGGER.debug("Parsing map...")
+            parse_start = time.perf_counter()
+            map_data = await asyncio.to_thread(self.decode_and_parse, raw_map_data)
+            timings.parse_ms = (time.perf_counter() - parse_start) * 1000
+            if map_data is None or map_data.image is None:
+                _LOGGER.debug("The %s map parsed to nothing", self.model)
+                raise FailedMapParseException()
+            _LOGGER.debug("Parsed map: (%d x %d)", map_data.image.dimensions.height, map_data.image.dimensions.width)
+            map_data.map_name = map_name
+            self._last_map_data = map_data
+            self._last_raw_map_data = raw_map_data
+            self._last_parse_key = parse_key
+            self._last_download_key = download_key
+            return map_data, raw_map_data
+        finally:
+            timings.total_ms = (time.perf_counter() - total_start) * 1000
+            self.last_timings = timings
+            self._active_timings = None
 
     async def get_raw_map_data(self: Self, map_name: str | None) -> bytes | None:
         if map_name is None:
             return None
+        t0 = time.perf_counter()
         map_url = await self.get_map_url(map_name)
-        return await self._connector.get_raw_map_data(map_url)
+        t1 = time.perf_counter()
+        raw = await self._connector.get_raw_map_data(map_url)
+        t2 = time.perf_counter()
+        if self._active_timings is not None:
+            self._active_timings.url_ms += (t1 - t0) * 1000
+            self._active_timings.download_ms += (t2 - t1) * 1000
+        return raw
 
     def additional_data(self: Self) -> dict[str, Any]:
         return {}

@@ -7,6 +7,7 @@ import asyncio
 import dataclasses
 import hashlib
 import logging
+import time
 from collections.abc import Callable, Hashable
 from datetime import datetime, timedelta
 from typing import Self
@@ -34,7 +35,7 @@ from .utils.exceptions import (
     EncryptedMapUnsupportedException,
 )
 from .vacuums.base.model import VacuumConfig, VacuumApi
-from .vacuums.base.vacuum_base import BaseXiaomiCloudVacuum
+from .vacuums.base.vacuum_base import BaseXiaomiCloudVacuum, MapUpdateTimings
 from .vacuums.vacuum_unsupported import UnsupportedCloudVacuum
 from .xiaomi_cloud.connector import (
     XiaomiCloudDeviceInfo,
@@ -128,14 +129,51 @@ class XiaomiCloudMapExtractorConnector:
             await self._initialize()
             _LOGGER.debug("Initialized.")
 
+        total_start = time.perf_counter()
         _LOGGER.debug("Downloading map...")
         map_data, map_raw_data = await self._vacuum_connector.get_map()
         _LOGGER.debug("Downloaded map.")
         if map_data is None:
             raise FailedMapDownloadException()
+
+        timings = getattr(self._vacuum_connector, "last_timings", None)
+        reused_image = (
+            map_data is self._map_cache.map_data
+            and self._map_cache.map_image is not None
+        )
+        if reused_image:
+            render_ms = 0.0
+            if isinstance(timings, MapUpdateTimings):
+                timings.skipped_render = True
+        else:
+            render_start = time.perf_counter()
+            self._map_cache.map_image = await asyncio.to_thread(to_image, map_data)
+            render_ms = (time.perf_counter() - render_start) * 1000
+
         self._map_cache.map_data = map_data
-        self._map_cache.map_image = await asyncio.to_thread(to_image, map_data)
         self._map_cache.map_data_raw = map_raw_data
+        total_ms = (time.perf_counter() - total_start) * 1000
+
+        if isinstance(timings, MapUpdateTimings):
+            timings.render_ms = render_ms
+            timings.total_ms = total_ms
+            if timings.skipped_download:
+                skipped = "download+parse+render" if reused_image else "download+parse"
+            elif timings.skipped_parse:
+                skipped = "parse+render" if reused_image else "parse"
+            else:
+                skipped = "none"
+            _LOGGER.debug(
+                "Map update timings (unchanged=%s, skipped=%s): name=%.1fms url=%.1fms download=%.1fms parse=%.1fms render=%.1fms total=%.1fms",
+                timings.unchanged,
+                skipped,
+                timings.name_ms,
+                timings.url_ms,
+                timings.download_ms,
+                timings.parse_ms,
+                timings.render_ms,
+                timings.total_ms,
+            )
 
     async def _initialize(self: Self) -> None:
         _LOGGER.debug("Retrieving device info, server: %s", self._config.server)
