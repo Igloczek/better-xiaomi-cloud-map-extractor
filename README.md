@@ -70,9 +70,10 @@ Installs alongside the original and keeps your login, entity IDs and dashboards:
 
 **Your map, your way**
 
-- **Live map & optional entities.** Creates a ready-to-use **Live map** image entity out of the box.
-  Extra entities — a camera, robot and charger coordinates, current room, no-go and no-mop areas, a
-  manual refresh button, and an auto-update switch — are available whenever you want to enable them.
+- **Live map & optional entities.** Creates a ready-to-use **Live map** image entity and a **Force
+  map update** button out of the box. Extra entities — a camera, robot and charger coordinates,
+  current room, no-go and no-mop areas, and an auto-update switch — are available whenever you want
+  to enable them.
 - **Full visual customisation.** Change room and obstacle colours, choose which elements to draw,
   adjust icon sizes, rotate or trim the map right from **Configure**.
 - **Fit to the explored area (Ijai & Xiaomi S10/S12/S20).** Crops tiny 800×800 floor plans to the

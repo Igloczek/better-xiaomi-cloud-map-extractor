@@ -92,7 +92,8 @@ async def test_import_keeps_settings_session_and_entity_ids(
             entry.entry_id,
             f"{shape.device_id}_{domain}_{key}",
         )
-        assert (moved.disabled_by is None) == ((domain, key) in ENABLED), moved.entity_id
+        expected_enabled = (domain, key) in ENABLED or (domain, key) == ("button", "force_update")
+        assert (moved.disabled_by is None) == expected_enabled, moved.entity_id
     assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == len(ALPHA24_ENTITIES) == 26
     assert er.async_entries_for_config_entry(registry, original.entry_id) == []
     assert hass.states.get("image.living_room_vacuum_live_map") is not None
@@ -216,9 +217,15 @@ async def test_import_while_the_original_is_installed_and_loaded(
         for entity_id, old in before.items():
             new = moved[entity_id]
             assert (new.platform, new.unique_id) == (DOMAIN, old.unique_id)
-            # Everything the user set stays, including which entities are enabled.
+            # Everything the user set stays; integration-disabled force_update is enabled by default here.
+            expected_disabled = (
+                None
+                if entity_id == "button.living_room_vacuum_force_update"
+                and old.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+                else old.disabled_by
+            )
             assert (new.disabled_by, new.name, new.icon, new.device_id) == (
-                old.disabled_by, old.name, old.icon, old.device_id,
+                expected_disabled, old.name, old.icon, old.device_id,
             ), entity_id
             # Loading adds this integration's own suggestions next to the user's options.
             for options_domain, options in old.options.items():
