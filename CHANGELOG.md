@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.12 - 2026-12-03
+
+### Fixed
+
+- Force map update now waits for the map download and reports when it fails.
+
 ## 1.0.11 - 2026-12-03
 
 Testing the Roborock-without-the-local-network or Jonr P20 / Roidmi sdj60 pre-releases? Take
