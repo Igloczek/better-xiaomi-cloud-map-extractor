@@ -5,6 +5,7 @@ from __future__ import annotations
 from importlib.machinery import SourceFileLoader
 import importlib.util
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -32,8 +33,12 @@ INTEGRATION = verify.INTEGRATION
         INTEGRATION + "const.py",
         INTEGRATION + "manifest.json",
         INTEGRATION + "translations/en.json",
-        # No test names these modules, so --changed cannot know which tests cover them.
+        # Tests reach integration modules through Home Assistant setup, rarely by name.
+        INTEGRATION + "options_flow.py",
+        INTEGRATION + "flow/login.py",
+        INTEGRATION + "migration.py",
         INTEGRATION + "connector/xiaomi_cloud/login_credentials.py",
+        INTEGRATION + "connector/vacuums/__init__.py",
         "scripts/some_new_tool.py",
     ],
 )
@@ -46,9 +51,6 @@ def test_core_and_unmapped_files_need_the_full_suite(path: str) -> None:
     [
         ("tests/test_config_flow.py", "tests/test_config_flow.py"),
         ("tests/test_verify_script.py", "tests/test_verify_script.py"),
-        (INTEGRATION + "options_flow.py", "tests/test_options_flow.py"),
-        (INTEGRATION + "connector/vacuums/vacuum_ijai.py", "tests/test_vacuum_ijai.py"),
-        (INTEGRATION + "connector/cloud_session.py", "tests/test_cloud_session.py"),
         ("scripts/agent-report/core.py", "tests/test_agent_report.py"),
         (".agents/skills/report-problem/SKILL.md", "tests/test_agent_report.py"),
         ("scripts/update_installs_chart.py", "tests/test_installs_chart.py"),
@@ -66,7 +68,28 @@ def test_docs_and_deleted_tests_run_no_tests(path: str) -> None:
     assert verify.related_tests(path) == set()
 
 
-def test_a_package_change_covers_tests_of_its_submodules() -> None:
-    tests = verify.related_tests(INTEGRATION + "connector/vacuums/__init__.py")
-    assert tests is not None
-    assert "tests/test_vacuum_ijai.py" in tests
+def test_changed_files_include_renames_untracked_and_spaced_paths(tmp_path: Path, monkeypatch) -> None:
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q", "-b", "master")
+    git("config", "user.email", "verify@example.invalid")
+    git("config", "user.name", "verify")
+    (tmp_path / "old_name.py").write_text("x = 1\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    git("mv", "old_name.py", "new_name.py")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test new.py").write_text("")
+    monkeypatch.setattr(verify, "ROOT", tmp_path)
+    monkeypatch.setattr(verify, "BASE_REF", "HEAD")
+
+    assert verify.changed_files() == ["new_name.py", "old_name.py", "tests/test new.py"]
+
+
+def test_changed_files_is_unknown_without_the_base(tmp_path: Path, monkeypatch) -> None:
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    monkeypatch.setattr(verify, "ROOT", tmp_path)
+    monkeypatch.setattr(verify, "BASE_REF", "origin/master")
+
+    assert verify.changed_files() is None

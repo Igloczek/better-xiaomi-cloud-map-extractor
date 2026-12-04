@@ -5,14 +5,14 @@
     scripts/verify --full     ruff check . and the whole pytest suite (what CI runs)
     scripts/verify --changed  ruff check . and only the tests related to files changed
                               against origin/master (committed, staged, unstaged and
-                              untracked); falls back to the full suite when a core file
-                              changes or a changed module has no mapped test
+                              untracked); any change to the integration, the test
+                              helpers or the tooling runs the full suite
 
 Tools come from .venv/bin when it exists (see AGENTS.md "Local checks"), else from PATH
 (CI). Extra arguments after "--" go to pytest. VERIFY_WORKERS overrides the xdist worker
 count ("0" runs serially); VERIFY_BASE overrides the base ref (for a stacked branch). On
 Linux, pytest's temporary files go to a private directory under /dev/shm that is removed
-afterwards.
+afterwards, also on SIGINT/SIGTERM (VERIFY_SHM=0 keeps the caller's TMPDIR).
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ import argparse
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -29,19 +30,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INTEGRATION = "custom_components/better_xiaomi_cloud_map_extractor/"
-PACKAGE = "better_xiaomi_cloud_map_extractor."
 BASE_REF = os.environ.get("VERIFY_BASE", "origin/master")
 
-# A change to any of these can affect every test: run the full suite.
+# A change to any of these can affect every test: run the full suite. Everything under
+# INTEGRATION does too: most tests reach a module only through Home Assistant setup and
+# config flows, never by name, so no file-name mapping can tell which tests cover it.
 CORE_FILES = {
     "pyproject.toml",
     "requirements_test.txt",
     ".python-version",
     "scripts/verify",
     ".github/workflows/tests.yml",
-    INTEGRATION + "__init__.py",
-    INTEGRATION + "const.py",
-    INTEGRATION + "manifest.json",
 }
 # Selections smaller than this (bytes of test source) run serially: starting xdist
 # workers costs more than it saves for one or two small files.
@@ -49,8 +48,20 @@ PARALLEL_MIN_BYTES = 40_000
 
 
 def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
+    """Run a tool; SIGINT/SIGTERM are passed on to it and waited for, so cleanup runs."""
     print("+ " + " ".join(cmd), flush=True)
-    return subprocess.call(cmd, cwd=ROOT, env=env)
+    proc = subprocess.Popen(cmd, cwd=ROOT, env=env)
+
+    def forward(signum: int, _frame: object) -> None:
+        proc.send_signal(signum)
+
+    previous = {signum: signal.signal(signum, forward) for signum in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        status = proc.wait()
+    finally:
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+    return 128 - status if status < 0 else status  # killed by a signal: shell convention
 
 
 def tool(name: str) -> str:
@@ -75,10 +86,13 @@ def changed_files() -> list[str] | None:
     """Files changed against the merge base with origin/master, or None if unknown."""
     try:
         base = git("merge-base", BASE_REF, "HEAD").strip()
-        files = set(git("diff", "--name-only", base).split())  # committed + working tree
-        files |= set(git("ls-files", "--others", "--exclude-standard").split())
+        # Committed and working-tree changes; without rename detection a renamed file
+        # lists both its old and new path.
+        files = set(git("diff", "-z", "--no-renames", "--name-only", base).split("\0"))
+        files |= set(git("ls-files", "-z", "--others", "--exclude-standard").split("\0"))
     except subprocess.CalledProcessError:
         return None
+    files.discard("")
     return sorted(files)
 
 
@@ -99,22 +113,13 @@ def tests_mentioning(patterns: list[str]) -> set[str]:
 
 def related_tests(path: str) -> set[str] | None:
     """Test files for one changed file; None means run the full suite."""
-    if path in CORE_FILES:
+    if path in CORE_FILES or path.startswith(INTEGRATION):
         return None
     if path.startswith("tests/"):
         name = path.removeprefix("tests/")
         if re.fullmatch(r"test_[^/]+\.py", name):
             return {path} if (ROOT / path).exists() else set()
         return None  # conftest, fakes, helpers and fixtures are shared by many tests
-    if path.startswith(INTEGRATION):
-        if not path.endswith(".py"):
-            return None  # translations, icons and other data are read by the whole setup
-        module = path.removeprefix(INTEGRATION).removesuffix(".py").removesuffix("/__init__")
-        dotted = module.replace("/", ".")
-        stem = dotted.rsplit(".", 1)[-1]
-        # Tests that import or patch the module by its dotted path, or are named after it.
-        tests = tests_mentioning([re.escape(PACKAGE + dotted) + r"\b", rf"^test_{re.escape(stem)}\.py$"])
-        return tests or None  # an unmapped module could be covered anywhere
     # Scripts, docs and workflows: tests that open the file or its directory by name
     # (scripts/agent-report/core.py, CHANGELOG.md, .agents/skills/report-problem/SKILL.md).
     file = Path(path)
@@ -156,7 +161,8 @@ def pytest(tests: list[str] | None, extra: list[str]) -> int:
     env = dict(os.environ)
     shm = Path("/dev/shm")  # noqa: S108 - only the parent of a private mkdtemp directory
     tmp = None
-    if sys.platform == "linux" and shm.is_dir() and os.access(shm, os.W_OK):
+    use_shm = os.environ.get("VERIFY_SHM", "1") != "0"
+    if use_shm and sys.platform == "linux" and shm.is_dir() and os.access(shm, os.W_OK):
         tmp = tempfile.mkdtemp(prefix="verify-", dir=shm)
         env["TMPDIR"] = tmp
     try:
@@ -175,15 +181,19 @@ def main() -> int:
     args = parser.parse_args()
 
     started = time.monotonic()
+    tests: list[str] | None = None
     status = run([tool("ruff"), "check", "."])
     if status == 0:
         tests = select_tests() if args.changed else None
-        if tests == []:
+        if tests == [] and not args.pytest_args:
             print("verify: no test-related changes; lint only", flush=True)
         else:
-            status = pytest(tests, args.pytest_args)
+            status = pytest(tests or None, args.pytest_args)
     verdict = "passed" if status == 0 else "FAILED"
-    print(f"verify: {'changed' if args.changed else 'full'} {verdict} in {time.monotonic() - started:.1f}s")
+    scope = "full" if not args.changed or tests is None else f"changed ({len(tests)} test files)"
+    print(f"verify: {scope} {verdict} in {time.monotonic() - started:.1f}s")
+    if args.changed and tests is not None and status == 0:
+        print("verify: a partial run; run scripts/verify (full) before pushing")
     return status
 
 
