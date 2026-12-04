@@ -20,8 +20,7 @@ Keep `requirements_test.txt` in step with `custom_components/better_xiaomi_cloud
 Run these before opening a pull request:
 
 ```sh
-.venv/bin/ruff check .
-.venv/bin/pytest
+scripts/verify   # ruff check . and the full pytest suite, exactly what CI runs
 ```
 
 Every bug fix starts with a failing test (red first) that reproduces the bug and closes the gap in

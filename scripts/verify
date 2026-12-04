@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Canonical local verification: the same lint and tests CI runs.
+
+    scripts/verify            same as --full
+    scripts/verify --full     ruff check . and the whole pytest suite (what CI runs)
+    scripts/verify --changed  ruff check . and only the tests related to files changed
+                              against origin/master (committed, staged, unstaged and
+                              untracked); any change to the integration, the test
+                              helpers or the tooling runs the full suite
+
+Tools come from .venv/bin when it exists (see AGENTS.md "Local checks"), else from PATH
+(CI). Extra arguments after "--" go to pytest. VERIFY_WORKERS overrides the xdist worker
+count ("0" runs serially); VERIFY_BASE overrides the base ref (for a stacked branch). On
+Linux, pytest's temporary files go to a private directory under /dev/shm that is removed
+afterwards, also on SIGINT/SIGTERM/SIGHUP (VERIFY_SHM=0 keeps the caller's TMPDIR).
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+INTEGRATION = "custom_components/better_xiaomi_cloud_map_extractor/"
+BASE_REF = os.environ.get("VERIFY_BASE", "origin/master")
+
+# A change to any of these can affect every test: run the full suite. Everything under
+# INTEGRATION does too: most tests reach a module only through Home Assistant setup and
+# config flows, never by name, so no file-name mapping can tell which tests cover it.
+CORE_FILES = {
+    "pyproject.toml",
+    "requirements_test.txt",
+    ".python-version",
+    "scripts/verify",
+    ".github/workflows/tests.yml",
+}
+# Selections smaller than this (bytes of test source) run serially: starting xdist
+# workers costs more than it saves for one or two small files.
+PARALLEL_MIN_BYTES = 40_000
+
+
+def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
+    """Run a tool; SIGINT/SIGTERM/SIGHUP are passed on to it and waited for, so cleanup runs.
+
+    The tool stays in our process group, so a group kill (an agent timeout) stops it too.
+    """
+    print("+ " + " ".join(cmd), flush=True)
+    proc: subprocess.Popen[bytes] | None = None
+    pending: list[int] = []
+
+    def forward(signum: int, _frame: object) -> None:
+        if proc is None:
+            pending.append(signum)  # the tool has not started: it missed this signal
+        elif signum == signal.SIGINT and in_terminal_foreground():
+            return  # a terminal Ctrl-C already reached the tool through the process group
+        else:
+            proc.send_signal(signum)
+
+    # Installed before the tool starts: no signal is lost in between, and the tool never
+    # inherits an ignored SIGINT (as under "cmd &"), since handled signals reset on exec.
+    signums = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    previous = {signum: signal.signal(signum, forward) for signum in signums}
+    try:
+        proc = subprocess.Popen(cmd, cwd=ROOT, env=env)
+        for signum in pending:
+            proc.send_signal(signum)
+        status = proc.wait()
+    finally:
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+    return 128 - status if status < 0 else status  # killed by a signal: shell convention
+
+
+def in_terminal_foreground() -> bool:
+    """Whether we are the controlling terminal's foreground group (whatever stdin is)."""
+    try:
+        tty = os.open("/dev/tty", os.O_RDONLY | os.O_NOCTTY)
+    except OSError:
+        return False  # no controlling terminal: a SIGINT was sent to us alone
+    try:
+        return os.tcgetpgrp(tty) == os.getpgrp()
+    except OSError:
+        return False
+    finally:
+        os.close(tty)
+
+
+def tool(name: str) -> str:
+    venv = ROOT / ".venv" / "bin" / name
+    if venv.exists():
+        return str(venv)
+    found = shutil.which(name)
+    if found:
+        return found
+    sys.exit(
+        f"verify: '{name}' not found. Set up the venv once:\n"
+        "  uv python install 3.14 && uv venv -p 3.14 --managed-python .venv "
+        "&& uv pip install -p .venv -r requirements_test.txt"
+    )
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+
+
+def changed_files() -> list[str] | None:
+    """Files changed against the merge base with origin/master, or None if unknown."""
+    try:
+        base = git("merge-base", BASE_REF, "HEAD").strip()
+        # Committed and working-tree changes; without rename detection a renamed file
+        # lists both its old and new path.
+        files = set(git("diff", "-z", "--no-renames", "--name-only", base).split("\0"))
+        files |= set(git("ls-files", "-z", "--others", "--exclude-standard").split("\0"))
+    except subprocess.CalledProcessError:
+        return None
+    files.discard("")
+    return sorted(files)
+
+
+def test_files() -> list[Path]:
+    # This script's own test names many repository paths as plain data; matching them
+    # would select it for every change.
+    return sorted(path for path in (ROOT / "tests").glob("test_*.py") if path.name != "test_verify_script.py")
+
+
+def tests_mentioning(patterns: list[str]) -> set[str]:
+    regex = re.compile("|".join(patterns))
+    return {
+        str(path.relative_to(ROOT))
+        for path in test_files()
+        if regex.search(path.name) or regex.search(path.read_text(encoding="utf-8"))
+    }
+
+
+def related_tests(path: str) -> set[str] | None:
+    """Test files for one changed file; None means run the full suite."""
+    if path in CORE_FILES or path.startswith(INTEGRATION):
+        return None
+    if path.startswith("tests/"):
+        name = path.removeprefix("tests/")
+        if re.fullmatch(r"test_[^/]+\.py", name):
+            return {path} if (ROOT / path).exists() else set()
+        return None  # conftest, fakes, helpers and fixtures are shared by many tests
+    # Scripts, docs and workflows: tests that open the file or its directory by name
+    # (scripts/agent-report/core.py, CHANGELOG.md, .agents/skills/report-problem/SKILL.md).
+    file = Path(path)
+    patterns = [re.escape(file.name)]
+    if file.parent.name not in ("", "scripts"):
+        patterns.append(re.escape(file.parent.name))
+    tests = tests_mentioning(patterns)
+    if not tests and file.suffix == ".py":
+        return None  # unmapped Python code could be imported anywhere
+    return tests
+
+
+def select_tests() -> list[str] | None:
+    """Test files to run for --changed; None means the full suite."""
+    files = changed_files()
+    if files is None:
+        print(f"verify: cannot diff against {BASE_REF}; running the full suite", flush=True)
+        return None
+    selected: set[str] = set()
+    for path in files:
+        tests = related_tests(path)
+        if tests is None:
+            print(f"verify: {path} needs the full suite", flush=True)
+            return None
+        selected |= tests
+    return sorted(selected)
+
+
+def worker_args(tests: list[str] | None) -> list[str]:
+    override = os.environ.get("VERIFY_WORKERS")
+    if override is not None:
+        return ["-p", "no:xdist"] if override == "0" else ["-n", override]
+    if tests is not None and sum((ROOT / t).stat().st_size for t in tests) < PARALLEL_MIN_BYTES:
+        return ["-p", "no:xdist"]
+    return ["-n", "auto"]
+
+
+def pytest(tests: list[str] | None, extra: list[str]) -> int:
+    env = dict(os.environ)
+    shm = Path("/dev/shm")  # noqa: S108 - only the parent of a private mkdtemp directory
+    tmp = None
+    use_shm = os.environ.get("VERIFY_SHM", "1") != "0"
+    if use_shm and sys.platform == "linux" and shm.is_dir() and os.access(shm, os.W_OK):
+        tmp = tempfile.mkdtemp(prefix="verify-", dir=shm)
+        env["TMPDIR"] = tmp
+    try:
+        return run([tool("pytest"), *worker_args(tests), *(tests or []), *extra], env=env)
+    finally:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--full", action="store_true", help="lint and the full test suite (default, matches CI)")
+    mode.add_argument("--changed", action="store_true", help=f"lint and tests related to changes vs {BASE_REF}")
+    parser.add_argument("pytest_args", nargs="*", help="extra pytest arguments, after --")
+    args = parser.parse_args()
+
+    started = time.monotonic()
+    tests: list[str] | None = None
+    status = run([tool("ruff"), "check", "."])
+    if status == 0:
+        tests = select_tests() if args.changed else None
+        if tests == [] and not args.pytest_args:
+            print("verify: no test-related changes; lint only", flush=True)
+        else:
+            tests = tests or None  # extra pytest arguments with no selection: the whole suite
+            status = pytest(tests, args.pytest_args)
+    partial = args.changed and tests is not None
+    verdict = "passed" if status == 0 else "FAILED"
+    scope = f"changed ({len(tests)} test files)" if partial else "full"
+    print(f"verify: {scope} {verdict} in {time.monotonic() - started:.1f}s")
+    if partial and status == 0:
+        print("verify: a partial run; run scripts/verify (full) before pushing")
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

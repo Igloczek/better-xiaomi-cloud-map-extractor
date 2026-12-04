@@ -11,7 +11,7 @@ Its procedure applies; this file adds what is specific to Better Xiaomi Cloud Ma
 
 ## Reproducing
 
-A run may use the local checks (`.venv/bin/ruff check .`, `.venv/bin/pytest`) and inspect the
+A run may use the local checks (`scripts/verify`, or `.venv/bin/pytest tests/<file>`) and inspect the
 integration source and mocked fixtures under `tests/`. It never touches the maintainer's own Home
 Assistant (`ha.igielski.dev`). A fix thread follows `AGENTS.md`.
 

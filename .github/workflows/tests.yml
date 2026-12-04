@@ -24,8 +24,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements_test.txt
 
-      - name: Lint
-        run: ruff check .
-
-      - name: Test
-        run: pytest
+      # The same entrypoint agents run locally: ruff check . and the full pytest suite on
+      # xdist workers.
+      - name: Lint and test
+        run: scripts/verify --full
