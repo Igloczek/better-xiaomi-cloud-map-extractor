@@ -57,10 +57,10 @@ def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
     pending: list[int] = []
 
     def forward(signum: int, _frame: object) -> None:
-        if signum == signal.SIGINT and in_terminal_foreground():
-            return  # a terminal Ctrl-C already reached the tool through the process group
         if proc is None:
-            pending.append(signum)
+            pending.append(signum)  # the tool has not started: it missed this signal
+        elif signum == signal.SIGINT and in_terminal_foreground():
+            return  # a terminal Ctrl-C already reached the tool through the process group
         else:
             proc.send_signal(signum)
 
@@ -80,10 +80,17 @@ def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
 
 
 def in_terminal_foreground() -> bool:
+    """Whether we are the controlling terminal's foreground group (whatever stdin is)."""
     try:
-        return os.tcgetpgrp(sys.stdin.fileno()) == os.getpgrp()
+        tty = os.open("/dev/tty", os.O_RDONLY | os.O_NOCTTY)
     except OSError:
         return False  # no controlling terminal: a SIGINT was sent to us alone
+    try:
+        return os.tcgetpgrp(tty) == os.getpgrp()
+    except OSError:
+        return False
+    finally:
+        os.close(tty)
 
 
 def tool(name: str) -> str:
