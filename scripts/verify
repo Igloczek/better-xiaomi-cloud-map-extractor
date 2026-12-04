@@ -12,7 +12,7 @@ Tools come from .venv/bin when it exists (see AGENTS.md "Local checks"), else fr
 (CI). Extra arguments after "--" go to pytest. VERIFY_WORKERS overrides the xdist worker
 count ("0" runs serially); VERIFY_BASE overrides the base ref (for a stacked branch). On
 Linux, pytest's temporary files go to a private directory under /dev/shm that is removed
-afterwards, also on SIGINT/SIGTERM (VERIFY_SHM=0 keeps the caller's TMPDIR).
+afterwards, also on SIGINT/SIGTERM/SIGHUP (VERIFY_SHM=0 keeps the caller's TMPDIR).
 """
 
 from __future__ import annotations
@@ -48,15 +48,17 @@ PARALLEL_MIN_BYTES = 40_000
 
 
 def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
-    """Run a tool; SIGINT/SIGTERM are passed on to it and waited for, so cleanup runs.
+    """Run a tool; SIGINT/SIGTERM/SIGHUP are passed on to it and waited for, so cleanup runs.
 
-    The tool gets its own session, so a terminal Ctrl-C reaches it once, through us.
+    The tool stays in our process group, so a group kill (an agent timeout) stops it too.
     """
     print("+ " + " ".join(cmd), flush=True)
     proc: subprocess.Popen[bytes] | None = None
     pending: list[int] = []
 
     def forward(signum: int, _frame: object) -> None:
+        if signum == signal.SIGINT and in_terminal_foreground():
+            return  # a terminal Ctrl-C already reached the tool through the process group
         if proc is None:
             pending.append(signum)
         else:
@@ -64,9 +66,10 @@ def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
 
     # Installed before the tool starts: no signal is lost in between, and the tool never
     # inherits an ignored SIGINT (as under "cmd &"), since handled signals reset on exec.
-    previous = {signum: signal.signal(signum, forward) for signum in (signal.SIGINT, signal.SIGTERM)}
+    signums = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    previous = {signum: signal.signal(signum, forward) for signum in signums}
     try:
-        proc = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True)
+        proc = subprocess.Popen(cmd, cwd=ROOT, env=env)
         for signum in pending:
             proc.send_signal(signum)
         status = proc.wait()
@@ -74,6 +77,13 @@ def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
         for signum, handler in previous.items():
             signal.signal(signum, handler)
     return 128 - status if status < 0 else status  # killed by a signal: shell convention
+
+
+def in_terminal_foreground() -> bool:
+    try:
+        return os.tcgetpgrp(sys.stdin.fileno()) == os.getpgrp()
+    except OSError:
+        return False  # no controlling terminal: a SIGINT was sent to us alone
 
 
 def tool(name: str) -> str:
