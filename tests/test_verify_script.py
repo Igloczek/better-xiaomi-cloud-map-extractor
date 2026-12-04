@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from importlib.machinery import SourceFileLoader
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 
@@ -68,6 +69,16 @@ def test_docs_and_deleted_tests_run_no_tests(path: str) -> None:
     assert verify.related_tests(path) == set()
 
 
+@pytest.fixture
+def isolated_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep git in tmp_path: no GIT_DIR from a hook, no global signing or hooks config."""
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+@pytest.mark.usefixtures("isolated_git")
 def test_changed_files_include_renames_untracked_and_spaced_paths(tmp_path: Path, monkeypatch) -> None:
     def git(*args: str) -> None:
         subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
@@ -87,6 +98,7 @@ def test_changed_files_include_renames_untracked_and_spaced_paths(tmp_path: Path
     assert verify.changed_files() == ["new_name.py", "old_name.py", "tests/test new.py"]
 
 
+@pytest.mark.usefixtures("isolated_git")
 def test_changed_files_is_unknown_without_the_base(tmp_path: Path, monkeypatch) -> None:
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     monkeypatch.setattr(verify, "ROOT", tmp_path)

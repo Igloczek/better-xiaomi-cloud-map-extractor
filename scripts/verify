@@ -48,15 +48,27 @@ PARALLEL_MIN_BYTES = 40_000
 
 
 def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
-    """Run a tool; SIGINT/SIGTERM are passed on to it and waited for, so cleanup runs."""
+    """Run a tool; SIGINT/SIGTERM are passed on to it and waited for, so cleanup runs.
+
+    The tool gets its own session, so a terminal Ctrl-C reaches it once, through us.
+    """
     print("+ " + " ".join(cmd), flush=True)
-    proc = subprocess.Popen(cmd, cwd=ROOT, env=env)
+    proc: subprocess.Popen[bytes] | None = None
+    pending: list[int] = []
 
     def forward(signum: int, _frame: object) -> None:
-        proc.send_signal(signum)
+        if proc is None:
+            pending.append(signum)
+        else:
+            proc.send_signal(signum)
 
+    # Installed before the tool starts: no signal is lost in between, and the tool never
+    # inherits an ignored SIGINT (as under "cmd &"), since handled signals reset on exec.
     previous = {signum: signal.signal(signum, forward) for signum in (signal.SIGINT, signal.SIGTERM)}
     try:
+        proc = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True)
+        for signum in pending:
+            proc.send_signal(signum)
         status = proc.wait()
     finally:
         for signum, handler in previous.items():
@@ -188,11 +200,13 @@ def main() -> int:
         if tests == [] and not args.pytest_args:
             print("verify: no test-related changes; lint only", flush=True)
         else:
-            status = pytest(tests or None, args.pytest_args)
+            tests = tests or None  # extra pytest arguments with no selection: the whole suite
+            status = pytest(tests, args.pytest_args)
+    partial = args.changed and tests is not None
     verdict = "passed" if status == 0 else "FAILED"
-    scope = "full" if not args.changed or tests is None else f"changed ({len(tests)} test files)"
+    scope = f"changed ({len(tests)} test files)" if partial else "full"
     print(f"verify: {scope} {verdict} in {time.monotonic() - started:.1f}s")
-    if args.changed and tests is not None and status == 0:
+    if partial and status == 0:
         print("verify: a partial run; run scripts/verify (full) before pushing")
     return status
 
