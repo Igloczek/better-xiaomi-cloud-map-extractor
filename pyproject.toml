@@ -12,6 +12,8 @@ asyncio_default_fixture_loop_scope = "function"
 [tool.ruff]
 target-version = "py313"
 line-length = 120
+# scripts/verify has no .py extension; lint it with the rest.
+extend-include = ["scripts/verify"]
 
 [tool.ruff.lint]
 # Home Assistant Core-aligned correctness, async, logging, deprecation, and security rules.

@@ -1,0 +1,72 @@
+"""Tests for scripts/verify: which tests --changed runs for a changed file."""
+
+from __future__ import annotations
+
+from importlib.machinery import SourceFileLoader
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+SCRIPT_PATH = Path(__file__).resolve().parent.parent / "scripts" / "verify"
+_loader = SourceFileLoader("verify_script", str(SCRIPT_PATH))
+_spec = importlib.util.spec_from_loader("verify_script", _loader)
+verify = importlib.util.module_from_spec(_spec)
+_loader.exec_module(verify)
+
+INTEGRATION = verify.INTEGRATION
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "pyproject.toml",
+        "requirements_test.txt",
+        ".python-version",
+        "scripts/verify",
+        ".github/workflows/tests.yml",
+        "tests/conftest.py",
+        "tests/fake_xiaomi.py",
+        "tests/fixtures/xiaomi/map.json",
+        INTEGRATION + "__init__.py",
+        INTEGRATION + "const.py",
+        INTEGRATION + "manifest.json",
+        INTEGRATION + "translations/en.json",
+        # No test names these modules, so --changed cannot know which tests cover them.
+        INTEGRATION + "connector/xiaomi_cloud/login_credentials.py",
+        "scripts/some_new_tool.py",
+    ],
+)
+def test_core_and_unmapped_files_need_the_full_suite(path: str) -> None:
+    assert verify.related_tests(path) is None
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("tests/test_config_flow.py", "tests/test_config_flow.py"),
+        ("tests/test_verify_script.py", "tests/test_verify_script.py"),
+        (INTEGRATION + "options_flow.py", "tests/test_options_flow.py"),
+        (INTEGRATION + "connector/vacuums/vacuum_ijai.py", "tests/test_vacuum_ijai.py"),
+        (INTEGRATION + "connector/cloud_session.py", "tests/test_cloud_session.py"),
+        ("scripts/agent-report/core.py", "tests/test_agent_report.py"),
+        (".agents/skills/report-problem/SKILL.md", "tests/test_agent_report.py"),
+        ("scripts/update_installs_chart.py", "tests/test_installs_chart.py"),
+        ("CHANGELOG.md", "tests/test_manifest_version.py"),
+    ],
+)
+def test_changed_file_runs_the_tests_that_use_it(path: str, expected: str) -> None:
+    tests = verify.related_tests(path)
+    assert tests is not None
+    assert expected in tests
+
+
+@pytest.mark.parametrize("path", ["README.md", "AGENTS.md", ".github/workflows/release.yaml", "tests/test_deleted.py"])
+def test_docs_and_deleted_tests_run_no_tests(path: str) -> None:
+    assert verify.related_tests(path) == set()
+
+
+def test_a_package_change_covers_tests_of_its_submodules() -> None:
+    tests = verify.related_tests(INTEGRATION + "connector/vacuums/__init__.py")
+    assert tests is not None
+    assert "tests/test_vacuum_ijai.py" in tests
