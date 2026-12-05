@@ -54,17 +54,23 @@ def test_select_chart_releases_keeps_only_stable_live_24h() -> None:
         _release("v1.0.6", "2026-11-27T20:00:00Z", 5),  # superseded in 30m -> excluded
         _release("v1.0.5-draft", "2026-11-26T00:00:00Z", 99, draft=True),  # draft
         _release("v1.0.4", "2026-11-25T10:00:00Z", 74),  # live 58h -> included
+        _release("v1.0.3", "2026-11-23T10:00:00Z", 61),  # live 48h -> included
+        _release("v1.0.2", "2026-11-21T10:00:00Z", 33),  # live 48h -> included
     ]
 
     result = CHART.select_chart_releases(releases, now=NOW)
 
+    # Five releases pass the 24h filter, so it applies (no fallback to all stable).
+    assert result["live_filter_applied"] is True
     assert result["points"] == [
+        {"tag": "v1.0.2", "date": "11-21", "downloads": 33},
+        {"tag": "v1.0.3", "date": "11-23", "downloads": 61},
         {"tag": "v1.0.4", "date": "11-25", "downloads": 74},
         {"tag": "v1.0.7", "date": "11-27", "downloads": 137},
         {"tag": "v1.0.8", "date": "11-29", "downloads": 199},
     ]
     # Total includes every stable release (including <24h and superseded), excluding drafts/prereleases.
-    assert result["total_downloads"] == 159 + 12 + 199 + 137 + 5 + 74
+    assert result["total_downloads"] == 159 + 12 + 199 + 137 + 5 + 74 + 61 + 33
 
 
 def test_select_chart_releases_filters_asset_name() -> None:
@@ -133,3 +139,43 @@ def test_render_installs_svg_handles_zero_one_and_many_points() -> None:
     assert "v1.0.0" in dense
     assert "v1.23.0" in dense
     assert "NaN" not in dense
+
+
+def test_select_chart_releases_falls_back_to_all_stable_below_min_points() -> None:
+    releases = [
+        _release("v1.0.13", "2026-12-02T08:00:00Z", 40),  # <24h old
+        _release("v1.0.12", "2026-12-01T20:00:00Z", 30),  # superseded in 12h
+        _release("v1.0.12-beta.1", "2026-12-01T10:00:00Z", 9, prerelease=True),
+        _release("v1.0.11", "2026-12-01T09:00:00Z", 20),  # superseded in 11h
+        _release("v1.0.10", "2026-11-28T09:00:00Z", 10),  # live 72h -> passes filter
+    ]
+
+    result = CHART.select_chart_releases(releases, now=NOW)
+
+    assert result["points"] == [
+        {"tag": "v1.0.10", "date": "11-28", "downloads": 10},
+        {"tag": "v1.0.11", "date": "12-01", "downloads": 20},
+        {"tag": "v1.0.12", "date": "12-01", "downloads": 30},
+        {"tag": "v1.0.13", "date": "12-02", "downloads": 40},
+    ]
+    assert result["live_filter_applied"] is False
+    assert result["total_downloads"] == 100
+
+
+def test_main_reports_fallback_truthfully(tmp_path, monkeypatch, capsys) -> None:
+    releases = [
+        _release("v1.0.1", "2026-11-01T00:00:00Z", 10),
+        _release("v1.0.0", "2026-10-01T00:00:00Z", 5),
+    ]
+    monkeypatch.setattr(CHART, "fetch_all_releases", lambda repo, token="": releases)
+
+    assert CHART.main(["--output-dir", str(tmp_path)]) == 0
+
+    out = capsys.readouterr().out
+    assert "release(s) live >= 24h" not in out
+    assert "2 stable release(s)" in out
+    assert "showing all" in out
+    light = (tmp_path / "installs-light.svg").read_text(encoding="utf-8")
+    assert "All stable releases" in light
+    assert "live ≥ 24h" not in light
+    assert light.count("<circle") == 2
