@@ -3,7 +3,9 @@
 
 Includes only stable releases that were the latest release for at least 24 hours (which
 excludes both brand-new releases <24h old and short-lived releases superseded within 24h),
-while displaying total downloads across all stable releases in the header pill.
+while displaying total downloads across all stable releases in the header pill. When fewer
+than ``MIN_CHART_POINTS`` releases pass that filter, every stable release is plotted instead,
+so the chart is never a single dot.
 
 Usage: python3 scripts/update_installs_chart.py
 """
@@ -24,6 +26,9 @@ import urllib.request
 DEFAULT_REPO = "Igloczek/better-xiaomi-cloud-map-extractor"
 DEFAULT_ASSET = "better_xiaomi_cloud_map_extractor.zip"
 DAY_SECONDS = 24 * 60 * 60
+MIN_CHART_POINTS = 5
+LIVE_SUBTITLE = "Stable releases live ≥ 24h · updated daily"
+ALL_STABLE_SUBTITLE = "All stable releases · updated daily"
 
 PALETTES: dict[str, dict[str, str]] = {
     "dark": {
@@ -98,12 +103,17 @@ def select_chart_releases(
     *,
     now: datetime | float | int | None = None,
     min_live_seconds: float = DAY_SECONDS,
+    min_points: int = MIN_CHART_POINTS,
     asset_name: str | None = DEFAULT_ASSET,
 ) -> dict[str, Any]:
     """Select stable releases live as latest for at least ``min_live_seconds``.
 
-    Returns ``{"points": [...], "total_downloads": int}``, where ``total_downloads`` sums
-    downloads across every stable release (excluding drafts and prereleases).
+    When fewer than ``min_points`` releases pass that filter, every stable release is
+    returned instead (``live_filter_applied`` is then ``False``).
+
+    Returns ``{"points": [...], "total_downloads": int, "live_filter_applied": bool}``, where
+    ``total_downloads`` sums downloads across every stable release (excluding drafts and
+    prereleases).
     """
     if now is None:
         now_ts = datetime.now(UTC).timestamp()
@@ -132,21 +142,26 @@ def select_chart_releases(
     stable.sort(key=lambda item: item["published_ts"])
     total_downloads = sum(item["downloads"] for item in stable)
 
-    points: list[dict[str, Any]] = []
+    live: list[dict[str, Any]] = []
     for index, current in enumerate(stable):
         next_ts = stable[index + 1]["published_ts"] if index + 1 < len(stable) else now_ts
         if now_ts - current["published_ts"] >= min_live_seconds and (
             next_ts - current["published_ts"] >= min_live_seconds
         ):
-            points.append(
-                {
-                    "tag": current["tag"],
-                    "date": current["date"],
-                    "downloads": current["downloads"],
-                }
-            )
+            live.append(current)
 
-    return {"points": points, "total_downloads": total_downloads}
+    live_filter_applied = len(live) >= min_points
+    chosen = live if live_filter_applied else stable
+    points = [
+        {"tag": item["tag"], "date": item["date"], "downloads": item["downloads"]}
+        for item in chosen
+    ]
+
+    return {
+        "points": points,
+        "total_downloads": total_downloads,
+        "live_filter_applied": live_filter_applied,
+    }
 
 
 def _nice_step(max_value: float) -> int:
@@ -200,7 +215,7 @@ def render_installs_svg(
     total_downloads: int,
     theme: str = "light",
     title: str = "Installs per release",
-    subtitle: str = "Stable releases live ≥ 24h · updated daily",
+    subtitle: str = LIVE_SUBTITLE,
     width: int = 690,
     height: int = 220,
 ) -> str:
@@ -219,7 +234,7 @@ def render_installs_svg(
         body = (
             f'    <text x="{width / 2:.1f}" y="{pad_top + plot_h / 2:.1f}" '
             f'text-anchor="middle" fill="{c["subtitle"]}" font-size="12">'
-            "Waiting for the first release to reach 24 hours</text>"
+            "Waiting for the first release</text>"
         )
     else:
         max_raw = max(max(int(p["downloads"]) for p in points), 10)
@@ -399,6 +414,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     selected = select_chart_releases(releases, asset_name=args.asset)
     points = selected["points"]
     total_downloads = selected["total_downloads"]
+    live_filter_applied = selected["live_filter_applied"]
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for theme in ("light", "dark"):
@@ -406,13 +422,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             points=points,
             total_downloads=total_downloads,
             theme=theme,
+            subtitle=LIVE_SUBTITLE if live_filter_applied else ALL_STABLE_SUBTITLE,
         )
         (args.output_dir / f"installs-{theme}.svg").write_text(svg, encoding="utf-8")
 
-    print(
-        f"Installs chart updated: {len(points)} release(s) live >= 24h, "
-        f"{total_downloads} total downloads."
-    )
+    if live_filter_applied:
+        scope = f"{len(points)} release(s) live >= 24h"
+    else:
+        scope = (
+            f"{len(points)} stable release(s) (fewer than {MIN_CHART_POINTS} live >= 24h, "
+            "showing all)"
+        )
+    print(f"Installs chart updated: {scope}, {total_downloads} total downloads.")
     return 0
 
 
