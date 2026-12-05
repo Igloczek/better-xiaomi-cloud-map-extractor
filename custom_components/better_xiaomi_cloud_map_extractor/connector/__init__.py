@@ -216,10 +216,6 @@ class XiaomiCloudMapExtractorConnector:
         if await self._map_signal_changed():
             self._signal_downloads = UNCHANGED_MAP_DOWNLOADS
             return True
-        if self._map_cache.lan_reachable is False:
-            # Not moving because the vacuum did not answer on the LAN (Roborock), where it names its
-            # current map: a download would fail. The LAN repair tells the user.
-            return False
         return self._last_download is None or datetime.now() - self._last_download >= IDLE_MAP_CHECK_INTERVAL
 
     async def _map_signal_changed(self: Self) -> bool:
