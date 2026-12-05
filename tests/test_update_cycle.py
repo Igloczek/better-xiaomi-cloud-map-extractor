@@ -52,7 +52,15 @@ from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_T
 
 from .const import ENTRY_DATA, HOST, MAC, TOKEN
 from .fake_miio import FakeLanVacuum, lan_vacuum
-from .dreame_map import MD1808_IV, UNKNOWN_IV_ENCRYPTED_MAP, build_frame, encrypted_map, object_name_history, plain_map
+from .dreame_map import (
+    MD1808_IV,
+    P_FRAME,
+    UNKNOWN_IV_ENCRYPTED_MAP,
+    build_frame,
+    encrypted_map,
+    object_name_history,
+    plain_map,
+)
 from .fake_xiaomi import (
     API, USER_ID, FakeResponse, FakeXiaomiCloud, bad_gateway, connection_timeout, rc4_request_value,
 )
@@ -174,7 +182,7 @@ UNKNOWN_IV = Vendor("dreame.vacuum.made-up", "DREAME", {}, {}, lambda _version: 
 MD1808_MAP_KEY = "made-up-md1808-map-key"
 # Upstream #450, #757, #772: the md1808 map, encrypted with its plugin's IV and the key of its saved map.
 MD1808 = Vendor(
-    "dreame.vacuum.md1808", "DREAME", {}, {},
+    "dreame.vacuum.md1808", "DREAME", {(3, 2): 6}, {(3, 2): 1},
     lambda version: encrypted_map(build_frame(map_id=version), MD1808_MAP_KEY, MD1808_IV),
 )
 
@@ -763,6 +771,67 @@ async def test_md1808_saved_map_is_downloaded_and_drawn(hass: HomeAssistant, set
     requested = {json.loads(rc4_request_value(r, "data"))["obj_name"]
                  for r in vacuum.home.cloud.calls(f"{API}/v2/home/get_interim_file_url")}
     assert requested == {f"{USER_ID}/{DEVICE_ID}/1"}
+
+
+async def test_md1808_cloud_run_state_and_live_map_while_cleaning(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """md1808 uses cloud run-state (3/2) to pause downloads while docked and sends A 23.1 + overlays
+    slot-0 live frames onto saved slot 1 while cleaning."""
+    live_key = "made-up-md1808-live-key"
+    saved_raw = encrypted_map(
+        build_frame(map_id=1, width=20, height=20, vacuum_position=(0, 0, 0)),
+        MD1808_MAP_KEY,
+        MD1808_IV,
+    )
+    live_raw = encrypted_map(
+        build_frame(map_id=1, frame_id=3, frame_type=P_FRAME, vacuum_position=(250, -150, 90)),
+        live_key,
+        MD1808_IV,
+    )
+    vacuum = setup_vacuum(MD1808, ["vacuum_position"])
+    vacuum.home.cloud.encrypted_api(
+        "/user/get_user_device_data",
+        object_name_history(("0", live_key), ("1", MD1808_MAP_KEY), user_id=int(USER_ID), device_id=DEVICE_ID),
+    )
+    vacuum.home.cloud.encrypted_api("/v2/miotspec/action", {"code": 0, "result": {"code": 0}})
+    vacuum.home.cloud.encrypted_rpc(
+        "/v2/home/get_interim_file_url",
+        lambda req: {"result": {"url": f"{MAP_URL}/{req['obj_name'].rsplit('/', 1)[-1]}?{MAP_URL_QUERY}"}},
+    )
+    vacuum.home.cloud.on("GET", f"{MAP_URL}/0", lambda _r: FakeResponse(body=live_raw))
+    vacuum.home.cloud.on("GET", f"{MAP_URL}/1", lambda _r: FakeResponse(body=saved_raw))
+
+    await vacuum.setup()
+    # Setup ran while docked: no A 23.1 call.
+    assert vacuum.home.cloud.calls(f"{API}/v2/miotspec/action") == []
+    # Docked: after OFF_UPDATES (3) idle cycles, stops updating (1 history read at setup + 3).
+    await vacuum.cycles(freezer, 6)
+    history_url = f"{API}/user/get_user_device_data"
+    history_reads_while_docked = len(vacuum.home.cloud.calls(history_url))
+    assert history_reads_while_docked == 4
+    # An unchanged saved map (same slot and key) is not downloaded again.
+    assert len(vacuum.home.cloud.calls(f"{MAP_URL}/1")) == 1
+    assert vacuum.home.cloud.calls(f"{API}/v2/miotspec/action") == []
+
+    # Start cleaning: calls A 23.1, downloads slot 0 P-frame, overlays live robot position onto slot 1.
+    changes = async_capture_events(hass, EVENT_STATE_CHANGED)
+    vacuum.home.start_cleaning()
+    await vacuum.cycles(freezer, 1)
+
+    assert len(vacuum.home.cloud.calls(f"{API}/v2/miotspec/action")) == 1
+    pos = vacuum.entry.runtime_data.coordinator.data.map_data.vacuum_position
+    assert (pos.x, pos.y, pos.a) == (250, -150, 90)
+    assert [e.data["entity_id"] for e in changes].count(IMAGE) == 1
+
+    # Dock again: checks the saved slot 1 right away without calling A 23.1 again, and draws it.
+    reads_before_dock = len(vacuum.home.cloud.calls(history_url))
+    vacuum.home.dock()
+    await vacuum.cycles(freezer, 1)
+    assert len(vacuum.home.cloud.calls(f"{API}/v2/miotspec/action")) == 1
+    assert len(vacuum.home.cloud.calls(history_url)) == reads_before_dock + 1
+    pos = vacuum.entry.runtime_data.coordinator.data.map_data.vacuum_position
+    assert (pos.x, pos.y, pos.a) == (0, 0, 0)
 
 
 # --- secrets ---------------------------------------------------------------------------------------
