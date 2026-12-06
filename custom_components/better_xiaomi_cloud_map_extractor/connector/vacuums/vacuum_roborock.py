@@ -19,6 +19,7 @@ OFF_UPDATES = 3
 
 
 class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
+    missing_map_names = frozenset({MISSING_MAP_VALUE})
     _roborock_map_data_parser: RoborockMapDataParser
     _vacuum: RoborockVacuum
     _backoff: Backoff

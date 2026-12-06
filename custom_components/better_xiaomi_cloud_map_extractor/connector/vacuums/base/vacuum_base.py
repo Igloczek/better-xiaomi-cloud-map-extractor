@@ -123,6 +123,12 @@ class BaseXiaomiCloudVacuum(ABC):
     async def get_map_name(self: Self) -> str | None:
         return "0"
 
+    # Names a vendor's get_map_name gives when the vacuum has no map object to download.
+    missing_map_names: frozenset[str] = frozenset()
+
+    def has_map_name(self: Self, map_name: str | None) -> bool:
+        return bool(map_name) and map_name not in self.missing_map_names
+
     async def _prepare_get_map(self: Self) -> None:
         """Vendor hook called before get_map_name (e.g. reading MIoT state and live pose/path)."""
         return None
@@ -177,6 +183,10 @@ class BaseXiaomiCloudVacuum(ABC):
                 self._on_map_cache_hit()
                 return self._last_map_data, self._last_raw_map_data
 
+            if not self.has_map_name(map_name):
+                # No object to ask the cloud a URL for: the URL call could only fail.
+                _LOGGER.debug("No map name from the %s, skipping the download", self.model)
+                raise FailedMapDownloadException()
             _LOGGER.debug("Downloading map...")
             raw_map_data = await self.get_raw_map_data(map_name)
             if raw_map_data is None:
