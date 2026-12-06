@@ -48,7 +48,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.coordinator import (
 from .conftest import make_device
 from .const import PASSWORD, USERNAME
 from .fake_xiaomi import API, FakeResponse
-from .test_session_lifecycle import DEVICE_ID, vacuum_cloud
+from .test_session_lifecycle import DEVICE_ID, list_vacuum_in, vacuum_cloud
 
 pytestmark = pytest.mark.usefixtures("no_store")
 
@@ -233,6 +233,30 @@ async def test_device_list_finds_vacuum_although_other_regions_fail() -> None:
     connector = await _logged_in(cloud)
 
     assert [d.device_id for d in await connector.get_devices()] == [DEVICE_ID]
+
+
+@pytest.mark.parametrize(
+    ("cn_listing", "configured", "expected"),
+    [
+        ({"isOnline": False}, None, "de"),  # stale offline copy, asked first
+        ({}, "de", "de"),  # the configured region wins over list order
+        ({}, "cn", "cn"),  # a configured region is the only one asked
+        ({}, None, None),  # online in two regions, nothing configured: the cloud can't tell
+    ],
+    ids=["online-beats-stale", "configured-de", "configured-cn", "ambiguous"],
+)
+async def test_vacuum_listed_in_several_regions_is_never_picked_by_list_order(
+    cn_listing: dict, configured: str | None, expected: str | None
+) -> None:
+    """#75: Xiaomi can list one vacuum in cn and in the region it is bound to."""
+    cloud = vacuum_cloud()
+    _other_regions_empty(cloud)
+    list_vacuum_in(cloud, "cn", **cn_listing)
+    connector = await _logged_in(cloud)
+
+    device = await connector.get_device_details(DEVICE_ID, configured)
+
+    assert (device.server if device else None) == expected
 
 
 async def test_device_list_of_an_account_without_vacuums_is_empty() -> None:

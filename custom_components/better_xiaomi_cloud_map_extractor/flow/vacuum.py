@@ -32,6 +32,7 @@ from vacuum_map_parser_base.config.size import Sizes
 from .base import FlowBase
 from .errors import device_list_error
 from ..connector.vacuums.base.model import VacuumApi
+from ..connector.xiaomi_cloud.connector import XiaomiCloudDeviceInfo, pick_listing
 from ..const import (
     CONF_USED_MAP_API,
     CONF_SERVER,
@@ -68,9 +69,9 @@ class VacuumSteps(FlowBase):
             self._devices_error = device_list_error(e)
             return await self.async_step_devices_failed()
 
-        self._cloud_vacuums = [
+        self._cloud_vacuums = self._one_listing_each([
             device for device in devices_raw if "vacuum" in device.spec_type
-        ]
+        ])
 
         if len(self._cloud_vacuums) == 0:
             return self.async_abort(reason="cloud_no_devices")
@@ -80,6 +81,23 @@ class VacuumSteps(FlowBase):
             return await self.async_step_confirm_data()
 
         return await self.async_step_select_vacuum()
+
+    def _one_listing_each(self: Self, vacuums: list[XiaomiCloudDeviceInfo]) -> list[XiaomiCloudDeviceInfo]:
+        """One entry per vacuum Xiaomi lists in several regions, unless the cloud can't tell (#75).
+
+        `pick_listing` decides: the listing marked online, else the region of the entry being
+        reauthenticated. When it can't, every region stays in the list for the user to pick.
+        """
+        configured_server = None
+        if self.source == SOURCE_REAUTH:
+            entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+            configured_server = entry.data.get(CONF_SERVER) if entry else None
+        result: list[XiaomiCloudDeviceInfo] = []
+        for device_id in dict.fromkeys(vacuum.device_id for vacuum in vacuums):
+            listings = [vacuum for vacuum in vacuums if vacuum.device_id == device_id]
+            picked = pick_listing(listings, configured_server)
+            result.extend([picked] if picked else listings)
+        return result
 
     async def async_step_devices_failed(
             self: Self, user_input: dict[str, Any] | None = None

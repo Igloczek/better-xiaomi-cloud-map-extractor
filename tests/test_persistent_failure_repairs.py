@@ -44,7 +44,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.store import (
 from .conftest import TRANSLATIONS
 from .fake_xiaomi import API, FakeResponse, FakeXiaomiCloud
 from .test_actionable_failures import _other_regions_empty
-from .test_session_lifecycle import DEVICE_ID, stored_session, vacuum_cloud
+from .test_session_lifecycle import DEVICE_ID, list_vacuum_in, stored_session, vacuum_cloud
 
 MAC = "60:1d:9d:3b:87:37"  # the vacuum vacuum_cloud() lists, on "de" at 192.168.1.14
 CLOUD_HOST = "192.168.1.14"
@@ -335,6 +335,79 @@ async def test_map_download_fix_when_the_settings_already_match(
     result = await manager.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.data["server"] == "de"
+
+
+async def test_vacuum_listed_in_several_regions_keeps_the_configured_region(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    """#75: Xiaomi also lists the de vacuum in cn (listed first). The fix must not move it to cn."""
+    list_vacuum_in(cloud, "cn")
+    entry = await _entry(hass, cloud, map_connector, server="de", host=CLOUD_HOST, token=CLOUD_TOKEN)
+    _fails(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    manager, result = await _fix(hass, "map_download_failing")
+    assert result["step_id"] == "settings_match"
+    assert result["description_placeholders"]["server"] == "de"
+
+    await manager.async_configure(result["flow_id"], {})
+    assert entry.data["server"] == "de"
+
+
+async def test_region_fix_prefers_the_region_where_the_vacuum_is_online(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    """A stale offline copy in cn is not the region to move to; the online listing in de is."""
+    list_vacuum_in(cloud, "cn", isOnline=False, localip="10.0.0.5")
+    entry = await _entry(hass, cloud, map_connector)  # on "us", which does not list the vacuum
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    manager, result = await _fix(hass, "device_not_found")
+    assert result["step_id"] == "confirm_device"
+    assert result["description_placeholders"]["server"] == "de"
+
+    await manager.async_configure(result["flow_id"], {})
+    assert (entry.data["server"], entry.data["host"]) == ("de", CLOUD_HOST)
+
+
+async def test_configured_region_offline_moves_to_the_region_where_the_vacuum_is_online(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    """Re-bound to another region in Xiaomi Home: the configured listing is the stale, offline one."""
+    list_vacuum_in(cloud, "cn", isOnline=False)
+    entry = await _entry(hass, cloud, map_connector, server="cn", host=CLOUD_HOST, token=CLOUD_TOKEN)
+    _fails(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    _, result = await _fix(hass, "map_download_failing")
+    assert result["step_id"] == "confirm_device"
+    assert result["description_placeholders"]["server"] == "de"
+
+
+async def test_region_fix_asks_which_region_when_the_cloud_cannot_tell(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    """Online in two regions, neither configured: the user picks; list order never decides."""
+    list_vacuum_in(cloud, "cn", localip="10.0.0.5")
+    entry = await _entry(hass, cloud, map_connector)  # on "us"
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    manager, result = await _fix(hass, "device_not_found")
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "select_region"
+    assert "server" not in result["description_placeholders"]
+    options = result["data_schema"].schema["server"].config["options"]
+    assert [o["value"] for o in options] == ["cn", "de"]
+
+    _fails(map_connector, Status.OK)
+    result = await manager.async_configure(result["flow_id"], {"server": "de"})
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert (entry.data["server"], entry.data["host"], entry.data["token"]) == ("de", CLOUD_HOST, CLOUD_TOKEN)
+    assert not _issues(hass)
 
 
 async def test_fix_when_the_account_does_not_have_the_vacuum_starts_reauth(

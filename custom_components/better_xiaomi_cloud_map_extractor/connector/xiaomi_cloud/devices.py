@@ -33,7 +33,25 @@ class XiaomiCloudDeviceInfo:
     server: str
     home_id: int
     user_id: int
+    # Whether Xiaomi marks this listing online (`isOnline`); None when it does not say.
+    is_online: bool | None = None
 
+
+def pick_listing(
+    listings: list[XiaomiCloudDeviceInfo], configured_server: str | None = None
+) -> XiaomiCloudDeviceInfo | None:
+    """The listing to use of one vacuum that Xiaomi may list in several regions, or None if unclear.
+
+    Xiaomi can list a vacuum in more than one region, e.g. a stale copy in `cn` next to the region it
+    is bound to (#75). The order regions are asked in never decides: a listing Xiaomi marks online
+    beats offline ones, then the configured region wins, and anything still ambiguous is the user's
+    choice.
+    """
+    online = [listing for listing in listings if listing.is_online]
+    candidates = online or listings
+    if configured := next((listing for listing in candidates if listing.server == configured_server), None):
+        return configured
+    return candidates[0] if len(candidates) == 1 else None
 
 
 class DeviceDiscovery(EncryptedApi):
@@ -102,6 +120,7 @@ class DeviceDiscovery(EncryptedApi):
                 server=server,
                 user_id=owner_id,
                 home_id=home_id,
+                is_online=online if isinstance(online := device.get("isOnline"), bool) else None,
             )
             for device in raw_devices
         ]
@@ -141,6 +160,5 @@ class DeviceDiscovery(EncryptedApi):
         return [device for device_list in device_lists for device in device_list]
 
     async def get_device_details(self: Self, device_id: str, server: str | None = None) -> XiaomiCloudDeviceInfo | None:
-        devices = await self.get_devices(server)
-        matching_device = filter(lambda device: device.device_id == device_id, devices)
-        return next(matching_device, None)
+        """The vacuum's listing in `server`, or across every region when none is given (see `pick_listing`)."""
+        return pick_listing([d for d in await self.get_devices(server) if d.device_id == device_id], server)

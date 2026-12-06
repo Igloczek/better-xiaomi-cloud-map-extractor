@@ -29,6 +29,11 @@ SERVICE_LOGIN = f"{ACCOUNT}/pass/serviceLogin"
 SERVICE_LOGIN_AUTH2 = f"{ACCOUNT}/pass/serviceLoginAuth2"
 STS = "https://sts.api.io.mi.com/sts"
 API = "https://de.api.io.mi.com/app"
+
+
+def api_host(server: str) -> str:
+    """The Mi Home API of one region, as the connector builds it (cn has no prefix)."""
+    return "https://api.io.mi.com/app" if server == "cn" else f"https://{server}.api.io.mi.com/app"
 QR_LOGIN_URL = f"{ACCOUNT}/longPolling/loginUrl"
 QR_LONG_POLL = f"{ACCOUNT}/longPolling/poll"
 QR_LINK = f"{ACCOUNT}/longPolling/login"
@@ -185,8 +190,8 @@ class FakeXiaomiCloud:
         return response
 
     # --- canned Xiaomi behaviour ------------------------------------------------------
-    def encrypted_api(self, endpoint: str, result: Any | Callable[[Request], Any]) -> None:
-        """Register an RC4-encrypted Mi Home API endpoint that checks the serviceToken."""
+    def encrypted_api(self, endpoint: str, result: Any | Callable[[Request], Any], server: str = "de") -> None:
+        """Register an RC4-encrypted Mi Home API endpoint of one region that checks the serviceToken."""
 
         def handler(request: Request) -> FakeResponse:
             if request.cookies.get("serviceToken") not in self.valid_service_tokens:
@@ -202,7 +207,7 @@ class FakeXiaomiCloud:
             payload = result(request) if callable(result) else result
             return FakeResponse(body=encrypt_rc4(signed_nonce, json.dumps(payload)))
 
-        self.on("POST", f"{API}{endpoint}", handler)
+        self.on("POST", f"{api_host(server)}{endpoint}", handler)
 
     def encrypted_rpc(self, endpoint: str, answer: Callable[[dict[str, Any]], Any]) -> None:
         """An encrypted endpoint whose answer depends on the request's decrypted `data` JSON."""
