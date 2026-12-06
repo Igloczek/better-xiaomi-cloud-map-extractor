@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.14 - 2026-12-06
+
+### Fixed
+
+- A vacuum that Xiaomi lists in more than one region (for example a leftover `cn` copy next to the
+  `de` region it really uses) now keeps its region. Before, fixing a repair could move it to the
+  wrong region, and every map download failed afterwards (#75).
+- When the "Update <vacuum>" repair or the setup screen can't tell from the cloud which region is
+  right, it now asks you to pick the region instead of guessing.
+- A Roborock that doesn't answer on the local network no longer holds up Home Assistant's start-up
+  for minutes.
+
+### Other
+
+- Developer tooling only: one local and CI check script, and an installs chart fix.
+
 ## 1.0.13 - 2026-12-03
 
 ### Fixed
