@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.15 - 2026-12-06
+
+### Fixed
+
+- A vacuum that doesn't answer on the local network from the very first update now gets the
+  "vacuum unreachable on the local network" repair, with steps to fix it, instead of a generic
+  map-download failure. The repair shows after about 5 minutes of failed updates.
+- While a vacuum has no map name yet (for example a Roborock reporting the "retry" placeholder),
+  the integration no longer asks the Xiaomi cloud for a map file on every failed update.
+
 ## 1.0.14 - 2026-12-06
 
 ### Fixed
