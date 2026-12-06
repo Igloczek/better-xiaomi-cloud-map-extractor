@@ -31,6 +31,7 @@ from .utils.exceptions import (
     FailedLoginException,
     FailedMapDownloadException,
     FailedMapParseException,
+    MapNotUploadedException,
     MapSavingDisabledException,
     EncryptedMapUnsupportedException,
 )
@@ -271,6 +272,7 @@ class XiaomiCloudMapExtractorConnector:
     async def _get_map(self: Self) -> None:
         self._last_download = datetime.now()
         downloaded = False
+        self._map_cache.map_not_uploaded = False
         try:
             await self._update()
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.OK
@@ -301,8 +303,9 @@ class XiaomiCloudMapExtractorConnector:
         except InvalidDeviceTokenException:
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.INVALID_TOKEN
             raise
-        except FailedMapDownloadException:
+        except FailedMapDownloadException as err:
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD
+            self._map_cache.map_not_uploaded = isinstance(err, MapNotUploadedException)
         except FailedMapParseException:
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_PARSING
         except MapSavingDisabledException:

@@ -775,6 +775,10 @@
             "title": "{name} is set up correctly",
             "description": "{name} is in the configured region ({server}) at {host}, so the settings are not the problem. Xiaomi has no map to hand out yet: open the map in the Xiaomi Home app once, or let the vacuum finish a cleaning, then wait for the next update. Submit to close this."
           },
+          "vacuum_offline": {
+            "title": "Xiaomi Cloud reports {name} offline",
+            "description": "{name} is set up correctly (region {server}, address {host}), but Xiaomi Cloud lists it as offline. Home Assistant may still reach it on your local network, but the map only comes through Xiaomi Cloud, and an offline vacuum can't upload one.\n\nCheck that the vacuum is connected to Wi-Fi and that your network lets it reach the internet, then restart the vacuum (switch it off and on again). Once the Xiaomi Home app shows it online, the map comes back with the next update and this issue goes away by itself. Submit to close this."
+          },
           "vacuum": {
             "title": "Vacuum address and token",
             "description": "Enter the IP address and token of {name}. The values filled in come from Xiaomi Cloud when it could be reached, otherwise they are the stored ones.",
@@ -819,6 +823,10 @@
           "settings_match": {
             "title": "{name} is set up correctly",
             "description": "{name} is in the configured region ({server}) at {host}, so the settings are not the problem. Xiaomi has no map to hand out yet: open the map in the Xiaomi Home app once, or let the vacuum finish a cleaning, then wait for the next update. Submit to close this."
+          },
+          "vacuum_offline": {
+            "title": "Xiaomi Cloud reports {name} offline",
+            "description": "{name} is set up correctly (region {server}, address {host}), but Xiaomi Cloud lists it as offline. Home Assistant may still reach it on your local network, but the map only comes through Xiaomi Cloud, and an offline vacuum can't upload one.\n\nCheck that the vacuum is connected to Wi-Fi and that your network lets it reach the internet, then restart the vacuum (switch it off and on again). Once the Xiaomi Home app shows it online, the map comes back with the next update and this issue goes away by itself. Submit to close this."
           },
           "vacuum": {
             "title": "Vacuum address and token",
@@ -865,6 +873,10 @@
             "title": "{name} is set up correctly",
             "description": "{name} is in the configured region ({server}) at {host}, so the settings are not the problem. Xiaomi has no map to hand out yet: open the map in the Xiaomi Home app once, or let the vacuum finish a cleaning, then wait for the next update. Submit to close this."
           },
+          "vacuum_offline": {
+            "title": "Xiaomi Cloud reports {name} offline",
+            "description": "{name} is set up correctly (region {server}, address {host}), but Xiaomi Cloud lists it as offline. Home Assistant may still reach it on your local network, but the map only comes through Xiaomi Cloud, and an offline vacuum can't upload one.\n\nCheck that the vacuum is connected to Wi-Fi and that your network lets it reach the internet, then restart the vacuum (switch it off and on again). Once the Xiaomi Home app shows it online, the map comes back with the next update and this issue goes away by itself. Submit to close this."
+          },
           "vacuum": {
             "title": "Vacuum address and token",
             "description": "{name} has not answered at {host} for 5 minutes, so Home Assistant can't tell when it cleans. Its IP address or token may have changed (new router lease, reset, re-pairing in the Xiaomi Home app).\n\nEnter its IP address and token. The values filled in come from Xiaomi Cloud when it could be reached, otherwise they are the stored ones. If they are already right, check that the vacuum is on and on the same network as Home Assistant; this goes away by itself once it answers. If Home Assistant can't reach the vacuum on purpose (another network or VLAN), close this window and choose Ignore on the repair.",
@@ -909,6 +921,10 @@
           "settings_match": {
             "title": "{name} is set up correctly",
             "description": "{name} is in the configured region ({server}) at {host}, so the settings are not the problem. Xiaomi has no map to hand out yet: open the map in the Xiaomi Home app once, or let the vacuum finish a cleaning, then wait for the next update. Submit to close this."
+          },
+          "vacuum_offline": {
+            "title": "Xiaomi Cloud reports {name} offline",
+            "description": "{name} is set up correctly (region {server}, address {host}), but Xiaomi Cloud lists it as offline. Home Assistant may still reach it on your local network, but the map only comes through Xiaomi Cloud, and an offline vacuum can't upload one.\n\nCheck that the vacuum is connected to Wi-Fi and that your network lets it reach the internet, then restart the vacuum (switch it off and on again). Once the Xiaomi Home app shows it online, the map comes back with the next update and this issue goes away by itself. Submit to close this."
           },
           "vacuum": {
             "title": "Vacuum address and token",
@@ -957,6 +973,9 @@
     },
     "map_download_failed": {
       "message": "The map could not be downloaded from Xiaomi Cloud. It is retried on the next update."
+    },
+    "map_not_uploaded": {
+      "message": "The vacuum has not uploaded a map to Xiaomi Cloud, so there is nothing to download. Open the vacuum in the Xiaomi Home app. If it shows as offline there, restart the vacuum and check that it can reach the internet: Home Assistant may still reach it on your local network, but the map only comes through Xiaomi Cloud. If it is online, open its map in the app once or let it finish a cleaning. The map appears on the next update."
     },
     "map_parse_failed": {
       "message": "The downloaded map could not be read. It is retried on the next update."
