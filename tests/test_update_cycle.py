@@ -919,6 +919,33 @@ async def test_vacuum_off_the_lan_from_setup_raises_the_lan_repair(
     assert download_issue is None, "the vacuum not answering on the LAN is the cause to fix"
 
 
+@pytest.mark.parametrize("lan_reachable", [True, False], ids=["map not uploaded", "off the LAN"])
+async def test_roborock_without_a_map_name_does_not_ask_the_cloud_for_a_url(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, lan_reachable: bool
+) -> None:
+    """A Roborock that has no map name answers "retry" (or the integration falls back to it off the
+    LAN). Asking `/home/getmapfileurl` for an object named "retry" was one wasted cloud call per update
+    that could only fail; the update still fails as a download, and off the LAN the LAN repair stays."""
+    vendor = next(v for v in VENDORS if v.api == "ROBOROCK")
+    vacuum = setup_vacuum(vendor)
+    vacuum.home.lan.roborock_map_name = "retry"
+    vacuum.home.lan.reachable = lan_reachable
+    updates = LAN_UNREACHABLE_UPDATES if not lan_reachable else FAILURE_THRESHOLD
+    with patch.object(Backoff, "sleep", AsyncMock()):
+        await vacuum.setup()
+        await vacuum.cycles(freezer, updates - 1, failing=None)
+
+    assert vacuum.home.cloud.calls(f"{API}/home/getmapfileurl") == []
+    assert vacuum.home.downloads == 0
+    issues = ir.async_get(hass)
+    download_issue = issues.async_get_issue(DOMAIN, f"map_download_failing_{vacuum.entry.entry_id}")
+    lan_issue = _lan_issue(hass, vacuum.entry.entry_id)
+    if lan_reachable:
+        assert download_issue is not None and lan_issue is None
+    else:
+        assert download_issue is None and lan_issue is not None
+
+
 @pytest.mark.parametrize("vendor", CLOUD_ONLY, ids=str)
 async def test_cloud_only_vendors_never_raise_the_lan_repair(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
