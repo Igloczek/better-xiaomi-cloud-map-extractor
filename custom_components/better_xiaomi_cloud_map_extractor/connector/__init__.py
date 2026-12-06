@@ -104,7 +104,10 @@ class XiaomiCloudMapExtractorConnector:
 
     async def get_data(self: Self) -> XiaomiCloudMapExtractorData:
         async with self._lock:
+            # Whether the vacuum answered on the LAN during this update; None when it was not asked.
             self._map_cache.lan_reachable = None
+            if self._vacuum_connector is not None:
+                self._vacuum_connector.lan_reachable = None
             if await self._should_get_map():
                 _LOGGER.debug("Downloading new map.")
                 await self._get_map()
@@ -319,6 +322,10 @@ class XiaomiCloudMapExtractorConnector:
             self._map_cache.last_update_timestamp = datetime.now()
             if self._vacuum_connector:
                 self._map_cache.additional_vacuum_data = self._vacuum_connector.additional_data()
+                # The download asks the LAN too (Roborock map name, Xiaomi state): a vacuum without a map
+                # is never asked whether it moves, and a failed download is then the LAN repair's to explain.
+                if self._vacuum_connector.lan_reachable is not None:
+                    self._map_cache.lan_reachable = self._vacuum_connector.lan_reachable
 
     def _create_device(self: Self, device_details: XiaomiCloudDeviceInfo) -> BaseXiaomiCloudVacuum:
         vacuum_config = VacuumConfig(

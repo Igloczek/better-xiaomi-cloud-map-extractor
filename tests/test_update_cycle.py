@@ -209,8 +209,13 @@ class VacuumHome:
             },
         )
         url = {"result": {"url": f"{MAP_URL}?{MAP_URL_QUERY}"}}
-        for endpoint in ("/v2/home/get_interim_file_url", "/v2/home/get_interim_file_url_pro", "/home/getmapfileurl"):
+        for endpoint in ("/v2/home/get_interim_file_url", "/v2/home/get_interim_file_url_pro"):
             self.cloud.encrypted_api(endpoint, url)
+        # Roborock: a URL only for an object the vacuum uploaded, not for the "retry" it answers on the LAN
+        # (or the integration falls back to when the LAN does not answer).
+        self.cloud.encrypted_rpc(
+            "/home/getmapfileurl", lambda data: url if data.get("obj_name") != "retry" else {"result": {}}
+        )
         self.cloud.encrypted_rpc(f"/v2/home/rpc/{DEVICE_ID}", self.lan.cloud_rpc)
         self.cloud.on("GET", MAP_URL, lambda _request: FakeResponse(body=vendor.raw_map(self.map_version)))
 
@@ -890,6 +895,28 @@ async def test_vacuum_unreachable_on_the_lan_raises_a_repair_until_it_answers(
     vacuum.home.lan.reachable = True
     await vacuum.cycles(freezer, 1)
     assert _lan_issue(hass, vacuum.entry.entry_id) is None
+
+
+@pytest.mark.parametrize("vendor", LAN_STATUS, ids=str)
+async def test_vacuum_off_the_lan_from_setup_raises_the_lan_repair(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """Every update downloads while there is no map yet, so the LAN status came only from the download.
+
+    It was copied into the update only when the vacuum was asked whether it moves, which a vacuum
+    without a map never is: a Roborock whose map name the LAN could not give showed only "the map
+    cannot be downloaded", without the IP address and token fix the LAN repair offers.
+    """
+    vacuum = setup_vacuum(vendor)
+    vacuum.home.lan.reachable = False
+    with patch.object(Backoff, "sleep", AsyncMock()):
+        await vacuum.setup()
+        await vacuum.cycles(freezer, LAN_UNREACHABLE_UPDATES - 1, failing=None)
+
+    issue = _lan_issue(hass, vacuum.entry.entry_id)
+    assert issue is not None and issue.is_fixable
+    download_issue = ir.async_get(hass).async_get_issue(DOMAIN, f"map_download_failing_{vacuum.entry.entry_id}")
+    assert download_issue is None, "the vacuum not answering on the LAN is the cause to fix"
 
 
 @pytest.mark.parametrize("vendor", CLOUD_ONLY, ids=str)
