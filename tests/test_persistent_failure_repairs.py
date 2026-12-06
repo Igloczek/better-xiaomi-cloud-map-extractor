@@ -337,6 +337,39 @@ async def test_map_download_fix_when_the_settings_already_match(
     assert entry.data["server"] == "de"
 
 
+@pytest.mark.parametrize("failure", ["map_download_failing", "device_not_found"])
+async def test_fix_when_xiaomi_lists_the_vacuum_offline_says_so(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock, failure: str
+) -> None:
+    """#75: the settings match, but Xiaomi Cloud lists the vacuum offline. "Open the map in the app or
+    let it finish a cleaning" cannot help then: an offline vacuum uploads no map at all."""
+    list_vacuum_in(cloud, "de", isOnline=False)
+    entry = await _entry(hass, cloud, map_connector, server="de", host=CLOUD_HOST, token=CLOUD_TOKEN)
+    _fails(map_connector, Status.FAILED_MAP_DOWNLOAD if failure == "map_download_failing" else DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    manager, result = await _fix(hass, failure)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "vacuum_offline"
+    assert result["description_placeholders"]["name"] == "Viomi V8"
+
+    result = await manager.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert (entry.data["server"], entry.data["host"]) == ("de", CLOUD_HOST)
+
+
+async def test_fix_when_xiaomi_does_not_say_whether_the_vacuum_is_online_keeps_settings_match(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    list_vacuum_in(cloud, "de", isOnline=None)
+    entry = await _entry(hass, cloud, map_connector, server="de", host=CLOUD_HOST, token=CLOUD_TOKEN)
+    _fails(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    _, result = await _fix(hass, "map_download_failing")
+    assert result["step_id"] == "settings_match"
+
+
 async def test_vacuum_listed_in_several_regions_keeps_the_configured_region(
     hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
 ) -> None:

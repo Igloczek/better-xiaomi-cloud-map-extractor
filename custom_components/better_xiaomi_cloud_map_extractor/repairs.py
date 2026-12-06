@@ -5,7 +5,8 @@
   up in every Xiaomi region with the stored session, and what the cloud knows (region, IP address,
   token) is offered; a login is asked for only when the session can't be renewed or the account
   doesn't have the vacuum. When Xiaomi lists the vacuum in several regions, `pick_listing` chooses
-  one, and the user picks the region only when the cloud can't tell.
+  one, and the user picks the region only when the cloud can't tell. When the settings already match
+  but Xiaomi lists the vacuum offline, the fix is the vacuum's own connection, and the flow says so.
 """
 
 from __future__ import annotations
@@ -112,6 +113,9 @@ class VacuumLookupRepairFlow(RepairsFlow):
             return await self.async_step_select_region()
         if self._cloud_changes():
             return await self.async_step_confirm_device()
+        if self._device.is_online is False:
+            # Settings are right, but an offline vacuum uploads no map: its connection is the fix (#75).
+            return await self.async_step_vacuum_offline()
         return await self.async_step_settings_match()
 
     async def _find_vacuum(self) -> list[XiaomiCloudDeviceInfo]:
@@ -206,6 +210,13 @@ class VacuumLookupRepairFlow(RepairsFlow):
             return self.async_create_entry(data={})
         return self.async_show_form(
             step_id="settings_match", data_schema=vol.Schema({}), description_placeholders=self._placeholders()
+        )
+
+    async def async_step_vacuum_offline(self, user_input: dict[str, str] | None = None) -> FlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data={})
+        return self.async_show_form(
+            step_id="vacuum_offline", data_schema=vol.Schema({}), description_placeholders=self._placeholders()
         )
 
     async def async_step_lookup_failed(self, user_input: dict[str, str] | None = None) -> FlowResult:

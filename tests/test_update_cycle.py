@@ -50,6 +50,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.const import (
 )
 from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_THRESHOLD, LAN_UNREACHABLE_UPDATES
 
+from .conftest import TRANSLATIONS
 from .const import ENTRY_DATA, HOST, MAC, TOKEN
 from .fake_miio import FakeLanVacuum, lan_vacuum
 from .dreame_map import MD1808_IV, UNKNOWN_IV_ENCRYPTED_MAP, build_frame, encrypted_map, object_name_history, plain_map
@@ -944,6 +945,65 @@ async def test_roborock_without_a_map_name_does_not_ask_the_cloud_for_a_url(
         assert download_issue is not None and lan_issue is None
     else:
         assert download_issue is None and lan_issue is not None
+
+
+async def _force_update_failure(hass: HomeAssistant, vacuum: "AsyncVacuum") -> HomeAssistantError:
+    with lan_vacuum(vacuum.home.lan), pytest.raises(HomeAssistantError) as exc_info:
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+    await hass.async_block_till_done()
+    return exc_info.value
+
+
+@pytest.mark.parametrize(
+    ("lan_reachable", "expected_key"),
+    [(True, "map_not_uploaded"), (False, "vacuum_unreachable")],
+    ids=["map not uploaded", "off the LAN"],
+)
+async def test_force_update_of_a_roborock_without_a_map_name_says_why(
+    hass: HomeAssistant, setup_vacuum, lan_reachable: bool, expected_key: str
+) -> None:
+    """#75: a Roborock that answers on the LAN but only ever says "retry" has not uploaded a map to
+    Xiaomi Cloud (usually it lost its own cloud connection). Force map update said only "could not be
+    downloaded, retried on the next update", with no cause and nothing to do. Off the LAN, the cause
+    is the LAN."""
+    vendor = next(v for v in VENDORS if v.api == "ROBOROCK")
+    vacuum = setup_vacuum(vendor)
+    vacuum.home.lan.roborock_map_name = "retry"
+    vacuum.home.lan.reachable = lan_reachable
+    with patch.object(Backoff, "sleep", AsyncMock()):
+        await vacuum.setup()
+        err = await _force_update_failure(hass, vacuum)
+
+    assert err.translation_domain == DOMAIN
+    assert err.translation_key == expected_key
+    assert expected_key in TRANSLATIONS["exceptions"]
+
+
+async def test_force_update_of_a_dreame_without_a_saved_map_says_why(hass: HomeAssistant, setup_vacuum) -> None:
+    """The md1808 names its map only in the cloud's object-name history; with none there, Xiaomi Cloud
+    has no map of the vacuum. Same blind spot as the Roborock "retry": say so, not "could not download"."""
+    vacuum = setup_vacuum(MD1808)
+    vacuum.home.cloud.encrypted_api("/user/get_user_device_data", {"code": 0, "message": "ok", "result": []})
+    await vacuum.setup()
+
+    err = await _force_update_failure(hass, vacuum)
+
+    assert err.translation_key == "map_not_uploaded"
+    assert vacuum.home.downloads == 0
+
+
+async def test_force_update_of_a_failed_download_with_a_map_name_stays_a_download_failure(
+    hass: HomeAssistant, setup_vacuum
+) -> None:
+    """The vacuum named its map, but the cloud gave no URL for it: a real download failure."""
+    vendor = next(v for v in VENDORS if v.api == "ROBOROCK")
+    vacuum = setup_vacuum(vendor)
+    vacuum.home.cloud.encrypted_rpc("/home/getmapfileurl", lambda _data: {"result": {}})
+    await vacuum.setup()
+
+    err = await _force_update_failure(hass, vacuum)
+
+    assert err.translation_key == "map_download_failed"
 
 
 @pytest.mark.parametrize("vendor", CLOUD_ONLY, ids=str)

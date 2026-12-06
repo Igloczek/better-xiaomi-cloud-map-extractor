@@ -16,7 +16,7 @@ from vacuum_map_parser_base.map_data import MapData
 from vacuum_map_parser_base.map_data_parser import MapDataParser
 
 from .model import VacuumConfig, VacuumApi
-from ...utils.exceptions import FailedMapDownloadException, FailedMapParseException
+from ...utils.exceptions import FailedMapDownloadException, FailedMapParseException, MapNotUploadedException
 from ...xiaomi_cloud.connector import XiaomiCloudConnector
 
 _LOGGER = logging.getLogger(__name__)
@@ -186,7 +186,7 @@ class BaseXiaomiCloudVacuum(ABC):
             if not self.has_map_name(map_name):
                 # No object to ask the cloud a URL for: the URL call could only fail.
                 _LOGGER.debug("No map name from the %s, skipping the download", self.model)
-                raise FailedMapDownloadException()
+                raise MapNotUploadedException()
             _LOGGER.debug("Downloading map...")
             raw_map_data = await self.get_raw_map_data(map_name)
             if raw_map_data is None:

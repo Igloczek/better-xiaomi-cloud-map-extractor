@@ -69,6 +69,8 @@ class XiaomiCloudMapExtractorData:
     additional_vacuum_data: dict[str, Any] | None = field(default=None, compare=False)
     # Whether the vacuum answered on the local network during this update; None when it was not asked.
     lan_reachable: bool | None = field(default=None, compare=False)
+    # The last download failed because the vacuum named no map: it has not uploaded one (coordinator.py).
+    map_not_uploaded: bool = field(default=False, compare=False)
 
     def as_dict(self: Self) -> dict[str, Any]:
         map_data_dict = self.map_data and {

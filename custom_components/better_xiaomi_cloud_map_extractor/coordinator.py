@@ -26,6 +26,7 @@ from .connector.utils.exceptions import (
     FailedConnectionException,
     FailedMapDownloadException,
     FailedMapParseException,
+    MapNotUploadedException,
     MapSavingDisabledException,
     EncryptedMapUnsupportedException,
     RetryLaterException,
@@ -66,6 +67,8 @@ def update_failure_key(err: Exception) -> str:
         return "vacuum_token_refused"
     if isinstance(err, (FailedConnectionException, ClientError, TimeoutError)):
         return "cloud_unavailable"
+    if isinstance(err, MapNotUploadedException):
+        return "map_not_uploaded"
     if isinstance(err, FailedMapDownloadException):
         return "map_download_failed"
     if isinstance(err, MapSavingDisabledException):
@@ -86,6 +89,17 @@ _STATUS_FAILURE_KEYS: dict[XiaomiCloudMapExtractorConnectorStatus, str] = {
     XiaomiCloudMapExtractorConnectorStatus.MAP_SAVING_DISABLED: "map_saving_disabled",
     XiaomiCloudMapExtractorConnectorStatus.MAP_ENCRYPTED: "map_encrypted",
 }
+
+
+def status_failure_key(data: XiaomiCloudMapExtractorData) -> str | None:
+    """Why the map shown is not current, as a translated message; None when it is."""
+    if data.status is XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD:
+        if data.lan_reachable is False:
+            # A Roborock names its map only on the LAN (the LAN repair has the fix, issues.py).
+            return "vacuum_unreachable"
+        if data.map_not_uploaded:
+            return "map_not_uploaded"
+    return _STATUS_FAILURE_KEYS.get(data.status)
 
 
 class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiCloudMapExtractorData]):
@@ -155,7 +169,7 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 translation_key="force_update_failed",
                 translation_placeholders={"error": detail or "unknown error"},
             ) from err
-        if self.data is not None and (status_key := _STATUS_FAILURE_KEYS.get(self.data.status)):
+        if self.data is not None and (status_key := status_failure_key(self.data)):
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key=status_key,

@@ -76,6 +76,13 @@ class FailedMapDownloadException(XiaomiCloudMapExtractorException):
     pass
 
 
+class MapNotUploadedException(FailedMapDownloadException):
+    """The vacuum names no map to download (a Roborock's "retry"): it has not uploaded one to Xiaomi Cloud."""
+
+    def __str__(self) -> str:
+        return "The vacuum has not uploaded a map to Xiaomi Cloud"
+
+
 class FailedMapParseException(XiaomiCloudMapExtractorException):
     pass
 
