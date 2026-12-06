@@ -92,6 +92,49 @@ async def test_vacuum_missing_from_the_cloud_still_gives_an_entry() -> None:
     assert data["server"] == "de"
 
 
+def _also_in(cloud: FakeXiaomiCloud, server: str, devices: list[dict]) -> FakeXiaomiCloud:
+    cloud.encrypted_api(
+        "/v2/homeroom/gethome", {"result": {"homelist": [{"id": "1", "uid": int(USER_ID)}]}}, server=server
+    )
+    cloud.encrypted_api("/v2/home/home_device_list", {"result": {"device_info": devices}}, server=server)
+    return cloud
+
+
+def _other_regions_empty(cloud: FakeXiaomiCloud) -> FakeXiaomiCloud:
+    for server in ("cn", "us", "ru", "tw", "sg", "in", "i2"):
+        _also_in(cloud, server, [])
+    return cloud
+
+
+async def test_vacuum_listed_in_several_regions_imports_the_region_where_it_is_online() -> None:
+    """#75: without a `country`, a stale offline cn copy (asked first) must not become the region."""
+    cloud = _other_regions_empty(_cloud([{**DEVICE, "isOnline": True}]))
+    _also_in(cloud, "cn", [{**DEVICE, "isOnline": False}])
+
+    data, _ = await create_config_entry_data_from_yaml(_yaml(), cloud.session_creator)
+
+    assert (data["device_id"], data["server"]) == ("123456789", "de")
+
+
+async def test_vacuum_listed_in_several_regions_keeps_the_yaml_country() -> None:
+    cloud = _cloud([DEVICE])
+    _also_in(cloud, "cn", [DEVICE])
+
+    data, _ = await create_config_entry_data_from_yaml(_yaml(country="de"), cloud.session_creator)
+
+    assert data["server"] == "de"
+
+
+async def test_vacuum_in_several_regions_that_the_cloud_cannot_tell_apart_leaves_the_region_open() -> None:
+    """Setup then raises the region repair, where the user picks; list order never decides."""
+    cloud = _other_regions_empty(_cloud([DEVICE]))
+    _also_in(cloud, "cn", [DEVICE])
+
+    data, _ = await create_config_entry_data_from_yaml(_yaml(), cloud.session_creator)
+
+    assert (data["device_id"], data["mac"], data["server"]) == ("123456789", MAC, None)
+
+
 async def test_failed_login_still_gives_an_entry(caplog: pytest.LogCaptureFixture) -> None:
     cloud = FakeXiaomiCloud()
     cloud.pass_token_login(accepted=False)

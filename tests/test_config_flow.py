@@ -162,6 +162,31 @@ async def test_no_vacuums_in_account_aborts(hass: HomeAssistant, cloud_connector
     assert result["reason"] == "cloud_no_devices"
 
 
+async def test_vacuum_listed_in_several_regions_offers_the_one_where_it_is_online(
+    hass: HomeAssistant, cloud_connector: MagicMock
+) -> None:
+    """#75: a stale offline cn copy is not offered next to the online listing."""
+    cloud_connector.get_devices.return_value = [
+        make_device(server="cn", is_online=False),
+        make_device(server="de", is_online=True),
+    ]
+    result = await _confirm(hass, await _submit_credentials(hass, await _start_credentials_login(hass)))
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["server"] == "de"
+
+
+async def test_vacuum_in_several_regions_the_cloud_cannot_tell_apart_lets_the_user_pick(
+    hass: HomeAssistant, cloud_connector: MagicMock
+) -> None:
+    cloud_connector.get_devices.return_value = [make_device(server="cn"), make_device(server="de")]
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+
+    assert result["step_id"] == "select_vacuum"
+    options = result["data_schema"].schema["select_vacuum"].config["options"]
+    assert sorted(o["value"] for o in options) == ["cn_123456789", "de_123456789"]
+
+
 async def test_several_vacuums_ask_which_one(hass: HomeAssistant, cloud_connector: MagicMock) -> None:
     second = make_device(device_id="987", name="Upstairs", mac="11:22:33:44:55:66", local_ip="192.168.1.51")
     cloud_connector.get_devices.return_value = [make_device(), second]
@@ -283,6 +308,21 @@ async def test_reauth_with_changed_host_updates_and_reloads_entry(
     assert entry.state is ConfigEntryState.LOADED
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
     no_store.assert_awaited_once()
+
+
+async def test_reauth_keeps_the_region_of_a_vacuum_listed_in_several(
+    hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock
+) -> None:
+    """#75: Xiaomi also lists the de vacuum in cn; reauth offers the configured region, not a choice."""
+    cloud_connector.get_devices.return_value = [make_device(server="cn"), make_device(server="de")]
+    entry = _yaml_imported_entry()
+    entry.add_to_hass(hass)
+
+    result = await _confirm(hass, await _reauth_until_confirm(hass, entry))
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reauth_successful"
+    assert entry.data["server"] == "de"
 
 
 async def test_reauth_yaml_entry_without_mac_gets_unique_id(

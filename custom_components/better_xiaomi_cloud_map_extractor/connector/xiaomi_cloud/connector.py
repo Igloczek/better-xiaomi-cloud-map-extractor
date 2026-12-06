@@ -15,7 +15,7 @@ from typing import Self
 
 from aiohttp import ClientSession
 
-from .devices import DeviceDiscovery, XiaomiCloudDeviceInfo, XiaomiCloudHome
+from .devices import DeviceDiscovery, XiaomiCloudDeviceInfo, XiaomiCloudHome, pick_listing
 from .login_credentials import CredentialsLogin
 from .login_qr import QrLogin
 from .network import NETWORK_ERRORS
@@ -36,6 +36,7 @@ __all__ = [
     "XiaomiCloudDeviceInfo",
     "XiaomiCloudHome",
     "XiaomiCloudSessionData",
+    "pick_listing",
 ]
 
 

@@ -47,7 +47,7 @@ from .const import (
     NAME,
 )
 from .connector.vacuums.base.model import VacuumApi
-from .connector.xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudDeviceInfo
+from .connector.xiaomi_cloud.connector import XiaomiCloudConnector, pick_listing
 from .legacy_schema import (
     LEGACY_CONF_BOTTOM,
     LEGACY_CONF_COLORS,
@@ -115,13 +115,19 @@ async def create_config_entry_data_from_yaml(
     try:
         await connector.login_with_credentials(import_info[CONF_USERNAME], import_info[CONF_PASSWORD])
         devices = await connector.get_devices(server)
-        device: XiaomiCloudDeviceInfo | None = next(filter(lambda d: d.token == import_info[CONF_TOKEN], devices), None)
+        listings = [d for d in devices if d.token == import_info[CONF_TOKEN]]
+        # A vacuum Xiaomi lists in several regions keeps the region open when the cloud can't tell
+        # which one it uses: setup then raises the region repair, where the user picks (#75).
+        device = pick_listing(listings, server)
+        if device is not None:
+            server = device.server
+        elif len({d.device_id for d in listings}) == 1:
+            device = listings[0]
         if device is not None:
             device_id = device.device_id
             model = device.model
             mac = format_mac(device.mac)
             name = device.name
-            server = device.server
     except Exception:  # the entry is created anyway; setup asks to log in when needed
         _LOGGER.exception("Failed to connect to Xiaomi Cloud")
 

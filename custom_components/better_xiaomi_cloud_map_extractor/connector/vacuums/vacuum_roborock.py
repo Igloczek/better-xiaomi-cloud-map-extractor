@@ -101,6 +101,11 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         return self._roborock_map_data_parser
 
     async def get_map_name(self: Self) -> str:
+        """The map's object name, asked again only while the vacuum answers "retry" (map not uploaded yet).
+
+        A vacuum that does not answer is not asked again: python-miio already waited its timeout and
+        retried, and ten more tries with backoff held Home Assistant's start-up for minutes (#75).
+        """
         map_name = MISSING_MAP_VALUE
         self._backoff.reset()
         remaining_attempts = 10
@@ -108,13 +113,16 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
             _LOGGER.debug("Retrieving map name from device, remaining_attempts: %d", remaining_attempts)
             try:
                 map_name = (await asyncio.to_thread(self._vacuum.map))[0]
-                _LOGGER.debug("Map name %s", map_name)
-                if map_name != MISSING_MAP_VALUE:
-                    return map_name
-            except OSError as exc:
-                _LOGGER.warning("Got OSError while fetching the state: %s", exc)
-            except DeviceException as exc:
-                _LOGGER.warning("Got exception while fetching the state: %s", exc)
+            except (OSError, DeviceException) as exc:
+                if "token" in repr(exc):
+                    raise InvalidDeviceTokenException() from exc
+                _LOGGER.warning("The vacuum did not give the map name over the local network: %s", exc)
+                self.lan_reachable = False
+                return MISSING_MAP_VALUE
+            self.lan_reachable = True
+            _LOGGER.debug("Map name %s", map_name)
+            if map_name != MISSING_MAP_VALUE:
+                return map_name
             remaining_attempts = remaining_attempts - 1
             if remaining_attempts > 0:
                 await self._backoff.sleep()

@@ -764,6 +764,13 @@
             "title": "Update {name}",
             "description": "Xiaomi Cloud lists {name} in the **{server}** region at **{host}**. Submit to use these settings and reload the integration. Entities and options stay as they are."
           },
+          "select_region": {
+            "title": "Pick the region of {name}",
+            "description": "Xiaomi Cloud lists {name} in more than one region and can't tell which one it uses. Pick the region your Xiaomi Home app is set to; the IP address the vacuum reports in each region is shown next to it. Submitting saves that region with its IP address and token and reloads the integration. Entities and options stay as they are.",
+            "data": {
+              "server": "Region"
+            }
+          },
           "settings_match": {
             "title": "{name} is set up correctly",
             "description": "{name} is in the configured region ({server}) at {host}, so the settings are not the problem. Xiaomi has no map to hand out yet: open the map in the Xiaomi Home app once, or let the vacuum finish a cleaning, then wait for the next update. Submit to close this."
@@ -801,6 +808,13 @@
           "confirm_device": {
             "title": "Update {name}",
             "description": "Xiaomi Cloud lists {name} in the **{server}** region at **{host}**. Submit to use these settings and reload the integration. Entities and options stay as they are."
+          },
+          "select_region": {
+            "title": "Pick the region of {name}",
+            "description": "Xiaomi Cloud lists {name} in more than one region and can't tell which one it uses. Pick the region your Xiaomi Home app is set to; the IP address the vacuum reports in each region is shown next to it. Submitting saves that region with its IP address and token and reloads the integration. Entities and options stay as they are.",
+            "data": {
+              "server": "Region"
+            }
           },
           "settings_match": {
             "title": "{name} is set up correctly",
@@ -840,6 +854,13 @@
             "title": "Update {name}",
             "description": "Xiaomi Cloud lists {name} in the **{server}** region at **{host}**. Submit to use these settings and reload the integration. Entities and options stay as they are."
           },
+          "select_region": {
+            "title": "Pick the region of {name}",
+            "description": "Xiaomi Cloud lists {name} in more than one region and can't tell which one it uses. Pick the region your Xiaomi Home app is set to; the IP address the vacuum reports in each region is shown next to it. Submitting saves that region with its IP address and token and reloads the integration. Entities and options stay as they are.",
+            "data": {
+              "server": "Region"
+            }
+          },
           "settings_match": {
             "title": "{name} is set up correctly",
             "description": "{name} is in the configured region ({server}) at {host}, so the settings are not the problem. Xiaomi has no map to hand out yet: open the map in the Xiaomi Home app once, or let the vacuum finish a cleaning, then wait for the next update. Submit to close this."
@@ -877,6 +898,13 @@
           "confirm_device": {
             "title": "Update {name}",
             "description": "Xiaomi Cloud lists {name} in the **{server}** region at **{host}**. Submit to use these settings and reload the integration. Entities and options stay as they are."
+          },
+          "select_region": {
+            "title": "Pick the region of {name}",
+            "description": "Xiaomi Cloud lists {name} in more than one region and can't tell which one it uses. Pick the region your Xiaomi Home app is set to; the IP address the vacuum reports in each region is shown next to it. Submitting saves that region with its IP address and token and reloads the integration. Entities and options stay as they are.",
+            "data": {
+              "server": "Region"
+            }
           },
           "settings_match": {
             "title": "{name} is set up correctly",

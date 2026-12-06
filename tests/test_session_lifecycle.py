@@ -66,28 +66,36 @@ def stored_session(*, expires_in: datetime.timedelta, pass_token: str | None = P
     )
 
 
-def vacuum_cloud() -> FakeXiaomiCloud:
-    """A cloud that knows one Viomi vacuum and serves its map."""
-    cloud = FakeXiaomiCloud()
-    cloud.encrypted_api("/v2/homeroom/gethome", {"result": {"homelist": [{"id": "1", "uid": int(USER_ID)}]}})
+VACUUM_LISTING = {
+    "did": DEVICE_ID,
+    "name": "Viomi V8",
+    "model": "viomi.vacuum.v8",
+    "token": "0" * 32,
+    "spec_type": "urn:miot-spec-v2:device:vacuum:0000A006:viomi-v8:1",
+    "localip": "192.168.1.14",
+    "mac": "60:1D:9D:3B:87:37",
+    "isOnline": True,
+}
+
+
+def list_vacuum_in(cloud: FakeXiaomiCloud, server: str, **listing) -> None:
+    """The account's home in `server` lists the vacuum too (fields of `listing` replace its own).
+
+    The real cloud can list one vacuum in several regions, e.g. a stale `cn` copy next to the region
+    it is bound to (#75); fixtures must not assume one region per vacuum.
+    """
     cloud.encrypted_api(
-        "/v2/home/home_device_list",
-        {
-            "result": {
-                "device_info": [
-                    {
-                        "did": DEVICE_ID,
-                        "name": "Viomi V8",
-                        "model": "viomi.vacuum.v8",
-                        "token": "0" * 32,
-                        "spec_type": "urn:miot-spec-v2:device:vacuum:0000A006:viomi-v8:1",
-                        "localip": "192.168.1.14",
-                        "mac": "60:1D:9D:3B:87:37",
-                    }
-                ]
-            }
-        },
+        "/v2/homeroom/gethome", {"result": {"homelist": [{"id": "1", "uid": int(USER_ID)}]}}, server=server
     )
+    cloud.encrypted_api(
+        "/v2/home/home_device_list", {"result": {"device_info": [{**VACUUM_LISTING, **listing}]}}, server=server
+    )
+
+
+def vacuum_cloud() -> FakeXiaomiCloud:
+    """A cloud that knows one Viomi vacuum (in the de region) and serves its map."""
+    cloud = FakeXiaomiCloud()
+    list_vacuum_in(cloud, "de")
     cloud.encrypted_api("/v2/home/get_interim_file_url", {"result": {"url": f"{MAP_URL}?Expires=1&Signature={MAP_URL_SIGNATURE}"}})
     cloud.on("GET", MAP_URL, lambda r: FakeResponse(body=b"raw-map-bytes"))
     return cloud

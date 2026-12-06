@@ -4,7 +4,8 @@
 - `device_not_found`, `vacuum_token`, `map_download_failing`, `vacuum_unreachable`: the vacuum is looked
   up in every Xiaomi region with the stored session, and what the cloud knows (region, IP address,
   token) is offered; a login is asked for only when the session can't be renewed or the account
-  doesn't have the vacuum.
+  doesn't have the vacuum. When Xiaomi lists the vacuum in several regions, `pick_listing` chooses
+  one, and the user picks the region only when the cloud can't tell.
 """
 
 from __future__ import annotations
@@ -19,6 +20,12 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
 from .connector.utils.exceptions import (
     FailedConnectionException,
@@ -26,7 +33,7 @@ from .connector.utils.exceptions import (
     SessionExpiredException,
 )
 from .connector.vacuums.base.model import VacuumApi
-from .connector.xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudDeviceInfo
+from .connector.xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudDeviceInfo, pick_listing
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .issues import LAN_FAILURES, PERSISTENT_FAILURES
 from .store import restore_connector_config, save_connector_config
@@ -68,6 +75,8 @@ class VacuumLookupRepairFlow(RepairsFlow):
         self._entry_id = entry_id
         self._failure = failure
         self._device: XiaomiCloudDeviceInfo | None = None
+        # Every region's listing of the vacuum; more than one when Xiaomi lists it in several (#75).
+        self._listings: list[XiaomiCloudDeviceInfo] = []
         self._error = "cannot_connect"
 
     @property
@@ -85,7 +94,7 @@ class VacuumLookupRepairFlow(RepairsFlow):
 
     async def async_step_init(self, user_input: dict[str, str] | None = None) -> FlowResult:
         try:
-            self._device = await self._find_vacuum()
+            self._listings = await self._find_vacuum()
         except (FailedLoginException, FailedConnectionException, ClientError, TimeoutError) as err:
             if self._failure in LAN_FAILURES:
                 # The vacuum's own settings can be typed in without the cloud.
@@ -94,15 +103,18 @@ class VacuumLookupRepairFlow(RepairsFlow):
                 return await self.async_step_login_needed()
             self._error = "cannot_connect"
             return await self.async_step_lookup_failed()
+        self._device = pick_listing(self._listings, self._entry.data.get(CONF_SERVER))
         if self._failure in LAN_FAILURES:
             return await self.async_step_vacuum()
-        if self._device is None:
+        if not self._listings:
             return await self.async_step_not_in_account()
+        if self._device is None:
+            return await self.async_step_select_region()
         if self._cloud_changes():
             return await self.async_step_confirm_device()
         return await self.async_step_settings_match()
 
-    async def _find_vacuum(self) -> XiaomiCloudDeviceInfo | None:
+    async def _find_vacuum(self) -> list[XiaomiCloudDeviceInfo]:
         entry = self._entry
         mac = entry.data.get(CONF_MAC)
         config = await restore_connector_config(self.hass, mac) if mac else None
@@ -121,10 +133,9 @@ class VacuumLookupRepairFlow(RepairsFlow):
             await save_connector_config(self.hass, mac, connector.to_config())
             devices = await connector.get_devices()
         device_id = entry.data.get(CONF_DEVICE_ID)
-        return next(
-            (d for d in devices if d.device_id == device_id),
-            next((d for d in devices if d.mac and format_mac(d.mac) == format_mac(mac)), None),
-        )
+        if by_id := [d for d in devices if d.device_id == device_id]:
+            return by_id
+        return [d for d in devices if d.mac and format_mac(d.mac) == format_mac(mac)]
 
     def _cloud_values(self) -> dict[str, str]:
         device = self._device
@@ -152,6 +163,25 @@ class VacuumLookupRepairFlow(RepairsFlow):
             return self._apply(self._cloud_values())
         return self.async_show_form(
             step_id="confirm_device", data_schema=vol.Schema({}), description_placeholders=self._placeholders()
+        )
+
+    async def async_step_select_region(self, user_input: dict[str, str] | None = None) -> FlowResult:
+        """Xiaomi lists the vacuum in several regions and can't tell which one it uses: the user picks."""
+        if user_input is not None:
+            self._device = next(d for d in self._listings if d.server == user_input[CONF_SERVER])
+            return self._apply(self._cloud_values())
+        options = [
+            SelectOptionDict(value=listing.server, label=f"{listing.server} ({listing.local_ip or '?'})")
+            for listing in sorted(self._listings, key=lambda listing: listing.server)
+        ]
+        return self.async_show_form(
+            step_id="select_region",
+            data_schema=vol.Schema({
+                vol.Required(CONF_SERVER): SelectSelector(
+                    SelectSelectorConfig(options=options, mode=SelectSelectorMode.LIST)
+                ),
+            }),
+            description_placeholders={"name": self._entry.title},
         )
 
     async def async_step_vacuum(self, user_input: dict[str, str] | None = None) -> FlowResult:
