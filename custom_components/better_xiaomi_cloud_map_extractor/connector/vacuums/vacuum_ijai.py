@@ -189,10 +189,13 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         # VLAN isolation, no host configured), read the same properties through the cloud.
         try:
             wifi_info_sn = await asyncio.get_running_loop().run_in_executor(None, self.get_wifi_info_sn)
+            self.lan_reachable = True
             if wifi_info_sn:
                 return wifi_info_sn
             _LOGGER.debug("The vacuum did not report a WiFi serial number locally, asking the cloud")
         except Exception as ex:
+            if isinstance(ex, DeviceException) and "token" not in repr(ex):
+                self.lan_reachable = False  # the first download asks the LAN before any status read
             _LOGGER.debug("Reading the WiFi serial number locally failed (%r), asking the cloud", ex)
         try:
             wifi_info_sn = await self._get_wifi_info_sn_from_cloud()

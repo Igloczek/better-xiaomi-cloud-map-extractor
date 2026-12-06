@@ -15,7 +15,8 @@
   model and where support for it is tracked; the next good map clears it.
 - `vacuum_unreachable`: the vacuum has not answered on the local network for LAN_UNREACHABLE_UPDATES
   updates. Same fix as a refused token (IP address and token); it goes away once the vacuum answers,
-  since cloud maps can keep working without it.
+  since cloud maps can keep working without it. A map download that fails while the vacuum does not
+  answer counts here, not towards `map_download_failing`.
 
 The fix flows for these issues are in `repairs.py`.
 """
@@ -124,7 +125,11 @@ def async_report_update(
         if outcome.status is Status.OK:
             for key in MAP_FAILURES:
                 ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
+        lan_down = outcome.lan_reachable is False
         outcome = outcome.status
+        if lan_down and outcome is Status.FAILED_MAP_DOWNLOAD:
+            # A Roborock names its map only on the LAN: the LAN repair has the fix (IP address, token).
+            outcome = None
     elif VACUUM_UNREACHABLE in previous:
         counts[VACUUM_UNREACHABLE] = previous[VACUUM_UNREACHABLE]  # the cloud failed: nothing new
     if (failure := persistent_failure(outcome)) is not None:
