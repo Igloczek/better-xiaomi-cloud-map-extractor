@@ -34,8 +34,9 @@ maintainer.
   pre-release on the pull request head ("GitHub releases" in `AGENTS.md`) and comments on the issue
   asking the reporter's AI agent to install, test and report back.
 - **Follow-ups and beta replies:** when a user replies to confirm a pre-release, report a problem
-  with a beta, provide requested data, or ask for a concrete non-breaking follow-up on a closed
-  issue, route the summary (in your own words) to the existing `Build #<number>` thread or to
+  with a beta, ask for a fresh beta build (the pull request rebased onto the latest stable and
+  published as the next `beta.N`; betas are not rebuilt otherwise), provide requested data, or ask
+  for a concrete non-breaking follow-up on a closed issue, route the summary (in your own words) to the existing `Build #<number>` thread or to
   `Chief of staff` so it is acted on without involving the maintainer.
 - **Report in:** as soon as the triage run starts working, message `Chief of staff` (`t3_thread_send`)
   with this thread's link, the issue and the plan in one line, and again with the outcome. A build
