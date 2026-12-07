@@ -87,6 +87,8 @@ class Cloud:
         self.objects = objects
         self.vacuum = vacuum
         self.owner_uid = owner_uid
+        # The real cloud signs a URL for any name too (#80): only the download answers 404.
+        self.signs_missing_objects = False
         self.connector = MagicMock()
         self.connector.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
         self.connector.execute_api_call_encrypted = AsyncMock(side_effect=self._file_url)
@@ -95,7 +97,7 @@ class Cloud:
 
     async def _file_url(self, _url: str, params: dict[str, str]) -> dict[str, Any]:
         path = json.loads(params["data"])["obj_name"]
-        if path.split("/")[-1] not in self.objects:
+        if path.split("/")[-1] not in self.objects and not self.signs_missing_objects:
             return {"code": 0, "result": {}}
         return {"code": 0, "result": {"url": OBJECT_URL + path}}
 
@@ -246,6 +248,111 @@ async def test_missing_trajectory_object_never_fails_the_map() -> None:
 
     assert map_data.path is None
     assert (map_data.vacuum_position.x, map_data.vacuum_position.y) == (120, -80)
+
+
+def trajectory_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if "trajectory" in r.getMessage()]
+
+
+def assert_no_ids(lines: list[str], *ids: str) -> None:
+    for line in lines:
+        for secret in (DEVICE_ID, VACUUM_UID, OBJECT_URL, *ids):
+            assert secret not in line, line
+
+
+@pytest.mark.parametrize("model", CLEANING)
+async def test_trajectory_object_not_found_says_so_once(model: str, caplog: pytest.LogCaptureFixture) -> None:
+    """#80: on an S40 Pro the cloud signed the trajectory URL, the download answered 404 and no line said why.
+
+    The line names the redacted shape of the property (its last segment, never uid, did or URL), once
+    per vacuum and reason rather than at every update.
+    """
+    cloud = cleaning_cloud(model)
+    del cloud.objects["traj-17"]
+    cloud.signs_missing_objects = True  # the real cloud signs any name; the download is the 404
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING[model]))):
+        vacuum = make_vacuum(model, cloud)
+        for _ in range(3):
+            map_data, _ = await vacuum.get_map()
+
+    assert map_data.path is None
+    lines = trajectory_lines(caplog)
+    assert len(lines) == 1, lines
+    assert "not found" in lines[0]
+    assert "<account uid>/<did>/traj-17" in lines[0]
+    assert_no_ids(lines)
+
+
+@pytest.mark.parametrize(
+    ("value", "shape"),
+    [
+        (json.dumps({"index": 1770000000, "name": "traj-17"}), 'JSON with keys "index", "name"'),
+        ("traj-17", "text of 7 characters"),
+        (json.dumps({"obj_name": f"{USER_ID}/{DEVICE_ID}/"}), "JSON with keys \"obj_name\""),
+        ([1, 2], "list"),
+    ],
+    ids=["json-without-obj_name", "plain-text", "path-without-name", "list"],
+)
+async def test_unreadable_trajectory_property_says_so_once(
+    value: Any, shape: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#80: a 10/2 value the integration cannot read as an object name was skipped without a word."""
+    model = "xiaomi.vacuum.ov71gl"
+    properties = {**CLEANING["xiaomi.vacuum.ov81gl"], (10, 2): value}
+    cloud = cleaning_cloud(model)
+    with lan_vacuum(FakeLanVacuum(model, properties=properties)):
+        vacuum = make_vacuum(model, cloud)
+        for _ in range(3):
+            map_data, _ = await vacuum.get_map()
+
+    assert map_data.map_name == "3"
+    lines = trajectory_lines(caplog)
+    assert len(lines) == 1, lines
+    assert "could not read" in lines[0]
+    assert shape in lines[0]
+    assert_no_ids(lines, "traj-17" if value == "traj-17" else DEVICE_ID)
+
+
+async def test_trajectory_property_not_reported_says_so_once(caplog: pytest.LogCaptureFixture) -> None:
+    model = "xiaomi.vacuum.ov71gl"
+    properties = dict(CLEANING["xiaomi.vacuum.ov81gl"])
+    del properties[(10, 2)]
+    with lan_vacuum(FakeLanVacuum(model, properties=properties)):
+        vacuum = make_vacuum(model, cleaning_cloud(model))
+        for _ in range(3):
+            await vacuum.get_map()
+
+    lines = trajectory_lines(caplog)
+    assert len(lines) == 1, lines
+    assert "reported no trajectory" in lines[0]
+
+
+async def test_trajectory_without_points_says_so_once(caplog: pytest.LogCaptureFixture) -> None:
+    """An object that downloads but holds no point in the S20+ record layout was silent too."""
+    model = "xiaomi.vacuum.ov71gl"
+    cloud = cleaning_cloud(model, **{"traj-17": zlib.compress(b"\x01" * 40)})
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING["xiaomi.vacuum.ov81gl"]))):
+        vacuum = make_vacuum(model, cloud)
+        for _ in range(3):
+            await vacuum.get_map()
+
+    lines = trajectory_lines(caplog)
+    assert len(lines) == 1, lines
+    assert "no path points" in lines[0]
+    assert "<account uid>/<did>/traj-17" in lines[0]
+    assert_no_ids(lines)
+
+
+async def test_trajectory_under_another_uid_is_named_without_it(caplog: pytest.LogCaptureFixture) -> None:
+    model = "xiaomi.vacuum.ov71gl"
+    properties = {**CLEANING["xiaomi.vacuum.ov81gl"], (10, 2): obj_name(f"traj-{VACUUM_UID}", VACUUM_UID)}
+    with lan_vacuum(FakeLanVacuum(model, properties=properties)):
+        await make_vacuum(model, cleaning_cloud(model)).get_map()
+
+    lines = [line for line in trajectory_lines(caplog) if "not found" in line]
+    assert len(lines) == 1, trajectory_lines(caplog)
+    assert "<other uid>/<did>/traj-<10 digits>" in lines[0]
+    assert_no_ids(lines)
 
 
 # --- the status that says whether the map moves --------------------------------------------------

@@ -21,6 +21,7 @@ import base64
 import contextlib
 import json
 import logging
+import re
 import struct
 import zlib
 from dataclasses import dataclass
@@ -139,6 +140,52 @@ def object_path(value: Any) -> str | None:
     if not isinstance(parsed, str) or "/" not in parsed or not parsed.split("/")[-1]:
         return None
     return parsed
+
+
+_LONG_NUMBER = re.compile(r"\d{6,}")
+
+
+def describe_object_name(value: Any, account_uid: str, did: str) -> str:
+    """The redacted shape of an object name property, for the debug log (#80).
+
+    Says what kind of value it is and, for a path, its last segment; uids, dids, numbers long enough
+    to be one, URLs and free text never appear.
+    """
+    if value is None:
+        return "nothing"
+    if as_int(value) is not None:
+        return f"the number {_redact(str(value))}"
+    if not isinstance(value, str):
+        return type(value).__name__
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError:
+        parsed = value
+    if isinstance(parsed, dict):
+        keys = ", ".join(f'"{_redact(str(k))[:20]}"' for k in list(parsed)[:6])
+        inner = parsed.get("obj_name")
+        shape = f"JSON with keys {keys}"
+        return f"{shape}, obj_name {_describe_text(inner, account_uid, did)}" if inner is not None else shape
+    if as_int(parsed) is not None:
+        return f"the number {_redact(str(parsed))} as text"
+    return _describe_text(parsed, account_uid, did)
+
+
+def _describe_text(value: Any, account_uid: str, did: str) -> str:
+    if not isinstance(value, str):
+        return type(value).__name__
+    if "://" in value:
+        return "a URL"
+    if "/" not in value:
+        return f"text of {len(value)} characters"
+    *head, name = value.split("/")
+    known = {account_uid: "<account uid>", did: "<did>"}
+    parts = [known.get(p, "<other did>" if i == len(head) - 1 else "<other uid>") for i, p in enumerate(head)]
+    return f"the path {'/'.join([*parts, _redact(name)[:40] or '(no name)'])}"
+
+
+def _redact(text: str) -> str:
+    return _LONG_NUMBER.sub(lambda m: f"<{len(m.group())} digits>", text)
 
 
 # The parser's marker for a position the robot does not know.
