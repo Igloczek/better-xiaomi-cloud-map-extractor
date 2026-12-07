@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.18 - 2026-12-07
+
+### Improved
+
+- **Download diagnostics** now explains what went wrong. The file includes a short health record
+  for each vacuum: the last result of each update step (cloud login, device lookup, map download,
+  map parsing) and why it failed, the most recent failures, the integration and parser versions,
+  and the map format in use. Attaching the diagnostics file to an issue is usually enough for us
+  to find the cause, without turning on debug logging first (#80).
+- The problem report your AI agent prepares (`docs/report-a-problem.md`) includes the same health
+  record.
+
+### Privacy
+
+- Diagnostics now also hide the device id and the two-factor verification link, next to the
+  tokens, passwords and IPs they already redacted.
+
 ## 1.0.17 - 2026-12-07
 
 ### Fixed
