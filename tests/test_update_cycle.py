@@ -1127,3 +1127,52 @@ async def test_unknown_stored_map_format_sets_up_as_unsupported(
     await hass.async_block_till_done()
     warnings = [r for r in caplog.records if r.levelno >= logging.WARNING and "NO_SUCH_FORMAT" in r.getMessage()]
     assert len(warnings) == 1, [r.getMessage() for r in warnings]
+
+
+# --- one failed download while docked ------------------------------------------------------------
+def _download_issue(hass: HomeAssistant, entry_id: str) -> ir.IssueEntry | None:
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"map_download_failing_{entry_id}")
+
+
+@pytest.mark.parametrize("vendor", REPORTS_STATE, ids=str)
+async def test_one_failed_download_while_docked_raises_no_repair(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """1.0.18 raised "map download failing" (severity Error) on a working setup: a docked vacuum's hourly
+    download failed once in a short Xiaomi Cloud hiccup, and every update after it, which downloaded
+    nothing, counted the same failure again, three in 30 seconds. Only map downloads that were tried and
+    failed count; the failed one is retried within a minute, and the map is back."""
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    vacuum.home.cloud.on("GET", MAP_URL, lambda _request: FakeResponse(status=502, body="Bad Gateway"))
+
+    with patch.object(Backoff, "sleep", AsyncMock()):
+        before = vacuum.home.downloads
+        while vacuum.home.downloads == before:  # until the hourly check tries the map
+            await vacuum.cycles(freezer, 1, failing=None)
+        vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(body=vendor.raw_map(vacuum.home.map_version)))
+        await vacuum.cycles(freezer, FAILURE_THRESHOLD * CYCLES_PER_MINUTE, failing=None)
+
+    assert _download_issue(hass, vacuum.entry.entry_id) is None
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK", "the failed download is retried, not left failed for an hour"
+
+
+@pytest.mark.parametrize("vendor", REPORTS_STATE, ids=str)
+async def test_downloads_that_keep_failing_while_docked_still_raise_the_repair(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """The other side: a docked vacuum whose map download really keeps failing gets the repair, from
+    retried downloads, and the next good download clears it."""
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    vacuum.home.cloud.on("GET", MAP_URL, lambda _request: FakeResponse(status=502, body="Bad Gateway"))
+
+    with patch.object(Backoff, "sleep", AsyncMock()):
+        await vacuum.cycles(freezer, HOUR_CYCLES + FAILURE_THRESHOLD * CYCLES_PER_MINUTE, failing=None)
+        assert _download_issue(hass, vacuum.entry.entry_id) is not None
+
+        vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(body=vendor.raw_map(vacuum.home.map_version)))
+        await vacuum.cycles(freezer, CYCLES_PER_MINUTE, failing=None)
+    assert _download_issue(hass, vacuum.entry.entry_id) is None

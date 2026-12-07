@@ -74,12 +74,14 @@ def cloud() -> Generator[FakeXiaomiCloud]:
         yield cloud
 
 
-async def _unloaded_entry(hass: HomeAssistant, cloud: FakeXiaomiCloud, **data) -> MockConfigEntry:
+async def _unloaded_entry(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, *, title: str = "Viomi V8", **data
+) -> MockConfigEntry:
     flow = XiaomiCloudMapExtractorFlowHandler
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=MAC,
-        title="Viomi V8",
+        title=title,
         data={**ENTRY, **data},
         options={
             "image_config": flow._default_image_config(),
@@ -97,8 +99,10 @@ async def _unloaded_entry(hass: HomeAssistant, cloud: FakeXiaomiCloud, **data) -
     return entry
 
 
-async def _entry(hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock, **data) -> MockConfigEntry:
-    entry = await _unloaded_entry(hass, cloud, **data)
+async def _entry(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock, *, title: str = "Viomi V8", **data
+) -> MockConfigEntry:
+    entry = await _unloaded_entry(hass, cloud, title=title, **data)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
@@ -109,7 +113,7 @@ async def _entry(hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: Mag
 def _fails(map_connector: MagicMock, failure: Exception | Status) -> None:
     if isinstance(failure, Status):
         map_connector.get_data.side_effect = None
-        map_connector.get_data.return_value = XiaomiCloudMapExtractorData(status=failure)
+        map_connector.get_data.return_value = XiaomiCloudMapExtractorData(status=failure, map_requested=True)
     else:
         map_connector.get_data.side_effect = failure
 
@@ -284,6 +288,41 @@ async def test_region_fix_moves_the_entry_to_the_region_that_has_the_vacuum(
     assert not _issues(hass)
 
 
+# Entry titles that name the integration, not the vacuum: v3.0.0-alpha-24's import of v2 YAML (kept by
+# the import from the original) and this integration's own import of v2 YAML.
+GENERIC_TITLES = {
+    "alpha-24 YAML import": "Xiaomi Cloud Map Extractor",
+    "own YAML import": "Better Xiaomi Cloud Map Extractor",
+}
+
+
+@pytest.mark.parametrize("title", GENERIC_TITLES.values(), ids=GENERIC_TITLES.keys())
+async def test_issue_and_fix_name_the_vacuum_not_the_integration(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock, title: str
+) -> None:
+    """The maintainer's repair read "Update Xiaomi Cloud Map Extractor" and "Xiaomi Cloud lists Xiaomi
+    Cloud Map Extractor in the de region": an entry imported from v2 YAML is titled after the
+    integration, so the vacuum's name comes from the entry's data."""
+    entry = await _entry(hass, cloud, map_connector, title=title)
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    assert _issues(hass)["device_not_found"].translation_placeholders["name"] == "Viomi V8"
+    _, result = await _fix(hass, "device_not_found")
+    assert result["step_id"] == "confirm_device"
+    assert result["description_placeholders"]["name"] == "Viomi V8"
+
+
+async def test_issue_names_a_renamed_entry_by_its_title(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    entry = await _entry(hass, cloud, map_connector, title="Downstairs")
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    assert _issues(hass)["device_not_found"].translation_placeholders["name"] == "Downstairs"
+
+
 async def test_token_fix_offers_the_cloud_values_and_saves_what_is_submitted(
     hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
 ) -> None:
@@ -335,6 +374,36 @@ async def test_map_download_fix_when_the_settings_already_match(
     result = await manager.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.data["server"] == "de"
+
+
+# How entries store the values the cloud lists, when nothing changed: every shape must compare equal.
+HEX_TOKEN = "0a1b2c3d4e5f" * 2 + "abcdef12"
+SAME_DEVICE = {
+    "this integration's flow": ("Viomi V8", {}),
+    "alpha-24 YAML import": (
+        "Xiaomi Cloud Map Extractor", {"used_map_api": None, "token": HEX_TOKEN.upper()}
+    ),
+    "v2 YAML token in capitals": ("Better Xiaomi Cloud Map Extractor", {"token": HEX_TOKEN.upper()}),
+    "v2 YAML host with spaces": ("Viomi V8", {"host": f" {CLOUD_HOST} "}),
+}
+
+
+@pytest.mark.parametrize(("title", "shape"), SAME_DEVICE.values(), ids=SAME_DEVICE.keys())
+async def test_fix_offers_no_update_when_the_cloud_lists_the_same_vacuum(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock, title: str, shape: dict
+) -> None:
+    """The fix step "Update <vacuum>" claims Xiaomi Cloud lists something new. A token typed in capitals into v2 YAML is
+    the same token as the cloud's lower-case one, so the fix must say the settings match."""
+    list_vacuum_in(cloud, "de", token=HEX_TOKEN)
+    data = {"server": "de", "host": CLOUD_HOST, "token": HEX_TOKEN, **shape}
+    entry = await _entry(hass, cloud, map_connector, title=title, **data)
+    _fails(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    _, result = await _fix(hass, "map_download_failing")
+
+    assert result["step_id"] == "settings_match"
+    assert result["description_placeholders"]["name"] == "Viomi V8"
 
 
 @pytest.mark.parametrize("failure", ["map_download_failing", "device_not_found"])

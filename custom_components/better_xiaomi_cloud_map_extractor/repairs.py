@@ -36,8 +36,14 @@ from .connector.utils.exceptions import (
 from .connector.vacuums.base.model import VacuumApi
 from .connector.xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudDeviceInfo, pick_listing
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
-from .issues import LAN_FAILURES, PERSISTENT_FAILURES
+from .issues import LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
 from .store import restore_connector_config, save_connector_config
+
+
+def _same_value(value: object) -> object:
+    """A stored or listed value as compared: a hex token typed in capitals or a host with spaces
+    around it (v2 YAML) is the same as the cloud's."""
+    return value.strip().lower() if isinstance(value, str) else value
 
 
 class WrongMapFormatRepairFlow(RepairsFlow):
@@ -88,7 +94,7 @@ class VacuumLookupRepairFlow(RepairsFlow):
         entry = self._entry
         device = self._device
         return {
-            "name": entry.title,
+            "name": vacuum_name(entry),
             "server": device.server if device else str(entry.data.get(CONF_SERVER)),
             "host": (device.local_ip if device else None) or str(entry.data.get(CONF_HOST)),
         }
@@ -151,8 +157,9 @@ class VacuumLookupRepairFlow(RepairsFlow):
         return values
 
     def _cloud_changes(self) -> bool:
+        """Whether the cloud lists other values than the stored ones, written as v2 YAML may have them."""
         data = self._entry.data
-        return any(data.get(key) != value for key, value in self._cloud_values().items())
+        return any(_same_value(data.get(key)) != _same_value(value) for key, value in self._cloud_values().items())
 
     def _apply(self, values: dict[str, str]) -> FlowResult:
         entry = self._entry
@@ -185,7 +192,7 @@ class VacuumLookupRepairFlow(RepairsFlow):
                     SelectSelectorConfig(options=options, mode=SelectSelectorMode.LIST)
                 ),
             }),
-            description_placeholders={"name": self._entry.title},
+            description_placeholders={"name": vacuum_name(self._entry)},
         )
 
     async def async_step_vacuum(self, user_input: dict[str, str] | None = None) -> FlowResult:

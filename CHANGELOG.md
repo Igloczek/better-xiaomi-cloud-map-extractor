@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A docked vacuum no longer gets a false **"map download failing"** repair (severity Error) after a
+  single failed download. One short Xiaomi Cloud hiccup was enough: every update after it, which
+  downloaded nothing while the vacuum sat idle, counted the same failure again, so the repair
+  appeared within 30 seconds on a setup that worked. Now only real download attempts count, and a
+  failed download of an idle vacuum is retried after a minute instead of an hour, so the map and
+  its status come back right away and a repair from a real failure clears itself.
+- Repairs name the vacuum instead of "Xiaomi Cloud Map Extractor" for vacuums first set up from
+  v2 YAML.
+- The repair no longer offers to "update" the vacuum's settings when Xiaomi Cloud lists the same
+  token in lower case as one written in capitals in v2 YAML, or the same IP address without the
+  spaces around it.
+
 ## 1.0.18 - 2026-12-07
 
 ### Improved

@@ -27,6 +27,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN, ORIGINAL_DOMAIN
+from .issues import vacuum_name
 
 REDACTED = "<redacted>"
 _SECRET_KEYS = (CONF_USERNAME, CONF_PASSWORD, CONF_TOKEN)
@@ -128,5 +129,5 @@ def async_check_original_yaml(hass: HomeAssistant, entry: ConfigEntry) -> None:
         is_persistent=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key="original_yaml",
-        translation_placeholders={"name": entry.title, **block.placeholders()},
+        translation_placeholders={"name": vacuum_name(entry), **block.placeholders()},
     )
