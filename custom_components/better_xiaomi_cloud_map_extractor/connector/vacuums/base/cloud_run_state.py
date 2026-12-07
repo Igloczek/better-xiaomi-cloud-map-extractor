@@ -11,6 +11,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Self
 
+from ...health import HealthRecorder
 from ...utils.dict_operations import path_extractor
 from ...xiaomi_cloud.connector import XiaomiCloudConnector
 
@@ -85,16 +86,26 @@ class CloudRunState:
 
     def __init__(
             self: Self, connector: XiaomiCloudConnector, server: str, device_id: str,
-            prop: CloudRunStateProperty | None) -> None:
+            prop: CloudRunStateProperty | None, health: HealthRecorder | None = None) -> None:
         self._connector = connector
         self._server = server
         self._device_id = str(device_id)
         self._prop = prop
+        self._health = health
         self._off_counter = 0
+
+    def _record(self: Self, status: str, reason: str, detail: dict[str, Any]) -> None:
+        if self._health is not None:
+            self._health.record("run_state", status, reason, detail)  # type: ignore[arg-type]
 
     async def should_update_map(self: Self) -> bool | None:
         """True while the vacuum moves, False once it stopped, None when the cloud cannot tell."""
         if self._prop is None:
+            self._record(
+                "skipped",
+                "unsupported_model",
+                {"source": "none", "moving": None, "status_code": None, "lan_reachable": None},
+            )
             return None
         value = await self._read()
         if not isinstance(value, int) or isinstance(value, bool):
@@ -102,10 +113,21 @@ class CloudRunState:
         if value in self._prop.idle_at:
             self._off_counter += 1
             _LOGGER.debug("Run state from the cloud: %d (not moving). Off counter: %d", value, self._off_counter)
-            return self._off_counter <= OFF_UPDATES
+            moving = self._off_counter <= OFF_UPDATES
+            self._record(
+                "ok",
+                "ok",
+                {"source": "cloud", "moving": moving, "status_code": value, "lan_reachable": None},
+            )
+            return moving
         if self._off_counter:
             _LOGGER.debug("Run state from the cloud: %d (moving), updating the map every time", value)
         self._off_counter = 0
+        self._record(
+            "ok",
+            "ok",
+            {"source": "cloud", "moving": True, "status_code": value, "lan_reachable": None},
+        )
         return True
 
     async def _read(self: Self) -> Any:
@@ -115,10 +137,24 @@ class CloudRunState:
             response = await self._connector.execute_api_call_encrypted(url, params)
         except Exception as ex:
             # The map download that may follow handles the session and reports failures.
+            self._record(
+                "failed",
+                "cloud_error",
+                {"source": "cloud", "error_type": type(ex).__name__, "lan_reachable": None},
+            )
             _LOGGER.debug("Could not read the run state from the cloud: %r", ex)
             return None
         value = self._prop.value(response)
         if not isinstance(value, int) or isinstance(value, bool):
-            _LOGGER.debug("The cloud did not report a run state (code %s)",
-                          response.get("code") if isinstance(response, dict) else None)
+            code = response.get("code") if isinstance(response, dict) else None
+            self._record(
+                "degraded",
+                "unknown_status",
+                {
+                    "source": "cloud",
+                    "api_code": code if isinstance(code, int) and not isinstance(code, bool) else None,
+                    "lan_reachable": None,
+                },
+            )
+            _LOGGER.debug("The cloud did not report a run state (code %s)", code)
         return value

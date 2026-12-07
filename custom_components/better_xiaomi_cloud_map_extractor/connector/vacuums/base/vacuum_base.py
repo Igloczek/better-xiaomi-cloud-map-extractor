@@ -16,6 +16,7 @@ from vacuum_map_parser_base.map_data import MapData
 from vacuum_map_parser_base.map_data_parser import MapDataParser
 
 from .model import VacuumConfig, VacuumApi
+from ...health import HealthRecorder, StageStatus, http_failure_reason
 from ...utils.exceptions import FailedMapDownloadException, FailedMapParseException, MapNotUploadedException
 from ...xiaomi_cloud.connector import XiaomiCloudConnector
 
@@ -64,12 +65,28 @@ class BaseXiaomiCloudVacuum(ABC):
         self._image_config = vacuum_config.image_config
         self._sizes = vacuum_config.sizes
         self._texts = vacuum_config.texts
+        self._health: HealthRecorder | None = vacuum_config.health
         self.last_timings: MapUpdateTimings | None = None
         self._active_timings: MapUpdateTimings | None = None
         self._last_download_key: Hashable | None = None
         self._last_parse_key: bytes | None = None
         self._last_map_data: MapData | None = None
         self._last_raw_map_data: bytes | None = None
+        self._last_download_had_url: bool = True
+
+    def _record_health(
+        self: Self,
+        stage: str,
+        status: StageStatus,
+        reason: str,
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        if self._health is not None:
+            self._health.record(stage, status, reason, detail)
+
+    def _parse_health_detail(self: Self) -> dict[str, Any]:
+        """Vendor-specific redacted detail merged into `map_parse` on success."""
+        return {}
 
     @staticmethod
     @abstractmethod
@@ -113,6 +130,7 @@ class BaseXiaomiCloudVacuum(ABC):
         except FailedMapParseException:
             raise
         except Exception as err:
+            self._record_health("map_parse", "failed", "parse_failed", {"error_type": type(err).__name__})
             _LOGGER.debug("Failed to read the %s map: %r", self.model, err)
             raise FailedMapParseException() from err
 
@@ -181,17 +199,29 @@ class BaseXiaomiCloudVacuum(ABC):
                 timings.skipped_parse = True
                 self._last_map_data.map_name = map_name
                 self._on_map_cache_hit()
+                self._record_health("map_download", "skipped", "cache_hit")
+                self._record_health("map_parse", "skipped", "cache_hit")
                 return self._last_map_data, self._last_raw_map_data
 
             if not self.has_map_name(map_name):
                 # No object to ask the cloud a URL for: the URL call could only fail.
+                self._record_health("map_name", "failed", "map_not_uploaded")
                 _LOGGER.debug("No map name from the %s, skipping the download", self.model)
                 raise MapNotUploadedException()
             _LOGGER.debug("Downloading map...")
+            self._last_download_had_url = True
             raw_map_data = await self.get_raw_map_data(map_name)
             if raw_map_data is None:
+                if not self._last_download_had_url:
+                    self._record_health("map_download", "failed", "no_url")
+                else:
+                    dl_err = getattr(self._connector, "last_download_error", None)
+                    http_status, err_type = dl_err if isinstance(dl_err, tuple) and len(dl_err) == 2 else (None, None)
+                    reason, detail = http_failure_reason(http_status, err_type)
+                    self._record_health("map_download", "failed", reason, detail)
                 _LOGGER.error("FailedMapDownloadException")
                 raise FailedMapDownloadException()
+            self._record_health("map_download", "ok", "ok", {"http_status": 200, "bytes": len(raw_map_data)})
             _LOGGER.debug("Downloaded raw map: \"%d\".", len(raw_map_data))
 
             parse_key = self._parse_cache_key(raw_map_data)
@@ -203,6 +233,7 @@ class BaseXiaomiCloudVacuum(ABC):
                 self._last_raw_map_data = raw_map_data
                 self._last_download_key = download_key
                 self._on_map_cache_hit()
+                self._record_health("map_parse", "skipped", "cache_hit")
                 return self._last_map_data, raw_map_data
 
             _LOGGER.debug("Parsing map...")
@@ -210,8 +241,21 @@ class BaseXiaomiCloudVacuum(ABC):
             map_data = await asyncio.to_thread(self.decode_and_parse, raw_map_data)
             timings.parse_ms = (time.perf_counter() - parse_start) * 1000
             if map_data is None or map_data.image is None:
+                self._record_health("map_parse", "failed", "empty_image")
                 _LOGGER.debug("The %s map parsed to nothing", self.model)
                 raise FailedMapParseException()
+            self._record_health(
+                "map_parse",
+                "ok",
+                "ok",
+                {
+                    "rooms_count": len(map_data.rooms) if map_data.rooms else 0,
+                    "has_path": bool(map_data.path and getattr(map_data.path, "path", None)),
+                    "has_vacuum_position": map_data.vacuum_position is not None,
+                    "has_charger": map_data.charger is not None,
+                    **self._parse_health_detail(),
+                },
+            )
             _LOGGER.debug("Parsed map: (%d x %d)", map_data.image.dimensions.height, map_data.image.dimensions.width)
             map_data.map_name = map_name
             self._last_map_data = map_data
@@ -226,10 +270,12 @@ class BaseXiaomiCloudVacuum(ABC):
 
     async def get_raw_map_data(self: Self, map_name: str | None) -> bytes | None:
         if map_name is None:
+            self._last_download_had_url = False
             return None
         t0 = time.perf_counter()
         map_url = await self.get_map_url(map_name)
         t1 = time.perf_counter()
+        self._last_download_had_url = map_url is not None
         raw = await self._connector.get_raw_map_data(map_url)
         t2 = time.perf_counter()
         if self._active_timings is not None:

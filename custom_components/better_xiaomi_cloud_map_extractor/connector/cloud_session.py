@@ -12,8 +12,16 @@ from typing import Self
 
 from aiohttp import ClientSession
 
+from .health import HealthRecorder
 from .model import XiaomiCloudMapExtractorConnectorConfiguration
-from .utils.exceptions import FailedConnectionException, FailedLoginException, RetryLaterException
+from .utils.exceptions import (
+    CaptchaRequiredException,
+    FailedConnectionException,
+    FailedLoginException,
+    InvalidCredentialsException,
+    RetryLaterException,
+    TwoFactorAuthRequiredException,
+)
 from .xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudConnectorConfig
 
 # Logged under the update loop's name, as before the split, so logger settings keep applying.
@@ -38,14 +46,30 @@ class CloudSession:
         config: XiaomiCloudMapExtractorConnectorConfiguration,
         connector_config: XiaomiCloudConnectorConfig | None,
         on_session_changed: SessionSaver | None = None,
+        health: HealthRecorder | None = None,
     ) -> None:
         self._config = config
         self._session_creator = session_creator
         self._connector_config = connector_config
         self._on_session_changed = on_session_changed
+        self._health = health
         self._last_renewal_attempt: datetime | None = None
         self._last_failed_password_login: datetime | None = None
         self.cloud_connector = None
+
+    def _session_detail(self: Self, extra: dict | None = None) -> dict:
+        detail: dict = {}
+        if self.cloud_connector is not None:
+            detail["has_service_token"] = bool(self.cloud_connector.has_service_token())
+            detail["has_pass_token"] = bool(self.cloud_connector.has_pass_token())
+            detail["session_expiring"] = bool(self.cloud_connector.is_session_expiring())
+        if extra:
+            detail.update(extra)
+        return detail
+
+    def _record(self: Self, status: str, reason: str, extra: dict | None = None) -> None:
+        if self._health is not None:
+            self._health.record("cloud_session", status, reason, self._session_detail(extra))  # type: ignore[arg-type]
 
     async def connect(self: Self) -> XiaomiCloudConnector:
         """The connector, created or restored from the stored session once, with a session to use."""
@@ -53,11 +77,13 @@ class CloudSession:
             if self._connector_config is None:
                 _LOGGER.debug("Creating a new connector...")
                 self.cloud_connector = XiaomiCloudConnector(self._session_creator, server=self._config.server)
+                self._record("ok", "new")
             else:
                 _LOGGER.debug("Restoring connector configuration...")
                 self.cloud_connector = await XiaomiCloudConnector.from_config(
                     self._connector_config, self._session_creator
                 )
+                self._record("ok", "restored")
 
         await self._ensure_session()
         return self.cloud_connector
@@ -74,14 +100,18 @@ class CloudSession:
         if not self.cloud_connector.is_session_expiring() or not self._renewal_allowed():
             return
         try:
-            await self._renew_session()
+            if not await self._renew_session():
+                self._record("degraded", "renewal_refused")
         except FailedConnectionException as e:
+            self._record("degraded", "proactive_renewal_failed", {"error_type": type(e).__name__})
             _LOGGER.debug("Could not renew the Xiaomi Cloud session now, keeping the current one: %s", e)
 
     async def recover(self: Self) -> None:
         """Gets a working session: passToken renewal first, password login only when that is refused."""
-        if self.cloud_connector.has_pass_token() and await self._renew_session():
-            return
+        if self.cloud_connector.has_pass_token():
+            if await self._renew_session():
+                return
+            self._record("degraded", "renewal_refused")
         await self._login_with_password()
 
     def _renewal_allowed(self: Self) -> bool:
@@ -92,26 +122,32 @@ class CloudSession:
         self._last_renewal_attempt = datetime.now()
         if not await self.cloud_connector.renew_session():
             return False
+        self._record("ok", "renewed")
         await self._save_session()
         return True
 
     async def _login_with_password(self: Self) -> None:
         if self._config.username is None or self._config.password is None:
+            self._record("failed", "no_credentials")
             raise FailedLoginException()
         if (self._last_failed_password_login is not None
                 and datetime.now() - self._last_failed_password_login < PASSWORD_LOGIN_RETRY_INTERVAL):
+            self._record("failed", "password_login_throttled")
             raise RetryLaterException()
         _LOGGER.info("Logging in to Xiaomi Cloud with the stored credentials")
         try:
             await self.cloud_connector.login_with_credentials(self._config.username, self._config.password)
-        except Exception:
+        except Exception as err:
             self._last_failed_password_login = datetime.now()
+            self._record("failed", _login_failure_reason(err), {"error_type": type(err).__name__})
             raise
         self._last_failed_password_login = None
         if not self.cloud_connector.has_service_token():
             _LOGGER.error("Not authenticated!")
+            self._record("failed", "session_expired")
             raise FailedLoginException()
         _LOGGER.debug("Logged in.")
+        self._record("ok", "password_login_ok")
         await self._save_session()
 
     async def _save_session(self: Self) -> None:
@@ -120,4 +156,17 @@ class CloudSession:
         try:
             await self._on_session_changed(self.cloud_connector.to_config())
         except Exception as e:
+            self._record("degraded", "session_save_failed", {"error_type": type(e).__name__})
             _LOGGER.warning("Failed to store the Xiaomi Cloud session: %s", e)
+
+
+def _login_failure_reason(err: Exception) -> str:
+    if isinstance(err, CaptchaRequiredException):
+        return "captcha_required"
+    if isinstance(err, TwoFactorAuthRequiredException):
+        return "verification_required"
+    if isinstance(err, InvalidCredentialsException):
+        return "invalid_credentials"
+    if isinstance(err, FailedConnectionException):
+        return "cloud_unavailable"
+    return "failed_login"

@@ -18,11 +18,13 @@ from vacuum_map_parser_xiaomi.map_data_parser import XiaomiMapDataParser
 from .base.model import VacuumConfig, VacuumApi
 from .base.vacuum_v2 import BaseXiaomiCloudVacuumV2
 from .xiaomi_miot import (
+    POSITION_UNKNOWN,
     Property,
     as_int,
     decode_trajectory,
     describe_object_name,
     layout_for,
+    mostly_on_map,
     object_name,
     object_path,
     room_key_rule, ROOM_KEY_LOG,
@@ -30,6 +32,7 @@ from .xiaomi_miot import (
     with_live_data,
     with_unique_room_ids,
 )
+from ..health import http_failure_reason
 from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import (
     FailedConnectionException,
@@ -74,6 +77,8 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         self._logged_room_key_rules: set[str] = set()
         self._last_room_key_rule: str | None = None
         self._logged_trajectory: set[tuple[str, str]] = set()
+        self._state_source: str = "lan"
+        self._last_encoding: str | None = None
 
     @property
     def _model_key(self: Self) -> str:
@@ -84,21 +89,52 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
             values = await self._read_lan([self._layout.status])
         except DeviceException as de:
             if "token" in repr(de):
+                self._record_health(
+                    "run_state",
+                    "failed",
+                    "invalid_token",
+                    {"source": "lan", "moving": None, "status_code": None, "lan_reachable": False},
+                )
                 raise FailedConnectionException(de)
             # Busy cleaning or on another network: unknown, so the map keeps following the cloud
             # (it used to stop downloading for good, upstream PR #748).
+            self._record_health(
+                "run_state",
+                "degraded",
+                "lan_unreachable",
+                {"source": "lan", "moving": None, "status_code": None, "lan_reachable": False, "error_type": type(de).__name__},
+            )
             _LOGGER.debug("The vacuum did not report its status on the local network (%s)", type(de).__name__)
             return None
 
         status_value = as_int(values.get(self._layout.status))
         if status_value is None:
+            self._record_health(
+                "run_state",
+                "degraded",
+                "unknown_status",
+                {"source": "lan", "moving": None, "status_code": None, "lan_reachable": True},
+            )
             return None  # not a status: a model this integration does not know
         if status_value in self._layout.idle_at:
             self._off_counter += 1
             _LOGGER.debug(
                 "Vacuum is not moving. Off counter: %d", self._off_counter)
-            return self._off_counter <= OFF_UPDATES
+            moving = self._off_counter <= OFF_UPDATES
+            self._record_health(
+                "run_state",
+                "ok",
+                "ok",
+                {"source": "lan", "moving": moving, "status_code": status_value, "lan_reachable": True},
+            )
+            return moving
         self._off_counter = 0
+        self._record_health(
+            "run_state",
+            "ok",
+            "ok",
+            {"source": "lan", "moving": True, "status_code": status_value, "lan_reachable": True},
+        )
         return True
 
     async def map_signal(self: Self) -> Hashable | None:
@@ -113,6 +149,7 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         try:
             values = await self._read_lan(properties)
         except DeviceException as de:
+            self._record_health("map_signal", "degraded", "lan_unreachable", {"error_type": type(de).__name__})
             _LOGGER.debug("The vacuum did not report its map signal on the local network (%s)", type(de).__name__)
             return None
         if all(values.get(p) is None for p in properties):
@@ -160,13 +197,24 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
     async def get_map_name(self: Self) -> str:
         state = self._state if self._state is not None else await self._read_state()
         layout = self._layout
-        name = object_name(state.get(layout.map_obj_name)) if layout.map_obj_name else None
+        raw_obj = state.get(layout.map_obj_name) if layout.map_obj_name else None
+        name = object_name(raw_obj) if layout.map_obj_name else None
+        name_source = "map_obj_name"
         if name is None and layout.current_map_id:
             # Upstream #720: map "0" may be a deleted map on a vacuum that had several.
             current = as_int(state.get(layout.current_map_id))
             name = str(current) if current is not None else None
+            name_source = "current_map_id"
         if name is None:
-            return await super().get_map_name()
+            name_source = "default_0"
+            name = await super().get_map_name()
+        detail: dict[str, Any] = {"source": self._state_source, "name_source": name_source}
+        if raw_obj is not None:
+            detail["shape"] = describe_object_name(raw_obj, str(self._user_id), str(self._device_id))
+        if self._state_source == "lan":
+            self._record_health("map_name", "ok", "ok", detail)
+        else:
+            self._record_health("map_name", "degraded", self._state_source, detail)
         return name
 
     async def _read_state(self: Self) -> dict[Property, Any]:
@@ -175,6 +223,7 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         properties = [p for p in (layout.status, layout.map_obj_name, layout.current_map_id,
                                   layout.trajectory_obj_name, layout.vacuum_position) if p]
         map_properties = [p for p in (layout.map_obj_name, layout.current_map_id) if p]
+        self._state_source = "lan"
         try:
             values = await self._read_lan(properties)
         except DeviceException as lan_error:
@@ -184,18 +233,24 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
                           type(lan_error).__name__)
             try:
                 values = await self._read_cloud(properties)
+                self._state_source = "cloud_fallback"
             except XiaomiCloudMapExtractorException:
                 raise  # an expired session is renewed by the extractor
             except Exception as cloud_error:
                 if not self._last_map_state:
+                    self._record_health(
+                        "map_name", "failed", "lan_and_cloud_unreachable", {"error_type": type(cloud_error).__name__}
+                    )
                     raise lan_error from cloud_error
                 values = {}
             if all(values.get(p) is None for p in map_properties):
                 if not self._last_map_state:
                     # Never told which map is current: report the vacuum unreachable rather than show
                     # map "0", which may be a deleted one (upstream #720).
+                    self._record_health("map_name", "failed", "lan_and_cloud_unreachable")
                     raise
                 # The map the vacuum last reported; the vacuum_unreachable repair says why.
+                self._state_source = "cached_state_fallback"
                 return {**values, **self._last_map_state}
         if any(values.get(p) is not None for p in map_properties):
             self._last_map_state = {p: values.get(p) for p in map_properties}
@@ -237,26 +292,86 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
     ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
         """The robot position and path of the current clean (upstream PR #781, every model that has them)."""
         layout = self._layout
+        traj_prop = "/".join(map(str, layout.trajectory_obj_name)) if layout.trajectory_obj_name else None
         if as_int(state.get(layout.status)) in layout.docked_at:
+            if layout.vacuum_position:
+                self._record_health("live_position", "skipped", "docked")
+            if traj_prop:
+                self._record_health("live_trajectory", "skipped", "docked", {"property": traj_prop})
             return [], None  # the trajectory property still names the previous clean's path
-        position = vacuum_position(state.get(layout.vacuum_position)) if layout.vacuum_position else None
+
+        position: dict[str, Any] | None = None
+        if layout.vacuum_position:
+            raw_pos = state.get(layout.vacuum_position)
+            position = vacuum_position(raw_pos)
+            if position is not None:
+                self._record_health("live_position", "ok", "ok")
+            else:
+                self._record_health("live_position", "degraded", _position_failure_reason(raw_pos))
+
         if not layout.trajectory_obj_name:
             return [], position
         value = state.get(layout.trajectory_obj_name)
+        shape = describe_object_name(value, str(self._user_id), str(self._device_id))
         name = object_name(value)
         if name is None:
-            self._log_trajectory("could not read" if value is not None else "reported no trajectory", value)
+            if value is not None:
+                self._log_trajectory("could not read", value)
+                self._record_health(
+                    "live_trajectory", "failed", "unreadable_name", {"property": traj_prop, "shape": shape}
+                )
+            else:
+                self._log_trajectory("reported no trajectory", value)
+                self._record_health(
+                    "live_trajectory", "degraded", "not_reported", {"property": traj_prop}
+                )
             return [], position
         try:
-            raw = await self.get_raw_map_data(name)
+            raw, path_source, had_url = await self._download_object(name, record_map_url=False)
             path = await asyncio.to_thread(decode_trajectory, raw, self._map_key()) if raw else []
         except Exception as e:  # live data is optional, never fail the map for it
+            self._record_health(
+                "live_trajectory",
+                "failed",
+                "error",
+                {"property": traj_prop, "shape": shape, "error_type": type(e).__name__},
+            )
             _LOGGER.debug("Failed to read the trajectory of the current clean (%s)", type(e).__name__)
             return [], position
         if not raw:
             self._log_trajectory("not found", value)
+            if not had_url:
+                self._record_health(
+                    "live_trajectory",
+                    "failed",
+                    "url_failed",
+                    {"property": traj_prop, "shape": shape, "path_source": path_source},
+                )
+            else:
+                dl_err = getattr(self._connector, "last_download_error", None)
+                http_status, err_type = dl_err if isinstance(dl_err, tuple) and len(dl_err) == 2 else (None, None)
+                reason, err_detail = http_failure_reason(http_status, err_type)
+                self._record_health(
+                    "live_trajectory",
+                    "failed",
+                    reason,
+                    {"property": traj_prop, "shape": shape, "path_source": path_source, **err_detail},
+                )
         elif not path:
             self._log_trajectory("no path points", value, len(raw))
+            self._record_health(
+                "live_trajectory",
+                "failed",
+                "no_path_points",
+                {"property": traj_prop, "shape": shape, "path_source": path_source, "bytes": len(raw)},
+            )
+        else:
+            self._record_health(
+                "live_trajectory",
+                "ok",
+                "ok",
+                {"property": traj_prop, "path_source": path_source, "bytes": len(raw), "points_count": len(path)},
+            )
         return path, position
 
     def _log_trajectory(self: Self, reason: str, value: Any, size: int | None = None) -> None:
@@ -295,14 +410,15 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
     async def get_map_url(self, map_name: str) -> str | None:
         return await self.get_fallback_map_url(map_name)
 
-    async def get_raw_map_data(self: Self, map_name: str | None) -> bytes | None:
-        """The object at the path the vacuum reported, then at the account's path as before.
-
-        The vacuum may store its objects under another uid than the account's (upstream #762): the
-        cloud signs a URL for the account's path all the same, and the download answers 404.
-        """
-        path = self._object_paths.get(map_name) if map_name is not None else None
-        if path is not None and path != self._account_path(map_name):
+    async def _download_object(
+        self: Self, map_name: str | None, *, record_map_url: bool
+    ) -> tuple[bytes | None, str, bool]:
+        """Download an object at the vacuum-reported path, falling back to the account path."""
+        if map_name is None:
+            return None, "account_path", False
+        path = self._object_paths.get(map_name)
+        used_vacuum_path = path is not None and path != self._account_path(map_name)
+        if used_vacuum_path:
             t0 = time.perf_counter()
             url = await self.get_fallback_map_url(map_name, obj_name=path)
             t1 = time.perf_counter()
@@ -312,20 +428,77 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
                 self._active_timings.url_ms += (t1 - t0) * 1000
                 self._active_timings.download_ms += (t2 - t1) * 1000
             if raw is not None:
-                return raw
+                if record_map_url:
+                    self._record_health(
+                        "map_url",
+                        "ok",
+                        "ok",
+                        {"endpoint": "get_interim_file_url_pro", "used_fallback": False, "path_source": "vacuum_path"},
+                    )
+                return raw, "vacuum_path", True
             _LOGGER.debug("Nothing at the object path the vacuum reported, trying the account's")
-        return await super().get_raw_map_data(map_name)
+
+        path_source = "account_path_fallback" if used_vacuum_path else "account_path"
+        t0 = time.perf_counter()
+        map_url = await self.get_map_url(map_name)
+        t1 = time.perf_counter()
+        had_url = map_url is not None
+        if record_map_url:
+            if had_url:
+                self._record_health(
+                    "map_url",
+                    "degraded" if used_vacuum_path else "ok",
+                    "account_path_fallback" if used_vacuum_path else "ok",
+                    {"endpoint": "get_interim_file_url_pro", "used_fallback": used_vacuum_path, "path_source": path_source},
+                )
+            else:
+                self._record_health(
+                    "map_url",
+                    "failed",
+                    "no_url",
+                    {
+                        "endpoint": "get_interim_file_url_pro",
+                        "used_fallback": used_vacuum_path,
+                        "path_source": path_source,
+                        "api_code": self._response_api_code(None),
+                    },
+                )
+        raw = await self._connector.get_raw_map_data(map_url)
+        t2 = time.perf_counter()
+        if self._active_timings is not None:
+            self._active_timings.url_ms += (t1 - t0) * 1000
+            self._active_timings.download_ms += (t2 - t1) * 1000
+        return raw, path_source, had_url
+
+    async def get_raw_map_data(self: Self, map_name: str | None) -> bytes | None:
+        """The object at the path the vacuum reported, then at the account's path as before.
+
+        The vacuum may store its objects under another uid than the account's (upstream #762): the
+        cloud signs a URL for the account's path all the same, and the download answers 404.
+        """
+        raw, _path_source, had_url = await self._download_object(map_name, record_map_url=True)
+        self._last_download_had_url = had_url
+        return raw
 
     def _account_path(self: Self, name: str) -> str:
         return f"{self._user_id}/{self._device_id}/{name}"
 
+    def _parse_health_detail(self: Self) -> dict[str, Any]:
+        rule = (self._last_room_key_rule or "standard").replace(" ", "_")
+        detail: dict[str, Any] = {"room_key_rule": rule}
+        if self._last_encoding:
+            detail["encoding"] = self._last_encoding
+        return detail
+
     def decode_and_parse(self, raw_map: bytes) -> MapData:
         # Encrypted maps come in a {"version": 2, "data": ...} envelope or as raw ciphertext; c107
         # uploads base64(zlib(JSON)) without one, decoded when decryption fails.
+        had_envelope = False
         with contextlib.suppress(json.JSONDecodeError, UnicodeDecodeError, ValueError):
             envelope = json.loads(raw_map)
             if isinstance(envelope, dict) and isinstance(envelope.get("data"), str):
                 raw_map = base64.decodebytes(envelope["data"].encode("latin1"))
+                had_envelope = True
 
         try:
             try:
@@ -335,20 +508,30 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
                     device_id=str(self._device_id),
                 )
                 payload = json.loads(decoded_map) if isinstance(decoded_map, str) else decoded_map
+                self._last_encoding = "aes_envelope" if had_envelope else "aes_raw"
             except Exception:
-                payload = _decode_unencrypted_map(raw_map)
+                payload, encoding = _decode_unencrypted_map_with_kind(raw_map)
                 if payload is None:
                     raise
+                self._last_encoding = encoding
             if isinstance(payload, dict):
                 rule = room_key_rule(payload, self.model)
                 self._last_room_key_rule = rule
                 self._log_room_key_rule(rule)
                 payload = with_unique_room_ids(payload, self.model)
+                if self._live_path and not mostly_on_map(payload, self._live_path):
+                    self._record_health(
+                        "live_trajectory",
+                        "failed",
+                        "outside_map_bounds",
+                        {"points_count": len(self._live_path)},
+                    )
                 payload = with_live_data(payload, self._live_path, self._live_position)
             return self.map_data_parser.parse(payload)
         except Exception as err:
             # A map in another vendor's format fails here with whatever the cipher, zlib or JSON
             # step raises; report it as a parse failure so the coordinator can offer the right format.
+            self._record_health("map_parse", "failed", "parse_failed", {"error_type": type(err).__name__})
             _LOGGER.debug("Failed to read the %s map: %r", self.model, err)
             raise FailedMapParseException(f"{self.model}: the map could not be read in the Xiaomi format") from err
 
@@ -363,22 +546,38 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         return {**super_data, "enc_key": enc_key}
 
 
-def _decode_unencrypted_map(raw_map: bytes) -> dict[str, Any] | None:
+def _position_failure_reason(value: Any) -> str:
+    if value is None:
+        return "not_reported"
+    if isinstance(value, str):
+        with contextlib.suppress(json.JSONDecodeError, AttributeError):
+            pos = json.loads(value).get("position")
+            if isinstance(pos, list) and len(pos) >= 2 and (POSITION_UNKNOWN in pos[:2] or not any(pos[:2])):
+                return "unknown_marker"
+    return "unreadable"
+
+
+def _decode_unencrypted_map_with_kind(raw_map: bytes) -> tuple[dict[str, Any] | None, str | None]:
     """Decode an unencrypted `base64(zlib(map JSON))` or `zlib(map JSON)` Xiaomi map payload.
 
     Some models (such as `xiaomi.vacuum.c107`, Mijia M30 Pro) upload compressed map JSON as plain
     base64 without AES encryption or the `{"version": 2, "data": ...}` envelope.
     """
-    candidates = [raw_map]
+    candidates: list[tuple[bytes, str]] = [(raw_map, "unencrypted_zlib")]
     compact = b"".join(raw_map.split())
     if compact:
         with contextlib.suppress(ValueError):
-            candidates.insert(0, base64.b64decode(compact, validate=True))
-    for candidate in candidates:
+            candidates.insert(0, (base64.b64decode(compact, validate=True), "unencrypted_b64_zlib"))
+    for candidate, kind in candidates:
         try:
             payload = json.loads(zlib.decompress(candidate))
         except (zlib.error, UnicodeDecodeError, json.JSONDecodeError):
             continue
         if isinstance(payload, dict):
-            return payload
-    return None
+            return payload, kind
+    return None, None
+
+
+def _decode_unencrypted_map(raw_map: bytes) -> dict[str, Any] | None:
+    payload, _kind = _decode_unencrypted_map_with_kind(raw_map)
+    return payload

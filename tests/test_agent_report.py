@@ -381,3 +381,174 @@ def test_report_problem_skill_requires_user_confirmation_before_filing() -> None
     assert not re.search(r"without further human work", skill, re.IGNORECASE)
     assert re.search(r"show.*rendered report", skill, re.IGNORECASE)
     assert re.search(r"wait for.*(?:yes|confirmation)", skill, re.IGNORECASE)
+
+
+def test_build_report_preserves_health_strips_map_blobs_and_renders_summary() -> None:
+    """Agent reports keep diagnostics.health intact, strip map blobs, and render a ## Health section."""
+    raw = _sample_raw()
+    entry_id = "01JABCDEF1234567890ABCDEF1"
+    raw["diagnostics"][entry_id]["device_data"].update({
+        "map_data_raw": "A" * 80_000,
+        "map_image": "B" * 80_000,
+    })
+    raw["diagnostics"][entry_id]["health"] = {
+        "schema_version": 1,
+        "started_at": "2026-12-07T09:00:00Z",
+        "collected_at": "2026-12-07T10:57:19Z",
+        "context": {
+            "integration_version": "1.0.17",
+            "home_assistant_version": "2026.12.0",
+            "model": "xiaomi.vacuum.ov71gl",
+            "server": "de",
+            "configured_map_api": "XIAOMI",
+            "effective_map_api": "XIAOMI",
+            "detected_map_api": "XIAOMI",
+            "parser_package": "vacuum-map-parser-xiaomi",
+            "parser_version": "0.1.4",
+            "status": "ok",
+            "auto_updating": True,
+            "coordinator_last_update_success": True,
+            "coordinator_last_exception_key": None,
+            "auth_issue_reason": None,
+            "lan_reachable": False,
+            "active_repairs": ["vacuum_unreachable"],
+            "failure_counters": {"vacuum_unreachable": 30},
+        },
+        "updates": {
+            "total": 50,
+            "downloaded": 10,
+            "skipped_idle": 40,
+            "skipped_unchanged_throttle": 0,
+            "skipped_auto_update_off": 0,
+            "failed": 0,
+            "last_outcome": "ok",
+            "last_outcome_at": "2026-12-07T10:57:10Z",
+            "last_timings_ms": None,
+        },
+        "stages": {
+            "map_download": {
+                "status": "ok",
+                "reason": "ok",
+                "detail": {"http_status": 200, "bytes": 1234},
+                "counts": {"ok": 10, "degraded": 0, "failed": 0, "skipped": 0},
+                "consecutive_failures": 0,
+                "last_at": "2026-12-07T10:57:10Z",
+                "last_ok_at": "2026-12-07T10:57:10Z",
+                "last_failure_at": None,
+                "last_failure_reason": None,
+                "last_failure_detail": None,
+            },
+            "map_render": {
+                "status": "ok",
+                "reason": "ok",
+                "detail": {"width": 100, "height": 100, "bytes": 4567},
+                "counts": {"ok": 10, "degraded": 0, "failed": 0, "skipped": 0},
+                "consecutive_failures": 0,
+                "last_at": "2026-12-07T10:57:10Z",
+                "last_ok_at": "2026-12-07T10:57:10Z",
+                "last_failure_at": None,
+                "last_failure_reason": None,
+                "last_failure_detail": None,
+            },
+            "wifi_sn_lookup": {
+                "status": "degraded",
+                "reason": "cloud_fallback",
+                "detail": {"source": "cloud_fallback", "length": 18},
+                "counts": {"ok": 0, "degraded": 1, "failed": 0, "skipped": 0},
+                "consecutive_failures": 0,
+                "last_at": "2026-12-07T10:57:10Z",
+                "last_ok_at": None,
+                "last_failure_at": None,
+                "last_failure_reason": None,
+                "last_failure_detail": None,
+            },
+            "live_trajectory": {
+                "status": "failed",
+                "reason": "http_404",
+                "detail": {"http_status": 404, "property": "10/2"},
+                "counts": {"ok": 0, "degraded": 0, "failed": 10, "skipped": 0},
+                "consecutive_failures": 10,
+                "last_at": "2026-12-07T10:57:10Z",
+                "last_ok_at": None,
+                "last_failure_at": "2026-12-07T10:57:10Z",
+                "last_failure_reason": "http_404",
+                "last_failure_detail": {"http_status": 404, "property": "10/2"},
+            },
+        },
+        "recent_events": [
+            {
+                "at": "2026-12-07T10:50:00Z",
+                "last_at": "2026-12-07T10:57:10Z",
+                "stage": "live_trajectory",
+                "status": "failed",
+                "reason": "http_404",
+                "count": 10,
+                "detail": {"http_status": 404, "property": "10/2"},
+            }
+        ],
+    }
+
+    report = core.build_report(raw, {"agent_name": "Agent", "agent_model": "model"})
+    report["problem"] = {
+        "summary": "No live path while cleaning",
+        "expected": "Path drawn",
+        "actual": "No path",
+        "reproduction": ["Start clean"],
+        "diagnosis": "Trajectory 404",
+        "workaround": "",
+        "related": [],
+    }
+
+    # Map blobs are stripped and replaced by byte lengths, not dumped into the report.
+    dev_diag = report["diagnostics"]["device_data"]
+    assert "map_data_raw" not in dev_diag
+    assert "map_image" not in dev_diag
+    assert dev_diag["map_data_raw_bytes"] == 80_000
+    assert dev_diag["map_image_bytes"] == 80_000
+
+    # Health is preserved intact (no DROP_KEYS_RE collisions on wifi_sn_lookup or bytes).
+    health = report["diagnostics"]["health"]
+    assert health["stages"]["wifi_sn_lookup"]["status"] == "degraded"
+    assert health["stages"]["map_render"]["detail"]["bytes"] == 4567
+    assert report["vacuum"]["lan_reachable"] is False
+    assert report["vacuum"]["map_status"] == "ok"
+
+    body = core.render_issue_body(report)
+    assert "## Health" in body
+    assert "live_trajectory" in body
+    assert "http_404" in body
+    assert len(body) <= core.BODY_LIMIT
+
+
+def test_fit_report_never_drops_health_context_or_stages() -> None:
+    """Even when device_data and states are enormous, fit_report keeps diagnostics.health."""
+    raw = _sample_raw()
+    entry_id = "01JABCDEF1234567890ABCDEF1"
+    raw["diagnostics"][entry_id]["device_data"]["huge_list"] = ["item_" + "x" * 200 for _ in range(500)]
+    raw["diagnostics"][entry_id]["health"] = {
+        "schema_version": 1,
+        "started_at": "2026-12-07T09:00:00Z",
+        "collected_at": "2026-12-07T10:57:19Z",
+        "context": {"status": "failed_map_download", "model": "xiaomi.vacuum.ov71gl"},
+        "updates": {"total": 5, "downloaded": 0, "failed": 5},
+        "stages": {"map_download": {"status": "failed", "reason": "http_404", "counts": {"failed": 5}}},
+        "recent_events": [
+            {"at": "2026-12-07T10:00:00Z", "last_at": "2026-12-07T10:00:00Z", "stage": "map_download",
+             "status": "failed", "reason": f"err_{i}", "count": 1, "detail": {}}
+            for i in range(40)
+        ],
+    }
+    report = core.build_report(raw, {"agent_name": "Agent"})
+    report["problem"] = {
+        "summary": "Download fails",
+        "expected": "Map loads",
+        "actual": "404",
+        "reproduction": ["Load integration"],
+        "diagnosis": "404",
+        "workaround": "",
+        "related": [],
+    }
+    fitted = core.fit_report(report, limit=8_000)
+    assert fitted["diagnostics"]["health"]["context"]["status"] == "failed_map_download"
+    assert fitted["diagnostics"]["health"]["stages"]["map_download"]["reason"] == "http_404"
+

@@ -99,7 +99,7 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
         super().__init__(vacuum_config)
         self._run_state = CloudRunState(
-            self._connector, self._server, self._device_id, DREAME_RUN_STATES.get(self.model))
+            self._connector, self._server, self._device_id, DREAME_RUN_STATES.get(self.model), self._health)
         self._dreame_map_data_parser = DreameMapDataParser(
             vacuum_config.palette,
             vacuum_config.sizes,
@@ -133,6 +133,16 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
     def map_data_parser(self: Self) -> DreameMapDataParser:
         return self._dreame_map_data_parser
 
+    def _iv_source(self: Self) -> str:
+        if self.model in DreameMapDataParser.IVs:
+            return "parser"
+        if self.model in EXTRA_IVS:
+            return "extra_ivs"
+        return "none"
+
+    def _parse_health_detail(self: Self) -> dict[str, Any]:
+        return {"iv_source": self._iv_source()}
+
     def decode_and_parse(self: Self, raw_map: bytes) -> MapData:
         # vacuum-map-parser-dreame raises whatever its decoding hits (zlib, base64, JSON, an
         # unsupported frame); each is a map that could not be read, never an unknown error.
@@ -141,13 +151,28 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
         except (zlib.error, binascii.Error, ValueError) as err:
             if not has_known_iv(self.model) and _looks_encrypted(raw_map):
                 failure = EncryptedMapUnsupportedException(self.model)
+                self._record_health(
+                    "map_parse", "failed", "encrypted_unsupported", {"iv_source": "none", "looks_encrypted": True}
+                )
                 _LOGGER.debug("%s", failure)  # the update failure and Repairs say it
                 raise failure from err
+            self._record_health(
+                "map_parse",
+                "failed",
+                "unpack_failed",
+                {"iv_source": self._iv_source(), "looks_encrypted": False, "error_type": type(err).__name__},
+            )
             _LOGGER.debug("Failed to unpack the map: %r", err)
             raise FailedMapParseException() from err
         try:
             return self.map_data_parser.parse(decoded_map)
         except Exception as err:  # whatever the parser hits is a map it could not read
+            self._record_health(
+                "map_parse",
+                "failed",
+                "parse_failed",
+                {"iv_source": self._iv_source(), "error_type": type(err).__name__},
+            )
             _LOGGER.debug("Failed to parse the map: %r", err)
             raise FailedMapParseException() from err
 
@@ -168,26 +193,41 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
             })
 
             if response is None:
+                self._record_health("map_name", "failed", "no_response", {"mode": "action_6_1"})
                 return None
 
             _key = path_extractor(response, "result.out.1.value")
 
             if _key is None or len(_key) == 0:
                 self._robot_stamp = path_extractor(response, "result.out.2.value") or 0
+                self._record_health(
+                    "map_name",
+                    "degraded",
+                    "empty_key_retry",
+                    {"mode": "action_6_1", "has_robot_stamp": bool(self._robot_stamp)},
+                )
                 return None
 
             _map_name = _key.split(",")
             map_name = _map_name[0].split("/")[2]
             self._enc_key = _map_name[1]
             self._robot_stamp = 0
+            self._record_health("map_name", "ok", "ok", {"mode": "action_6_1"})
             return map_name
         else:
+            lan_failed = False
             try:
                 await asyncio.to_thread(
                     self._dreame_vacuum.call_action, "map_view", params=[{'piid': 2, 'value': '{"frame_type":"I"}'}]
                 )
             except DeviceException as e:
+                lan_failed = True
+                self._record_health(
+                    "map_name", "degraded", "map_view_lan_failed", {"mode": "map_view", "error_type": type(e).__name__}
+                )
                 _LOGGER.debug("Error while calling map_view: %s", e)
+            if not lan_failed:
+                self._record_health("map_name", "ok", "ok", {"mode": "map_view"})
             return await super().get_map_name()
 
     async def _saved_map_name_from_history(self: Self) -> str | None:
@@ -205,9 +245,11 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
         response = await self._connector.execute_api_call_encrypted(url, params)
         saved_map = saved_map_from_history(response)
         if saved_map is None:
+            self._record_health("map_name", "failed", "no_saved_map_in_history", {"mode": "history_23_3"})
             _LOGGER.debug("No saved map in the %s object-name history", self.model)
             return None
         map_name, self._enc_key = saved_map
+        self._record_health("map_name", "ok", "ok", {"mode": "history_23_3"})
         return map_name
 
     def _download_cache_key(self: Self, map_name: str | None) -> Hashable | None:

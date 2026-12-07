@@ -45,7 +45,16 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
             "data": '{"obj_name":"' + map_name + '"}'
         }
         api_response = await self._connector.execute_api_call_encrypted(url, params)
-        return path_extractor(api_response, "result.url")
+        signed = path_extractor(api_response, "result.url")
+        if signed is not None:
+            self._record_health("map_url", "ok", "ok", {"endpoint": "getmapfileurl", "used_fallback": False})
+            return signed
+        code = api_response.get("code") if isinstance(api_response, dict) else None
+        if not isinstance(code, int) or isinstance(code, bool):
+            last_err = getattr(self._connector, "last_api_error", None)
+            code = last_err.get("api_code") if isinstance(last_err, dict) else None
+        self._record_health("map_url", "failed", "no_url", {"endpoint": "getmapfileurl", "api_code": code})
+        return None
 
     async def should_update_map(self: Self) -> bool | None:
         try:
@@ -70,17 +79,42 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
             if is_moving:
                 self._off_counter = 0
                 _LOGGER.debug("Vacuum is moving. Updating map.")
+                self._record_health(
+                    "run_state",
+                    "ok",
+                    "ok",
+                    {"source": "lan", "moving": True, "status_code": code, "lan_reachable": True},
+                )
                 return True
             else:
                 self._off_counter += 1
                 _LOGGER.debug("Vacuum is not moving. Off counter: %d", self._off_counter)
-                return self._off_counter <= OFF_UPDATES
+                moving = self._off_counter <= OFF_UPDATES
+                self._record_health(
+                    "run_state",
+                    "ok",
+                    "ok",
+                    {"source": "lan", "moving": moving, "status_code": code, "lan_reachable": True},
+                )
+                return moving
 
         except DeviceException as de:
             if "token" in repr(de):
+                self._record_health(
+                    "run_state",
+                    "failed",
+                    "invalid_token",
+                    {"source": "lan", "moving": False, "status_code": None, "lan_reachable": False},
+                )
                 raise InvalidDeviceTokenException()
             self.lan_reachable = False
             self._map_status = None
+            self._record_health(
+                "run_state",
+                "failed",
+                "lan_unreachable",
+                {"source": "lan", "moving": False, "status_code": None, "lan_reachable": False, "error_type": type(de).__name__},
+            )
             return False
 
     async def map_signal(self: Self) -> Hashable | None:
@@ -110,21 +144,29 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         map_name = MISSING_MAP_VALUE
         self._backoff.reset()
         remaining_attempts = 10
+        attempts = 0
         while map_name == MISSING_MAP_VALUE and remaining_attempts > 0:
+            attempts += 1
             _LOGGER.debug("Retrieving map name from device, remaining_attempts: %d", remaining_attempts)
             try:
                 map_name = (await asyncio.to_thread(self._vacuum.map))[0]
             except (OSError, DeviceException) as exc:
                 if "token" in repr(exc):
+                    self._record_health("map_name", "failed", "invalid_token", {"attempts": attempts})
                     raise InvalidDeviceTokenException() from exc
                 _LOGGER.warning("The vacuum did not give the map name over the local network: %s", exc)
                 self.lan_reachable = False
+                self._record_health(
+                    "map_name", "failed", "lan_unreachable", {"attempts": attempts, "error_type": type(exc).__name__}
+                )
                 return MISSING_MAP_VALUE
             self.lan_reachable = True
             _LOGGER.debug("Map name %s", map_name)
             if map_name != MISSING_MAP_VALUE:
+                self._record_health("map_name", "ok", "ok", {"attempts": attempts})
                 return map_name
             remaining_attempts = remaining_attempts - 1
             if remaining_attempts > 0:
                 await self._backoff.sleep()
+        self._record_health("map_name", "failed", "retry_exhausted", {"attempts": attempts})
         return map_name

@@ -15,6 +15,7 @@ from typing import Self
 from aiohttp import ClientSession
 
 from .cloud_session import CloudSession, SessionSaver
+from .health import HealthRecorder
 from .model import (
     XiaomiCloudMapExtractorData,
     XiaomiCloudMapExtractorConnectorConfiguration,
@@ -83,9 +84,10 @@ class XiaomiCloudMapExtractorConnector:
         on_session_changed: SessionSaver | None = None,
     ) -> None:
         self._config = config
+        self._health = HealthRecorder()
         # The scheduled update and the refresh button can overlap; one session recovery at a time.
         self._lock = asyncio.Lock()
-        self._cloud = CloudSession(session_creator, config, connector_config, on_session_changed)
+        self._cloud = CloudSession(session_creator, config, connector_config, on_session_changed, self._health)
         self._vacuum_connector: BaseXiaomiCloudVacuum | None = None
         self._map_cache = XiaomiCloudMapExtractorData()
         self._status: XiaomiCloudMapExtractorConnectorStatus = XiaomiCloudMapExtractorConnectorStatus.UNINITIALIZED
@@ -96,6 +98,7 @@ class XiaomiCloudMapExtractorConnector:
         self._last_hash = None
         self._unchanged_downloads = 0
         self._last_download: datetime | None = None
+        self._last_skip_reason: str | None = None
         # The map signal the shown map matches, a changed one being followed, and when it was last read.
         self._map_signal: Hashable | None = None
         self._new_map_signal: Hashable | None = None
@@ -103,17 +106,29 @@ class XiaomiCloudMapExtractorConnector:
         self._signal_misses = 0
         self._last_signal_check: datetime | None = None
 
+    @property
+    def health(self: Self) -> HealthRecorder:
+        return self._health
+
     async def get_data(self: Self) -> XiaomiCloudMapExtractorData:
         async with self._lock:
             # Whether the vacuum answered on the LAN during this update; None when it was not asked.
             self._map_cache.lan_reachable = None
+            self._last_skip_reason = None
             if self._vacuum_connector is not None:
                 self._vacuum_connector.lan_reachable = None
-            if await self._should_get_map():
+            try:
+                should_get = await self._should_get_map()
+            except Exception as err:
+                self._health.record_update("failed", type(err).__name__)
+                raise
+            if should_get:
                 _LOGGER.debug("Downloading new map.")
                 await self._get_map()
             else:
                 _LOGGER.debug("Using cached map.")
+                skip_kind = self._last_skip_reason or "skipped_idle"
+                self._health.record_update(skip_kind, skip_kind)  # type: ignore[arg-type]
             # A copy: the coordinator compares it with the previous one to skip unchanged updates.
             return dataclasses.replace(self._map_cache)
 
@@ -149,10 +164,26 @@ class XiaomiCloudMapExtractorConnector:
             render_ms = 0.0
             if isinstance(timings, MapUpdateTimings):
                 timings.skipped_render = True
+            self._health.record("map_render", "skipped", "cache_hit")
         else:
             render_start = time.perf_counter()
-            self._map_cache.map_image = await asyncio.to_thread(to_image, map_data)
+            try:
+                self._map_cache.map_image = await asyncio.to_thread(to_image, map_data)
+            except Exception as err:
+                self._health.record("map_render", "failed", "render_error", {"error_type": type(err).__name__})
+                raise
             render_ms = (time.perf_counter() - render_start) * 1000
+            dims = getattr(getattr(map_data, "image", None), "dimensions", None)
+            self._health.record(
+                "map_render",
+                "ok",
+                "ok",
+                {
+                    "width": getattr(dims, "width", None),
+                    "height": getattr(dims, "height", None),
+                    "bytes": len(self._map_cache.map_image) if self._map_cache.map_image else 0,
+                },
+            )
 
         self._map_cache.map_data = map_data
         self._map_cache.map_data_raw = map_raw_data
@@ -181,7 +212,21 @@ class XiaomiCloudMapExtractorConnector:
 
     async def _initialize(self: Self) -> None:
         _LOGGER.debug("Retrieving device info, server: %s", self._config.server)
-        device_details = await self._cloud.cloud_connector.get_device_details(self._config.device_id, self._config.server)
+        try:
+            device_details = await self._cloud.cloud_connector.get_device_details(
+                self._config.device_id, self._config.server
+            )
+        except SessionExpiredException:
+            self._health.record("device_lookup", "failed", "session_expired", {"server": self._config.server})
+            raise
+        except Exception as err:
+            self._health.record(
+                "device_lookup",
+                "failed",
+                "cloud_unavailable",
+                {"server": self._config.server, "error_type": type(err).__name__},
+            )
+            raise
 
         if device_details is not None:
             self._server = device_details.server
@@ -189,8 +234,15 @@ class XiaomiCloudMapExtractorConnector:
             self._vacuum_connector = self._create_device(device_details)
             _LOGGER.debug("Created device, used api: %s", self._used_api)
             self._status = XiaomiCloudMapExtractorConnectorStatus.OK
+            self._health.record(
+                "device_lookup",
+                "ok",
+                "ok",
+                {"server": self._server, "platform": str(self._used_api)},
+            )
         else:
             _LOGGER.error("Failed to retrieve model")
+            self._health.record("device_lookup", "failed", "device_not_found", {"server": self._config.server})
             raise DeviceNotFoundException()
 
     async def _should_get_map(self: Self) -> bool:
@@ -200,18 +252,25 @@ class XiaomiCloudMapExtractorConnector:
         if self._vacuum_connector is None or self._map_cache.map_data is None:
             return True
         if not self._auto_update:
+            self._last_skip_reason = "skipped_auto_update_off"
             return False
         moving = await self._vacuum_connector.should_update_map()
         self._map_cache.lan_reachable = self._vacuum_connector.lan_reachable
         if moving:
             return True
         if moving is None:
-            return (
+            should = (
                 self._unchanged_downloads < UNCHANGED_MAP_DOWNLOADS
                 or self._last_download is None
                 or datetime.now() - self._last_download >= UNCHANGED_MAP_CHECK_INTERVAL
             )
-        return await self._idle_map_changed()
+            if not should:
+                self._last_skip_reason = "skipped_unchanged_throttle"
+            return should
+        should = await self._idle_map_changed()
+        if not should:
+            self._last_skip_reason = "skipped_idle"
+        return should
 
     async def _idle_map_changed(self: Self) -> bool:
         """Whether an idle vacuum's map may have changed since it was shown."""
@@ -235,16 +294,41 @@ class XiaomiCloudMapExtractorConnector:
         self._last_signal_check = now
         signal = await self._vacuum_connector.map_signal()
         if signal is None:
+            if type(self._vacuum_connector).map_signal is not BaseXiaomiCloudVacuum.map_signal:
+                self._health.record(
+                    "map_signal",
+                    "degraded",
+                    "empty",
+                    {"signal_misses": self._signal_misses, "noisy_disabled": False},
+                )
             return False  # none, or unreadable: the hourly check and the button still work
         if self._map_signal is None:
             # The first idle read after setup, which downloaded the map. Later downloads do not move it,
             # so an edit made while the vacuum moved is not missed: a changed signal is followed instead.
             self._map_signal = signal
+            self._health.record(
+                "map_signal",
+                "ok",
+                "ok",
+                {"signal_misses": self._signal_misses, "noisy_disabled": False},
+            )
             return False
         if signal == self._map_signal:
+            self._health.record(
+                "map_signal",
+                "ok",
+                "ok",
+                {"signal_misses": self._signal_misses, "noisy_disabled": False},
+            )
             return False
         _LOGGER.debug("The map signal changed while the vacuum is idle, downloading the map")
         self._new_map_signal = signal
+        self._health.record(
+            "map_signal",
+            "ok",
+            "changed",
+            {"signal_misses": self._signal_misses, "noisy_disabled": False},
+        )
         return True
 
     def _follow_map_signal(self: Self, downloaded: bool) -> None:
@@ -266,6 +350,12 @@ class XiaomiCloudMapExtractorConnector:
         self._map_signal = self._new_map_signal
         self._signal_misses += 1
         if self._signal_misses >= NOISY_SIGNAL_CHANGES:
+            self._health.record(
+                "map_signal",
+                "degraded",
+                "noisy_disabled",
+                {"signal_misses": self._signal_misses, "noisy_disabled": True},
+            )
             _LOGGER.debug("The map signal changed %d times without the map changing; ignoring it until restart",
                           self._signal_misses)
 
@@ -323,6 +413,19 @@ class XiaomiCloudMapExtractorConnector:
         finally:
             self._follow_map_signal(downloaded)
             self._map_cache.last_update_timestamp = datetime.now()
+            timings = getattr(self._vacuum_connector, "last_timings", None) if self._vacuum_connector else None
+            if downloaded:
+                self._health.record_update(
+                    "downloaded",
+                    self._map_cache.status.name.lower(),
+                    timings if isinstance(timings, MapUpdateTimings) else None,
+                )
+            else:
+                self._health.record_update(
+                    "failed",
+                    self._map_cache.status.name.lower(),
+                    timings if isinstance(timings, MapUpdateTimings) else None,
+                )
             if self._vacuum_connector:
                 self._map_cache.additional_vacuum_data = self._vacuum_connector.additional_data()
                 # The download asks the LAN too (Roborock map name, Xiaomi state): a vacuum without a map
@@ -345,6 +448,7 @@ class XiaomiCloudMapExtractorConnector:
             self._config.sizes,
             self._config.texts,
             self._config.fit_to_explored,
+            self._health,
         )
         vacuum_class = AVAILABLE_VACUUM_PLATFORMS.get(self._used_api, UnsupportedCloudVacuum)
         return vacuum_class(vacuum_config)

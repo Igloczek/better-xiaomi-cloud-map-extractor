@@ -101,20 +101,51 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
             self.lan_reachable = True
 
             if not isinstance(status_value, int):
+                self._record_health(
+                    "run_state",
+                    "degraded",
+                    "unknown_status",
+                    {"source": "lan", "moving": None, "status_code": None, "lan_reachable": True},
+                )
                 return None
             if status_value in self._status_mapping.idle_at:
                 self._off_counter += 1
                 _LOGGER.debug(
                     "Vacuum is not moving. Off counter: %d", self._off_counter)
-                return self._off_counter <= OFF_UPDATES
+                moving = self._off_counter <= OFF_UPDATES
+                self._record_health(
+                    "run_state",
+                    "ok",
+                    "ok",
+                    {"source": "lan", "moving": moving, "status_code": status_value, "lan_reachable": True},
+                )
+                return moving
             else:
                 self._off_counter = 0
+                self._record_health(
+                    "run_state",
+                    "ok",
+                    "ok",
+                    {"source": "lan", "moving": True, "status_code": status_value, "lan_reachable": True},
+                )
                 return True
         except DeviceException as de:
             if "token" not in repr(de):
                 # Not reachable on the local network: the map itself comes from the cloud.
                 self.lan_reachable = False
+                self._record_health(
+                    "run_state",
+                    "degraded",
+                    "lan_unreachable",
+                    {"source": "lan", "moving": None, "status_code": None, "lan_reachable": False, "error_type": type(de).__name__},
+                )
                 return None
+            self._record_health(
+                "run_state",
+                "failed",
+                "invalid_token",
+                {"source": "lan", "moving": None, "status_code": None, "lan_reachable": False},
+            )
             raise FailedConnectionException(de)
 
     @staticmethod
@@ -134,6 +165,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
             return await super().get_map()
         except (FailedMapDownloadException, FailedMapParseException) as err:
             if await self._map_saving_off():
+                self._record_health("map_parse", "failed", "map_saving_disabled", {"map_saving_checked": True})
                 _LOGGER.warning("%s: %s", self.model, MapSavingDisabledException())
                 raise MapSavingDisabledException() from err
             raise
@@ -157,17 +189,27 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
 
     async def get_map_url(self, map_name: str) -> str | None:
         action = REALTIME_UPLOAD_ACTION.get(self.model)
+        realtime_upload: str | None = None
         if action is not None:
-            await self._request_realtime_upload(*action)
+            realtime_upload = "ok" if await self._request_realtime_upload(*action) else "failed"
+        extra = {"realtime_upload": realtime_upload} if realtime_upload is not None else {}
         # The "pro" endpoint first: v3.0.0-alpha-24 asked only that one, for every model. Then the
         # standard one: ijai.vacuum.v1 and v3 answer "pro" with code -8 ("get none
         # fileStorageConfig of the model and bucket").
         url = await self.get_fallback_map_url(map_name)
         if url is not None:
+            self._record_health(
+                "map_url", "ok", "ok", {"endpoint": "get_interim_file_url_pro", "used_fallback": False, **extra}
+            )
             return url
-        return await super().get_map_url(map_name)
+        fallback_url = await super().get_map_url(map_name)
+        if fallback_url is not None and extra:
+            self._record_health(
+                "map_url", "degraded", "fallback_endpoint", {"endpoint": "get_interim_file_url", "used_fallback": True, **extra}
+            )
+        return fallback_url
 
-    async def _request_realtime_upload(self, siid: int, aiid: int) -> None:
+    async def _request_realtime_upload(self, siid: int, aiid: int) -> bool:
         # The vacuum uploads asynchronously, so the map fetched right after may still be the
         # previous one. Sent over the LAN this action times out ("user ack timeout").
         params = {"did": str(self._device_id), "siid": siid, "aiid": aiid, "in": [0]}
@@ -175,8 +217,10 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
             await self._connector.execute_api_call_encrypted(
                 self._connector.get_api_url(self._server) + "/v2/miotspec/action",
                 {"data": json.dumps({"params": params})})
+            return True
         except Exception as ex:  # the last uploaded map is still usable
             _LOGGER.debug("Failed to request a real-time map upload: %r", ex)
+            return False
 
     async def get_raw_map_data(self, map_name: str | None) -> bytes | None:
         raw_map = await super().get_raw_map_data(map_name)
@@ -191,6 +235,9 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
             wifi_info_sn = await asyncio.get_running_loop().run_in_executor(None, self.get_wifi_info_sn)
             self.lan_reachable = True
             if wifi_info_sn:
+                self._record_health(
+                    "wifi_sn_lookup", "ok", "ok", {"source": "lan", "length": len(wifi_info_sn)}
+                )
                 return wifi_info_sn
             _LOGGER.debug("The vacuum did not report a WiFi serial number locally, asking the cloud")
         except Exception as ex:
@@ -202,10 +249,20 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         except XiaomiCloudMapExtractorException:
             raise  # an expired session is renewed by the extractor
         except Exception as ex:
+            self._record_health(
+                "wifi_sn_lookup", "failed", "cloud_error", {"source": "cloud_fallback", "error_type": type(ex).__name__}
+            )
             raise FailedConnectionException(ex) from ex
         if not wifi_info_sn:
+            self._record_health("wifi_sn_lookup", "failed", "missing", {"source": "cloud_fallback"})
             _LOGGER.error("Failed to get wifi_sn from vacuum")
             raise FailedConnectionException(Exception("The vacuum did not report its WiFi serial number"))
+        self._record_health(
+            "wifi_sn_lookup",
+            "degraded",
+            "cloud_fallback",
+            {"source": "cloud_fallback", "length": len(wifi_info_sn)},
+        )
         return wifi_info_sn
 
     async def _get_wifi_info_sn_from_cloud(self) -> str | None:
@@ -321,12 +378,34 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
                 decoded_map = _with_current_map_info(decoded_map)
                 return self._parser_for(decoded_map).parse(decoded_map)
             except Exception as err:  # decrypted, but not a map the parser can read
+                self._record_health("map_parse", "failed", "parse_failed", {"error_type": type(err).__name__})
                 _LOGGER.debug("Failed to parse the %s map: %r", self.model, err)
                 raise FailedMapParseException() from err
 
         # Keep the last map instead of making the entities unavailable.
+        self._record_health(
+            "map_parse",
+            "failed",
+            "decrypt_failed",
+            {"error_type": type(last_error).__name__ if last_error is not None else None},
+        )
         _LOGGER.warning("Failed to decrypt the %s map with any known key: %r", self.model, last_error)
         raise FailedMapParseException() from last_error
+
+    def _parse_health_detail(self: Self) -> dict[str, Any]:
+        if self._map_key_ids is None:
+            return {}
+        owner_id, device_id, hex_key = self._map_key_ids
+        owner_kind = "home" if owner_id == str(self._user_id) else "logged_in"
+        device_id_kind = "device_id" if device_id == str(self._device_id) else f"fallback_{device_id}"
+        key_kind = "digest" if hex_key else "short"
+        fallback_used = owner_kind != "home" or device_id_kind != "device_id" or not hex_key
+        return {
+            "owner_kind": owner_kind,
+            "device_id_kind": device_id_kind,
+            "key_kind": key_kind,
+            "fallback_key_used": fallback_used,
+        }
 
     def _parser_for(self, decoded_map: bytes) -> IjaiMapDataParser:
         if self._fit_to_explored:
