@@ -3,6 +3,7 @@ import base64
 import contextlib
 import json
 import logging
+import re
 import time
 import zlib
 from collections.abc import Hashable
@@ -20,6 +21,7 @@ from .xiaomi_miot import (
     Property,
     as_int,
     decode_trajectory,
+    describe_object_name,
     layout_for,
     object_name,
     object_path,
@@ -71,6 +73,7 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         self._live_position: dict[str, Any] | None = None
         self._logged_room_key_rules: set[str] = set()
         self._last_room_key_rule: str | None = None
+        self._logged_trajectory: set[tuple[str, str]] = set()
 
     @property
     def _model_key(self: Self) -> str:
@@ -237,16 +240,51 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         if as_int(state.get(layout.status)) in layout.docked_at:
             return [], None  # the trajectory property still names the previous clean's path
         position = vacuum_position(state.get(layout.vacuum_position)) if layout.vacuum_position else None
-        name = object_name(state.get(layout.trajectory_obj_name)) if layout.trajectory_obj_name else None
+        if not layout.trajectory_obj_name:
+            return [], position
+        value = state.get(layout.trajectory_obj_name)
+        name = object_name(value)
         if name is None:
+            self._log_trajectory("could not read" if value is not None else "reported no trajectory", value)
             return [], position
         try:
             raw = await self.get_raw_map_data(name)
             path = await asyncio.to_thread(decode_trajectory, raw, self._map_key()) if raw else []
         except Exception as e:  # live data is optional, never fail the map for it
             _LOGGER.debug("Failed to read the trajectory of the current clean (%s)", type(e).__name__)
-            path = []
+            return [], position
+        if not raw:
+            self._log_trajectory("not found", value)
+        elif not path:
+            self._log_trajectory("no path points", value, len(raw))
         return path, position
+
+    def _log_trajectory(self: Self, reason: str, value: Any, size: int | None = None) -> None:
+        """Why the current clean has no path (#80): once per reason and property shape, per vacuum.
+
+        Digits do not count towards the shape, so an object name that changes at every update is
+        still logged once.
+        """
+        if not _LOGGER.isEnabledFor(logging.DEBUG):
+            return
+        prop = "/".join(map(str, self._layout.trajectory_obj_name or ()))
+        shape = describe_object_name(value, str(self._user_id), str(self._device_id))
+        key = (reason, re.sub(r"\d+", "#", shape))
+        if key in self._logged_trajectory:
+            return
+        self._logged_trajectory.add(key)
+        if reason == "not found":
+            _LOGGER.debug("The trajectory object of the current clean was not found in the cloud, so no path is "
+                          "drawn (%s, property %s: %s)", self.model, prop, shape)
+        elif reason == "no path points":
+            _LOGGER.debug("The trajectory object of the current clean (%d bytes) has no path points in the known "
+                          "format, so no path is drawn (%s, property %s: %s)", size, self.model, prop, shape)
+        elif reason == "could not read":
+            _LOGGER.debug("The integration could not read the trajectory object name, so no path is drawn "
+                          "(%s, property %s: %s)", self.model, prop, shape)
+        else:
+            _LOGGER.debug("The vacuum reported no trajectory object for the current clean, so no path is drawn "
+                          "(%s, property %s)", self.model, prop)
 
     def _map_key(self: Self) -> bytes | None:
         try:
