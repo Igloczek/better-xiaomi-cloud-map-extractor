@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A Roborock that Home Assistant can't reach on the local network (another network or VLAN, a
+  changed IP address) gets its map again (upstream #601): the map name and the cleaning state are
+  asked through Xiaomi Cloud, which passes the request on to the vacuum. Before, it retried the
+  vacuum for up to a minute and then had no map, and once it had one, the map stopped updating.
+  Such a Roborock can now also be added: setup accepts it when Xiaomi Cloud reaches it. The Repairs
+  issue that says the vacuum does not answer on the local network still appears, so a changed IP
+  address can be fixed; it now says the map keeps coming through Xiaomi Cloud meanwhile. While such a
+  Roborock sits on its dock, another map selected in the Xiaomi Home app shows up within about a
+  minute, as on a Roborock on the local network; other edits show up within an hour or at once with
+  the "Force map update" button.
+
 ## 1.0.17 - 2026-12-07
 
 ### Fixed
