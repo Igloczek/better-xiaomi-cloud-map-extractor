@@ -26,7 +26,7 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_HOST, CONF_MODEL
+from homeassistant.const import CONF_HOST, CONF_MODEL, CONF_NAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util.hass_dict import HassKey
@@ -42,7 +42,7 @@ from .connector.utils.exceptions import (
     MapSavingDisabledException,
 )
 from .connector.vacuums.base.model import VacuumApi
-from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
+from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN, NAME
 
 # Logged under the repairs module's name, as before the split, so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.repairs")
@@ -72,6 +72,18 @@ DATA_FAILURES: HassKey[dict[str, dict[str, int]]] = HassKey(f"{DOMAIN}_failures"
 
 
 DATA_UNKNOWN_FORMAT_WARNED: HassKey[set[tuple[str, str]]] = HassKey(f"{DOMAIN}_unknown_format_warned")
+
+
+# Entry titles that name the integration, not the vacuum: v2 YAML imported by v3.0.0-alpha-24 (kept by
+# the import from the original) or by this integration.
+INTEGRATION_TITLES = frozenset({NAME, "Xiaomi Cloud Map Extractor"})
+
+
+def vacuum_name(entry: ConfigEntry) -> str:
+    """The vacuum's name for messages: the entry title, unless it only names the integration."""
+    if entry.title and entry.title not in INTEGRATION_TITLES:
+        return entry.title
+    return entry.data.get(CONF_NAME) or entry.title
 
 
 @callback
@@ -126,7 +138,13 @@ def async_report_update(
             for key in MAP_FAILURES:
                 ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
         lan_down = outcome.lan_reachable is False
-        outcome = outcome.status
+        if not outcome.map_requested:
+            # The cached map and its last status, shown again without trying: no new failure. Counting
+            # it raised "map download failing" within 30 s of one failed download of a docked vacuum.
+            counts.update({key: previous[key] for key in MAP_FAILURES if key in previous})
+            outcome = None
+        else:
+            outcome = outcome.status
         if lan_down and outcome is Status.FAILED_MAP_DOWNLOAD:
             # A Roborock names its map only on the LAN: the LAN repair has the fix (IP address, token).
             outcome = None
@@ -144,7 +162,7 @@ def async_report_update(
 def _async_raise(hass: HomeAssistant, entry: ConfigEntry, failure: str, count: int) -> None:
     issue_id = f"{failure}_{entry.entry_id}"
     if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
-        _LOGGER.warning("%s: %s for %d map updates in a row, see Settings → Repairs", entry.title,
+        _LOGGER.warning("%s: %s for %d map updates in a row, see Settings → Repairs", vacuum_name(entry),
                         failure.replace("_", " "), count)
     ir.async_create_issue(
         hass,
@@ -155,7 +173,7 @@ def _async_raise(hass: HomeAssistant, entry: ConfigEntry, failure: str, count: i
         severity=ir.IssueSeverity.WARNING if failure == VACUUM_UNREACHABLE else ir.IssueSeverity.ERROR,
         translation_key=failure,
         translation_placeholders={
-            "name": entry.title,
+            "name": vacuum_name(entry),
             "server": str(entry.data.get(CONF_SERVER)),
             "host": str(entry.data.get(CONF_HOST)),
             "model": str(entry.data.get(CONF_MODEL)),
@@ -194,7 +212,7 @@ def async_check_map_format(hass: HomeAssistant, entry: ConfigEntry, status: Stat
         _LOGGER.warning(
             "The map of %s (%s) could not be read in the Xiaomi map format; this model uses the %s "
             "format. Open Settings → Repairs to switch it.",
-            entry.title, entry.data[CONF_MODEL], detected.title(),
+            vacuum_name(entry), entry.data[CONF_MODEL], detected.title(),
         )
     ir.async_create_issue(
         hass,
@@ -204,7 +222,7 @@ def async_check_map_format(hass: HomeAssistant, entry: ConfigEntry, status: Stat
         severity=ir.IssueSeverity.ERROR,
         translation_key=WRONG_MAP_FORMAT,
         translation_placeholders={
-            "name": entry.title,
+            "name": vacuum_name(entry),
             "model": entry.data[CONF_MODEL],
             "used_api": VacuumApi.XIAOMI.title(),
             "detected_api": detected.title(),
@@ -236,7 +254,7 @@ def async_warn_unknown_format(hass: HomeAssistant, entry: ConfigEntry) -> None:
         _LOGGER.warning(
             "%s (%s) is set to the %s map format, which this version doesn't know; its map is shown "
             "as unsupported",
-            entry.title, entry.data.get(CONF_MODEL), stored,
+            vacuum_name(entry), entry.data.get(CONF_MODEL), stored,
         )
 
 
@@ -250,7 +268,7 @@ def async_check_format_upgrade(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
         _LOGGER.warning(
             "This version reads the map of %s (%s) in the %s format. Open Settings → Repairs to switch it.",
-            entry.title, entry.data[CONF_MODEL], detected.title(),
+            vacuum_name(entry), entry.data[CONF_MODEL], detected.title(),
         )
     ir.async_create_issue(
         hass,
@@ -260,7 +278,7 @@ def async_check_format_upgrade(hass: HomeAssistant, entry: ConfigEntry) -> None:
         severity=ir.IssueSeverity.WARNING,
         translation_key=MAP_FORMAT_UPGRADE,
         translation_placeholders={
-            "name": entry.title,
+            "name": vacuum_name(entry),
             "model": entry.data[CONF_MODEL],
             "detected_api": detected.title(),
         },

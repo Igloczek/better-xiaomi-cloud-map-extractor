@@ -62,6 +62,10 @@ UNCHANGED_MAP_CHECK_INTERVAL = timedelta(minutes=1)
 MAP_SIGNAL_CHECK_INTERVAL = timedelta(minutes=1)
 NOISY_SIGNAL_CHANGES = 3
 IDLE_MAP_CHECK_INTERVAL = timedelta(hours=1)
+# A download that failed while the vacuum is idle (a short Xiaomi Cloud outage) is tried again after
+# this long, not at the next hourly check: the map and its status come back, and a failure that keeps
+# happening reaches the repair from real attempts.
+FAILED_MAP_RETRY_INTERVAL = timedelta(minutes=1)
 
 
 class XiaomiCloudMapExtractorConnector:
@@ -114,6 +118,7 @@ class XiaomiCloudMapExtractorConnector:
         async with self._lock:
             # Whether the vacuum answered on the LAN during this update; None when it was not asked.
             self._map_cache.lan_reachable = None
+            self._map_cache.map_requested = False
             self._last_skip_reason = None
             if self._vacuum_connector is not None:
                 self._vacuum_connector.lan_reachable = None
@@ -124,6 +129,7 @@ class XiaomiCloudMapExtractorConnector:
                 raise
             if should_get:
                 _LOGGER.debug("Downloading new map.")
+                self._map_cache.map_requested = True
                 await self._get_map()
             else:
                 _LOGGER.debug("Using cached map.")
@@ -283,7 +289,12 @@ class XiaomiCloudMapExtractorConnector:
             # Not moving because the vacuum did not answer on the LAN (Roborock), where it names its
             # current map: a download would fail. The LAN repair tells the user.
             return False
-        return self._last_download is None or datetime.now() - self._last_download >= IDLE_MAP_CHECK_INTERVAL
+        if self._last_download is None:
+            return True
+        since = datetime.now() - self._last_download
+        if self._map_cache.status is XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD:
+            return since >= FAILED_MAP_RETRY_INTERVAL
+        return since >= IDLE_MAP_CHECK_INTERVAL
 
     async def _map_signal_changed(self: Self) -> bool:
         now = datetime.now()

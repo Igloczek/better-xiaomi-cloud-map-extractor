@@ -71,6 +71,9 @@ class XiaomiCloudMapExtractorData:
     lan_reachable: bool | None = field(default=None, compare=False)
     # The last download failed because the vacuum named no map: it has not uploaded one (coordinator.py).
     map_not_uploaded: bool = field(default=False, compare=False)
+    # Whether this update tried to download the map. An update that showed the cached map (a docked
+    # vacuum) repeats the last status without trying again, so it is no new failure (issues.py).
+    map_requested: bool = field(default=False, compare=False)
 
     def as_dict(self: Self) -> dict[str, Any]:
         map_data_dict = self.map_data and {
