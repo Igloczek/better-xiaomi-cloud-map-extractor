@@ -414,18 +414,11 @@ class XiaomiCloudMapExtractorConnector:
             self._follow_map_signal(downloaded)
             self._map_cache.last_update_timestamp = datetime.now()
             timings = getattr(self._vacuum_connector, "last_timings", None) if self._vacuum_connector else None
-            if downloaded:
-                self._health.record_update(
-                    "downloaded",
-                    self._map_cache.status.name.lower(),
-                    timings if isinstance(timings, MapUpdateTimings) else None,
-                )
-            else:
-                self._health.record_update(
-                    "failed",
-                    self._map_cache.status.name.lower(),
-                    timings if isinstance(timings, MapUpdateTimings) else None,
-                )
+            self._health.record_update(
+                "downloaded" if downloaded else "failed",
+                self._map_cache.status.name.lower(),
+                timings if isinstance(timings, MapUpdateTimings) else None,
+            )
             if self._vacuum_connector:
                 self._map_cache.additional_vacuum_data = self._vacuum_connector.additional_data()
                 # The download asks the LAN too (Roborock map name, Xiaomi state): a vacuum without a map

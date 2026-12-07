@@ -552,3 +552,22 @@ def test_fit_report_never_drops_health_context_or_stages() -> None:
     assert fitted["diagnostics"]["health"]["context"]["status"] == "failed_map_download"
     assert fitted["diagnostics"]["health"]["stages"]["map_download"]["reason"] == "http_404"
 
+
+
+def test_fit_report_drops_health_events_before_exceeding_body_limit() -> None:
+    """The health record must not push a report over the issue body limit: events go first."""
+    report = _complete_report()
+    stages = {"map_download": {"status": "failed", "reason": "http_404", "counts": {"failed": 5}}}
+    report["diagnostics"]["health"] = {"context": {"status": "failed_map_download"}, "stages": stages}
+    limit = len(core._render_issue_body_unfitted(report)) + 200
+    report["diagnostics"]["health"]["recent_events"] = [
+        {"at": "2026-12-07T10:00:00Z", "last_at": "2026-12-07T10:00:00Z", "stage": "map_download",
+         "status": "failed", "reason": f"err_{i}", "count": 1, "detail": {"note": "x" * 120}}
+        for i in range(40)
+    ]
+
+    fitted = core.fit_report(report, limit=limit)
+
+    assert len(core._render_issue_body_unfitted(fitted)) <= limit
+    assert fitted["diagnostics"]["health"]["context"]["status"] == "failed_map_download"
+    assert fitted["diagnostics"]["health"]["stages"] == stages

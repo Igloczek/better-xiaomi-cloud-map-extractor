@@ -13,17 +13,9 @@ class BaseXiaomiCloudVacuumV2(BaseXiaomiCloudVacuum, ABC):
         super().__init__(vacuum_config)
         self.last_used_url = None
 
-    def _response_api_code(self: Self, api_response: Any) -> int | None:
-        if isinstance(api_response, dict):
-            code = api_response.get("code")
-            if isinstance(code, int) and not isinstance(code, bool):
-                return code
-        last_err = getattr(self._connector, "last_api_error", None)
-        if isinstance(last_err, dict):
-            code = last_err.get("api_code")
-            if isinstance(code, int) and not isinstance(code, bool):
-                return code
-        return None
+    def _map_url_health_detail(self: Self) -> dict[str, Any]:
+        """Vendor-specific redacted detail merged into `map_url`."""
+        return {}
 
     async def get_map_url(self: Self, map_name: str) -> str | None:
         url = self._connector.get_api_url(self._server) + '/v2/home/get_interim_file_url'
@@ -34,19 +26,28 @@ class BaseXiaomiCloudVacuumV2(BaseXiaomiCloudVacuum, ABC):
         api_response = await self._connector.execute_api_call_encrypted(url, params)
         signed = path_extractor(api_response, "result.url")
         if signed is not None:
-            self._record_health("map_url", "ok", "ok", {"endpoint": "get_interim_file_url", "used_fallback": False})
+            self._record_health(
+                "map_url", "ok", "ok",
+                {"endpoint": "get_interim_file_url", "used_fallback": False, **self._map_url_health_detail()},
+            )
             return signed
         fallback = await self.get_fallback_map_url(map_name)
         if fallback is not None:
             self._record_health(
-                "map_url", "degraded", "fallback_endpoint", {"endpoint": "get_interim_file_url_pro", "used_fallback": True}
+                "map_url", "degraded", "fallback_endpoint",
+                {"endpoint": "get_interim_file_url_pro", "used_fallback": True, **self._map_url_health_detail()},
             )
             return fallback
         self._record_health(
             "map_url",
             "failed",
             "no_url",
-            {"endpoint": "get_interim_file_url_pro", "used_fallback": True, "api_code": self._response_api_code(api_response)},
+            {
+                "endpoint": "get_interim_file_url_pro",
+                "used_fallback": True,
+                "api_code": self._api_error_code(api_response),
+                **self._map_url_health_detail(),
+            },
         )
         return None
 

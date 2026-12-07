@@ -698,11 +698,16 @@ def fit_report(report: dict[str, Any], limit: int = BODY_LIMIT) -> dict[str, Any
 
     health = _as_dict(diag.get("health"))
     events = _as_list(health.get("recent_events"))
-    if len(events) > 10:
-        health["recent_events"] = events[-10:]
+    for keep, note in ((10, "health recent_events trimmed to 10 items"), (0, "health recent_events dropped for size")):
+        if len(events) <= keep:
+            continue
+        events = events[-keep:] if keep else []
+        health["recent_events"] = events
         diag["health"] = health
         current["diagnostics"] = diag
-        current["redactions"] = [*_as_list(current.get("redactions")), "health recent_events trimmed to 10 items"]
+        current["redactions"] = [*_as_list(current.get("redactions")), note]
+        if len(_render_issue_body_unfitted(current)) <= limit:
+            return current
     return current
 
 

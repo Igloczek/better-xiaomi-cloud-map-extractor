@@ -84,6 +84,22 @@ class BaseXiaomiCloudVacuum(ABC):
         if self._health is not None:
             self._health.record(stage, status, reason, detail)
 
+    def _download_failure(self: Self) -> tuple[str, dict[str, Any]]:
+        """Why the last download returned nothing, read right after it (the update holds a lock)."""
+        dl_err = getattr(self._connector, "last_download_error", None)
+        http_status, err_type = dl_err if isinstance(dl_err, tuple) and len(dl_err) == 2 else (None, None)
+        return http_failure_reason(http_status, err_type)
+
+    def _api_error_code(self: Self, api_response: Any) -> int | None:
+        """The error code of a failed cloud call: from its response, else the one the connector kept."""
+        for code in (
+            api_response.get("code") if isinstance(api_response, dict) else None,
+            (getattr(self._connector, "last_api_error", None) or {}).get("api_code"),
+        ):
+            if isinstance(code, int) and not isinstance(code, bool):
+                return code
+        return None
+
     def _parse_health_detail(self: Self) -> dict[str, Any]:
         """Vendor-specific redacted detail merged into `map_parse` on success."""
         return {}
@@ -215,9 +231,7 @@ class BaseXiaomiCloudVacuum(ABC):
                 if not self._last_download_had_url:
                     self._record_health("map_download", "failed", "no_url")
                 else:
-                    dl_err = getattr(self._connector, "last_download_error", None)
-                    http_status, err_type = dl_err if isinstance(dl_err, tuple) and len(dl_err) == 2 else (None, None)
-                    reason, detail = http_failure_reason(http_status, err_type)
+                    reason, detail = self._download_failure()
                     self._record_health("map_download", "failed", reason, detail)
                 _LOGGER.error("FailedMapDownloadException")
                 raise FailedMapDownloadException()

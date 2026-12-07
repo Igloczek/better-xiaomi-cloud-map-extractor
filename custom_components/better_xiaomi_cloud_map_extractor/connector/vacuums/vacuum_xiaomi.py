@@ -32,7 +32,6 @@ from .xiaomi_miot import (
     with_live_data,
     with_unique_room_ids,
 )
-from ..health import http_failure_reason
 from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import (
     FailedConnectionException,
@@ -348,9 +347,7 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
                     {"property": traj_prop, "shape": shape, "path_source": path_source},
                 )
             else:
-                dl_err = getattr(self._connector, "last_download_error", None)
-                http_status, err_type = dl_err if isinstance(dl_err, tuple) and len(dl_err) == 2 else (None, None)
-                reason, err_detail = http_failure_reason(http_status, err_type)
+                reason, err_detail = self._download_failure()
                 self._record_health(
                     "live_trajectory",
                     "failed",
@@ -460,7 +457,7 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
                         "endpoint": "get_interim_file_url_pro",
                         "used_fallback": used_vacuum_path,
                         "path_source": path_source,
-                        "api_code": self._response_api_code(None),
+                        "api_code": self._api_error_code(None),
                     },
                 )
         raw = await self._connector.get_raw_map_data(map_url)
@@ -576,8 +573,3 @@ def _decode_unencrypted_map_with_kind(raw_map: bytes) -> tuple[dict[str, Any] | 
         if isinstance(payload, dict):
             return payload, kind
     return None, None
-
-
-def _decode_unencrypted_map(raw_map: bytes) -> dict[str, Any] | None:
-    payload, _kind = _decode_unencrypted_map_with_kind(raw_map)
-    return payload

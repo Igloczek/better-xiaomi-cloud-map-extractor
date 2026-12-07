@@ -49,11 +49,9 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         if signed is not None:
             self._record_health("map_url", "ok", "ok", {"endpoint": "getmapfileurl", "used_fallback": False})
             return signed
-        code = api_response.get("code") if isinstance(api_response, dict) else None
-        if not isinstance(code, int) or isinstance(code, bool):
-            last_err = getattr(self._connector, "last_api_error", None)
-            code = last_err.get("api_code") if isinstance(last_err, dict) else None
-        self._record_health("map_url", "failed", "no_url", {"endpoint": "getmapfileurl", "api_code": code})
+        self._record_health(
+            "map_url", "failed", "no_url", {"endpoint": "getmapfileurl", "api_code": self._api_error_code(api_response)}
+        )
         return None
 
     async def should_update_map(self: Self) -> bool | None:

@@ -375,3 +375,47 @@ async def test_cloud_session_renewal_and_download_failure_recorded() -> None:
     dumped = json.dumps(health)
     for secret in ("renewed-service-token", "stored-service-token", MAP_URL_SIGNATURE, PASSWORD, DEVICE_ID):
         assert secret not in dumped
+
+
+async def test_ijai_standard_endpoint_after_realtime_upload_counted_once() -> None:
+    """One map URL lookup is one `map_url` outcome, also when the standard endpoint answers."""
+    model = "xiaomi.vacuum.b106eu"
+    ijai_token = "f00dfeed" * 4
+    cloud = vacuum_cloud()
+    cloud.valid_service_tokens.add("stored-service-token")
+    cloud.encrypted_api(
+        "/v2/home/home_device_list",
+        {"result": {"device_info": [{
+            "did": DEVICE_ID, "name": "Ijai", "model": model, "token": ijai_token,
+            "localip": HOST, "mac": IJAI_MAC,
+        }]}},
+    )
+    cloud.encrypted_api("/v2/miotspec/action", {"code": 0, "result": {"code": 0}})
+    cloud.encrypted_api("/v2/home/get_interim_file_url_pro", {"code": -8, "message": "get none fileStorageConfig"})
+    cloud.encrypted_api(
+        "/v2/home/get_interim_file_url",
+        {"result": {"url": f"{MAP_URL}?Expires=1&Signature={MAP_URL_SIGNATURE}"}},
+    )
+    cloud.encrypted_api(
+        f"/v2/home/rpc/{DEVICE_ID}",
+        {"result": [{"did": DEVICE_ID, "siid": 1, "piid": 3, "code": 0, "value": WIFI_SN}]},
+    )
+    raw_map = encrypt_map(model, device_id=DEVICE_ID, owner_id=USER_ID)
+    cloud.on("GET", MAP_URL, lambda _r: FakeResponse(body=raw_map))
+
+    config = dataclasses.replace(
+        map_configuration(), used_api=VacuumApi.IJAI, model=model, token=ijai_token, mac=IJAI_MAC, host=HOST,
+    )
+    connector = XiaomiCloudMapExtractorConnector(
+        cloud.session_creator, config, stored_session(expires_in=datetime.timedelta(days=20)), SessionSaver()
+    )
+
+    with patch(
+        "custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_ijai.MiotDevice"
+    ) as miot:
+        miot.return_value.get_property_by.side_effect = DeviceException("unreachable")
+        await connector.get_data()
+
+    map_url = connector.health.as_dict()["stages"]["map_url"]
+    assert sum(map_url["counts"].values()) == 1
+    assert map_url["detail"]["endpoint"] == "get_interim_file_url"

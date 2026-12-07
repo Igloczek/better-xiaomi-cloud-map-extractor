@@ -76,6 +76,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         self._wifi_info_sn = None
         # (owner id, device id, hex key) the last map was encrypted with; tried first next time.
         self._map_key_ids: tuple[str, str, bool] | None = None
+        self._realtime_upload: str | None = None
 
         # Only raw properties are read, so no MIoT mapping (upstream #791: a warning at every start).
         self._miot_device = MiotDevice(self._host, self._token, timeout=2, mapping={})
@@ -189,25 +190,23 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
 
     async def get_map_url(self, map_name: str) -> str | None:
         action = REALTIME_UPLOAD_ACTION.get(self.model)
-        realtime_upload: str | None = None
+        self._realtime_upload = None
         if action is not None:
-            realtime_upload = "ok" if await self._request_realtime_upload(*action) else "failed"
-        extra = {"realtime_upload": realtime_upload} if realtime_upload is not None else {}
+            self._realtime_upload = "ok" if await self._request_realtime_upload(*action) else "failed"
         # The "pro" endpoint first: v3.0.0-alpha-24 asked only that one, for every model. Then the
         # standard one: ijai.vacuum.v1 and v3 answer "pro" with code -8 ("get none
         # fileStorageConfig of the model and bucket").
         url = await self.get_fallback_map_url(map_name)
         if url is not None:
             self._record_health(
-                "map_url", "ok", "ok", {"endpoint": "get_interim_file_url_pro", "used_fallback": False, **extra}
+                "map_url", "ok", "ok",
+                {"endpoint": "get_interim_file_url_pro", "used_fallback": False, **self._map_url_health_detail()},
             )
             return url
-        fallback_url = await super().get_map_url(map_name)
-        if fallback_url is not None and extra:
-            self._record_health(
-                "map_url", "degraded", "fallback_endpoint", {"endpoint": "get_interim_file_url", "used_fallback": True, **extra}
-            )
-        return fallback_url
+        return await super().get_map_url(map_name)
+
+    def _map_url_health_detail(self: Self) -> dict[str, Any]:
+        return {"realtime_upload": self._realtime_upload} if self._realtime_upload is not None else {}
 
     async def _request_realtime_upload(self, siid: int, aiid: int) -> bool:
         # The vacuum uploads asynchronously, so the map fetched right after may still be the
