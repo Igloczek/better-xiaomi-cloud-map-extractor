@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.17 - 2026-12-07
+
+### Fixed
+
+- When a Xiaomi vacuum is cleaning but no cleaning path shows on the map (seen on the S40 Pro,
+  `xiaomi.vacuum.ov71gl`), debug logging now says why: the vacuum reports no path or an unexpected value, the path file
+  isn't in Xiaomi Cloud, or it has no points. Each reason is logged once per vacuum, with account
+  and device ids replaced by placeholders, so the cause can be fixed in a following release (#80).
+
 ## 1.0.16 - 2026-12-07
 
 ### Fixed
