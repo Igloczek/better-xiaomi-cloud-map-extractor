@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.16 - 2026-12-07
+
+### Fixed
+
+- **Force map update** now tells you why there is no map when your vacuum hasn't uploaded one to
+  Xiaomi Cloud, with what to do: open the vacuum in the Xiaomi Home app; if it shows offline,
+  restart it and check its internet connection; if it's online, open its map there or finish a
+  cleaning so it uploads one (#75).
+- When the vacuum is off the local network, Force map update says the vacuum is unreachable
+  instead of a generic failure.
+- A new repair step tells you when Xiaomi Cloud lists your vacuum as offline.
+- A Dreame `dreame.vacuum.md1808` without a saved cloud map gets the same clear message.
+
 ## 1.0.15 - 2026-12-06
 
 ### Fixed
