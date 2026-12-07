@@ -9,6 +9,7 @@ from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
 from vacuum_map_parser_base.config.text import Text
 
+from ...health import HealthRecorder
 from ...xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudDeviceInfo
 
 
@@ -28,6 +29,7 @@ class VacuumConfig:
     texts: list[Text]
     # Crop the map to the explored area and zoom it (Ijai maps only; options image_config).
     fit_to_explored: bool = False
+    health: HealthRecorder | None = None
 
 
 class VacuumApi(StrEnum):

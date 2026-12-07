@@ -314,11 +314,23 @@ def _extract_diagnostics(raw: dict[str, Any], entry_id: str | None) -> dict[str,
     diag_map = _as_dict(raw.get("diagnostics"))
     if entry_id and isinstance(diag_map.get(entry_id), dict):
         return diag_map[entry_id]
-    if "config_entry_data" in diag_map or "device_data" in diag_map:
+    if "config_entry_data" in diag_map or "device_data" in diag_map or "health" in diag_map:
         return diag_map
     if "data" in diag_map and isinstance(diag_map["data"], dict):
         return diag_map["data"]
     return {}
+
+
+def _strip_map_blobs(device_diag: dict[str, Any]) -> dict[str, Any]:
+    """Strip base64 map payloads from device_data, keeping only their encoded byte lengths."""
+    if not device_diag:
+        return {}
+    cleaned = dict(device_diag)
+    for blob_key, size_key in (("map_data_raw", "map_data_raw_bytes"), ("map_image", "map_image_bytes")):
+        raw_val = cleaned.pop(blob_key, None)
+        if isinstance(raw_val, str) and raw_val:
+            cleaned[size_key] = len(raw_val)
+    return cleaned
 
 
 def build_report(raw: dict[str, Any], opts: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -357,24 +369,34 @@ def build_report(raw: dict[str, Any], opts: dict[str, Any] | None = None) -> dic
 
     diagnostics = _extract_diagnostics(raw, entry_id)
     entry_diag = _as_dict(diagnostics.get("config_entry_data"))
-    device_diag = _as_dict(diagnostics.get("device_data"))
+    device_diag = _strip_map_blobs(_as_dict(diagnostics.get("device_data")))
+    health_diag = _as_dict(diagnostics.get("health"))
+    health_ctx = _as_dict(health_diag.get("context"))
     entry_data = _as_dict(entry_diag.get("data"))
     entry_options = _as_dict(entry_diag.get("options"))
 
     primary_device = relevant_devices[0] if relevant_devices else {}
     vacuum_model = (
         opts.get("model")
+        or health_ctx.get("model")
         or entry_data.get("model")
         or device_diag.get("model")
         or primary_device.get("model")
     )
     map_format = (
         opts.get("map_format")
+        or health_ctx.get("effective_map_api")
         or entry_data.get("used_map_api")
         or entry_data.get("force_api")
         or device_diag.get("used_map_api")
     )
-    server = entry_data.get("server") or device_diag.get("server")
+    server = health_ctx.get("server") or entry_data.get("server") or device_diag.get("server")
+    lan_reachable = (
+        health_ctx["lan_reachable"]
+        if health_ctx.get("lan_reachable") is not None
+        else device_diag.get("lan_reachable")
+    )
+    map_status = health_ctx.get("status") or device_diag.get("map_status") or device_diag.get("status")
 
     fork_manifest = _as_dict(manifests.get(DOMAIN))
     orig_manifest = _as_dict(manifests.get(ORIGINAL_DOMAIN))
@@ -412,11 +434,12 @@ def build_report(raw: dict[str, Any], opts: dict[str, Any] | None = None) -> dic
         "vacuum": {
             "model": vacuum_model,
             "map_format": map_format,
+            "detected_map_format": health_ctx.get("detected_map_api"),
             "server": server,
             "manufacturer": primary_device.get("manufacturer"),
             "sw_version": primary_device.get("sw_version"),
-            "lan_reachable": device_diag.get("lan_reachable"),
-            "map_status": device_diag.get("map_status"),
+            "lan_reachable": lan_reachable,
+            "map_status": map_status,
         },
         "config_options": entry_options,
         "diagnostics": {
@@ -428,6 +451,7 @@ def build_report(raw: dict[str, Any], opts: dict[str, Any] | None = None) -> dic
             if entry_diag
             else {},
             "device_data": device_diag,
+            **({"health": health_diag} if health_diag else {}),
         },
         "repairs": _pick_repairs(_as_list(raw.get("repairs"))),
         "states": relevant_states,
@@ -622,13 +646,22 @@ def _trim_arrays(value: Any, maximum: int) -> Any:
 
 
 def fit_report(report: dict[str, Any], limit: int = BODY_LIMIT) -> dict[str, Any]:
-    """Trim large arrays/blocks until the rendered Markdown fits under GitHub's body limit."""
+    """Trim large arrays/blocks until the rendered Markdown fits under GitHub's body limit.
+
+    Never drops `diagnostics.health.context` or `diagnostics.health.stages`.
+    """
     if len(_render_issue_body_unfitted(report)) <= limit:
         return report
     current = copy.deepcopy(report)
+    orig_diag = _as_dict(report.get("diagnostics"))
     for maximum in (50, 10, 3):
         candidate = copy.deepcopy(current)
-        candidate["diagnostics"] = _trim_arrays(report.get("diagnostics"), maximum)
+        cand_diag = _as_dict(candidate.get("diagnostics"))
+        if "device_data" in orig_diag:
+            cand_diag["device_data"] = _trim_arrays(orig_diag.get("device_data"), maximum)
+        if "config_entry_data" in orig_diag:
+            cand_diag["config_entry_data"] = _trim_arrays(orig_diag.get("config_entry_data"), maximum)
+        candidate["diagnostics"] = cand_diag
         candidate["states"] = _trim_arrays(report.get("states"), maximum)
         if len(_render_issue_body_unfitted(candidate)) <= limit:
             candidate["redactions"] = [
@@ -637,6 +670,14 @@ def fit_report(report: dict[str, Any], limit: int = BODY_LIMIT) -> dict[str, Any
             ]
             return candidate
         current = candidate
+
+    diag = _as_dict(current.get("diagnostics"))
+    if diag.get("device_data"):
+        diag["device_data"] = {"__trimmed": "too large for an issue body"}
+        current["diagnostics"] = diag
+        current["redactions"] = [*_as_list(current.get("redactions")), "device_data dropped for size"]
+        if len(_render_issue_body_unfitted(current)) <= limit:
+            return current
 
     current["states"] = {
         eid: {"state": s.get("state")}
@@ -647,9 +688,109 @@ def fit_report(report: dict[str, Any], limit: int = BODY_LIMIT) -> dict[str, Any
     if len(_render_issue_body_unfitted(current)) <= limit:
         return current
 
-    current["diagnostics"] = {"__trimmed": "too large for an issue body"}
-    current["redactions"] = [*_as_list(current.get("redactions")), "diagnostics dropped for size"]
+    diag = _as_dict(current.get("diagnostics"))
+    if diag.get("config_entry_data"):
+        diag["config_entry_data"] = {"__trimmed": "too large for an issue body"}
+        current["diagnostics"] = diag
+        current["redactions"] = [*_as_list(current.get("redactions")), "config_entry_data dropped for size"]
+        if len(_render_issue_body_unfitted(current)) <= limit:
+            return current
+
+    health = _as_dict(diag.get("health"))
+    events = _as_list(health.get("recent_events"))
+    for keep, note in ((10, "health recent_events trimmed to 10 items"), (0, "health recent_events dropped for size")):
+        if len(events) <= keep:
+            continue
+        events = events[-keep:] if keep else []
+        health["recent_events"] = events
+        diag["health"] = health
+        current["diagnostics"] = diag
+        current["redactions"] = [*_as_list(current.get("redactions")), note]
+        if len(_render_issue_body_unfitted(current)) <= limit:
+            return current
     return current
+
+
+def _format_detail_inline(detail: Any) -> str:
+    if not isinstance(detail, dict) or not detail:
+        return ""
+    return ", ".join(f"{k}={v}" for k, v in detail.items() if v is not None)
+
+
+def _render_health_section(health: dict[str, Any]) -> list[str]:
+    if not health:
+        return []
+    ctx = _as_dict(health.get("context"))
+    updates = _as_dict(health.get("updates"))
+    stages = _as_dict(health.get("stages"))
+    events = _as_list(health.get("recent_events"))
+
+    skipped_total = (
+        int(updates.get("skipped_idle") or 0)
+        + int(updates.get("skipped_unchanged_throttle") or 0)
+        + int(updates.get("skipped_auto_update_off") or 0)
+    )
+    summary_bits: list[str] = []
+    if health.get("started_at"):
+        summary_bits.append(f"since `{health['started_at']}`")
+    if updates:
+        summary_bits.append(
+            f"updates: {updates.get('downloaded', 0)} downloaded, {skipped_total} skipped, {updates.get('failed', 0)} failed"
+        )
+    if ctx.get("status"):
+        summary_bits.append(f"status `{ctx['status']}`")
+    if ctx.get("active_repairs"):
+        summary_bits.append("repairs: " + ", ".join(f"`{r}`" for r in _as_list(ctx.get("active_repairs"))))
+    if ctx.get("auth_issue_reason"):
+        summary_bits.append(f"auth issue `{ctx['auth_issue_reason']}`")
+
+    lines = ["## Health", " · ".join(summary_bits) or "Health record present.", ""]
+
+    non_ok: list[tuple[str, dict[str, Any]]] = []
+    ok_names: list[str] = []
+    for name, stage in stages.items():
+        if not isinstance(stage, dict):
+            continue
+        if stage.get("status") == "ok" and not stage.get("last_failure_reason"):
+            ok_names.append(name)
+        else:
+            non_ok.append((name, stage))
+
+    if non_ok:
+        lines.extend([
+            "| Stage | Status | Reason | Counts (ok/deg/fail/skip) | Consec. fail | Detail |",
+            "|---|---|---|---|---|---|",
+        ])
+        for name, stage in non_ok:
+            counts = _as_dict(stage.get("counts"))
+            counts_str = f"{counts.get('ok', 0)}/{counts.get('degraded', 0)}/{counts.get('failed', 0)}/{counts.get('skipped', 0)}"
+            detail_obj = stage.get("last_failure_detail") or stage.get("detail")
+            detail_str = _format_detail_inline(detail_obj)
+            lines.append(
+                f"| `{name}` | `{stage.get('status', '?')}` | `{stage.get('reason', '?')}` | "
+                f"{counts_str} | {stage.get('consecutive_failures', 0)} | {detail_str} |"
+            )
+        lines.append("")
+
+    if ok_names:
+        lines.extend(["Healthy stages: " + ", ".join(f"`{n}`" for n in ok_names), ""])
+
+    if events:
+        lines.append("Recent events:")
+        for ev in events[-10:]:
+            if not isinstance(ev, dict):
+                continue
+            ts = ev.get("last_at") or ev.get("at") or "?"
+            cnt = ev.get("count", 1)
+            cnt_str = f" (×{cnt})" if isinstance(cnt, int) and cnt > 1 else ""
+            detail_str = _format_detail_inline(ev.get("detail"))
+            suffix = f" — {detail_str}" if detail_str else ""
+            lines.append(
+                f"- `{ts}` [`{ev.get('stage', '?')}`] `{ev.get('status', '?')}`: `{ev.get('reason', '?')}`{cnt_str}{suffix}"
+            )
+        lines.append("")
+
+    return lines
 
 
 def render_issue_body(report: dict[str, Any]) -> str:
@@ -731,6 +872,8 @@ def _render_issue_body_unfitted(report: dict[str, Any]) -> str:
         f"| Testability | `{report.get('testability') or 'needs-fixture'}` |",
         "",
     ]
+
+    lines.extend(_render_health_section(_as_dict(_as_dict(report.get("diagnostics")).get("health"))))
 
     if problem.get("diagnosis"):
         lines.extend(["## Diagnosis", str(problem["diagnosis"]), ""])

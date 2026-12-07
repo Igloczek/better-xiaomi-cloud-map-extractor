@@ -143,6 +143,7 @@ def object_path(value: Any) -> str | None:
 
 
 _LONG_NUMBER = re.compile(r"\d{6,}")
+_HEX_TOKEN = re.compile(r"[0-9a-fA-F]{16,}")
 
 
 def describe_object_name(value: Any, account_uid: str, did: str) -> str:
@@ -185,6 +186,7 @@ def _describe_text(value: Any, account_uid: str, did: str) -> str:
 
 
 def _redact(text: str) -> str:
+    text = _HEX_TOKEN.sub(lambda m: f"<{len(m.group())} hex>", text)
     return _LONG_NUMBER.sub(lambda m: f"<{len(m.group())} digits>", text)
 
 
@@ -258,7 +260,7 @@ def with_live_data(
     A path whose points lie mostly outside the map is dropped: the trajectory decoder scans for
     marker bytes and is confirmed on the S20+ only, so another record layout reads as garbage.
     """
-    if path and not _mostly_on_map(payload, path):
+    if path and not mostly_on_map(payload, path):
         _LOGGER.debug("Most of the %d live path points lie outside the map, dropping the live path", len(path))
         path = []
     if not path and position is None:
@@ -273,7 +275,7 @@ def with_live_data(
     return payload
 
 
-def _mostly_on_map(payload: dict[str, Any], path: list[dict[str, Any]]) -> bool:
+def mostly_on_map(payload: dict[str, Any], path: list[dict[str, Any]]) -> bool:
     """Whether at least half the points lie within the map's bounds (True when the map has none)."""
     try:
         resolution = float(payload.get("resolution", 50))

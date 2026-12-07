@@ -23,8 +23,13 @@ MAP_DOWNLOAD_TIMEOUT = ClientTimeout(total=60, sock_connect=10)
 
 
 class EncryptedApi(XiaomiCloudSession):
+    # Reset at the start of each call so callers (map download, trajectory download, URL lookup)
+    # can tell HTTP 404 from HTTP 403 from a timeout without changing return types.
+    last_download_error: tuple[int | None, str | None] | None = None
+    last_api_error: dict[str, int | None] | None = None
 
     async def get_raw_map_data(self: Self, map_url: str | None) -> bytes | None:
+        self.last_download_error = None
         if map_url is None:
             return None
         try:
@@ -32,12 +37,14 @@ class EncryptedApi(XiaomiCloudSession):
             response = await self._session_data.session.get(map_url, timeout=MAP_DOWNLOAD_TIMEOUT)
             try:
                 if response.status != 200:
+                    self.last_download_error = (response.status, None)
                     _LOGGER.debug("Downloading the map failed. Status: (%d).", response.status)
                     return None
                 data = await response.content.read()
             finally:
                 response.release()
         except Exception as err:  # a failed download; the last map stays
+            self.last_download_error = (None, type(err).__name__)
             _LOGGER.debug("Downloading the map failed: %s", type(err).__name__)
             return None
         _LOGGER.debug("Downloaded raw map (%d).", len(data))
@@ -51,6 +58,7 @@ class EncryptedApi(XiaomiCloudSession):
         return await self.execute_api_call_encrypted(url, params)
 
     async def execute_api_call_encrypted(self: Self, url: str, params: dict[str, str]) -> Any:
+        self.last_api_error = None
         headers = {
             "Accept-Encoding": "identity",
             "x-xiaomi-protocal-flag-cli": "PROTOCAL-HTTP2",
@@ -100,7 +108,9 @@ class EncryptedApi(XiaomiCloudSession):
             raise _unavailable(response.status)
         if self._is_session_error(result):
             raise SessionExpiredException()
-        _LOGGER.debug("API returned an error (code %s)", result.get("code") if isinstance(result, dict) else None)
+        code = result.get("code") if isinstance(result, dict) else None
+        self.last_api_error = {"api_code": code if isinstance(code, int) and not isinstance(code, bool) else None}
+        _LOGGER.debug("API returned an error (code %s)", code)
         return None
 
     @staticmethod

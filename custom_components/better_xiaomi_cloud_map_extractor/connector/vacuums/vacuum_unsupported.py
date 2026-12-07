@@ -35,6 +35,9 @@ class UnsupportedCloudVacuum(BaseXiaomiCloudVacuumV2):
     def map_data_parser(self: Self) -> MapDataParser:
         return self._unsupported_map_data_parser
 
+    def _parse_health_detail(self: Self) -> dict[str, Any]:
+        return {"unsupported_model": True}
+
     def decode_and_parse(self: Self, raw_map: bytes) -> MapData | None:
         return self._unsupported_map_data_parser.create_empty(f"Vacuum\n{self.model}\nis not supported")
 

@@ -61,9 +61,7 @@ maintainer.
 
 ## Project-specific rules
 
-- **Bugs** need the vacuum model, integration and Home Assistant versions, map format (`Used map API`),
-  and diagnostics or debug logs. When reproducing needs the user's setup data, give them the
-  `report-problem` prompt from `docs/report-a-problem.md`: their AI agent collects and redacts it.
+- **Bugs** need the one-click **Download diagnostics** file first (Settings → Devices & services → Better Xiaomi Cloud Map Extractor → `⋮` → Download diagnostics): it already contains the integration, Home Assistant and parser versions, vacuum model, configured/effective/detected map format, active repairs, and the always-on `health` record of every update stage and recent failure without enabling debug logging or reproducing. Ask for debug logs only when diagnostics alone does not answer the question. When reproducing needs the user's setup data, give them the `report-problem` prompt from `docs/report-a-problem.md`: their AI agent collects and redacts it (including `diagnostics.health`).
 - **Agent reports** carry `<!-- agent-report:v1 -->` in the body or a comment. Check one with
   `python3 scripts/agent-report/cli.py check <file>`; label a complete one `agent-report`, and for
   an incomplete one ask for the missing fields by name.

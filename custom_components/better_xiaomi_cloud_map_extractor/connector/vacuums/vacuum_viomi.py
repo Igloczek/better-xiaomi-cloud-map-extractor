@@ -12,7 +12,7 @@ class ViomiCloudVacuum(BaseXiaomiCloudVacuumV2):
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
         super().__init__(vacuum_config)
         self._run_state = CloudRunState(
-            self._connector, self._server, self._device_id, VIOMI_RUN_STATES.get(self.model))
+            self._connector, self._server, self._device_id, VIOMI_RUN_STATES.get(self.model), self._health)
         self._viomi_map_data_parser = ViomiMapDataParser(
             vacuum_config.palette,
             vacuum_config.sizes,

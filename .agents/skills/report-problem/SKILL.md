@@ -95,6 +95,10 @@ Spend real effort here; this is what makes an agent report better than a human o
 
 - Re-read the user's symptom against the collected data and the integration source in
   `custom_components/better_xiaomi_cloud_map_extractor/`.
+- Inspect `diagnostics.health` (`context`, `updates`, `stages`, and `recent_events`) first: it
+  records the outcome, machine-readable reason, counts, and redacted detail of every update stage
+  (cloud session, device lookup, run state, map name/URL/download/parse/render, live trajectory and
+  position) without needing debug logging or reproduction.
 - Check the obvious causes first:
   - an outdated release (compare with
     `gh release view --repo Igloczek/better-xiaomi-cloud-map-extractor`),

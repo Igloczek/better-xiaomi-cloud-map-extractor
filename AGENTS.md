@@ -106,6 +106,7 @@ A bug that reached a user is also a bug in the test suite: the suite let it thro
 - **Keep fixtures real.** When a user's report shows a response, model, or map the fixtures lack, add a scrubbed copy under `tests/fixtures/` so it stays covered.
 - **Report what testing turns up.** Fix extra problems when they are in scope; otherwise name them to the maintainer instead of fixing them silently or leaving them unmentioned.
 - **Never weaken the suite to pass.** Do not delete, loosen or skip a test to make a change pass. A flaky test is a bug of its own.
+- **Record every failure path in the health record.** No failure or silent fallback path in the cloud session, connector, or vendor classes may be dropped without recording a machine-readable reason (and redacted primitive detail, never secrets, identifiers, URLs, or raw exception strings) in `HealthRecorder` (`connector/health.py`), so one-click Download diagnostics explains what happened without enabling debug logging.
 - In the hand-off or report, name the test that was red before the fix and the gap in the suite it closes.
 
 ## API changes go through a council
