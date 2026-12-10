@@ -44,6 +44,13 @@ SSECURITY = base64.b64encode(b"0123456789abcdef").decode()
 NEW_SSECURITY = base64.b64encode(b"fedcba9876543210").decode()
 PASS_TOKEN = "V1:pass-token-from-login"
 THIRTY_DAYS = 30 * 24 * 60 * 60
+# How Mi Home rejects a serviceToken it no longer honours. Both are real: 401 with "auth err", and,
+# once Xiaomi revokes the token server-side (about 60 days after login), 200 with this unencrypted
+# body (scrubbed from debug logs in upstream #697 and #802).
+EXPIRED_SESSION_ANSWERS = {
+    "401 auth err": (401, '{"code":3,"message":"auth err"}'),
+    "200 SERVICETOKEN_EXPIRED": (200, '{"code":0,"message":"SERVICETOKEN_EXPIRED"}'),
+}
 VERIFY_CONTEXT = "ctx123"
 IDENTITY_SESSION = "identity-session-value"
 # The code the fake account mails (or texts) for identity verification.
@@ -159,6 +166,8 @@ class FakeXiaomiCloud:
         self.requests: list[Request] = []
         self.responses: list[FakeResponse] = []
         self.valid_service_tokens: set[str] = set()
+        # What the encrypted API answers a serviceToken outside `valid_service_tokens`.
+        self.expired_session_answer = EXPIRED_SESSION_ANSWERS["401 auth err"]
         self.ssecurity = SSECURITY
         # Requests to these endpoints wait until the event is set, like a long poll Xiaomi holds open.
         self.gates: dict[str, asyncio.Event] = {}
@@ -195,8 +204,9 @@ class FakeXiaomiCloud:
 
         def handler(request: Request) -> FakeResponse:
             if request.cookies.get("serviceToken") not in self.valid_service_tokens:
-                # Mi Home answers an expired session with 401 and a plain JSON body.
-                return FakeResponse(status=401, body='{"code":3,"message":"auth err"}')
+                # Mi Home answers an expired session with a plain (unencrypted) JSON body.
+                status, body = self.expired_session_answer
+                return FakeResponse(status=status, body=body)
             if request.cookies.get("cUserId") != C_USER_ID:
                 # Without the cUserId cookie Mi Home answers an error instead of the account's homes (#796).
                 return FakeResponse(body='{"code":-8,"message":"user not found"}')

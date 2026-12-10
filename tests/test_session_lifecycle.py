@@ -25,7 +25,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.
     XiaomiCloudConnectorConfig,
 )
 
-from .fake_xiaomi import API, PASS_TOKEN, SERVICE_LOGIN, SSECURITY, USER_ID, FakeResponse, FakeXiaomiCloud
+from .fake_xiaomi import API, EXPIRED_SESSION_ANSWERS, PASS_TOKEN, SERVICE_LOGIN, SSECURITY, USER_ID, FakeResponse, FakeXiaomiCloud
 from .log_secrets import MAP_URL_SIGNATURE  # the interim map URL is signed: it must not reach the log
 
 DEVICE_ID = "428789378"
@@ -140,8 +140,10 @@ async def test_expiring_session_is_renewed_with_pass_token_not_password() -> Non
     assert saver.saved and saver.saved[-1].service_token == "renewed-service-token"
 
 
-async def test_token_rejected_by_api_is_renewed_and_map_download_retried() -> None:
-    cloud = vacuum_cloud()  # "stored-service-token" is NOT valid any more -> API answers 401
+@pytest.mark.parametrize("expired_answer", EXPIRED_SESSION_ANSWERS)
+async def test_token_rejected_by_api_is_renewed_and_map_download_retried(expired_answer: str) -> None:
+    cloud = vacuum_cloud()  # "stored-service-token" is NOT valid any more
+    cloud.expired_session_answer = EXPIRED_SESSION_ANSWERS[expired_answer]
     cloud.pass_token_login()
     cloud.password_login("captcha")
     cloud.sts_issuing("renewed-service-token")
@@ -175,8 +177,11 @@ async def test_network_timeout_never_triggers_a_login() -> None:
     assert cloud.password_login_count() == 0
 
 
-async def test_rejected_pass_token_falls_back_to_password_login_and_surfaces_captcha() -> None:
+@pytest.mark.parametrize("expired_answer", EXPIRED_SESSION_ANSWERS)
+async def test_rejected_pass_token_falls_back_to_password_login_and_surfaces_captcha(expired_answer: str) -> None:
+    """A token Xiaomi revoked is never "no such vacuum": it ends in a login the user can act on."""
     cloud = vacuum_cloud()
+    cloud.expired_session_answer = EXPIRED_SESSION_ANSWERS[expired_answer]
     cloud.pass_token_login(accepted=False)
     cloud.password_login("captcha")
     connector = make_connector(cloud, stored_session(expires_in=datetime.timedelta(days=20)), SessionSaver())

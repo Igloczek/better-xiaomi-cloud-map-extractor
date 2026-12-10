@@ -157,14 +157,18 @@ async def test_api_timeout_raises_connection_failure() -> None:
         await connector.execute_api_call_encrypted(f"{API}/v2/home/get_interim_file_url", {"data": "{}"})
 
 
-async def test_api_plain_auth_error_body_raises_session_expired() -> None:
-    """Xiaomi sometimes answers 200 with an unencrypted auth error instead of 401."""
+@pytest.mark.parametrize(
+    "body",
+    ['{"code":3,"message":"auth err"}', '{"code":0,"message":"SERVICETOKEN_EXPIRED"}'],
+    ids=["auth err", "SERVICETOKEN_EXPIRED"],
+)
+async def test_api_plain_auth_error_body_raises_session_expired(body: str) -> None:
+    """Xiaomi sometimes answers 200 with an unencrypted auth error instead of 401.
+
+    `SERVICETOKEN_EXPIRED` with code 0 is what a token revoked server-side gets (upstream #697, #802).
+    """
     cloud = FakeXiaomiCloud()
-    cloud.on(
-        "POST",
-        f"{API}/v2/home/get_interim_file_url",
-        lambda r: FakeResponse(body='{"code":3,"message":"auth err"}'),
-    )
+    cloud.on("POST", f"{API}/v2/home/get_interim_file_url", lambda r: FakeResponse(body=body))
     connector = await XiaomiCloudConnector.from_config(stored_config(), cloud.session_creator)
 
     with pytest.raises(SessionExpiredException):
