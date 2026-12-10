@@ -33,6 +33,7 @@ name), and name upstream versions by commit SHA (v3.0.0-alpha-24 is `688fe3e`), 
 ```sh
 git status --short          # must be clean
 git config remote.upstream.tagOpt --no-tags   # once per checkout
+git config remote.upstream.pushurl   # must print DISABLED-upstream-is-unmaintained
 git config remote.origin.tagOpt --no-tags
 git fetch --no-tags upstream
 git fetch --no-tags origin
@@ -89,4 +90,8 @@ domains, deleted tests, restored `automerge.yaml`/`lint_python.yml` or upstream 
 In the same change: add a `CHANGELOG.md` entry crediting the upstream author and PR, update the
 **Upstream snapshot** in `FORK.md` for branch imports, add a row for any new intentional difference,
 and update the triage table in `ROADMAP.md`. Then follow "Who decides what ships" in `AGENTS.md`.
-Never push to `upstream` and never comment on upstream issues or pull requests.
+Upstream is unmaintained and read-only: never push a branch or tag to it, open or edit a pull request
+or issue, comment, react, or run any workflow there; each one notifies the maintainer. Only fetch.
+Open the import's pull request on the fork with
+`gh pr create -R Igloczek/better-xiaomi-cloud-map-extractor` (every writing `gh` command passes that
+`-R`) and check the URL it prints is on the fork.

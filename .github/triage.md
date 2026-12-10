@@ -8,6 +8,11 @@ Its procedure applies; this file adds what is specific to Better Xiaomi Cloud Ma
   `CHANGELOG.md`.
 - **Roadmap:** `ROADMAP.md`
 - **Releases:** `gh release list` (a version a user names may not exist).
+- **Repository:** every writing `gh` command (comments, issue edits, pull requests, releases,
+  workflow runs) passes `-R Igloczek/better-xiaomi-cloud-map-extractor`, and `gh api` writes name
+  `repos/Igloczek/better-xiaomi-cloud-map-extractor/...`. Upstream
+  (`PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor`) is unmaintained and
+  read-only: never push, open pull requests or issues, comment or run workflows there.
 
 ## Reproducing
 
