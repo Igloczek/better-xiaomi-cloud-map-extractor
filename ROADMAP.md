@@ -38,6 +38,64 @@ numbers refer to the upstream repository; each item names the priority it serves
    end on a real Home Assistant, with the original installed and then removed, on 2026-11-24.)
 2. **Pre-releases in 1.0.x**: merge fork PRs #22 and #28 (above) as owners confirm them.
 
+### Code health, in order
+
+Found in a read of the whole codebase; nobody is building these yet. Items marked *council* change
+the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-through-a-council)).
+
+**Reliability (P1)**
+
+- **Map update policy on a monotonic clock.** Move when-to-download out of `connector/__init__.py`
+  into a pure `MapUpdatePolicy` with an injected monotonic clock, and return one result object from
+  `get_map`. Interval math uses naive local time today, so every throttle stretches by an hour at the
+  autumn clock change. Behaviour-preserving; table-driven unit tests replace most Home Assistant setups.
+- **Roborock retry loop.** `vacuum_roborock.py` sleeps up to about 1.5 minutes inside one update;
+  drop it once failures back off in the update policy.
+
+**Actionable failures (P2)**
+
+- **Keep the last map on transient cloud errors** (*council*: entity availability). One 502 on
+  the map URL call turns the image `unavailable` although a map is cached; fail only without a map
+  or after several failures.
+- **Unsupported models get their own repair** (*council*: a placeholder image appears). Skip the
+  cloud, draw the placeholder, and raise a non-fixable `unsupported_model` issue linking the tracker
+  instead of `map_download_failing`.
+- **Reauth only logs in.** It also asks for host, token and format and checks the Roborock LAN, so
+  an unreachable Roborock blocks re-login. Move those to a reconfigure flow.
+- **Device id in logs and reports.** `Request URL` debug lines print it, and Roborock's `map_name`
+  probably carries it into diagnostics and agent reports; confirm with a capture, then redact.
+
+**API refinements (*council*)**
+
+- **Timezone-aware image state and timestamps.** The image state and `last_*_timestamp` attributes
+  carry no timezone, and the attributes advance only when the map changes.
+- **Restore the `auto_update` switch** after a restart or reload instead of resetting it to on.
+
+**Tests and CI (P5)**
+
+- **Minimum Home Assistant version.** Declare it in `hacs.json` and run CI on that version and the
+  latest, so old installations stop getting releases that fail on import.
+- **Test-suite gaps.** Config-flow tests on the fake cloud instead of a `MagicMock` connector; a
+  strict `FakeSession` (detach, headers); shared helpers instead of imports between test modules;
+  no mock guards in production code; a coverage report in CI (shared homes, vendor token-refused
+  branches, camera and binary-sensor attributes are uncovered).
+
+**Structure and Home Assistant hygiene**
+
+- **Cloud client composition.** One session object with a single request helper, with login,
+  renewal and API objects over it, instead of four mixins sharing state and the outage check copied
+  six times; a bare `except Exception` in `api.py` reads bugs as outages.
+- **One LAN helper for the vendors.** Token-refusal detection and the idle debounce are copied per
+  vendor, and Ijai and Xiaomi report a refused token differently from Roborock.
+- **Duplication.** Default options in `legacy.py` and `flow/vacuum.py`; camera and image attributes;
+  fix-flow texts copied four times in `en.json` (add an equality test).
+- **Home Assistant nits.** `PARALLEL_UPDATES`, a translated `ConfigEntryAuthFailed`,
+  `integration_type`, and pins for `python-miio`, `pycryptodome` and `protobuf`.
+- **Types and naming.** Optional-in-practice fields typed as required, keyword arguments for the
+  15-argument constructors, a type checker in CI; three different things called "connector".
+- **Agent report.** Split `redact_report`, and say that room names and geometry stay when the map
+  image is not collected.
+
 ## Since 1.0.0
 
 1.0.0 was released on 2026-11-25, with every open upstream issue and pull request analysed and the
