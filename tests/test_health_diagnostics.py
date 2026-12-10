@@ -12,6 +12,7 @@ import json
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import UpdateFailed
@@ -27,6 +28,12 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.health import
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
     XiaomiCloudMapExtractorConnectorStatus,
     XiaomiCloudMapExtractorData,
+)
+from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
+    CaptchaRequiredException,
+    DeviceNotFoundException,
+    FailedConnectionException,
+    RetryLaterException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
@@ -419,3 +426,28 @@ async def test_ijai_standard_endpoint_after_realtime_upload_counted_once() -> No
     map_url = connector.health.as_dict()["stages"]["map_url"]
     assert sum(map_url["counts"].values()) == 1
     assert map_url["detail"]["endpoint"] == "get_interim_file_url"
+
+
+@pytest.mark.parametrize(
+    ("error", "outcome"),
+    [
+        (FailedConnectionException(OSError("reset")), "cloud_unavailable"),
+        (RetryLaterException(), "login_retry_later"),
+        (CaptchaRequiredException("https://account.xiaomi.com/captcha", b"png"), "captcha_required"),
+        (DeviceNotFoundException(), "device_not_found"),
+        (ValueError("bug"), "ValueError"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else type(value).__name__,
+)
+async def test_failed_update_records_why_it_failed(error: Exception, outcome: str) -> None:
+    """After a cloud outage the record counted a failed update but kept the last map status (`ok`) as its outcome."""
+    cloud = vacuum_cloud()
+    cloud.valid_service_tokens.add("stored-service-token")
+    connector = make_connector(cloud, stored_session(expires_in=datetime.timedelta(days=20)), SessionSaver())
+
+    with patch.object(connector, "_update", side_effect=error), pytest.raises(type(error)):
+        await connector.get_data()
+
+    updates = connector.health.as_dict()["updates"]
+    assert updates["failed"] == 1
+    assert updates["last_outcome"] == outcome

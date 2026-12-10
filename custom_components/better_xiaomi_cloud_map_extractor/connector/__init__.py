@@ -10,9 +10,10 @@ import logging
 import time
 from collections.abc import Callable, Hashable
 from datetime import datetime, timedelta
+from enum import Enum, auto
 from typing import Self
 
-from aiohttp import ClientSession
+from aiohttp import ClientError, ClientSession
 
 from .cloud_session import CloudSession, SessionSaver
 from .health import HealthRecorder, StageStatus, UpdateKind
@@ -24,7 +25,9 @@ from .model import (
 from .platforms import AVAILABLE_VACUUM_PLATFORMS
 from .utils import to_image
 from .utils.exceptions import (
+    CaptchaRequiredException,
     DeviceNotFoundException,
+    FailedConnectionException,
     RetryLaterException,
     InvalidCredentialsException,
     SessionExpiredException,
@@ -74,6 +77,41 @@ FAILED_MAP_RETRY_INTERVAL = timedelta(minutes=1)
 # failure because the vacuum does not answer on the LAN is not counted: the LAN repair counts updates.
 FAILURE_BACKOFF_AFTER = 3
 FAILURE_BACKOFF = (timedelta(minutes=1), timedelta(minutes=5))
+
+
+class _OnFailure(Enum):
+    RAISE = auto()
+    KEEP_MAP = auto()  # the update returns the cached map with the failure as its status
+    KEEP_SHOWN_MAP = auto()  # the same while a map is shown; without one the update fails
+
+
+Status = XiaomiCloudMapExtractorConnectorStatus
+# Why a map download failed: the status it leaves (None keeps the last one), the outcome the health
+# record shows, and whether the update fails. The first matching row wins, so subclasses come first.
+_DOWNLOAD_FAILURES: tuple[tuple[type[Exception], Status | None, str | None, _OnFailure], ...] = (
+    (DeviceNotFoundException, Status.DEVICE_NOT_FOUND, None, _OnFailure.RAISE),
+    (InvalidCredentialsException, Status.INVALID_CREDENTIALS, None, _OnFailure.RAISE),
+    (FailedLoginException, Status.FAILED_LOGIN, None, _OnFailure.RAISE),
+    (InvalidDeviceTokenException, Status.INVALID_TOKEN, None, _OnFailure.RAISE),
+    (TwoFactorAuthRequiredException, Status.TWO_FACTOR_REQUIRED, None, _OnFailure.RAISE),
+    (FailedMapDownloadException, Status.FAILED_MAP_DOWNLOAD, None, _OnFailure.KEEP_MAP),
+    (FailedMapParseException, Status.FAILED_MAP_PARSING, None, _OnFailure.KEEP_MAP),
+    (MapSavingDisabledException, Status.MAP_SAVING_DISABLED, None, _OnFailure.KEEP_SHOWN_MAP),
+    (EncryptedMapUnsupportedException, Status.MAP_ENCRYPTED, None, _OnFailure.KEEP_SHOWN_MAP),
+    (CaptchaRequiredException, None, "captcha_required", _OnFailure.RAISE),
+    (RetryLaterException, None, "login_retry_later", _OnFailure.RAISE),
+    (FailedConnectionException, None, "cloud_unavailable", _OnFailure.RAISE),
+    (ClientError, None, "cloud_unavailable", _OnFailure.RAISE),
+    (TimeoutError, None, "cloud_unavailable", _OnFailure.RAISE),
+)
+
+
+def _download_failure(err: Exception) -> tuple[Status | None, str, _OnFailure]:
+    """The status, health outcome and handling of a failed download (`_DOWNLOAD_FAILURES`)."""
+    for kind, status, outcome, on_failure in _DOWNLOAD_FAILURES:
+        if isinstance(err, kind):
+            return status, outcome or (status.name.lower() if status else type(err).__name__), on_failure
+    return None, type(err).__name__, _OnFailure.RAISE
 
 
 class XiaomiCloudMapExtractorConnector:
@@ -424,6 +462,7 @@ class XiaomiCloudMapExtractorConnector:
     async def _try_download(self: Self) -> None:
         self._last_download = datetime.now()
         downloaded = False
+        failure_outcome: str | None = None
         self._map_cache.map_not_uploaded = False
         try:
             await self._update()
@@ -443,42 +482,24 @@ class XiaomiCloudMapExtractorConnector:
                 self._unchanged_downloads += 1
             downloaded = True
 
-        except DeviceNotFoundException:
-            self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.DEVICE_NOT_FOUND
-            raise
-        except InvalidCredentialsException:
-            self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.INVALID_CREDENTIALS
-            raise
-        except FailedLoginException:
-            self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.FAILED_LOGIN
-            raise
-        except InvalidDeviceTokenException:
-            self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.INVALID_TOKEN
-            raise
-        except FailedMapDownloadException as err:
-            self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD
+        except Exception as err:
+            status, failure_outcome, on_failure = _download_failure(err)
+            if status is not None:
+                self._map_cache.status = status
             self._map_cache.map_not_uploaded = isinstance(err, MapNotUploadedException)
-        except FailedMapParseException:
-            self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_PARSING
-        except MapSavingDisabledException:
-            self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.MAP_SAVING_DISABLED
-            if self._map_cache.map_data is None:
+            if isinstance(err, TwoFactorAuthRequiredException):
+                self._map_cache.two_factor_url = err.url
+            if on_failure is _OnFailure.RAISE or (
+                on_failure is _OnFailure.KEEP_SHOWN_MAP and self._map_cache.map_data is None
+            ):
                 raise  # nothing to keep showing: the update failure carries the message
-        except EncryptedMapUnsupportedException:
-            self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.MAP_ENCRYPTED
-            if self._map_cache.map_data is None:
-                raise
-        except TwoFactorAuthRequiredException as e:
-            self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.TWO_FACTOR_REQUIRED
-            self._map_cache.two_factor_url = e.url
-            raise
         finally:
             self._follow_map_signal(downloaded)
             self._map_cache.last_update_timestamp = datetime.now()
             timings = getattr(self._vacuum_connector, "last_timings", None) if self._vacuum_connector else None
             self._health.record_update(
                 "downloaded" if downloaded else "failed",
-                self._map_cache.status.name.lower(),
+                failure_outcome or self._map_cache.status.name.lower(),
                 timings if isinstance(timings, MapUpdateTimings) else None,
             )
             if self._vacuum_connector:
