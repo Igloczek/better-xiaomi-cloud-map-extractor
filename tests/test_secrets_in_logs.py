@@ -41,6 +41,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_dreame import DreameCloudVacuum
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import call_lan
 from custom_components.better_xiaomi_cloud_map_extractor.coordinator import (
     XiaomiCloudMapExtractorDataUpdateCoordinator,
 )
@@ -568,17 +569,25 @@ def test_no_log_line_prints_a_repr() -> None:
 
 
 VACUUM_ERRORS = {
-    "python-miio error a vendor lets through": (
-        DeviceException(f"Unable to discover the device {HOST}"), "vacuum_unreachable"),
-    "token refused on the LAN (Xiaomi, Ijai)": (
-        FailedConnectionException(DeviceException(f"Unable to decrypt, token is invalid? {HOST}")),
+    "vacuum off the LAN": (DeviceException(f"Unable to discover the device {HOST}"), "vacuum_unreachable"),
+    "token refused on the LAN": (
+        DeviceException(f"Got checksum error which indicates use of an invalid token ({HOST})"),
         "vacuum_token_refused"),
 }
 
 
-@pytest.mark.parametrize(("raised", "key"), VACUUM_ERRORS.values(), ids=VACUUM_ERRORS.keys())
-async def test_vacuum_error_in_update_failure(hass, raised: Exception, key: str) -> None:
-    """Home Assistant logs the update failure's message with every failed update."""
+@pytest.mark.parametrize(("miio_error", "key"), VACUUM_ERRORS.values(), ids=VACUUM_ERRORS.keys())
+async def test_vacuum_error_in_update_failure(hass, miio_error: Exception, key: str) -> None:
+    """Home Assistant logs the update failure's message with every failed update; python-miio's error
+    leaves the vendor classes only as the integration's own exception (`call_lan`)."""
+
+    def lan_call() -> None:
+        raise miio_error
+
+    with pytest.raises(Exception) as caught:
+        await call_lan(lan_call)
+    raised = caught.value
+    assert raised.__cause__ is None and raised.__suppress_context__, "a logged traceback would print it"
     connector = MagicMock()
     connector.get_data = AsyncMock(side_effect=raised)
     coordinator = XiaomiCloudMapExtractorDataUpdateCoordinator(hass, connector)
@@ -587,10 +596,7 @@ async def test_vacuum_error_in_update_failure(hass, raised: Exception, key: str)
         await coordinator.update_data()
 
     assert failure.value.translation_key == key
-    texts = [str(failure.value), repr(failure.value)]
-    if isinstance(raised, FailedConnectionException):  # the integration's own: redacted itself
-        texts += [str(raised), repr(raised)]
-    assert not log_secrets.leaked(texts)
+    assert not log_secrets.leaked([str(failure.value), repr(failure.value), str(raised), repr(raised)])
 
 
 @pytest.mark.usefixtures("no_store", "cloud_connector")

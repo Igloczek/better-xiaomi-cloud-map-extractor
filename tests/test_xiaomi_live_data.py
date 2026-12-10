@@ -31,9 +31,9 @@ from vacuum_map_parser_base.config.size import Sizes
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import VacuumUnreachableException
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import OFF_UPDATES
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import ApiReply, FileDownload
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import (
-    OFF_UPDATES,
     XiaomiCloudVacuum,
 )
 

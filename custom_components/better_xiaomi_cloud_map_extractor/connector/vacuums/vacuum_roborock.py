@@ -1,28 +1,40 @@
-import asyncio
 import logging
 from collections.abc import Hashable
 from typing import Self
 
-from miio import RoborockVacuum, DeviceException
+from miio import RoborockVacuum
 
 from vacuum_map_parser_roborock.map_data_parser import RoborockMapDataParser
 from .base.model import VacuumConfig, VacuumApi
 from .base.vacuum_base import BaseXiaomiCloudVacuum
-from ..utils.exceptions import InvalidDeviceTokenException
+from ..utils.exceptions import InvalidDeviceTokenException, VacuumUnreachableException
 from ..utils.dict_operations import path_extractor
 
 _LOGGER = logging.getLogger(__name__)
 
 MISSING_MAP_VALUE = "retry"
-OFF_UPDATES = 3
+# `get_status` states in which the vacuum moves.
+MOVING_STATES = frozenset({
+    1,  # Starting
+    4,  # Remote control active
+    5,  # Cleaning
+    6,  # Returning home
+    7,  # Manual mode
+    11,  # Spot cleaning
+    15,  # Docking
+    16,  # Going to target
+    17,  # Zoned cleaning
+    18,  # Segment cleaning
+    26,  # Going to wash the mop
+})
 
 
 class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
     has_map_signal = True
+    map_needs_lan = True
     missing_map_names = frozenset({MISSING_MAP_VALUE})
     _roborock_map_data_parser: RoborockMapDataParser
     _vacuum: RoborockVacuum
-    _off_counter: int
 
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
         super().__init__(vacuum_config)
@@ -34,7 +46,6 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
             vacuum_config.texts
         )
         self._vacuum = RoborockVacuum(vacuum_config.host, vacuum_config.token)
-        self._off_counter = 0
         self._map_status: int | None = None
 
     async def get_map_url(self: Self, map_name: str) -> str | None:
@@ -54,57 +65,14 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
 
     async def should_update_map(self: Self) -> bool | None:
         try:
-            status = await asyncio.to_thread(self._vacuum.status)
-            code = status.state_code
-            self.lan_reachable = True
-            self._map_status = status.data.get("map_status")
-            _LOGGER.debug("Vacuum status: %d", code)
-            is_moving = code in [
-                1,  # Starting
-                4,  # Remote control active
-                5,  # Cleaning
-                6,  # Returning home
-                7,  # Manual mode
-                11,  # Spot cleaning
-                15,  # Docking
-                16,  # Going to target
-                17,  # Zoned cleaning
-                18,  # Segment cleaning
-                26,  # Going to wash the mop
-            ]
-            if is_moving:
-                self._off_counter = 0
-                _LOGGER.debug("Vacuum is moving. Updating map.")
-                self._record_lan_run_state("ok", "ok", moving=True, status_code=code, lan_reachable=True)
-                return True
-            else:
-                self._off_counter += 1
-                _LOGGER.debug("Vacuum is not moving. Off counter: %d", self._off_counter)
-                moving = self._off_counter <= OFF_UPDATES
-                self._record_lan_run_state("ok", "ok", moving=moving, status_code=code, lan_reachable=True)
-                return moving
-
-        except DeviceException as de:
-            if "token" in repr(de):
-                self._record_lan_run_state(
-                    "failed",
-                    "invalid_token",
-                    moving=False,
-                    status_code=None,
-                    lan_reachable=False,
-                )
-                raise InvalidDeviceTokenException()
-            self.lan_reachable = False
+            status = await self._lan_status(self._lan(self._vacuum.status))
+        except VacuumUnreachableException:
             self._map_status = None
-            self._record_lan_run_state(
-                "failed",
-                "lan_unreachable",
-                moving=False,
-                status_code=None,
-                lan_reachable=False,
-                error_type=type(de).__name__,
-            )
             return False
+        code = status.state_code
+        self._map_status = status.data.get("map_status")
+        _LOGGER.debug("Vacuum status: %d", code)
+        return self._moving_from_status(code, idle=code not in MOVING_STATES)
 
     async def map_signal(self: Self) -> Hashable | None:
         """`map_status` of the last `get_status` (python-miio, python-roborock: the current map is
@@ -130,17 +98,14 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         """
         _LOGGER.debug("Retrieving map name from device")
         try:
-            map_name = (await asyncio.to_thread(self._vacuum.map))[0]
-        except (OSError, DeviceException) as exc:
-            if "token" in repr(exc):
-                self._record_health("map_name", "failed", "invalid_token")
-                raise InvalidDeviceTokenException() from exc
-            # python-miio names the vacuum's address in its errors: log only the kind of failure
-            _LOGGER.debug("The vacuum did not give the map name over the local network (%s)", type(exc).__name__)
-            self.lan_reachable = False
-            self._record_health("map_name", "failed", "lan_unreachable", {"error_type": type(exc).__name__})
+            map_name = (await self._lan(self._vacuum.map))[0]
+        except InvalidDeviceTokenException:
+            self._record_health("map_name", "failed", "invalid_token")
+            raise
+        except VacuumUnreachableException as exc:
+            _LOGGER.debug("The vacuum did not give the map name over the local network (%s)", exc.error_type)
+            self._record_health("map_name", "failed", "lan_unreachable", {"error_type": exc.error_type})
             return MISSING_MAP_VALUE
-        self.lan_reachable = True
         _LOGGER.debug("Map name %s", self._loggable(map_name))
         if map_name != MISSING_MAP_VALUE:
             self._record_health("map_name", "ok", "ok")

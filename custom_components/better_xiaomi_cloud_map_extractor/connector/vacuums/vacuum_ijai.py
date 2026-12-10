@@ -1,4 +1,3 @@
-import asyncio
 import base64
 import binascii
 import contextlib
@@ -12,12 +11,12 @@ from Crypto.Cipher import AES
 from Crypto.Hash import MD5
 from Crypto.Util.Padding import pad, unpad
 from miio.miot_device import MiotDevice
-from miio.exceptions import DeviceException
 from vacuum_map_parser_base.map_data import MapData
 from vacuum_map_parser_ijai.map_data_parser import IjaiMapDataParser
 from vacuum_map_parser_ijai.status_mapping import get_status_mapping
 from vacuum_map_parser_ijai.RobotMap_pb2 import RobotMap
 
+from .base.lan import LAN_FAILURES
 from .base.vacuum_v2 import BaseXiaomiCloudVacuumV2
 from .ijai_render import fitted_parser
 from .base.model import VacuumConfig, VacuumApi
@@ -28,11 +27,11 @@ from ..utils.exceptions import (
     FailedMapDownloadException,
     FailedMapParseException,
     MapSavingDisabledException,
+    VacuumUnreachableException,
     XiaomiCloudMapExtractorException,
 )
 
 _LOGGER = logging.getLogger(__name__)
-OFF_UPDATES = 3
 
 # The map key is md5(wifi_sn + owner uid + "device id"). The "device id" is usually the cloud
 # device id, but ijai.vacuum.v3, v17 and v18 also encrypt maps with a small index ("0", "2"),
@@ -93,50 +92,18 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         self._fit_to_explored = vacuum_config.fit_to_explored
 
         self._status_mapping = get_status_mapping(self.model)
-        self._off_counter = 0
 
     async def should_update_map(self: Self) -> bool | None:
         try:
-            status_value = (await asyncio.to_thread(
+            status_value = (await self._lan_status(self._lan(
                 self._miot_device.get_property_by, self._status_mapping.siid, self._status_mapping.piid
-            ))[0].get("value")
-            self.lan_reachable = True
-
-            if not isinstance(status_value, int):
-                self._record_lan_run_state(
-                    "degraded",
-                    "unknown_status",
-                    moving=None,
-                    status_code=None,
-                    lan_reachable=True,
-                )
-                return None
-            if status_value in self._status_mapping.idle_at:
-                self._off_counter += 1
-                _LOGGER.debug(
-                    "Vacuum is not moving. Off counter: %d", self._off_counter)
-                moving = self._off_counter <= OFF_UPDATES
-                self._record_lan_run_state("ok", "ok", moving=moving, status_code=status_value, lan_reachable=True)
-                return moving
-            else:
-                self._off_counter = 0
-                self._record_lan_run_state("ok", "ok", moving=True, status_code=status_value, lan_reachable=True)
-                return True
-        except DeviceException as de:
-            if "token" not in repr(de):
-                # Not reachable on the local network: the map itself comes from the cloud.
-                self.lan_reachable = False
-                self._record_lan_run_state(
-                    "degraded",
-                    "lan_unreachable",
-                    moving=None,
-                    status_code=None,
-                    lan_reachable=False,
-                    error_type=type(de).__name__,
-                )
-                return None
-            self._record_lan_run_state("failed", "invalid_token", moving=None, status_code=None, lan_reachable=False)
-            raise FailedConnectionException(de)
+            )))[0].get("value")
+        except VacuumUnreachableException:
+            return None  # not reachable on the local network: the map itself comes from the cloud
+        if not isinstance(status_value, int):
+            self._record_lan_run_state("degraded", "unknown_status", moving=None, status_code=None, lan_reachable=True)
+            return None
+        return self._moving_from_status(status_value, idle=status_value in self._status_mapping.idle_at)
 
     @staticmethod
     def vacuum_platform() -> VacuumApi:
@@ -216,8 +183,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         # Ask the vacuum on the local network first; when it cannot be reached (another network,
         # VLAN isolation, no host configured), read the same properties through the cloud.
         try:
-            wifi_info_sn = await asyncio.get_running_loop().run_in_executor(None, self.get_wifi_info_sn)
-            self.lan_reachable = True
+            wifi_info_sn = await self._lan(self.get_wifi_info_sn)  # the first download asks before any status
             if wifi_info_sn:
                 self._record_health(
                     "wifi_sn_lookup", "ok", "ok", {"source": "lan", "length": len(wifi_info_sn)}
@@ -225,11 +191,9 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
                 return wifi_info_sn
             _LOGGER.debug("The vacuum did not report a WiFi serial number locally, asking the cloud")
         except Exception as ex:
-            if isinstance(ex, DeviceException) and "token" not in repr(ex):
-                self.lan_reachable = False  # the first download asks the LAN before any status read
-            # python-miio names the vacuum's address in its errors: log only the kind of failure
             _LOGGER.debug(
-                "Reading the WiFi serial number locally failed (%s), asking the cloud", type(ex).__name__
+                "Reading the WiFi serial number locally failed (%s), asking the cloud",
+                ex.error_type if isinstance(ex, LAN_FAILURES) else type(ex).__name__,
             )
         try:
             wifi_info_sn = await self._get_wifi_info_sn_from_cloud()

@@ -2,8 +2,6 @@ import logging
 from dataclasses import dataclass
 from typing import Self
 
-from miio import DeviceException
-
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -66,8 +64,7 @@ def update_failure_key(err: Exception) -> str:
         return "login_retry_later"
     if isinstance(err, DeviceNotFoundException):
         return "vacuum_not_in_region"
-    if isinstance(err, InvalidDeviceTokenException) or (
-            isinstance(err, FailedConnectionException) and isinstance(err.base_exception, DeviceException)):
+    if isinstance(err, InvalidDeviceTokenException):
         return "vacuum_token_refused"
     if isinstance(err, (FailedConnectionException, ClientError, TimeoutError)):
         return "cloud_unavailable"
@@ -81,7 +78,7 @@ def update_failure_key(err: Exception) -> str:
         return "map_encrypted"
     if isinstance(err, FailedMapParseException):
         return "map_parse_failed"
-    if isinstance(err, (VacuumUnreachableException, DeviceException)):
+    if isinstance(err, VacuumUnreachableException):
         return "vacuum_unreachable"
     _LOGGER.error("Unexpected error while updating the map", exc_info=err)
     return "unexpected_error"

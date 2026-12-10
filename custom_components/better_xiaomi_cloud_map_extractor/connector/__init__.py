@@ -14,7 +14,6 @@ from typing import Self
 
 from aiohttp import ClientError, ClientSession
 from homeassistant.util import dt as dt_util
-from miio import DeviceException
 
 from .cloud_session import CloudSession, SessionSaver
 from .health import HealthRecorder, StageStatus
@@ -106,9 +105,6 @@ _DOWNLOAD_FAILURES: tuple[tuple[type[Exception], Status | None, str | None, _OnF
 
 def _download_failure(err: Exception) -> tuple[Status | None, str, _OnFailure]:
     """The status, health outcome and handling of a failed download (`_DOWNLOAD_FAILURES`)."""
-    if isinstance(err, FailedConnectionException) and isinstance(err.base_exception, DeviceException):
-        # The vacuum refused its token on the LAN, not a cloud outage: the vacuum_token repair counts it.
-        return None, "cloud_unavailable", _OnFailure.RAISE
     if isinstance(err, RetryLaterException) and err.cause == "cloud_unavailable":
         # The password login waits because Xiaomi Cloud did not answer it: an outage like any other.
         return Status.CLOUD_UNAVAILABLE, "login_retry_later", _OnFailure.KEEP_SHOWN_MAP

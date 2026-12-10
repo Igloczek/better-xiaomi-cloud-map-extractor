@@ -164,7 +164,7 @@ def ijai() -> Callable[..., tuple[IjaiCloudVacuum, FakeCloud]]:
         return IjaiCloudVacuum(config), cloud
 
     yield make
-    for active in patches:
+    for active in reversed(patches):  # each patch restores what the one before it installed
         active.stop()
 
 

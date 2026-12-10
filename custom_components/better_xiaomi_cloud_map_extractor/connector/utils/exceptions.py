@@ -2,8 +2,6 @@ import re
 from abc import ABC
 from dataclasses import dataclass, field
 
-from miio.exceptions import DeviceException
-
 # A URL's query string: aiohttp quotes the whole request URL in its errors ("Connection timeout to
 # host https://...?signature=...&ssecurity=..."), and the encrypted API and STS calls carry the
 # session's secrets there.
@@ -48,9 +46,6 @@ class FailedConnectionException(XiaomiCloudMapExtractorException):
         self.__suppress_context__ = True
 
     def __str__(self) -> str:
-        if isinstance(self.base_exception, DeviceException):
-            # python-miio names the vacuum's address in its messages: the kind of failure is enough.
-            return f"Could not connect to the vacuum: {type(self.base_exception).__name__}"
         reason = redact_urls(str(self.base_exception))
         return f"Could not connect to Xiaomi Cloud: {type(self.base_exception).__name__} {reason}".strip()
 
@@ -111,7 +106,14 @@ class SessionExpiredException(FailedLoginException):
 
 
 class InvalidDeviceTokenException(XiaomiCloudMapExtractorException):
-    pass
+    """The vacuum refused the configured token on the local network (it changes after a reset or re-pairing).
+
+    Raised in place of python-miio's error, which names the vacuum's address; `error_type` is its kind.
+    """
+
+    def __init__(self, error_type: str | None = None) -> None:
+        super().__init__()
+        self.error_type = error_type
 
 
 class VacuumUnreachableException(XiaomiCloudMapExtractorException):

@@ -16,7 +16,6 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
-from miio import DeviceException
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector import FAILURE_BACKOFF_AFTER
@@ -29,6 +28,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     FailedConnectionException,
+    InvalidDeviceTokenException,
     FailedLoginException,
     FailedMapDownloadException,
     RetryLaterException,
@@ -78,11 +78,11 @@ async def test_outage_without_a_map_still_fails_the_update() -> None:
 
 
 async def test_vacuum_refusing_its_token_on_the_lan_still_fails_the_update() -> None:
-    """python-miio's refusal arrives as a FailedConnectionException too; the vacuum_token repair counts it."""
+    """Not an outage: the vacuum_token repair counts it, and keeping the map would hide it."""
     extractor = _with_map()
-    extractor._vacuum_connector.get_map = AsyncMock(side_effect=FailedConnectionException(DeviceException("refused")))
+    extractor._vacuum_connector.get_map = AsyncMock(side_effect=InvalidDeviceTokenException("DeviceException"))
 
-    with pytest.raises(FailedConnectionException):
+    with pytest.raises(InvalidDeviceTokenException):
         await extractor.get_data()
 
 
@@ -212,7 +212,7 @@ async def test_outage_since_startup_raises_the_warning_without_a_map(
 
 @pytest.mark.parametrize(
     "answer",
-    [FailedMapDownloadException(), FailedConnectionException(DeviceException("refused")),
+    [FailedMapDownloadException(), InvalidDeviceTokenException("DeviceException"),
      RetryLaterException(600.0, "failed_login")],
     ids=["map refused", "vacuum token refused", "password login refused"],
 )
