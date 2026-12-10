@@ -225,7 +225,7 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
                 self._record_health(
                     "map_name", "degraded", "map_view_lan_failed", {"mode": "map_view", "error_type": type(e).__name__}
                 )
-                _LOGGER.debug("Error while calling map_view: %s", e)
+                _LOGGER.debug("Error while calling map_view (%s)", type(e).__name__)
             if not lan_failed:
                 self._record_health("map_name", "ok", "ok", {"mode": "map_view"})
             return await super().get_map_name()

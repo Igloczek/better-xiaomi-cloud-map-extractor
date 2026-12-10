@@ -59,8 +59,10 @@ from .test_session_lifecycle import (  # noqa: F401
 DREAME_DECODE_AND_PARSE = DreameCloudVacuum.decode_and_parse
 IJAI_MODEL = "ijai.vacuum.v3"
 IJAI_DEVICE_TOKEN = "f00dfeed" * 4
+IJAI_HOST = "192.0.2.10"
 IJAI_SECRETS = {
     "device token": IJAI_DEVICE_TOKEN,
+    "vacuum IP": IJAI_HOST,
     "map key": map_key(IJAI_MODEL, WIFI_SN, USER_ID, DEVICE_ID, IJAI_MAC).hex(),
 }
 
@@ -226,7 +228,7 @@ async def test_ijai_map_download(debug_log, vacuum_on_lan: bool) -> None:
         "/v2/home/home_device_list",
         {"result": {"device_info": [{
             "did": DEVICE_ID, "name": "Ijai", "model": IJAI_MODEL, "token": IJAI_DEVICE_TOKEN,
-            "localip": "192.0.2.10", "mac": IJAI_MAC,
+            "localip": IJAI_HOST, "mac": IJAI_MAC,
         }]}},
     )
     cloud.encrypted_api(
@@ -239,7 +241,7 @@ async def test_ijai_map_download(debug_log, vacuum_on_lan: bool) -> None:
     cloud.on("GET", MAP_URL, lambda r: FakeResponse(body=raw_map))
     config = dataclasses.replace(
         map_configuration(), used_api=VacuumApi.IJAI, model=IJAI_MODEL, token=IJAI_DEVICE_TOKEN, mac=IJAI_MAC,
-        host="192.0.2.10",
+        host=IJAI_HOST,
     )
     connector = XiaomiCloudMapExtractorConnector(
         cloud.session_creator, config, stored_session(expires_in=datetime.timedelta(days=20)), SessionSaver()
@@ -251,7 +253,10 @@ async def test_ijai_map_download(debug_log, vacuum_on_lan: bool) -> None:
         if vacuum_on_lan:
             miot.return_value.get_property_by.return_value = [{"siid": 1, "piid": 3, "code": 0, "value": WIFI_SN}]
         else:
-            miot.return_value.get_property_by.side_effect = DeviceException("Unable to discover the device")
+            # python-miio names the vacuum's address in this message
+            miot.return_value.get_property_by.side_effect = DeviceException(
+                f"Unable to discover the device {IJAI_HOST}"
+            )
         data = await connector.get_data()
 
     assert data.map_data is not None and data.map_data.rooms

@@ -145,7 +145,10 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
                 if "token" in repr(exc):
                     self._record_health("map_name", "failed", "invalid_token", {"attempts": attempts})
                     raise InvalidDeviceTokenException() from exc
-                _LOGGER.warning("The vacuum did not give the map name over the local network: %s", exc)
+                # python-miio names the vacuum's address in its errors: log only the kind of failure
+                _LOGGER.warning(
+                    "The vacuum did not give the map name over the local network (%s)", type(exc).__name__
+                )
                 self.lan_reachable = False
                 self._record_health(
                     "map_name", "failed", "lan_unreachable", {"attempts": attempts, "error_type": type(exc).__name__}
