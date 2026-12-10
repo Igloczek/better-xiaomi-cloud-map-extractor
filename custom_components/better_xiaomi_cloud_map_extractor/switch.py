@@ -9,9 +9,10 @@ from homeassistant.components.switch import (
     SwitchEntity,
     SwitchEntityDescription,
 )
-from homeassistant.const import EntityCategory
+from homeassistant.const import STATE_OFF, STATE_ON, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoredExtraData, RestoreEntity
 
 from .coordinator import XiaomiCloudMapExtractorDataUpdateCoordinator
 from .entity import XiaomiCloudMapExtractorEntity
@@ -50,7 +51,7 @@ async def async_setup_entry(
     )
 
 
-class XiaomiCloudMapExtractorSwitchEntity(XiaomiCloudMapExtractorEntity, SwitchEntity):
+class XiaomiCloudMapExtractorSwitchEntity(XiaomiCloudMapExtractorEntity, SwitchEntity, RestoreEntity):
     entity_description: XiaomiCloudMapExtractorSwitchEntityDescription
 
     def __init__(
@@ -62,6 +63,28 @@ class XiaomiCloudMapExtractorSwitchEntity(XiaomiCloudMapExtractorEntity, SwitchE
         super().__init__(coordinator, config_entry, SWITCH_DOMAIN, description.key)
 
         self.entity_description = description
+
+    async def async_added_to_hass(self) -> None:
+        """Keep the user's choice across restarts and reloads; anything unreadable means on."""
+        await super().async_added_to_hass()
+        restored = await self._restored_value()
+        if restored is not None:
+            await self.entity_description.set_fn(self.coordinator, restored)
+
+    async def _restored_value(self) -> bool | None:
+        # Saved apart from the state: the switch is unavailable while updates fail, and a restart
+        # then must not lose an "off".
+        if (extra := await self.async_get_last_extra_data()) is not None:
+            value = extra.as_dict().get(self.entity_description.key)
+            if isinstance(value, bool):
+                return value
+        if (last_state := await self.async_get_last_state()) is not None and last_state.state in (STATE_ON, STATE_OFF):
+            return last_state.state == STATE_ON
+        return None
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        return RestoredExtraData({self.entity_description.key: self.entity_description.is_on_fn(self.coordinator)})
 
     @property
     def is_on(self) -> bool | None:
