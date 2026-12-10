@@ -66,8 +66,6 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
 
 **Structure and Home Assistant hygiene**
 
-- **One LAN helper for the vendors.** Token-refusal detection and the idle debounce are copied per
-  vendor, and Ijai and Xiaomi report a refused token differently from Roborock.
 - **Types and naming.** Optional-in-practice fields typed as required, keyword arguments for the
   15-argument constructors, a type checker in CI; three different things called "connector".
 

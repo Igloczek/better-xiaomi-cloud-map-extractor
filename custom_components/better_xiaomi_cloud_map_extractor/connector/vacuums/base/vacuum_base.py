@@ -3,7 +3,7 @@ import hashlib
 import logging
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Hashable
+from collections.abc import Awaitable, Callable, Hashable
 from dataclasses import dataclass
 from typing import Self, Any
 
@@ -15,12 +15,15 @@ from vacuum_map_parser_base.config.text import Text
 from vacuum_map_parser_base.map_data import MapData
 from vacuum_map_parser_base.map_data_parser import MapDataParser
 
+from .lan import IdleDebounce, call_lan
 from .model import VacuumConfig, VacuumApi
 from ...health import HealthRecorder, StageStatus, http_failure_reason
 from ...utils.exceptions import (
     FailedMapDownloadException,
     FailedMapParseException,
+    InvalidDeviceTokenException,
     MapNotUploadedException,
+    VacuumUnreachableException,
     redact_device_id,
 )
 from ...xiaomi_cloud.connector import FileDownload, XiaomiCloudConnector
@@ -69,6 +72,9 @@ class BaseXiaomiCloudVacuum(ABC):
     lan_reachable: bool | None = None
     # Whether the vendor reads a map signal (`map_signal`); its empty read is then recorded as degraded.
     has_map_signal: bool = False
+    # Whether the map needs the vacuum on the local network (a Roborock names its map only there): a
+    # status read the LAN cannot answer is then a failure and the map waits, instead of following the cloud.
+    map_needs_lan: bool = False
 
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
         self.model = vacuum_config.model
@@ -92,6 +98,7 @@ class BaseXiaomiCloudVacuum(ABC):
         # read by `_download_failure` and `_api_error_code` right after them (the update holds a lock).
         self._last_download: FileDownload | None = None
         self._last_api_code: int | None = None
+        self._idle = IdleDebounce()
 
     def _loggable(self: Self, text: Any) -> str:
         """`text` for a log line: users paste debug logs into public issues, so without the device id."""
@@ -139,6 +146,48 @@ class BaseXiaomiCloudVacuum(ABC):
         reply = await self._connector.call_api(url, params)
         self._last_api_code = reply.api_code
         return reply.result
+
+    async def _lan[T](self: Self, func: Callable[..., T], *args: Any) -> T:
+        """`call_lan` keeping `lan_reachable`: True once the vacuum answers, False when it does not. A
+        refused token leaves it as it was: the vacuum answered, only not to this token."""
+        try:
+            result = await call_lan(func, *args)
+        except VacuumUnreachableException:
+            self.lan_reachable = False
+            raise
+        self.lan_reachable = True
+        return result
+
+    async def _lan_status[T](self: Self, read: Awaitable[T]) -> T:
+        """`read`, a status read on the LAN, recording `run_state` when it fails; the failure is raised.
+
+        Without an answer the vacuum is not moving when `map_needs_lan`, and unknown otherwise (the map
+        keeps following the cloud).
+        """
+        moving = False if self.map_needs_lan else None
+        try:
+            return await read
+        except InvalidDeviceTokenException:
+            self._record_lan_run_state(
+                "failed", "invalid_token", moving=moving, status_code=None, lan_reachable=False
+            )
+            raise
+        except VacuumUnreachableException as err:
+            self._record_lan_run_state(
+                "failed" if self.map_needs_lan else "degraded",
+                "lan_unreachable",
+                moving=moving,
+                status_code=None,
+                lan_reachable=False,
+                error_type=err.error_type,
+            )
+            raise
+
+    def _moving_from_status(self: Self, status_code: int, *, idle: bool) -> bool:
+        """Whether the map follows the vacuum after a status read on the LAN (`IdleDebounce`)."""
+        moving = self._idle.read(idle=idle)
+        self._record_lan_run_state("ok", "ok", moving=moving, status_code=status_code, lan_reachable=True)
+        return moving
 
     def _download_failure(self: Self) -> tuple[str, dict[str, Any]]:
         """Why the last download returned nothing, read right after it (the update holds a lock)."""

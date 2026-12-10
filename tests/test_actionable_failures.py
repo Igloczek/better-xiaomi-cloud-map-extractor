@@ -302,7 +302,6 @@ COORDINATOR_ERRORS = {
     "QR timeout (login error)": (QrLoginTimeoutException(), ConfigEntryAuthFailed, "session_expired"),
     "raw timeout": (TimeoutError(), UpdateFailed, "cloud_unavailable"),
     "raw connection error": (ClientConnectionError(), UpdateFailed, "cloud_unavailable"),
-    "vacuum unreachable (python-miio)": (DeviceException("timeout"), UpdateFailed, "vacuum_unreachable"),
     "vacuum unreachable on the LAN and the cloud": (
         VacuumUnreachableException("DeviceException"), UpdateFailed, "vacuum_unreachable"),
     "unexpected answer": (KeyError("result"), UpdateFailed, "unexpected_error"),

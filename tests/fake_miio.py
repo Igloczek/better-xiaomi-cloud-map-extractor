@@ -28,6 +28,9 @@ from .const import VACUUM_DEVICE
 ROBOROCK_MAP_NAME = f"robomap%2F{VACUUM_DEVICE['device_id']}%2F4"
 ROBOROCK_NEXT_MAP_NAME = f"robomap%2F{VACUUM_DEVICE['device_id']}%2F5"
 
+# What python-miio raises when the vacuum's answer does not decrypt with the configured token.
+TOKEN_REFUSED = "Got checksum error which indicates use of an invalid token. Please check your token!"
+
 # Long enough to block, short enough to keep the suite fast.
 ROUND_TRIP = 0.001
 
@@ -59,6 +62,8 @@ class FakeLanVacuum:
     roborock_map_status: int = 3
     roborock_map_name: str = ROBOROCK_MAP_NAME
     reachable: bool = True
+    # A vacuum whose token changed (reset, re-paired): python-miio cannot decrypt its answer.
+    token_refused: bool = False
     # Whether the vacuum is connected to the Xiaomi cloud, which forwards `/v2/home/rpc` to it.
     online: bool = True
     calls: list[LanCall] = field(default_factory=list)
@@ -69,6 +74,8 @@ class FakeLanVacuum:
         time.sleep(ROUND_TRIP)  # the UDP round trip blocks the calling thread
         if not self.reachable:
             raise DeviceException("Unable to discover the device 192.168.1.50")
+        if self.token_refused:
+            raise DeviceException(TOKEN_REFUSED)
         if command == "miIO.info":  # python-miio asks once for the model it was not given
             return {"model": self.model, "fw_ver": "3.5.8_0000", "hw_ver": "Linux", "mac": "AA:BB:CC:DD:EE:FF",
                     "token": "0" * 32, "ap": {"ssid": "home", "rssi": -50}, "netif": {"localIp": "192.168.1.50"}}

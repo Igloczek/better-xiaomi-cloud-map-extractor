@@ -1007,6 +1007,33 @@ async def test_vacuum_off_the_lan_from_setup_raises_the_lan_repair(
     assert download_issue is None, "the vacuum not answering on the LAN is the cause to fix"
 
 
+@pytest.mark.parametrize("vendor", LAN_STATUS, ids=str)
+async def test_vacuum_refusing_its_token_raises_the_token_repair(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """A vacuum whose token changed (reset, re-paired) refuses every LAN call. Roborock reported it as a
+    refused token, while Ijai and Xiaomi wrapped python-miio's error as a cloud connection failure, so
+    the diagnostics said "cloud_unavailable" and every consumer had to tell the two apart again."""
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    vacuum.home.start_cleaning()  # the status is asked at every update
+    vacuum.home.lan.token_refused = True
+
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD, failing=True)
+
+    coordinator = vacuum.entry.runtime_data.coordinator
+    assert coordinator.last_exception.translation_key == "vacuum_token_refused"
+    assert coordinator.connector.health.as_dict()["updates"]["last_outcome"] == "InvalidDeviceTokenException"
+    raised = {
+        issue.translation_key for (domain, _), issue in ir.async_get(hass).issues.items() if domain == DOMAIN
+    }
+    assert raised == {"vacuum_token"}, "the token is the fix: not the LAN, the cloud or the login"
+
+    vacuum.home.lan.token_refused = False
+    await vacuum.cycles(freezer, 1)
+    assert not [i for (domain, _), i in ir.async_get(hass).issues.items() if domain == DOMAIN]
+
+
 @pytest.mark.parametrize("lan_reachable", [True, False], ids=["map not uploaded", "off the LAN"])
 async def test_roborock_without_a_map_name_does_not_ask_the_cloud_for_a_url(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, lan_reachable: bool

@@ -44,7 +44,6 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
-from miio import DeviceException
 
 from .connector.model import XiaomiCloudMapExtractorConnectorStatus as Status
 from .connector.model import XiaomiCloudMapExtractorData
@@ -137,9 +136,7 @@ def persistent_failure(outcome: Exception | Status) -> str | None:
     """Which persistent failure an update outcome counts towards, if any."""
     if isinstance(outcome, DeviceNotFoundException):
         return DEVICE_NOT_FOUND
-    if isinstance(outcome, InvalidDeviceTokenException) or (
-        isinstance(outcome, FailedConnectionException) and isinstance(outcome.base_exception, DeviceException)
-    ):
+    if isinstance(outcome, InvalidDeviceTokenException):
         return VACUUM_TOKEN
     if outcome is Status.FAILED_MAP_DOWNLOAD:
         return MAP_DOWNLOAD_FAILING
@@ -195,9 +192,7 @@ def _is_cloud_outage(err: Exception) -> bool:
     """A raised update failure because Xiaomi Cloud did not answer (no map to keep showing)."""
     if isinstance(err, RetryLaterException):
         return err.cause == CLOUD_UNAVAILABLE
-    if isinstance(err, FailedConnectionException):
-        return not isinstance(err.base_exception, DeviceException)
-    return isinstance(err, (ClientError, TimeoutError))
+    return isinstance(err, (FailedConnectionException, ClientError, TimeoutError))
 
 
 @callback

@@ -19,7 +19,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
-from miio.exceptions import DeviceException
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
@@ -28,7 +27,6 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import XiaomiCloudMapExtractorData
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     DeviceNotFoundException,
-    FailedConnectionException,
     InvalidDeviceTokenException,
     EncryptedMapUnsupportedException,
     MapSavingDisabledException,
@@ -136,8 +134,7 @@ def _reauth_flows(hass: HomeAssistant) -> list:
 
 FAILURES = {
     "not in the configured region": (DeviceNotFoundException(), "device_not_found"),
-    "token refused (Roborock)": (InvalidDeviceTokenException(), "vacuum_token"),
-    "token refused (MiOT)": (FailedConnectionException(DeviceException("token invalid")), "vacuum_token"),
+    "token refused on the LAN": (InvalidDeviceTokenException("DeviceException"), "vacuum_token"),
     "map download keeps failing": (Status.FAILED_MAP_DOWNLOAD, "map_download_failing"),
 }
 

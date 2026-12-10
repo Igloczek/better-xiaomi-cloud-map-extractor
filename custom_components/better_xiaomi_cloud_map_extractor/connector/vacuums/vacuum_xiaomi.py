@@ -9,13 +9,13 @@ import zlib
 from collections.abc import Hashable
 from typing import Self, Any
 
-from miio.exceptions import DeviceException
 from miio.miot_device import MiotDevice
 from vacuum_map_parser_base.map_data import MapData
 from vacuum_map_parser_xiaomi.aes_decryptor import gen_md5_key
 from vacuum_map_parser_xiaomi.map_data_parser import XiaomiMapDataParser
 
 from .base.model import VacuumConfig, VacuumApi
+from .base.lan import LAN_FAILURES
 from .base.vacuum_v2 import BaseXiaomiCloudVacuumV2
 from .xiaomi_miot import (
     POSITION_UNKNOWN,
@@ -34,14 +34,12 @@ from .xiaomi_miot import (
 )
 from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import (
-    FailedConnectionException,
     FailedMapParseException,
     VacuumUnreachableException,
     XiaomiCloudMapExtractorException,
 )
 
 _LOGGER = logging.getLogger(__name__)
-OFF_UPDATES = 3
 # The Xiaomi Home map plugin keys the map with the last 16 characters of the model
 # (`Device.model.slice(-16)`): "xiaomi.vacuum.ov81gl" -> "mi.vacuum.ov81gl",
 # "xiaomi.vacuum.c107" -> "aomi.vacuum.c107". AES-128 needs exactly 16 bytes.
@@ -68,7 +66,6 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
 
         # Where this model keeps its status, current map and live position (xiaomi_miot.py).
         self._layout = layout_for(self.model)
-        self._off_counter = 0
         self._state: dict[Property, Any] | None = None
         # The object paths the vacuum reported, by object name (upstream #762).
         self._object_paths: dict[str, str] = {}
@@ -88,44 +85,18 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
 
     async def should_update_map(self: Self) -> bool | None:
         try:
-            values = await self._read_lan([self._layout.status])
-        except DeviceException as de:
-            if "token" in repr(de):
-                self._record_lan_run_state(
-                    "failed",
-                    "invalid_token",
-                    moving=None,
-                    status_code=None,
-                    lan_reachable=False,
-                )
-                raise FailedConnectionException(de)
+            values = await self._lan_status(self._read_lan([self._layout.status]))
+        except VacuumUnreachableException as err:
             # Busy cleaning or on another network: unknown, so the map keeps following the cloud
             # (it used to stop downloading for good, upstream PR #748).
-            self._record_lan_run_state(
-                "degraded",
-                "lan_unreachable",
-                moving=None,
-                status_code=None,
-                lan_reachable=False,
-                error_type=type(de).__name__,
-            )
-            _LOGGER.debug("The vacuum did not report its status on the local network (%s)", type(de).__name__)
+            _LOGGER.debug("The vacuum did not report its status on the local network (%s)", err.error_type)
             return None
 
         status_value = as_int(values.get(self._layout.status))
         if status_value is None:
             self._record_lan_run_state("degraded", "unknown_status", moving=None, status_code=None, lan_reachable=True)
             return None  # not a status: a model this integration does not know
-        if status_value in self._layout.idle_at:
-            self._off_counter += 1
-            _LOGGER.debug(
-                "Vacuum is not moving. Off counter: %d", self._off_counter)
-            moving = self._off_counter <= OFF_UPDATES
-            self._record_lan_run_state("ok", "ok", moving=moving, status_code=status_value, lan_reachable=True)
-            return moving
-        self._off_counter = 0
-        self._record_lan_run_state("ok", "ok", moving=True, status_code=status_value, lan_reachable=True)
-        return True
+        return self._moving_from_status(status_value, idle=status_value in self._layout.idle_at)
 
     async def map_signal(self: Self) -> Hashable | None:
         """The properties an app edit changes (xiaomi_miot.py `map_signal`), on the LAN only.
@@ -138,9 +109,9 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
             return None
         try:
             values = await self._read_lan(properties)
-        except DeviceException as de:
-            self._record_health("map_signal", "degraded", "lan_unreachable", {"error_type": type(de).__name__})
-            _LOGGER.debug("The vacuum did not report its map signal on the local network (%s)", type(de).__name__)
+        except LAN_FAILURES as err:
+            self._record_health("map_signal", "degraded", "lan_unreachable", {"error_type": err.error_type})
+            _LOGGER.debug("The vacuum did not report its map signal on the local network (%s)", err.error_type)
             return None
         if all(values.get(p) is None for p in properties):
             return None
@@ -212,11 +183,11 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         self._state_source = "lan"
         try:
             values = await self._read_lan(properties)
-        except DeviceException as lan_error:
+        except LAN_FAILURES as lan_error:
             if not map_properties:
                 return {}
             _LOGGER.debug("The vacuum did not answer on the local network (%s), asking the cloud",
-                          type(lan_error).__name__)
+                          lan_error.error_type)
             try:
                 values = await self._read_cloud(properties)
                 self._state_source = "cloud_fallback"
@@ -227,14 +198,14 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
                     self._record_health(
                         "map_name", "failed", "lan_and_cloud_unreachable", {"error_type": type(cloud_error).__name__}
                     )
-                    raise VacuumUnreachableException(type(lan_error).__name__) from None
+                    raise VacuumUnreachableException(lan_error.error_type) from None
                 values = {}
             if all(values.get(p) is None for p in map_properties):
                 if not self._last_map_state:
                     # Never told which map is current: report the vacuum unreachable rather than show
                     # map "0", which may be a deleted one (upstream #720).
                     self._record_health("map_name", "failed", "lan_and_cloud_unreachable")
-                    raise VacuumUnreachableException(type(lan_error).__name__) from None
+                    raise VacuumUnreachableException(lan_error.error_type) from None
                 # The map the vacuum last reported; the vacuum_unreachable repair says why.
                 self._state_source = "cached_state_fallback"
                 return {**values, **self._last_map_state}
@@ -244,17 +215,11 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
 
     async def _read_lan(self: Self, properties: list[Property]) -> dict[Property, Any]:
         """Properties from the vacuum on the LAN; `lan_reachable` says whether it answered (repairs.py)."""
-        try:
-            response = await asyncio.to_thread(
-                self._miot_device.send,
-                "get_properties",
-                [{"did": f"{siid}-{piid}", "siid": siid, "piid": piid} for siid, piid in properties],
-            )
-        except DeviceException as de:
-            if "token" not in repr(de):
-                self.lan_reachable = False
-            raise
-        self.lan_reachable = True
+        response = await self._lan(
+            self._miot_device.send,
+            "get_properties",
+            [{"did": f"{siid}-{piid}", "siid": siid, "piid": piid} for siid, piid in properties],
+        )
         return self._property_values(response)
 
     async def _read_cloud(self: Self, properties: list[Property]) -> dict[Property, Any]:
