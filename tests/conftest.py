@@ -156,6 +156,22 @@ def detect_blocking_calls() -> Generator[None]:
     block_async_io._BLOCKED_CALLS.calls.clear()
 
 
+@pytest.fixture(autouse=True)
+def strict_fake_cloud() -> Generator[None]:
+    """Fails a test whose fake Xiaomi cloud saw a request aiohttp or Xiaomi would refuse.
+
+    The connector reads most errors as an outage, so a request on a detached session or without the
+    headers Xiaomi needs would otherwise pass as "Xiaomi did not answer" (tests/fake_xiaomi.py).
+    """
+    from .fake_xiaomi import FakeXiaomiCloud
+
+    FakeXiaomiCloud.created.clear()
+    yield
+    clouds, FakeXiaomiCloud.created[:] = list(FakeXiaomiCloud.created), []
+    violations = [violation for cloud in clouds for violation in cloud.violations]
+    assert not violations, f"requests the real cloud would refuse: {violations}"
+
+
 def make_device(**overrides) -> XiaomiCloudDeviceInfo:
     return XiaomiCloudDeviceInfo(**{**VACUUM_DEVICE, **overrides})
 
