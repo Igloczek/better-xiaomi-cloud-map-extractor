@@ -744,6 +744,17 @@
         }
       }
     },
+    "map_format_corrected": {
+      "title": "{name}: switch to the {detected_api} map format to show its map",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch {name} to the {detected_api} map format",
+            "description": "{name} ({model}) is set to the {used_api} map format, which can't read this model's maps. They are in the {detected_api} format.\n\nSelect **Submit** to switch to the {detected_api} map format and reload the integration. Your entities, options and login stay as they are."
+          }
+        }
+      }
+    },
     "device_not_found": {
       "title": "{name} is not in the {server} Xiaomi Cloud region",
       "fix_flow": {

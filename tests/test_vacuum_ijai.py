@@ -23,6 +23,7 @@ from vacuum_map_parser_base.map_data import Point
 from vacuum_map_parser_ijai.RobotMap_pb2 import RobotMap
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector import XiaomiCloudMapExtractorConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
     XiaomiCloudMapExtractorConnectorStatus,
 )
@@ -879,3 +880,112 @@ async def test_patches_carpets_and_obstacles_are_drawn_in_their_colors(
             list(FLOOR_TYPE_PIXELS)[offset]
         )
     assert "unknown pixel" not in caplog.text
+
+
+# Roidmi EVE CC (roidmi.vacuum.v62) -------------------------------------------------------------
+#
+# An Ijai device whose WiFi serial in property 1/5 has 15 characters; 1/3 is a 9-character device
+# id (upstream #477, #790). 15 characters was rejected, so the map key was never built.
+
+V62 = "roidmi.vacuum.v62"
+V62_SN = "A1B2C3D4E5F6G7H"
+V62_DEVICE_SN = "123456789"
+
+
+@pytest.mark.parametrize("serial", [V62_SN, "123456789012345"], ids=["letters", "digits only"])
+async def test_v62_serial_with_15_characters(ijai, serial: str) -> None:
+    vacuum, cloud = ijai(V62, encrypt_map(V62, wifi_sn=serial, hex_key=True), local=_properties(V62_DEVICE_SN, serial, '["1","0"]'))
+
+    map_data, _ = await vacuum.get_map()
+
+    assert map_data.image is not None
+    assert vacuum._wifi_info_sn == serial
+    assert vacuum._map_key_ids == (OWNER_ID, DEVICE_ID, True)  # the digest key, as #790 found
+    assert vacuum._miot_device.get_property_by.call_args_list == [call(1, 3), call(1, 5), call(7, 45)]
+    cloud.connector.get_other_info.assert_not_awaited()
+
+
+async def test_v62_serial_from_the_cloud_when_the_vacuum_is_not_reachable(ijai) -> None:
+    properties = _properties(V62_DEVICE_SN, V62_SN, '["1","0"]')
+    vacuum, _ = ijai(
+        V62,
+        encrypt_map(V62, wifi_sn=V62_SN, hex_key=True),
+        local=UNREACHABLE,
+        cloud_properties={"code": 0, "result": [answer[0] for answer in properties.values()]},
+    )
+
+    map_data, _ = await vacuum.get_map()
+
+    assert map_data.image is not None
+    assert vacuum._wifi_info_sn == V62_SN
+
+
+async def test_15_characters_are_tried_after_a_serial_the_old_rules_pick(ijai) -> None:
+    """An 18-character value in 7/45 is picked first, as before; the map decrypts with the 1/5 one."""
+    decoy = "ZYXWVU987654TSRQPO"
+    health = HealthRecorder()
+    vacuum, _ = ijai(
+        V62, encrypt_map(V62, wifi_sn=V62_SN, hex_key=True), local=_properties(V62_DEVICE_SN, V62_SN, f'["1","{decoy}","0"]'),
+        health=health,
+    )
+
+    map_data, _ = await vacuum.get_map()
+
+    assert map_data.image is not None
+    assert vacuum._wifi_info_sn == V62_SN
+    stages = health.as_dict()["stages"]
+    assert stages["wifi_sn_lookup"]["detail"] == {"source": "lan", "length": 18, "candidates": 2}
+    assert stages["map_parse"]["detail"]["serial_candidate"] == 1
+    assert V62_SN not in str(health.as_dict()) and decoy not in str(health.as_dict())
+
+    # The serial that worked is tried first from then on.
+    assert vacuum._wifi_info_sn_candidates()[0] == V62_SN
+
+
+async def test_a_15_character_value_does_not_replace_a_serial_that_works(ijai) -> None:
+    """The cloud path reads every property at once: the 18-character 1/3 serial is still the first pick."""
+    vacuum, _ = ijai(
+        "ijai.vacuum.v3",
+        local=UNREACHABLE,
+        cloud_properties={"code": 0, "result": [
+            answer[0] for answer in _properties(WIFI_SN, V62_SN, '["1","0"]').values()
+        ]},
+    )
+
+    map_data, _ = await vacuum.get_map()
+
+    assert map_data.image is not None
+    assert vacuum._wifi_info_sn == WIFI_SN
+    assert vacuum._wifi_info_sn_candidates() == [WIFI_SN, V62_SN]
+    assert vacuum._serial_index == 0
+
+
+@pytest.mark.parametrize("value", ["A1B2C3D4E5F6G7h", "A1B2C3D4E5F6G7", "A1B2C3D4E5/6G7H"])
+async def test_only_15_uppercase_letters_and_digits_are_a_fallback_serial(ijai, value: str) -> None:
+    vacuum, _ = ijai(V62, local=_properties(V62_DEVICE_SN, value, '["1","0"]'), cloud_properties=CLOUD["get_properties_unknown"])
+
+    with pytest.raises(FailedConnectionException):
+        await vacuum.get_map()
+
+
+async def test_no_serial_decrypts_records_the_candidates(ijai) -> None:
+    health = HealthRecorder()
+    vacuum, _ = ijai(
+        V62, encrypt_map(V62, wifi_sn="ZZZZZZZZZZZZZZZ"), local=_properties(V62_DEVICE_SN, V62_SN, '["1","0"]'),
+        health=health,
+    )
+
+    with pytest.raises(FailedMapParseException):
+        await vacuum.get_map()
+
+    detail = health.as_dict()["stages"]["map_parse"]["detail"]
+    assert detail["serial_candidates"] == 1
+    assert detail["serial_lengths"] == "15"
+
+
+def test_v62_status_is_read_from_the_ijai_status_property(ijai) -> None:
+    """Its miot-spec has the Ijai status (2/1) and values: idle while sleeping, idle, paused, charging."""
+    vacuum, _ = ijai(V62)
+
+    assert (vacuum._status_mapping.siid, vacuum._status_mapping.piid) == (2, 1)
+    assert set(vacuum._status_mapping.idle_at) == {0, 1, 2, 4, 8, 10}

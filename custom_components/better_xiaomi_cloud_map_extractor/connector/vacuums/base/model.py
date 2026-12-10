@@ -87,7 +87,17 @@ API_EXCEPTIONS = {
     "viomi.vacuum.v18": VacuumApi.ROIDMI,
     "viomi.vacuum.v23": VacuumApi.ROIDMI,
     "viomi.vacuum.v38": VacuumApi.ROIDMI,
+    # Roidmi EVE CC: an Ijai device (Ijai status values, map-encrypt and remember-state in its
+    # miot-spec); its map is in the Ijai format (upstream #477, #790).
+    "roidmi.vacuum.v62": VacuumApi.IJAI,
     "xiaomi.vacuum.b106eu": VacuumApi.IJAI,
     "xiaomi.vacuum.c103": VacuumApi.IJAI,
     "xiaomi.vacuum.d106gl": VacuumApi.IJAI,
+}
+
+# Formats an earlier release (or the original integration) detected for a model that can never read
+# its maps. An entry storing one gets the `map_format_corrected` repair. Only a model whose detection
+# was corrected on evidence belongs here; any other format a user picked is kept as it is.
+SUPERSEDED_FORMATS: dict[str, frozenset[VacuumApi]] = {
+    "roidmi.vacuum.v62": frozenset({VacuumApi.ROIDMI}),
 }

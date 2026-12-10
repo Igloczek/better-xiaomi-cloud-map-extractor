@@ -61,13 +61,17 @@ classes in [AGENTS.md](AGENTS.md#who-decides-what-ships).
   not a captured answer. Replace the fixture with a scrubbed `get_properties` answer from an owner,
   and record what the cloud's map endpoints return in that state.
 
-- **Roidmi EVE CC (`roidmi.vacuum.v62`) in the Ijai format** (#477, #790; an owner offered to
-  test). Its map is Ijai's (AES-ECB, not gzip), the serial in MIoT 1/5 has 15 characters, and the map
-  key is the hex variant. Needs: v62 detected as Ijai, with the format-upgrade repair for entries
-  stored as Roidmi, 15 accepted as a serial length for this model only, and the hex key for v62
-  (`vacuum-map-parser-ijai` picks it from its own model list). Changing the detected format of a
-  model is a default change, so it needs a council first. Then a pre-release for the owner to test,
-  since no captured map with its key inputs exists.
+- **Ijai map saving check on models that aren't Ijai devices.** The map saving check reads 10/1 for
+  every entry set to the Ijai format. On a model picked as Ijai by hand whose 10/1 is something else
+  (Roidmi v66: filter life) a 0 would read as "map saving off". Limiting it to detected Ijai models
+  would drop it for unlisted Ijai-based models picked by hand; decide on evidence.
+- **Ijai serial behind an early match on the LAN.** The LAN lookup stops at the first serial
+  v3.0.0-alpha-24 would pick, so a 15-character serial in 1/5 is never read when 1/3 already holds an
+  18- or 20-character value. No vacuum is known to do so (v62's 1/3 has 9 characters).
+- **Models the Ijai parser lists but detection doesn't** (no owner evidence yet): `viomi.vacuum.v45`,
+  `v49`, `v60` (Viomi), `chuangmi.vacuum.719a02` (Roidmi), `deerma.vacuum.a2403`, `a2404`, `a2509`,
+  `szkj.vacuum.fc01eu`, `mjfc01` (unsupported) and several `xiaomi.vacuum.*` (Xiaomi). Each switch
+  is a detection change with its `SUPERSEDED_FORMATS` row, after a capture or an owner's test.
 - **Roborock parser loop on a corrupt map** (#800). `vacuum-map-parser-roborock` 0.1.5 moves to the
   next block by the low byte of the header length, so a block whose header length is a multiple of
   256 and whose data is empty repeats forever and holds one executor thread. No real map has done
@@ -85,8 +89,8 @@ classes in [AGENTS.md](AGENTS.md#who-decides-what-ships).
   can be fixed with a test; [TRIAGE.md](TRIAGE.md) says what each needs. The biggest groups: Dreame
   encrypted maps ("incorrect header check", #459 with #571, #607, #608; md1808 #450 with #757, #772,
   where Repairs now says the map can't be decrypted yet: the IV and a map key are needed) and Viomi maps (#315, #534,
-  #613, #746); Xiaomi models not yet confirmed on v3 (#558, #602, #706, #751); Roidmi v62 and v66
-  (#477, #710); the Dreame fresh-map request (#655: python-miio maps `map_view` as a property, so
+  #613, #746); Xiaomi models not yet confirmed on v3 (#558, #602, #706, #751); Roidmi v66 (#710; a Roidmi
+  device by its miot-spec, 2/1 like v60); the Dreame fresh-map request (#655: python-miio maps `map_view` as a property, so
   `call_action("map_view")` raises before anything is sent; needs a p2008 owner, pre-release).
 - **README for v3 in depth**: options flow, every entity and attribute, and the card integration.
 - **Real Home Assistant smoke test**: install the release zip into a Home Assistant container and
