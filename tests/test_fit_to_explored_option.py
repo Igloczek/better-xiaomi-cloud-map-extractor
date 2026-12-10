@@ -48,7 +48,7 @@ async def test_the_option_reaches_the_ijai_vacuum(hass: HomeAssistant, fit: bool
     config = to_configuration(_entry(hass, fit_to_explored=fit))
     connector = XiaomiCloudMapExtractorConnector(MagicMock(), config, None)
 
-    vacuum = connector._create_device(make_device(model="ijai.vacuum.v3"))
+    vacuum = connector._create_device(MagicMock(), make_device(model="ijai.vacuum.v3"))
 
     assert isinstance(vacuum, IjaiCloudVacuum)
     assert vacuum._fit_to_explored is fit

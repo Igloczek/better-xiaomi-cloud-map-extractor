@@ -1,4 +1,4 @@
-"""The Xiaomi cloud connector: one object for logging in, keeping the session and calling the API.
+"""The Xiaomi cloud client: one object for logging in, keeping the session and calling the API.
 
 It is a facade over parts that share one `XiaomiCloudSession` (tokens, the stored config, and the one
 request helper every call to Xiaomi goes through), each in its own module:
@@ -27,7 +27,7 @@ from .renewal import SessionRenewal
 from .session import (
     DEFAULT_SESSION_LIFETIME,
     SESSION_RENEWAL_MARGIN,
-    XiaomiCloudConnectorConfig,
+    XiaomiCloudClientConfig,
     XiaomiCloudSession,
     XiaomiCloudSessionData,
 )
@@ -39,8 +39,8 @@ __all__ = [
     "SESSION_RENEWAL_MARGIN",
     "ApiReply",
     "FileDownload",
-    "XiaomiCloudConnector",
-    "XiaomiCloudConnectorConfig",
+    "XiaomiCloudClient",
+    "XiaomiCloudClientConfig",
     "XiaomiCloudDeviceInfo",
     "XiaomiCloudHome",
     "XiaomiCloudSessionData",
@@ -48,7 +48,7 @@ __all__ = [
 ]
 
 
-class XiaomiCloudConnector:
+class XiaomiCloudClient:
     """Everything the integration does with the Xiaomi cloud; stored and restored with `to_config`/`from_config`."""
 
     def __init__(self: Self, session_creator: Callable[[], ClientSession], server: str | None = None) -> None:
@@ -130,7 +130,10 @@ class XiaomiCloudConnector:
         """The result of an encrypted API call, None when Xiaomi answered with an error."""
         return (await self._api.call(url, params)).result
 
-    async def get_other_info(self: Self, device_id: str, method: str, parameters: dict) -> Any:
+    async def call_device_rpc(
+            self: Self, device_id: str, method: str, parameters: dict[str, Any] | list[Any]
+    ) -> Any:
+        """A miIO or MIoT command (`method`) sent to the vacuum through the cloud: the result, or None."""
         url = self.get_api_url() + "/v2/home/rpc/" + device_id
         params = {
             "data": json.dumps({"method": method, "params": parameters}, separators=(",", ":"))
@@ -146,25 +149,25 @@ class XiaomiCloudConnector:
 
     # --- Storing the session --------------------------------------------------------------------
 
-    def to_config(self: Self) -> XiaomiCloudConnectorConfig:
+    def to_config(self: Self) -> XiaomiCloudClientConfig:
         session = self._session
-        return XiaomiCloudConnectorConfig(
-            session.username,
-            session.password,
-            session.server,
-            session.data.userId,
-            session.data.cUserId,
-            session.data.serviceToken,
-            session.data.expiration,
-            session.data.ssecurity,
-            session.device_id,
-            session.current_pass_token(),
+        return XiaomiCloudClientConfig(
+            username=session.username,
+            password=session.password,
+            server=session.server,
+            user_id=session.data.userId,
+            c_user_id=session.data.cUserId,
+            service_token=session.data.serviceToken,
+            expiration=session.data.expiration,
+            ssecurity=session.data.ssecurity,
+            device_id=session.device_id,
+            pass_token=session.current_pass_token(),
         )
 
     @staticmethod
-    async def from_config(config: XiaomiCloudConnectorConfig, session_creator: Callable[[], ClientSession]):
-        connector = XiaomiCloudConnector(session_creator, server=config.server)
-        session = connector._session
+    async def from_config(config: XiaomiCloudClientConfig, session_creator: Callable[[], ClientSession]):
+        client = XiaomiCloudClient(session_creator, server=config.server)
+        session = client._session
         session.username = config.username
         session.password = config.password
         session.device_id = config.device_id
@@ -180,4 +183,4 @@ class XiaomiCloudConnector:
 
         session.data.apply_from_parameters()
 
-        return connector
+        return client

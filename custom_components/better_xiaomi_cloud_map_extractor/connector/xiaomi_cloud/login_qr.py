@@ -5,7 +5,7 @@ import logging
 import time
 from typing import Any, Self
 
-from aiohttp import ClientTimeout
+from aiohttp import ClientResponse, ClientTimeout
 from aiohttp.typedefs import StrOrURL
 from yarl import URL
 
@@ -13,7 +13,7 @@ from .network import _is_outage, _unavailable
 from .session import XiaomiCloudSession
 from ..utils.exceptions import FailedLoginException, FailedConnectionException, QrLoginTimeoutException
 
-# One logger for the whole cloud connector, named as before the split, so logger settings keep applying.
+# One logger for the whole cloud client, named after its old module (`connector.py`), so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.connector")
 
 # A QR code is valid for the "timeout" Xiaomi sends with it; these apply when it is missing or absurd.
@@ -95,9 +95,9 @@ class QrLogin:
         return min(max(lifetime, 0), QR_CODE_LIFETIME_MAX.total_seconds())
 
     async def _browser_login_url(self: Self, login_url: str) -> str:
-        """The QR login link for a person: Xiaomi's sign-in page, not the JSON the connector asked for.
+        """The QR login link for a person: Xiaomi's sign-in page, not the JSON the client asked for.
 
-        loginUrl redirects to serviceLogin with ``_json=true`` (the connector requested JSON), which a
+        loginUrl redirects to serviceLogin with ``_json=true`` (the client requested JSON), which a
         signed-out browser shows as a JSON document instead of the sign-in form (upstream PR #766).
         The callback and followup, which approve the waiting long poll, stay as they are.
         """
@@ -134,6 +134,8 @@ class QrLogin:
         """
         if self._long_polling_url is None:
             raise FailedLoginException("No QR code requested")
+        resp: ClientResponse
+        json_resp: dict[str, Any]
         while True:
             remaining = self._qr_deadline - time.monotonic()
             try:

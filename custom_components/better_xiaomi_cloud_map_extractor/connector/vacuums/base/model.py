@@ -10,14 +10,15 @@ from vacuum_map_parser_base.config.size import Sizes
 from vacuum_map_parser_base.config.text import Text
 
 from ...health import HealthRecorder
-from ...xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudDeviceInfo
+from ...xiaomi_cloud.client import XiaomiCloudClient, XiaomiCloudDeviceInfo
 
 
-@dataclass
+@dataclass(kw_only=True)
 class VacuumConfig:
-    connector: XiaomiCloudConnector
+    client: XiaomiCloudClient
     device_info: XiaomiCloudDeviceInfo
-    server: str
+    # None until the vacuum's region is known: the client then uses its own.
+    server: str | None
     device_id: str
     host: str
     token: str
@@ -61,7 +62,7 @@ class VacuumApi(StrEnum):
             return None
 
     @staticmethod
-    def detect(vacuum_model: str) -> VacuumApi | None:
+    def detect(vacuum_model: str) -> VacuumApi:
         if vacuum_model in API_EXCEPTIONS:
             return API_EXCEPTIONS[vacuum_model]
 

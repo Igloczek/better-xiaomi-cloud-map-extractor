@@ -112,6 +112,7 @@ class OriginalImportSteps(FlowBase):
     ) -> ConfigFlowResult:
         if user_input is not None:
             return await self._async_import_original()
+        assert self._original is not None  # chosen before this step
         return self.async_show_form(
             step_id="import_original_confirm",
             description_placeholders={"name": self._original_label(self._original), "original_name": ORIGINAL_NAME},

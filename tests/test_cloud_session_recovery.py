@@ -24,7 +24,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     InvalidCredentialsException,
     RetryLaterException,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 
 
 def _config(username: str | None = "user@example.com", password: str | None = "made-up-password") -> MagicMock:
@@ -36,11 +36,11 @@ def _session(
 ) -> tuple[CloudSession, MagicMock, AsyncMock]:
     saver = AsyncMock()
     session = CloudSession(MagicMock(), config or _config(), None, saver)
-    connector = MagicMock(spec=XiaomiCloudConnector)
+    connector = MagicMock(spec=XiaomiCloudClient)
     connector.has_service_token.return_value = has_token
     connector.is_session_expiring.return_value = expiring
     connector.has_pass_token.return_value = pass_token
-    session.cloud_connector = connector
+    session.client = connector
     return session, connector, saver
 
 
@@ -132,11 +132,11 @@ async def test_session_that_cannot_be_stored_is_still_used(caplog: pytest.LogCap
 
 async def test_without_a_saver_a_new_session_is_only_kept_in_memory() -> None:
     session = CloudSession(MagicMock(), _config(), None)
-    connector = MagicMock(spec=XiaomiCloudConnector)
+    connector = MagicMock(spec=XiaomiCloudClient)
     connector.has_service_token.return_value = False
     connector.has_pass_token.return_value = True
     connector.renew_session = AsyncMock(return_value=True)
-    session.cloud_connector = connector
+    session.client = connector
 
     await session.connect()
 

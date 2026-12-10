@@ -40,7 +40,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     VacuumUnreachableException,
     VerificationIncompleteException,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.coordinator import (
     XiaomiCloudMapExtractorDataUpdateCoordinator,
@@ -213,12 +213,12 @@ async def test_roborock_validation_library_error(hass: HomeAssistant, cloud_conn
 # The device list across every region: a region that fails must not read as "no vacuums".
 
 
-async def _logged_in(cloud) -> XiaomiCloudConnector:
+async def _logged_in(cloud) -> XiaomiCloudClient:
     import datetime
 
     session = stored_session(expires_in=datetime.timedelta(days=20))
     cloud.valid_service_tokens.add(session.service_token)
-    return await XiaomiCloudConnector.from_config(session, cloud.session_creator)
+    return await XiaomiCloudClient.from_config(session, cloud.session_creator)
 
 
 async def test_device_list_finds_vacuum_although_other_regions_fail() -> None:

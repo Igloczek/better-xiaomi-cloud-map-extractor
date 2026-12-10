@@ -20,8 +20,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector import XiaomiCloudMapExtractorConnector
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import FailedMapDownloadException
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
-    XiaomiCloudConnector,
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import (
+    XiaomiCloudClient,
     XiaomiCloudDeviceInfo,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.const import (
@@ -89,14 +89,14 @@ OPTIONS = {
 
 def failing_extractor(*, moving: bool | None = None) -> XiaomiCloudMapExtractorConnector:
     extractor = XiaomiCloudMapExtractorConnector(MagicMock(), MagicMock(model="viomi.vacuum.x1"), None)
-    extractor._cloud.cloud_connector = MagicMock(spec=XiaomiCloudConnector)
-    extractor._cloud.cloud_connector.has_service_token.return_value = True
-    extractor._cloud.cloud_connector.is_session_expiring.return_value = False
+    extractor._cloud.client = MagicMock(spec=XiaomiCloudClient)
+    extractor._cloud.client.has_service_token.return_value = True
+    extractor._cloud.client.is_session_expiring.return_value = False
     vacuum = MagicMock()
     vacuum.get_map = AsyncMock(side_effect=FailedMapDownloadException())
     vacuum.should_update_map = AsyncMock(return_value=moving)
     vacuum.lan_reachable = None
-    extractor._vacuum_connector = vacuum
+    extractor._vacuum = vacuum
     return extractor
 
 

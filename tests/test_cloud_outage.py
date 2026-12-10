@@ -60,7 +60,7 @@ def _with_map(moving: bool | None = True):
 )
 async def test_outage_keeps_the_shown_map(outage: Exception) -> None:
     extractor = _with_map()
-    extractor._vacuum_connector.get_map = AsyncMock(side_effect=outage)
+    extractor._vacuum.get_map = AsyncMock(side_effect=outage)
 
     data = await extractor.get_data()
 
@@ -71,7 +71,7 @@ async def test_outage_keeps_the_shown_map(outage: Exception) -> None:
 
 async def test_outage_without_a_map_still_fails_the_update() -> None:
     extractor = failing_extractor(moving=True)
-    extractor._vacuum_connector.get_map = AsyncMock(side_effect=OUTAGE)
+    extractor._vacuum.get_map = AsyncMock(side_effect=OUTAGE)
 
     with pytest.raises(FailedConnectionException):
         await extractor.get_data()
@@ -80,7 +80,7 @@ async def test_outage_without_a_map_still_fails_the_update() -> None:
 async def test_vacuum_refusing_its_token_on_the_lan_still_fails_the_update() -> None:
     """Not an outage: the vacuum_token repair counts it, and keeping the map would hide it."""
     extractor = _with_map()
-    extractor._vacuum_connector.get_map = AsyncMock(side_effect=InvalidDeviceTokenException("DeviceException"))
+    extractor._vacuum.get_map = AsyncMock(side_effect=InvalidDeviceTokenException("DeviceException"))
 
     with pytest.raises(InvalidDeviceTokenException):
         await extractor.get_data()
@@ -89,7 +89,7 @@ async def test_vacuum_refusing_its_token_on_the_lan_still_fails_the_update() -> 
 async def test_password_login_refused_still_fails_the_update() -> None:
     """A login that failed for another reason already asked for reauth: keeping the map would hide it."""
     extractor = _with_map()
-    extractor._vacuum_connector.get_map = AsyncMock(side_effect=RetryLaterException(840.0, "failed_login"))
+    extractor._vacuum.get_map = AsyncMock(side_effect=RetryLaterException(840.0, "failed_login"))
 
     with pytest.raises(RetryLaterException):
         await extractor.get_data()
@@ -100,7 +100,7 @@ async def test_outage_of_a_vacuum_off_the_lan_backs_off(freezer: FrozenDateTimeF
     """A vacuum off the LAN is asked at every update because the cloud is not asked for its map; an outage
     did ask the cloud, so it backs off like any failing download."""
     extractor = _with_map(moving=None)
-    vacuum = extractor._vacuum_connector
+    vacuum = extractor._vacuum
 
     async def outage_off_the_lan():
         vacuum.lan_reachable = False
@@ -118,7 +118,7 @@ async def test_outage_of_a_vacuum_off_the_lan_backs_off(freezer: FrozenDateTimeF
 
 async def test_password_login_the_cloud_did_not_answer_waits_with_its_cause(freezer: FrozenDateTimeFactory) -> None:
     extractor = failing_extractor(moving=True)
-    connector = extractor._cloud.cloud_connector
+    connector = extractor._cloud.client
     connector.has_service_token.return_value = False
     connector.has_pass_token.return_value = False
     connector.login_with_credentials = AsyncMock(side_effect=OUTAGE)

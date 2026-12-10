@@ -42,7 +42,7 @@ from .const import (
 )
 from .connector.vacuums.base.model import VacuumApi
 from .defaults import default_options, rgba_colors
-from .connector.xiaomi_cloud.connector import XiaomiCloudConnector, pick_listing
+from .connector.xiaomi_cloud.client import XiaomiCloudClient, pick_listing
 from .legacy_schema import (
     LEGACY_CONF_BOTTOM,
     LEGACY_CONF_COLORS,
@@ -106,10 +106,10 @@ async def create_config_entry_data_from_yaml(
     mac = None
     name = None
     server = import_info.get(LEGACY_CONF_COUNTRY, None)
-    connector = XiaomiCloudConnector(session_creator)
+    client = XiaomiCloudClient(session_creator)
     try:
-        await connector.login_with_credentials(import_info[CONF_USERNAME], import_info[CONF_PASSWORD])
-        devices = await connector.get_devices(server)
+        await client.login_with_credentials(import_info[CONF_USERNAME], import_info[CONF_PASSWORD])
+        devices = await client.get_devices(server)
         # v2 YAML tokens were often written in capitals; Xiaomi lists them in lower case.
         yaml_token = str(import_info[CONF_TOKEN]).strip().lower()
         listings = [d for d in devices if d.token and d.token.lower() == yaml_token]

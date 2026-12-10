@@ -28,7 +28,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
     XiaomiCloudMapExtractorData,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.session import (
-    XiaomiCloudConnectorConfig,
+    XiaomiCloudClientConfig,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
 
@@ -167,7 +167,7 @@ async def test_session_store_is_private(hass: HomeAssistant) -> None:
 
 def test_configuration_objects_do_not_print_secrets() -> None:
     entry = MockConfigEntry(domain=DOMAIN, unique_id=MAC, data=ENTRY_DATA, options=OPTIONS)
-    session = XiaomiCloudConnectorConfig.from_dict(SESSION["connector_config"])
+    session = XiaomiCloudClientConfig.from_dict(SESSION["connector_config"])
     printed = f"{to_configuration(entry)!r} {session!r}"
 
     secrets = {"password": PASSWORD, "username": USERNAME, "token": TOKEN, "host": HOST}

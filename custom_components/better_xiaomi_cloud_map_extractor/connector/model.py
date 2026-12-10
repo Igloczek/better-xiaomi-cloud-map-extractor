@@ -36,17 +36,20 @@ class XiaomiCloudMapExtractorConnectorStatus(IntEnum):
     UNSUPPORTED_MODEL = enum.auto()
 
 
-@dataclass
+@dataclass(kw_only=True)
 class XiaomiCloudMapExtractorConnectorConfiguration:
     # Secrets stay out of repr(): this object can reach debug logs.
     host: str = field(repr=False)
     token: str = field(repr=False)
-    username: str = field(repr=False)
-    password: str = field(repr=False)
-    server: str
+    # None after a QR login or a YAML import without credentials: the session alone is used then.
+    username: str | None = field(repr=False)
+    password: str | None = field(repr=False)
+    # None when the vacuum's region is not known yet (YAML import): every region is asked.
+    server: str | None
     used_api: VacuumApi
     device_id: str
-    mac: str
+    # None in entries imported from YAML before the vacuum was looked up in the cloud.
+    mac: str | None
     model: str
     image_config: ImageConfig
     colors: ColorsPalette

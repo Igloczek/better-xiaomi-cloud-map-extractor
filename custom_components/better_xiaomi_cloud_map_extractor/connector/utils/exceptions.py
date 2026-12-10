@@ -122,7 +122,7 @@ class VacuumUnreachableException(XiaomiCloudMapExtractorException):
     Raised in place of python-miio's error, which names the vacuum's address.
     """
 
-    def __init__(self, error_type: str) -> None:
+    def __init__(self, error_type: str | None) -> None:
         super().__init__(error_type)
         self.error_type = error_type
 

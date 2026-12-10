@@ -6,7 +6,7 @@ from typing import Self
 from .network import _is_outage, _unavailable
 from .session import XiaomiCloudSession
 
-# One logger for the whole cloud connector, named as before the split, so logger settings keep applying.
+# One logger for the whole cloud client, named after its old module (`connector.py`), so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.connector")
 
 

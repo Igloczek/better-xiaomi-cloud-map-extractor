@@ -1,7 +1,7 @@
 """The cloud session: its tokens, the stored form of it, and the one way requests reach Xiaomi.
 
 `XiaomiCloudSession` is one object that the login, renewal, device and API parts of
-`XiaomiCloudConnector` share. Every request goes through `request` (or `request_json`), which tells
+`XiaomiCloudClient` share. Every request goes through `request` (or `request_json`), which tells
 "Xiaomi could not be reached" from an answer. A login runs inside `login_attempt`, so a failed one never
 replaces the session in use.
 """
@@ -13,10 +13,9 @@ import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, fields
-from typing import Any, Literal, Self, Unpack
+from typing import Any, Literal, Self
 
 from aiohttp import ClientSession, ClientResponse, ClientTimeout
-from aiohttp.client import _RequestOptions
 from aiohttp.typedefs import StrOrURL
 from homeassistant.util import dt as dt_util
 from yarl import URL
@@ -25,7 +24,7 @@ from .network import NETWORK_ERRORS, _is_outage, _unavailable
 from .utils import generate_agent, generate_device_id, passport_json
 from ..utils.exceptions import FailedConnectionException
 
-# One logger for the whole cloud connector, named as before the split, so logger settings keep applying.
+# One logger for the whole cloud client, named after its old module (`connector.py`), so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.connector")
 
 # serviceLogin is asked to renew the session this long before the stored expiration.
@@ -47,17 +46,18 @@ def _default_locale() -> str | None:
     return None
 
 
-@dataclass
-class XiaomiCloudConnectorConfig:
+@dataclass(kw_only=True)
+class XiaomiCloudClientConfig:
     # Secrets stay out of repr(): this object can reach debug logs.
     username: str | None = field(repr=False)
     password: str | None = field(repr=False)
-    server: str
-    user_id: str
-    c_user_id: str
-    service_token: str = field(repr=False)
-    expiration: datetime.datetime
-    ssecurity: str = field(repr=False)
+    # Each None until a login has given it (a config written before logging in).
+    server: str | None
+    user_id: str | None
+    c_user_id: str | None
+    service_token: str | None = field(repr=False)
+    expiration: datetime.datetime | None
+    ssecurity: str | None = field(repr=False)
     device_id: str
     pass_token: str | None = field(default=None, repr=False)
     # Set when a background login ran into something only the user can resolve (a captcha, identity
@@ -67,10 +67,10 @@ class XiaomiCloudConnectorConfig:
 
     @classmethod
     def from_dict(
-        cls, data: dict[str, str] | XiaomiCloudConnectorConfig
-    ) -> XiaomiCloudConnectorConfig:
-        _LOGGER.debug("Restoring connector config...")
-        if isinstance(data, XiaomiCloudConnectorConfig):
+        cls, data: dict[str, Any] | XiaomiCloudClientConfig
+    ) -> XiaomiCloudClientConfig:
+        _LOGGER.debug("Restoring the stored session...")
+        if isinstance(data, XiaomiCloudClientConfig):
             return data
         expiration = data["expiration"]
         if isinstance(expiration, str):
@@ -103,12 +103,12 @@ class XiaomiCloudSessionData:
     def is_expiring(self) -> bool:
         return self.expiration is None or self.expiration < datetime.datetime.now() + SESSION_RENEWAL_MARGIN
 
-    async def get(self: Self, url: StrOrURL, **kwargs: Unpack[_RequestOptions]):
+    async def get(self: Self, url: StrOrURL, **kwargs: Any) -> ClientResponse:
         passed_headers = kwargs.pop("headers", {})
         kwargs.setdefault("timeout", REQUEST_TIMEOUT)
         return await self.session.get(url, headers={**passed_headers, **self.headers}, **kwargs)
 
-    async def post(self: Self, url: StrOrURL, **kwargs: Unpack[_RequestOptions]) -> ClientResponse:
+    async def post(self: Self, url: StrOrURL, **kwargs: Any) -> ClientResponse:
         passed_headers = kwargs.pop("headers", {})
         kwargs.setdefault("timeout", REQUEST_TIMEOUT)
         return await self.session.post(url, headers={**passed_headers, **self.headers}, **kwargs)
@@ -136,11 +136,10 @@ class XiaomiCloudSessionData:
 
 
 class XiaomiCloudSession:
-    """The account session that every part of `XiaomiCloudConnector` works with, and its request helper."""
+    """The account session that every part of `XiaomiCloudClient` works with, and its request helper."""
 
     username: str | None
     password: str | None
-    data: XiaomiCloudSessionData | None
     server: str | None
 
     def __init__(self: Self, session_creator: Callable[[], ClientSession], server: str | None = None) -> None:
@@ -151,7 +150,7 @@ class XiaomiCloudSession:
         timezone = dt_util.now().strftime("%z")
         self.timezone = f"GMT{timezone[:-2]}:{timezone[-2:]}"
         self.server = server
-        self.data = None
+        self._data: XiaomiCloudSessionData | None = None
         self.device_id = generate_device_id()
         self.pass_token: str | None = None
         # A captcha or identity verification continues on the session the login started on.
@@ -159,10 +158,21 @@ class XiaomiCloudSession:
         # Only the config flow asks Xiaomi to send a verification code; a background login must not email the user.
         self.send_verification_code = True
 
+    @property
+    def data(self: Self) -> XiaomiCloudSessionData:
+        """The session in use; `create_session` (or a login) makes the first one."""
+        if self._data is None:
+            raise RuntimeError("No Xiaomi Cloud session yet: create_session() first")
+        return self._data
+
+    @data.setter
+    def data(self: Self, data: XiaomiCloudSessionData) -> None:
+        self._data = data
+
     async def create_session(self: Self) -> None:
-        if self.data is not None and self.data.session is not None:
-            self.data.session.detach()
-        self.data = self._new_session_data()
+        if self._data is not None and self._data.session is not None:
+            self._data.session.detach()
+        self._data = self._new_session_data()
 
     def _new_session_data(self: Self) -> XiaomiCloudSessionData:
         agent = generate_agent()
@@ -234,37 +244,37 @@ class XiaomiCloudSession:
         serviceToken and passToken: without them the session can't be renewed and only another password
         login, the one that makes Xiaomi ask for a captcha, would be left.
         """
-        committed = (self.data, self.pass_token)
+        committed = (self._data, self.pass_token)
         if fresh or self._pending_login is None:
-            self.data = self._new_session_data()
+            self._data = self._new_session_data()
         else:
-            self.data = self._pending_login
+            self._data = self._pending_login
         succeeded = False
         try:
             yield
             succeeded = self.data.serviceToken is not None
         finally:
             if succeeded:
-                if committed[0] is not None and committed[0] is not self.data:
+                if committed[0] is not None and committed[0] is not self._data:
                     committed[0].session.detach()
                 self._pending_login = None
             else:
-                self._pending_login = self.data
-                self.data, self.pass_token = committed
+                self._pending_login = self._data
+                self._data, self.pass_token = committed
 
     def has_service_token(self: Self) -> bool:
-        return self.data is not None and self.data.has_service_token()
+        return self._data is not None and self._data.has_service_token()
 
     def is_session_expiring(self: Self) -> bool:
-        return self.data is None or self.data.is_expiring()
+        return self._data is None or self._data.is_expiring()
 
     def current_pass_token(self: Self) -> str | None:
         return self.cookie("passToken") or self.pass_token
 
     def cookie(self: Self, name: str) -> str | None:
-        if self.data is None:
+        if self._data is None:
             return None
-        for cookie in self.data.session.cookie_jar:
+        for cookie in self._data.session.cookie_jar:
             if cookie.key == name and cookie.value:
                 return cookie.value
         return None

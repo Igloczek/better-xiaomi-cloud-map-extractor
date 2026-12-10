@@ -36,10 +36,10 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums import vacuum_ijai
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_ijai import IjaiCloudVacuum
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import (
     ApiReply,
     FileDownload,
-    XiaomiCloudConnector,
+    XiaomiCloudClient,
     XiaomiCloudDeviceInfo,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.sensor import SENSOR_TYPES
@@ -81,7 +81,7 @@ class FakeCloud:
     """
 
     def __init__(self, raw_map: bytes, urls: dict[str, Any], properties: list[Any], logged_in_id: str) -> None:
-        self.connector = MagicMock(spec=XiaomiCloudConnector)
+        self.connector = MagicMock(spec=XiaomiCloudClient)
         self.connector.get_api_url = MagicMock(return_value=API)
         self.connector.execute_api_call_encrypted = AsyncMock(side_effect=self._call)
         self.connector.call_api = AsyncMock(side_effect=self._reply)
@@ -91,7 +91,7 @@ class FakeCloud:
         self.properties = {
             (entry["siid"], entry["piid"]): entry for response in properties for entry in response["result"]
         }
-        self.connector.get_other_info = AsyncMock(side_effect=self._get_properties)
+        self.connector.call_device_rpc = AsyncMock(side_effect=self._get_properties)
         self.connector.to_config = MagicMock(return_value=MagicMock(user_id=logged_in_id))
         self.raw_map = raw_map
         self.urls = urls
@@ -157,9 +157,11 @@ def ijai() -> Callable[..., tuple[IjaiCloudVacuum, FakeCloud]]:
             user_id=int(OWNER_ID),
         )
         config = VacuumConfig(
-            cloud.connector, device_info, "de", DEVICE_ID, "192.0.2.10", TOKEN, model,
-            render.pop("palette", ColorsPalette()), render.pop("drawables", []),
-            render.pop("image_config", ImageConfig()), render.pop("sizes", Sizes({})), [], **render,
+            client=cloud.connector, device_info=device_info, server="de", device_id=DEVICE_ID,
+            host="192.0.2.10", token=TOKEN, model=model,
+            palette=render.pop("palette", ColorsPalette()), drawables=render.pop("drawables", []),
+            image_config=render.pop("image_config", ImageConfig()), sizes=render.pop("sizes", Sizes({})), texts=[],
+            **render,
         )
         return IjaiCloudVacuum(config), cloud
 
@@ -203,7 +205,7 @@ async def test_alpha_24_vacuum_makes_the_same_requests_and_key(ijai, model: str)
     assert [url for url in cloud.calls if url != ACTION_URL] == [PRO_URL]
     cloud.connector.download_file.assert_awaited_once_with(MAP_URL)
     assert vacuum._miot_device.get_property_by.call_args_list == [call(1, 3)]
-    cloud.connector.get_other_info.assert_not_awaited()
+    cloud.connector.call_device_rpc.assert_not_awaited()
     assert vacuum.additional_data()["enc_key"] == map_key(model, WIFI_SN, OWNER_ID, DEVICE_ID, hex_key=True).hex()
 
 
@@ -243,7 +245,7 @@ async def test_alpha_24_serial_is_still_chosen(
     assert map_data.image is not None
     assert vacuum._wifi_info_sn == serial
     assert vacuum._miot_device.get_property_by.call_args_list == [call(*read) for read in reads]
-    cloud.connector.get_other_info.assert_not_awaited()
+    cloud.connector.call_device_rpc.assert_not_awaited()
 
 
 @pytest.mark.parametrize("model", IJAI_MODELS)
@@ -460,7 +462,7 @@ async def test_serial_from_the_cloud_when_the_vacuum_is_not_reachable(ijai) -> N
 
     assert map_data.image is not None
     assert vacuum._wifi_info_sn == serial
-    cloud.connector.get_other_info.assert_awaited_once_with(
+    cloud.connector.call_device_rpc.assert_awaited_once_with(
         DEVICE_ID,
         "get_properties",
         parameters=[
@@ -474,7 +476,7 @@ async def test_serial_from_the_cloud_when_the_vacuum_is_not_reachable(ijai) -> N
 async def test_expired_session_on_the_cloud_serial_is_not_hidden(ijai) -> None:
     """A rejected session while reading the serial through the cloud is renewed, not reported as a connection error."""
     vacuum, cloud = ijai("ijai.vacuum.v3", local=UNREACHABLE)
-    cloud.connector.get_other_info.side_effect = SessionExpiredException()
+    cloud.connector.call_device_rpc.side_effect = SessionExpiredException()
 
     with pytest.raises(SessionExpiredException):
         await vacuum.get_map()
@@ -568,10 +570,10 @@ async def test_undecryptable_map_keeps_the_last_map(ijai) -> None:
     model = "ijai.vacuum.v3"
     vacuum, cloud = ijai(model)
     extractor = XiaomiCloudMapExtractorConnector(MagicMock(), MagicMock(), None)
-    extractor._cloud.cloud_connector = MagicMock(spec=XiaomiCloudConnector)
-    extractor._cloud.cloud_connector.has_service_token.return_value = True
-    extractor._cloud.cloud_connector.is_session_expiring.return_value = False
-    extractor._vacuum_connector = vacuum
+    extractor._cloud.client = MagicMock(spec=XiaomiCloudClient)
+    extractor._cloud.client.has_service_token.return_value = True
+    extractor._cloud.client.is_session_expiring.return_value = False
+    extractor._vacuum = vacuum
 
     extractor.force_refresh()
     first = await extractor.get_data()
@@ -605,7 +607,7 @@ async def test_map_saving_off_explains_an_undecryptable_map(ijai, model: str) ->
         await vacuum.get_map()
 
     assert "Turn on map saving in the Xiaomi Home app" in str(failure.value)
-    cloud.connector.get_other_info.assert_awaited_once_with(DEVICE_ID, "get_properties", parameters=MAP_SAVING_PROPERTY)
+    cloud.connector.call_device_rpc.assert_awaited_once_with(DEVICE_ID, "get_properties", parameters=MAP_SAVING_PROPERTY)
 
 
 async def test_map_saving_off_explains_a_missing_map(ijai) -> None:
@@ -633,7 +635,7 @@ async def test_map_saving_on_keeps_the_parse_failure(ijai, answer: Any) -> None:
 async def test_unreadable_map_saving_switch_keeps_the_parse_failure(ijai) -> None:
     model = "ijai.vacuum.v3"
     vacuum, cloud = ijai(model, encrypt_map(model, wifi_sn=WRONG_SERIAL))
-    cloud.connector.get_other_info.side_effect = FailedConnectionException(TimeoutError())
+    cloud.connector.call_device_rpc.side_effect = FailedConnectionException(TimeoutError())
 
     with pytest.raises(FailedMapParseException):
         await vacuum.get_map()
@@ -644,15 +646,15 @@ async def test_a_working_map_does_not_ask_about_map_saving(ijai) -> None:
 
     await vacuum.get_map()
 
-    cloud.connector.get_other_info.assert_not_awaited()
+    cloud.connector.call_device_rpc.assert_not_awaited()
 
 
 def _extractor(vacuum: IjaiCloudVacuum) -> XiaomiCloudMapExtractorConnector:
     extractor = XiaomiCloudMapExtractorConnector(MagicMock(), MagicMock(), None)
-    extractor._cloud.cloud_connector = MagicMock(spec=XiaomiCloudConnector)
-    extractor._cloud.cloud_connector.has_service_token.return_value = True
-    extractor._cloud.cloud_connector.is_session_expiring.return_value = False
-    extractor._vacuum_connector = vacuum
+    extractor._cloud.client = MagicMock(spec=XiaomiCloudClient)
+    extractor._cloud.client.has_service_token.return_value = True
+    extractor._cloud.client.is_session_expiring.return_value = False
+    extractor._vacuum = vacuum
     return extractor
 
 

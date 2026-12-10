@@ -28,7 +28,7 @@ from miio import RoborockVacuum
 from .base import FlowBase
 from .errors import device_list_error, valid_token
 from ..connector.vacuums.base.model import VacuumApi
-from ..connector.xiaomi_cloud.connector import XiaomiCloudDeviceInfo, pick_listing
+from ..connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo, pick_listing
 from ..const import (
     CONF_USED_MAP_API,
     CONF_SERVER,
@@ -50,8 +50,9 @@ class VacuumSteps(FlowBase):
     async def _after_auth(self: Self) -> ConfigFlowResult:
         if self.source == SOURCE_REAUTH:
             return await self._after_reauth()  # reauth.py: only logs in, never asks for the vacuum's settings
+        assert self._client is not None  # set by every login step
         try:
-            devices_raw = await self._connector.get_devices()
+            devices_raw = await self._client.get_devices()
         except Exception as e:  # every error becomes a message on the retry form
             self._devices_error = device_list_error(e)
             return await self.async_step_devices_failed()
@@ -130,20 +131,23 @@ class VacuumSteps(FlowBase):
             self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
-        if not self._cloud_vacuum.mac:
+        vacuum = self._cloud_vacuum
+        assert vacuum is not None and self._client is not None  # chosen after a login
+        if not vacuum.mac:
             # The MAC tells vacuums apart (unique id, stored session); without it no entry can work.
             return self.async_abort(reason="vacuum_without_mac")
+        mac = vacuum.mac
         if user_input is not None:
-            host = user_input.get(CONF_HOST)
+            host = user_input[CONF_HOST]
             token = valid_token(user_input.get(CONF_TOKEN))
-            used_map_api = user_input.get(CONF_USED_MAP_API)
+            used_map_api = user_input[CONF_USED_MAP_API]
 
             if token is None:
                 errors[CONF_TOKEN] = "invalid_token"
             elif not await self._validate_vacuum(host, token, VacuumApi(used_map_api)):
                 errors["base"] = "invalid_vacuum"
             else:
-                unique_id = format_mac(self._cloud_vacuum.mac)
+                unique_id = format_mac(mac)
 
                 await self.async_set_unique_id(unique_id, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
@@ -155,9 +159,9 @@ class VacuumSteps(FlowBase):
                     ),
                     None,
                 )
-                self._connector.server = self._cloud_vacuum.server
+                self._client.server = vacuum.server
                 try:
-                    await save_connector_config(self.hass, self._cloud_vacuum.mac, self._connector.to_config())
+                    await save_connector_config(self.hass, mac, self._client.to_config())
                 except Exception:  # without the session the entry could not log in
                     _LOGGER.exception("Could not save the Xiaomi Cloud session")
                     errors["base"] = "session_not_saved"
@@ -167,13 +171,13 @@ class VacuumSteps(FlowBase):
                     data = existing_entry.data.copy()
                     data[CONF_HOST] = host
                     data[CONF_TOKEN] = token
-                    data[CONF_DEVICE_ID] = self._cloud_vacuum.device_id
-                    data[CONF_MODEL] = self._cloud_vacuum.model
-                    data[CONF_MAC] = format_mac(self._cloud_vacuum.mac)
-                    data[CONF_NAME] = self._cloud_vacuum.name
+                    data[CONF_DEVICE_ID] = vacuum.device_id
+                    data[CONF_MODEL] = vacuum.model
+                    data[CONF_MAC] = format_mac(mac)
+                    data[CONF_NAME] = vacuum.name
                     data[CONF_USERNAME] = self._username
                     data[CONF_PASSWORD] = self._password
-                    data[CONF_SERVER] = self._cloud_vacuum.server
+                    data[CONF_SERVER] = vacuum.server
                     data[CONF_USED_MAP_API] = used_map_api
                     result_entry = self.async_update_reload_and_abort(
                         existing_entry,
@@ -182,17 +186,17 @@ class VacuumSteps(FlowBase):
                     )
                 else:
                     result_entry = self.async_create_entry(
-                        title=self._cloud_vacuum.name,
+                        title=vacuum.name,
                         data={
                             CONF_HOST: host,
                             CONF_TOKEN: token,
-                            CONF_DEVICE_ID: self._cloud_vacuum.device_id,
-                            CONF_MODEL: self._cloud_vacuum.model,
-                            CONF_MAC: format_mac(self._cloud_vacuum.mac),
-                            CONF_NAME: self._cloud_vacuum.name,
+                            CONF_DEVICE_ID: vacuum.device_id,
+                            CONF_MODEL: vacuum.model,
+                            CONF_MAC: format_mac(mac),
+                            CONF_NAME: vacuum.name,
                             CONF_USERNAME: self._username,
                             CONF_PASSWORD: self._password,
-                            CONF_SERVER: self._cloud_vacuum.server,
+                            CONF_SERVER: vacuum.server,
                             CONF_USED_MAP_API: used_map_api,
                         },
                         options=default_options(),
@@ -200,13 +204,13 @@ class VacuumSteps(FlowBase):
                 if not errors:
                     return result_entry
 
-        detected_api = VacuumApi.detect(self._cloud_vacuum.model)
+        detected_api = VacuumApi.detect(vacuum.model)
         api_options: list[SelectOptionDict] = [
             SelectOptionDict(value=v, label=v.title() + (" *" if v == detected_api else "")) for v in VacuumApi
         ]
         confirm_data_schema = vol.Schema({
-            vol.Required(CONF_HOST, default=self._cloud_vacuum.local_ip): str,
-            vol.Required(CONF_TOKEN, default=self._cloud_vacuum.token): str,
+            vol.Required(CONF_HOST, default=vacuum.local_ip): str,
+            vol.Required(CONF_TOKEN, default=vacuum.token): str,
             vol.Required(CONF_USED_MAP_API, default=detected_api): SelectSelector(
                 SelectSelectorConfig(
                     options=api_options,

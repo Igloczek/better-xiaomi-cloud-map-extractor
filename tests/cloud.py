@@ -14,8 +14,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
     XiaomiCloudMapExtractorConnectorConfiguration,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
-    XiaomiCloudConnectorConfig,
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import (
+    XiaomiCloudClientConfig,
 )
 
 from .const import VACUUM_DEVICE
@@ -49,7 +49,7 @@ def map_configuration() -> XiaomiCloudMapExtractorConnectorConfiguration:
 
 
 def stored_session(*, expires_in: datetime.timedelta, pass_token: str | None = PASS_TOKEN):
-    return XiaomiCloudConnectorConfig(
+    return XiaomiCloudClientConfig(
         username="user@example.com",
         password="made-up-password",
         server="de",
@@ -124,17 +124,17 @@ def vacuum_cloud() -> FakeXiaomiCloud:
 
 class SessionSaver:
     def __init__(self) -> None:
-        self.saved: list[XiaomiCloudConnectorConfig] = []
+        self.saved: list[XiaomiCloudClientConfig] = []
 
-    async def __call__(self, config: XiaomiCloudConnectorConfig) -> None:
+    async def __call__(self, config: XiaomiCloudClientConfig) -> None:
         self.saved.append(config)
 
 
-def make_connector(cloud: FakeXiaomiCloud, session: XiaomiCloudConnectorConfig | None, saver: SessionSaver):
+def make_connector(cloud: FakeXiaomiCloud, session: XiaomiCloudClientConfig | None, saver: SessionSaver):
     return XiaomiCloudMapExtractorConnector(cloud.session_creator, map_configuration(), session, saver)
 
 
-def stored_config(**overrides) -> XiaomiCloudConnectorConfig:
+def stored_config(**overrides) -> XiaomiCloudClientConfig:
     values = dict(
         username="user@example.com",
         password="made-up-password",
@@ -148,7 +148,7 @@ def stored_config(**overrides) -> XiaomiCloudConnectorConfig:
         pass_token=PASS_TOKEN,
     )
     values.update(overrides)
-    return XiaomiCloudConnectorConfig(**values)
+    return XiaomiCloudClientConfig(**values)
 
 
 def other_regions_empty(cloud) -> None:

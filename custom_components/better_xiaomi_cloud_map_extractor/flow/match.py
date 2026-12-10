@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from homeassistant.helpers.device_registry import format_mac
 
-from ..connector.xiaomi_cloud.connector import XiaomiCloudDeviceInfo
+from ..connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo
 
 
 def same_value(value: object) -> object:

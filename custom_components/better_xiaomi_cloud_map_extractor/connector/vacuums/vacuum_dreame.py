@@ -16,7 +16,7 @@ from vacuum_map_parser_base.map_data import MapData
 from vacuum_map_parser_dreame.map_data_parser import DreameMapDataParser
 from .base.model import VacuumConfig, VacuumApi
 from .base.cloud_run_state import DREAME_RUN_STATES, CloudRunState
-from .base.vacuum_v2 import BaseXiaomiCloudVacuumV2
+from .base.interim_file import BaseInterimFileVacuum
 from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import EncryptedMapUnsupportedException, FailedMapParseException
 
@@ -91,7 +91,7 @@ def _looks_encrypted(raw_map: bytes) -> bool:
     return len(decoded) >= _AES_BLOCK and len(decoded) % _AES_BLOCK == 0 and decoded[0] != _ZLIB_CMF
 
 
-class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
+class DreameCloudVacuum(BaseInterimFileVacuum):
     _dreame_map_data_parser: DreameMapDataParser
     _robot_stamp: int
     _enc_key: str | None
@@ -99,7 +99,7 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
         super().__init__(vacuum_config)
         self._run_state = CloudRunState(
-            self._connector, self._server, self._device_id, DREAME_RUN_STATES.get(self.model), self._health)
+            self._client, self._server, self._device_id, DREAME_RUN_STATES.get(self.model), self._health)
         self._dreame_map_data_parser = DreameMapDataParser(
             vacuum_config.palette,
             vacuum_config.sizes,
@@ -179,7 +179,7 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
             else:
                 parameters = [{'piid': 2, 'value': '{"req_type":1,"frame_type":"I"}'}]
 
-            response = await self._connector.get_other_info(self._device_id, "action", parameters={
+            response = await self._client.call_device_rpc(self._device_id, "action", parameters={
                 "did": self._device_id,
                 "siid": 6,
                 "aiid": 1,
@@ -235,7 +235,7 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
             return await super().get_map_name()
 
     async def _saved_map_name_from_history(self: Self) -> str | None:
-        url = self._connector.get_api_url(self._server) + "/user/get_user_device_data"
+        url = self._client.get_api_url(self._server) + "/user/get_user_device_data"
         params = {
             "data": json.dumps({
                 "did": self._device_id,
@@ -246,7 +246,7 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
                 "limit": _OBJECT_NAME_HISTORY_LIMIT,
             }, separators=(",", ":"))
         }
-        response = await self._connector.execute_api_call_encrypted(url, params)
+        response = await self._client.execute_api_call_encrypted(url, params)
         saved_map = saved_map_from_history(response)
         if saved_map is None:
             self._record_health("map_name", "failed", "no_saved_map_in_history", {"mode": "history_23_3"})

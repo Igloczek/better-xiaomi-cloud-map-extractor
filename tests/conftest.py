@@ -1,7 +1,7 @@
 """Shared fixtures.
 
 The Xiaomi cloud and the vacuum are never contacted: the config flow talks to a mocked
-`XiaomiCloudConnector`, and setup uses a mocked `XiaomiCloudMapExtractorConnector`.
+`XiaomiCloudClient`, and setup uses a mocked `XiaomiCloudMapExtractorConnector`.
 """
 
 from __future__ import annotations
@@ -134,7 +134,7 @@ def strict_fake_cloud() -> Generator[None]:
 def cloud_connector() -> Generator[MagicMock]:
     """The cloud connector the config flow creates, logged in with one vacuum."""
     with patch(
-        "custom_components.better_xiaomi_cloud_map_extractor.flow.login.XiaomiCloudConnector",
+        "custom_components.better_xiaomi_cloud_map_extractor.flow.login.XiaomiCloudClient",
         autospec=True,
     ) as connector_class:
         connector = connector_class.return_value
@@ -149,7 +149,7 @@ def flow_cloud() -> Generator[FakeXiaomiCloud]:
     """The fake Xiaomi cloud the config flow logs in to: the password is accepted and the account's
     home in `de` lists the vacuum of `tests/const.py`; the other regions have no homes.
 
-    Unlike `cloud_connector`, the flow runs the real `XiaomiCloudConnector`, so what the cloud lists
+    Unlike `cloud_connector`, the flow runs the real `XiaomiCloudClient`, so what the cloud lists
     (an odd token, a device without a MAC) reaches the flow the way it does on an installation.
     """
     from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.const import AVAILABLE_SERVERS

@@ -290,7 +290,7 @@ async def test_failed_force_refresh_clears_connector_flag() -> None:
 
     connector = XiaomiCloudMapExtractorConnector(MagicMock(), MagicMock(), None)
     connector.set_auto_updating(False)
-    connector._vacuum_connector = MagicMock()
+    connector._vacuum = MagicMock()
     connector._map_cache = XiaomiCloudMapExtractorData(
         map_data=MagicMock(),
         status=XiaomiCloudMapExtractorConnectorStatus.OK,

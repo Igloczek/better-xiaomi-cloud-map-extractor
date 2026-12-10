@@ -19,7 +19,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
     XiaomiCloudMapExtractorData,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import DeviceNotFoundException
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.utils import generate_enc_params
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, PLATFORMS
 from custom_components.better_xiaomi_cloud_map_extractor.image import XiaomiCloudMapExtractorImageEntity
@@ -43,11 +43,11 @@ async def test_cloud_http_responses_are_always_released() -> None:
     cloud.pass_token_login()
     cloud.on("GET", "https://cdn.example.com/map/missing", lambda _: FakeResponse(status=404, body=b"missing"))
 
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
     assert await connector.login_with_credentials(USERNAME, PASSWORD)
     assert await connector.get_raw_map_data("https://cdn.example.com/map/missing") is None
 
-    stored = await XiaomiCloudConnector.from_config(stored_config(), cloud.session_creator)
+    stored = await XiaomiCloudClient.from_config(stored_config(), cloud.session_creator)
     assert await stored.renew_session()
 
     qr_cloud = FakeXiaomiCloud()
@@ -59,7 +59,7 @@ async def test_cloud_http_responses_are_always_released() -> None:
             status=302, headers={"Location": "https://account.xiaomi.com/pass/serviceLogin?_json=true&callback=ok"}
         ),
     )
-    qr_connector = XiaomiCloudConnector(qr_cloud.session_creator, server="de")
+    qr_connector = XiaomiCloudClient(qr_cloud.session_creator, server="de")
     await qr_connector.login_with_qr_get_code()
     await qr_connector.login_with_qr_wait_for_completion()
 

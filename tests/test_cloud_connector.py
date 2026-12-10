@@ -6,9 +6,9 @@ import datetime
 import json
 from unittest.mock import AsyncMock, MagicMock
 
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import (
     ApiReply,
-    XiaomiCloudConnector,
+    XiaomiCloudClient,
 )
 
 from .cloud import DEVICE_ID, VACUUM_LISTING, stored_session
@@ -20,7 +20,7 @@ SHARING_UID = 1987654321
 
 async def test_device_row_without_a_model_or_name_does_not_break_the_list() -> None:
     """Xiaomi lists every device of the account, not only vacuums; one odd row must not end discovery."""
-    connector = XiaomiCloudConnector(MagicMock())
+    connector = XiaomiCloudClient(MagicMock())
     connector._api.call = AsyncMock(return_value=ApiReply({"result": {"device_info": [
         {"did": "1", "name": "Plug"},
         {"did": "2", "model": "viomi.vacuum.v8"},
@@ -54,10 +54,10 @@ def _account_with_homes(
     return cloud
 
 
-async def _connector(cloud: FakeXiaomiCloud) -> XiaomiCloudConnector:
+async def _connector(cloud: FakeXiaomiCloud) -> XiaomiCloudClient:
     session = stored_session(expires_in=datetime.timedelta(days=20))
     cloud.valid_service_tokens.add(session.service_token)
-    return await XiaomiCloudConnector.from_config(session, cloud.session_creator)
+    return await XiaomiCloudClient.from_config(session, cloud.session_creator)
 
 
 async def test_vacuum_in_a_home_shared_by_another_account_is_found_under_its_owner() -> None:

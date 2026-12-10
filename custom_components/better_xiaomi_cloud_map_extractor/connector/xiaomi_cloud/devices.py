@@ -11,7 +11,7 @@ from .const import AVAILABLE_SERVERS
 from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import FailedConnectionException, SessionExpiredException, UnexpectedResponseError
 
-# One logger for the whole cloud connector, named as before the split, so logger settings keep applying.
+# One logger for the whole cloud client, named after its old module (`connector.py`), so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.connector")
 
 
@@ -66,7 +66,7 @@ class DeviceDiscovery:
             "data": '{"fg": true, "fetch_share": true, "fetch_share_dev": true, "limit": 300, "app_ver": 7}'
         }
 
-        homes = []
+        homes: list[XiaomiCloudHome] = []
         homes_response = (await self._api.call(url, params)).result
         if homes_response is None:
             return homes
@@ -135,10 +135,11 @@ class DeviceDiscovery:
             return_exceptions=True,
         )
         devices = [device for result in results if isinstance(result, list) for device in result]
-        failures = [result for result in results if isinstance(result, BaseException)]
-        for failure in failures:
+        failures: list[Exception] = []
+        for failure in (result for result in results if isinstance(result, BaseException)):
             if not isinstance(failure, Exception):
                 raise failure
+            failures.append(failure)
             _LOGGER.debug("Device list of a region failed: %s", type(failure).__name__)
         if devices or not failures:
             return devices

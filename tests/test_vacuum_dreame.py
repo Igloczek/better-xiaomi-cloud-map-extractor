@@ -33,8 +33,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuu
     DreameCloudVacuum,
     saved_map_from_history,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
-    XiaomiCloudConnector,
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import (
+    XiaomiCloudClient,
     XiaomiCloudDeviceInfo,
 )
 
@@ -63,8 +63,9 @@ def dreame(model: str, enc_key: str | None = None) -> DreameCloudVacuum:
         mac="aa:bb:cc:dd:ee:01", server="de", home_id=1, user_id=1,
     )
     config = VacuumConfig(
-        MagicMock(spec=XiaomiCloudConnector), device_info, "de", DEVICE_ID, "192.0.2.10", TOKEN, model,
-        ColorsPalette(), [], ImageConfig(), Sizes({}), [],
+        client=MagicMock(spec=XiaomiCloudClient), device_info=device_info, server="de", device_id=DEVICE_ID,
+        host="192.0.2.10", token=TOKEN, model=model,
+        palette=ColorsPalette(), drawables=[], image_config=ImageConfig(), sizes=Sizes({}), texts=[],
     )
     vacuum = DreameCloudVacuum(config)
     vacuum._enc_key = enc_key
@@ -139,15 +140,15 @@ async def test_md1808_map_name_and_key_come_from_the_newest_saved_map() -> None:
     """The md1808 answers no map request with its object name: the newest saved map (slot 1, an I-frame)
     and its key come from the cloud's history of property 23/3, newest first. Slot 0 holds P-frames."""
     vacuum = dreame(MD1808)
-    vacuum._connector.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
-    vacuum._connector.execute_api_call_encrypted = AsyncMock(return_value=object_name_history(
+    vacuum._client.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
+    vacuum._client.execute_api_call_encrypted = AsyncMock(return_value=object_name_history(
         ("0", "made-up-p-frame-key"), ("1", MAP_KEY), ("1", "made-up-older-key"),
     ))
 
     assert await vacuum.get_map_name() == "1"
     assert vacuum._enc_key == MAP_KEY
 
-    url, params = vacuum._connector.execute_api_call_encrypted.call_args.args
+    url, params = vacuum._client.execute_api_call_encrypted.call_args.args
     assert url == "https://de.api.io.mi.com/app/user/get_user_device_data"
     request = json.loads(params["data"])
     assert {k: request[k] for k in ("did", "key", "type")} == {"did": DEVICE_ID, "key": "23.3", "type": "prop"}
@@ -200,12 +201,12 @@ def test_unreadable_map_is_a_parse_failure(raw: bytes) -> None:
 async def test_map_name_request_after_an_answer_without_a_time_stays_json() -> None:
     """The vacuum answers with no map and no time: the next request still sends valid JSON."""
     vacuum = dreame(ENCRYPTED_MODEL)
-    vacuum._connector.get_other_info = AsyncMock(return_value={"result": {"out": [{"value": ""}]}})
+    vacuum._client.call_device_rpc = AsyncMock(return_value={"result": {"out": [{"value": ""}]}})
 
     assert await vacuum.get_map_name() is None
     assert await vacuum.get_map_name() is None
 
-    sent = vacuum._connector.get_other_info.call_args.kwargs["parameters"]["in"][0]["value"]
+    sent = vacuum._client.call_device_rpc.call_args.kwargs["parameters"]["in"][0]["value"]
     json.loads(sent)
 
 
@@ -215,7 +216,7 @@ async def test_map_view_model_off_the_lan_logs_no_address(caplog: pytest.LogCapt
     vacuum = dreame("dreame.vacuum.p2008")
     vacuum._dreame_vacuum = MagicMock()
     vacuum._dreame_vacuum.call_action.side_effect = DeviceException("Unable to discover the device 192.0.2.10")
-    vacuum._connector.get_other_info = AsyncMock(return_value=None)
+    vacuum._client.call_device_rpc = AsyncMock(return_value=None)
 
     await vacuum.get_map_name()
 
@@ -230,7 +231,7 @@ async def test_map_name_answer_in_an_unexpected_shape_gives_no_map_name(value: s
 
     vacuum = dreame(ENCRYPTED_MODEL)
     vacuum._health = HealthRecorder()
-    vacuum._connector.get_other_info = AsyncMock(
+    vacuum._client.call_device_rpc = AsyncMock(
         return_value={"result": {"out": [{"value": ""}, {"value": value}]}}
     )
 

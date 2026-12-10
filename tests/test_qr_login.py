@@ -27,7 +27,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     FailedLoginException,
     QrLoginTimeoutException,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_USED_MAP_API, DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config, save_connector_config
 
@@ -132,7 +132,7 @@ async def test_qr_login_creates_entry_with_a_usable_session(
     assert session.service_token == "qr-service-token"
 
     # The stored session finds the vacuum again after a restart (#796: it lacked the cUserId).
-    restored = await XiaomiCloudConnector.from_config(session, cloud.session_creator)
+    restored = await XiaomiCloudClient.from_config(session, cloud.session_creator)
     assert [device.device_id for device in await restored.get_devices("de")] == [DEVICE_ID]
 
 
@@ -309,8 +309,8 @@ async def test_unavailable_qr_code_shows_an_error(
 # Connector level: what the long poll may answer.
 
 
-async def _connector_waiting(cloud: FakeXiaomiCloud) -> XiaomiCloudConnector:
-    connector = XiaomiCloudConnector(cloud.session_creator)
+async def _connector_waiting(cloud: FakeXiaomiCloud) -> XiaomiCloudClient:
+    connector = XiaomiCloudClient(cloud.session_creator)
     await connector.login_with_qr_get_code()
     return connector
 
@@ -368,7 +368,7 @@ async def test_malformed_login_link_redirect_keeps_the_link(hass: HomeAssistant,
 
 async def test_unexpected_error_getting_the_qr_code_shows_an_error(hass: HomeAssistant) -> None:
     """A bug while asking for the code ends on a form the user can retry from, never "Unknown error"."""
-    with patch.object(XiaomiCloudConnector, "login_with_qr_get_code", AsyncMock(side_effect=RuntimeError("bug"))):
+    with patch.object(XiaomiCloudClient, "login_with_qr_get_code", AsyncMock(side_effect=RuntimeError("bug"))):
         result = await _start_qr(hass)
 
     assert result["type"] is FlowResultType.FORM

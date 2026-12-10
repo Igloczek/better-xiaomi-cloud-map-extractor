@@ -49,7 +49,7 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         self._map_status: int | None = None
 
     async def get_map_url(self: Self, map_name: str) -> str | None:
-        url = self._connector.get_api_url(self._server) + "/home/getmapfileurl"
+        url = self._client.get_api_url(self._server) + "/home/getmapfileurl"
         params = {
             "data": '{"obj_name":"' + map_name + '"}'
         }

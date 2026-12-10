@@ -1,9 +1,10 @@
 from functools import reduce
+from collections.abc import Iterable
 from typing import Any
 from vacuum_map_parser_base.map_data import OutputObject
 
 
-def as_list_of_dict(o_list: list[OutputObject] | None) -> list[dict[str, Any]]:
+def as_list_of_dict(o_list: Iterable[OutputObject | Any] | None) -> list[Any]:
     if o_list is None:
         return []
     return [o.as_dict() if hasattr(o, "as_dict") else o for o in o_list]

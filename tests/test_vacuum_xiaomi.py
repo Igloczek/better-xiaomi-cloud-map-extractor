@@ -32,7 +32,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     FailedMapParseException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import ApiReply, FileDownload
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import ApiReply, FileDownload
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import (
     XiaomiCloudVacuum,
 )
@@ -74,7 +74,7 @@ def make_vacuum(model: str, raw_map: bytes) -> tuple[XiaomiCloudVacuum, MagicMoc
     connector.call_api = AsyncMock(return_value=ApiReply({"result": {"url": MAP_URL}}))
     connector.download_file = AsyncMock(return_value=FileDownload(raw_map))
     config = VacuumConfig(
-        connector=connector,
+        client=connector,
         device_info=make_device(model=model, device_id=DEVICE_ID, user_id=USER_ID),
         server="de",
         device_id=DEVICE_ID,

@@ -36,7 +36,7 @@ MODEL = "rockrobo.vacuum.v1"
 def _vacuum(health: HealthRecorder | None = None) -> RoborockCloudVacuum:
     return RoborockCloudVacuum(
         VacuumConfig(
-            connector=MagicMock(),
+            client=MagicMock(),
             device_info=make_device(model=MODEL),
             server="de",
             device_id="123456789",

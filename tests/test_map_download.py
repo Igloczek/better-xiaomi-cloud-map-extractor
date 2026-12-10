@@ -7,15 +7,15 @@ again), never an aiohttp error reaching the coordinator, and it never waits aioh
 from __future__ import annotations
 
 
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 
 from .fake_xiaomi import FakeResponse, FakeXiaomiCloud
 
 MAP_URL = "https://maps.example.invalid/map_0"
 
 
-async def _connector(cloud: FakeXiaomiCloud) -> XiaomiCloudConnector:
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+async def _connector(cloud: FakeXiaomiCloud) -> XiaomiCloudClient:
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
     await connector.create_session()
     return connector
 

@@ -15,6 +15,7 @@ are only taken from an original entry that cannot load them: disabled, or its in
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryDisabler
 from homeassistant.const import CONF_HOST, CONF_MAC
@@ -166,7 +167,7 @@ async def async_copy_original_session(hass: HomeAssistant, mac: str) -> None:
 
     The original file `.storage/xiaomi_cloud_map_extractor_<mac>` is left in place.
     """
-    original = Store(hass, STORAGE_VERSION, f"{ORIGINAL_DOMAIN}_{format_mac(mac)}")
+    original: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{ORIGINAL_DOMAIN}_{format_mac(mac)}")
     if (data := await original.async_load()) is None:
         return
     await session_store(hass, mac).async_save(data)

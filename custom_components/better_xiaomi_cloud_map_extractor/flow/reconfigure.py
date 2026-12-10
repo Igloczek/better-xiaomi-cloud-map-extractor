@@ -71,6 +71,7 @@ class ReconfigureSteps(FlowBase):
             self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """The Roborock didn't answer at the new address: save anyway or change the values."""
+        assert self._reconfigure_values is not None  # set by the reconfigure form
         return self.async_show_menu(
             step_id="reconfigure_unreachable",
             menu_options=["reconfigure_save", "reconfigure"],
@@ -85,6 +86,7 @@ class ReconfigureSteps(FlowBase):
 
     def _save_reconfigure(self) -> ConfigFlowResult:
         entry = self._get_reconfigure_entry()
+        assert self._reconfigure_values is not None  # set by the reconfigure form
         # Failures counted with the old values say nothing about the new ones: count again from zero.
         async_clear_entry_state(self.hass, entry.entry_id)
         for key in (*LAN_FAILURES, WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE):

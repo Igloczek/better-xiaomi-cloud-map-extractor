@@ -35,7 +35,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.update_policy
     UpdateDecision,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import FailedMapDownloadException
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 
 SECOND = timedelta(seconds=1)
 
@@ -277,15 +277,15 @@ async def test_autumn_clock_change_does_not_stretch_the_retry(monkeypatch: pytes
     monkeypatch.setattr(connector_module.dt_util, "utcnow", lambda: _AutumnWallClock.now().replace(tzinfo=UTC))
     extractor = XiaomiCloudMapExtractorConnector(MagicMock(), MagicMock(model="roborock.vacuum.s5"), None)
     extractor._policy = MapUpdatePolicy(clock)
-    extractor._cloud.cloud_connector = MagicMock(spec=XiaomiCloudConnector)
-    extractor._cloud.cloud_connector.has_service_token.return_value = True
-    extractor._cloud.cloud_connector.is_session_expiring.return_value = False
+    extractor._cloud.client = MagicMock(spec=XiaomiCloudClient)
+    extractor._cloud.client.has_service_token.return_value = True
+    extractor._cloud.client.is_session_expiring.return_value = False
     vacuum = MagicMock()
     vacuum.get_map = AsyncMock(side_effect=FailedMapDownloadException())
     vacuum.should_update_map = AsyncMock(return_value=False)  # docked
     vacuum.map_signal = AsyncMock(return_value=3)  # the same map all along
     vacuum.lan_reachable = True
-    extractor._vacuum_connector = vacuum
+    extractor._vacuum = vacuum
     extractor._map_cache.map_data = MagicMock(name="map shown")
 
     await extractor.get_data()  # 02:59:30 CEST: the download fails, the map stays shown
