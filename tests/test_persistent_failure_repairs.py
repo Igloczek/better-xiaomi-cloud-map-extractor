@@ -562,6 +562,27 @@ async def test_fix_with_a_session_that_cannot_be_renewed_starts_reauth(
     assert _reauth_flows(hass)
 
 
+async def test_fix_after_a_background_login_that_needs_the_user_starts_reauth_without_asking_xiaomi(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    """A captcha or verification is only the user's to resolve: the fix doesn't ask Xiaomi again."""
+    entry = await _entry(hass, cloud, map_connector)
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+    stored = await restore_connector_config(hass, MAC)
+    stored.needs_user = "captcha_required"
+    await save_connector_config(hass, MAC, stored)
+    cloud.requests.clear()
+
+    manager, result = await _fix(hass, "device_not_found")
+
+    assert result["step_id"] == "login_needed"
+    assert cloud.requests == []
+    await manager.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    assert _reauth_flows(hass)
+
+
 async def test_fix_with_xiaomi_unreachable_shows_an_error_and_retries(
     hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
 ) -> None:

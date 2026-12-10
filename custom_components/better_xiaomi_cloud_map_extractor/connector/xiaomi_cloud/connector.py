@@ -1,36 +1,44 @@
 """The Xiaomi cloud connector: one object for logging in, keeping the session and calling the API.
 
-Its parts live in their own modules:
+It is a facade over parts that share one `XiaomiCloudSession` (tokens, the stored config, and the one
+request helper every call to Xiaomi goes through), each in its own module:
 
-- `session`: tokens, the stored config, and the login attempt that keeps a working session on failure
+- `session`: tokens, the stored config, requests, and the login attempt that keeps a working session on failure
 - `login_credentials` and `login_two_factor`: password login, captcha, identity verification
 - `login_qr`: QR code login
 - `renewal`: new serviceToken from the passToken
 - `devices`: homes and devices per region
-- `api`: encrypted API calls and the map download
+- `api`: encrypted API calls and file downloads
 """
 from __future__ import annotations
+import json
 from collections.abc import Callable
-from typing import Self
+from typing import Any, Self
 
 from aiohttp import ClientSession
 
+from .api import ApiReply, EncryptedApi, FileDownload
 from .devices import DeviceDiscovery, XiaomiCloudDeviceInfo, XiaomiCloudHome, pick_listing
 from .login_credentials import CredentialsLogin
 from .login_qr import QrLogin
+from .login_two_factor import TwoFactorLogin
 from .network import NETWORK_ERRORS
 from .renewal import SessionRenewal
 from .session import (
     DEFAULT_SESSION_LIFETIME,
     SESSION_RENEWAL_MARGIN,
     XiaomiCloudConnectorConfig,
+    XiaomiCloudSession,
     XiaomiCloudSessionData,
 )
+from ..utils.exceptions import TwoFactorAuthRequiredException
 
 __all__ = [
     "DEFAULT_SESSION_LIFETIME",
     "NETWORK_ERRORS",
     "SESSION_RENEWAL_MARGIN",
+    "ApiReply",
+    "FileDownload",
     "XiaomiCloudConnector",
     "XiaomiCloudConnectorConfig",
     "XiaomiCloudDeviceInfo",
@@ -40,41 +48,136 @@ __all__ = [
 ]
 
 
-# noinspection PyBroadException
-class XiaomiCloudConnector(CredentialsLogin, QrLogin, SessionRenewal, DeviceDiscovery):
+class XiaomiCloudConnector:
     """Everything the integration does with the Xiaomi cloud; stored and restored with `to_config`/`from_config`."""
 
+    def __init__(self: Self, session_creator: Callable[[], ClientSession], server: str | None = None) -> None:
+        self._session = XiaomiCloudSession(session_creator, server)
+        self._renewal = SessionRenewal(self._session)
+        self._two_factor = TwoFactorLogin(self._session, self._renewal)
+        self._credentials = CredentialsLogin(self._session, self._two_factor)
+        self._qr = QrLogin(self._session)
+        self._api = EncryptedApi(self._session)
+        self._devices = DeviceDiscovery(self._api)
+
+    # --- The session ----------------------------------------------------------------------------
+
+    @property
+    def server(self: Self) -> str | None:
+        return self._session.server
+
+    @server.setter
+    def server(self: Self, server: str | None) -> None:
+        self._session.server = server
+
+    @property
+    def device_id(self: Self) -> str:
+        return self._session.device_id
+
+    async def create_session(self: Self) -> None:
+        await self._session.create_session()
+
+    def has_service_token(self: Self) -> bool:
+        return self._session.has_service_token()
+
+    def is_session_expiring(self: Self) -> bool:
+        return self._session.is_session_expiring()
+
+    def has_pass_token(self: Self) -> bool:
+        return self._session.current_pass_token() is not None
+
+    def current_pass_token(self: Self) -> str | None:
+        return self._session.current_pass_token()
+
+    async def renew_session(self: Self) -> bool:
+        return await self._renewal.renew()
+
+    # --- Logging in -----------------------------------------------------------------------------
+
+    async def login_with_credentials(
+            self: Self, username: str, password: str, *, send_verification_code: bool = True
+    ) -> str | None:
+        return await self._credentials.login(username, password, send_verification_code=send_verification_code)
+
+    async def continue_login_with_captcha(self: Self, captcha_code: str) -> str | None:
+        return await self._credentials.continue_with_captcha(captcha_code)
+
+    async def continue_login_with_two_factor(self: Self, code: str, exception: TwoFactorAuthRequiredException) -> bool:
+        return await self._two_factor.continue_login(code, exception)
+
+    async def login_with_qr_get_code(self: Self) -> tuple[bytes, str]:
+        return await self._qr.get_code()
+
+    async def login_with_qr_wait_for_completion(self: Self) -> None:
+        await self._qr.wait_for_completion()
+
+    # --- Devices and the API --------------------------------------------------------------------
+
+    async def get_devices(self: Self, server: str | None = None) -> list[XiaomiCloudDeviceInfo]:
+        return await self._devices.devices(server)
+
+    async def get_device_details(self: Self, device_id: str, server: str | None = None) -> XiaomiCloudDeviceInfo | None:
+        return await self._devices.device_details(device_id, server)
+
+    def get_api_url(self: Self, server: str | None = None) -> str:
+        return self._api.api_url(server)
+
+    async def call_api(self: Self, url: str, params: dict[str, str]) -> ApiReply:
+        """An encrypted API call: its result, or the error code Xiaomi answered with."""
+        return await self._api.call(url, params)
+
+    async def execute_api_call_encrypted(self: Self, url: str, params: dict[str, str]) -> Any:
+        """The result of an encrypted API call, None when Xiaomi answered with an error."""
+        return (await self._api.call(url, params)).result
+
+    async def get_other_info(self: Self, device_id: str, method: str, parameters: dict) -> Any:
+        url = self.get_api_url() + "/v2/home/rpc/" + device_id
+        params = {
+            "data": json.dumps({"method": method, "params": parameters}, separators=(",", ":"))
+        }
+        return await self.execute_api_call_encrypted(url, params)
+
+    async def download_file(self: Self, url: str | None) -> FileDownload:
+        """A file from an address the cloud handed out, or why the download failed."""
+        return await self._api.download_file(url)
+
+    async def get_raw_map_data(self: Self, map_url: str | None) -> bytes | None:
+        return (await self._api.download_file(map_url)).data
+
+    # --- Storing the session --------------------------------------------------------------------
+
     def to_config(self: Self) -> XiaomiCloudConnectorConfig:
+        session = self._session
         return XiaomiCloudConnectorConfig(
-            self._username,
-            self._password,
-            self.server,
-            self._session_data.userId,
-            self._session_data.cUserId,
-            self._session_data.serviceToken,
-            self._session_data.expiration,
-            self._session_data.ssecurity,
-            self.device_id,
-            self._pass_token_from_cookies() or self.pass_token,
+            session.username,
+            session.password,
+            session.server,
+            session.data.userId,
+            session.data.cUserId,
+            session.data.serviceToken,
+            session.data.expiration,
+            session.data.ssecurity,
+            session.device_id,
+            session.current_pass_token(),
         )
 
     @staticmethod
     async def from_config(config: XiaomiCloudConnectorConfig, session_creator: Callable[[], ClientSession]):
-        connector = XiaomiCloudConnector(session_creator,
-                                         server=config.server)
-        connector._username = config.username
-        connector._password = config.password
-        connector.device_id = config.device_id
-        connector.pass_token = config.pass_token
+        connector = XiaomiCloudConnector(session_creator, server=config.server)
+        session = connector._session
+        session.username = config.username
+        session.password = config.password
+        session.device_id = config.device_id
+        session.pass_token = config.pass_token
 
-        await connector.create_session()
+        await session.create_session()
 
-        connector._session_data.userId = config.user_id
-        connector._session_data.cUserId = config.c_user_id
-        connector._session_data.serviceToken = config.service_token
-        connector._session_data.ssecurity = config.ssecurity
-        connector._session_data.expiration = config.expiration
+        session.data.userId = config.user_id
+        session.data.cUserId = config.c_user_id
+        session.data.serviceToken = config.service_token
+        session.data.ssecurity = config.ssecurity
+        session.data.expiration = config.expiration
 
-        connector._session_data.apply_from_parameters()
+        session.data.apply_from_parameters()
 
         return connector

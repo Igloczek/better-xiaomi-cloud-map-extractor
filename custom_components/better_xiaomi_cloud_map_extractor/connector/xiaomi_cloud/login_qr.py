@@ -9,9 +9,8 @@ from aiohttp import ClientTimeout
 from aiohttp.typedefs import StrOrURL
 from yarl import URL
 
-from .network import NETWORK_ERRORS, _is_outage, _unavailable
+from .network import _is_outage, _unavailable
 from .session import XiaomiCloudSession
-from .utils import to_json
 from ..utils.exceptions import FailedLoginException, FailedConnectionException, QrLoginTimeoutException
 
 # One logger for the whole cloud connector, named as before the split, so logger settings keep applying.
@@ -26,30 +25,26 @@ QR_REQUEST_TIMEOUT = ClientTimeout(total=15)
 
 
 
-class QrLogin(XiaomiCloudSession):
-    """Gets a QR code (`login_with_qr_get_code`), then waits for its approval."""
+class QrLogin:
+    """Gets a QR code (`get_code`), then waits for its approval (`wait_for_completion`)."""
+
+    def __init__(self: Self, session: XiaomiCloudSession) -> None:
+        self._session = session
+        self._long_polling_url: str | None = None
+        self._qr_deadline = 0.0
 
     async def _qr_get_json(self: Self, url: StrOrURL, step: str) -> dict[str, Any]:
         """A QR login request: an outage or an answer that is not Xiaomi's JSON is a connection problem."""
-        try:
-            response = await self._session_data.get(url, timeout=QR_REQUEST_TIMEOUT)
-            response_text = await response.text()
-        except NETWORK_ERRORS as e:
-            raise FailedConnectionException(e)
-        try:
-            response_json = None if _is_outage(response.status) else to_json(response_text)
-        except ValueError:
-            response_json = None
-        if response_json is None:
-            _LOGGER.debug("Xiaomi cloud qr login - %s: Xiaomi unavailable (status %s)", step, response.status)
-            raise _unavailable(response.status)
-        if response.status != 200 or not isinstance(response_json, dict):
+        response, response_json = await self._session.request_json(
+            "GET", url, f"Xiaomi cloud qr login - {step}", timeout=QR_REQUEST_TIMEOUT
+        )
+        if response.status != 200:
             _LOGGER.debug("Xiaomi cloud qr login - %s failed (status %s)", step, response.status)
             raise FailedLoginException(f"QR login: {step} failed")
         return response_json
 
-    async def login_with_qr_get_code(self: Self) -> tuple[bytes, str]:
-        await self.create_session()
+    async def get_code(self: Self) -> tuple[bytes, str]:
+        await self._session.create_session()
 
         json_resp = await self._qr_get_json(
             "https://account.xiaomi.com/pass/serviceLogin?sid=xiaomiio&_json=true", "step 1")
@@ -80,14 +75,10 @@ class QrLogin(XiaomiCloudSession):
             _LOGGER.debug("Xiaomi cloud qr login - QR code unavailable (code %s)", json_resp.get("code"))
             raise FailedLoginException("QR code unavailable")
 
-        try:
-            qr_response = await self._session_data.get(json_resp["qr"], timeout=QR_REQUEST_TIMEOUT)
-            qr_data = await qr_response.read()
-        except NETWORK_ERRORS as e:
-            raise FailedConnectionException(e)
+        qr_response, qr_data = await self._session.request(
+            "GET", json_resp["qr"], "Xiaomi cloud qr login - QR image", read="bytes", timeout=QR_REQUEST_TIMEOUT
+        )
         if qr_response.status != 200:
-            if _is_outage(qr_response.status):
-                raise _unavailable(qr_response.status)
             _LOGGER.debug("Xiaomi cloud qr login - QR image unavailable (status %s)", qr_response.status)
             raise FailedLoginException("QR code unavailable")
         self._long_polling_url = json_resp["lp"]
@@ -111,8 +102,11 @@ class QrLogin(XiaomiCloudSession):
         The callback and followup, which approve the waiting long poll, stay as they are.
         """
         try:
-            response = await self._session_data.get(login_url, allow_redirects=False, timeout=QR_REQUEST_TIMEOUT)
-        except NETWORK_ERRORS:
+            response, _ = await self._session.request(
+                "GET", login_url, "Xiaomi cloud qr login - login link", read=None, check_outage=False,
+                allow_redirects=False, timeout=QR_REQUEST_TIMEOUT,
+            )
+        except FailedConnectionException:
             _LOGGER.debug("Xiaomi cloud qr login - login link not resolved, using it as is")
             return login_url
         try:
@@ -131,7 +125,7 @@ class QrLogin(XiaomiCloudSession):
             return login_url
         return str(target.with_query({k: v for k, v in target.query.items() if k != "_json"}))
 
-    async def login_with_qr_wait_for_completion(self: Self) -> None:
+    async def wait_for_completion(self: Self) -> None:
         """Waits until the QR code is approved in the Xiaomi Home app, or until it expires.
 
         Xiaomi holds each long poll open; one that ends without an answer is asked again until the code
@@ -143,29 +137,23 @@ class QrLogin(XiaomiCloudSession):
         while True:
             remaining = self._qr_deadline - time.monotonic()
             try:
-                resp = await self._session_data.get(
+                resp, json_resp = await self._session.request_json(
+                    "GET",
                     self._long_polling_url,
+                    "Xiaomi cloud qr login - long poll",
                     timeout=ClientTimeout(total=max(min(remaining, QR_POLL_TIMEOUT), 1)),
                     headers={'Connection': 'keep-alive'},
                 )
-                response_text = await resp.text()
-            except TimeoutError:
+            except FailedConnectionException as err:
+                if not isinstance(err.base_exception, TimeoutError):
+                    raise
                 if time.monotonic() >= self._qr_deadline:
                     _LOGGER.debug("Xiaomi cloud qr login - QR code expired")
                     raise QrLoginTimeoutException()
                 _LOGGER.debug("Xiaomi cloud qr login - still waiting for the QR code to be scanned")
                 continue
-            except NETWORK_ERRORS as e:
-                raise FailedConnectionException(e)
             break
-        try:
-            json_resp = None if _is_outage(resp.status) else to_json(response_text)
-        except ValueError:
-            json_resp = None
-        if json_resp is None:
-            _LOGGER.debug("Xiaomi cloud qr login - long poll: Xiaomi unavailable (status %s)", resp.status)
-            raise _unavailable(resp.status)
-        if resp.status != 200 or not isinstance(json_resp, dict):
+        if resp.status != 200:
             _LOGGER.debug("Xiaomi cloud qr login - Long polling failed (status %s)", resp.status)
             raise FailedLoginException("Long polling failed, please try again")
 
@@ -176,12 +164,13 @@ class QrLogin(XiaomiCloudSession):
         if not all(json_resp.get(key) for key in ("location", "userId", "ssecurity")):
             _LOGGER.debug("Xiaomi cloud qr login - Long polling answer incomplete")
             raise FailedLoginException("Long polling answer incomplete")
-        expiration = self._expiration_from(resp)
+        session = self._session
+        expiration = session.expiration_from(resp)
 
-        try:
-            resp = await self._session_data.get(json_resp["location"], timeout=QR_REQUEST_TIMEOUT)
-        except NETWORK_ERRORS as e:
-            raise FailedConnectionException(e)
+        resp, _ = await session.request(
+            "GET", json_resp["location"], "Xiaomi cloud qr login - STS", read=None, check_outage=False,
+            timeout=QR_REQUEST_TIMEOUT,
+        )
         try:
             if _is_outage(resp.status):
                 raise _unavailable(resp.status)
@@ -193,11 +182,11 @@ class QrLogin(XiaomiCloudSession):
         finally:
             resp.release()
 
-        self._session_data.userId = str(json_resp["userId"])
-        self._session_data.cUserId = json_resp.get("cUserId") or self._cookie("cUserId")
-        self._session_data.ssecurity = json_resp["ssecurity"]
-        self.pass_token = json_resp.get("passToken") or self._pass_token_from_cookies()
-        self._session_data.serviceToken = token_value
-        self._session_data.expiration = expiration
+        session.data.userId = str(json_resp["userId"])
+        session.data.cUserId = json_resp.get("cUserId") or session.cookie("cUserId")
+        session.data.ssecurity = json_resp["ssecurity"]
+        session.pass_token = json_resp.get("passToken") or session.cookie("passToken")
+        session.data.serviceToken = token_value
+        session.data.expiration = expiration
         self._long_polling_url = None
         _LOGGER.debug("Xiaomi cloud qr login - logged in")

@@ -66,9 +66,6 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
 
 **Structure and Home Assistant hygiene**
 
-- **Cloud client composition.** One session object with a single request helper, with login,
-  renewal and API objects over it, instead of four mixins sharing state and the outage check copied
-  six times; a bare `except Exception` in `api.py` reads bugs as outages.
 - **One LAN helper for the vendors.** Token-refusal detection and the idle debounce are copied per
   vendor, and Ijai and Xiaomi report a refused token differently from Roborock.
 - **Types and naming.** Optional-in-practice fields typed as required, keyword arguments for the

@@ -54,16 +54,20 @@ def pick_listing(
     return candidates[0] if len(candidates) == 1 else None
 
 
-class DeviceDiscovery(EncryptedApi):
+class DeviceDiscovery:
+    """Lists the homes and devices of the account through the encrypted API."""
+
+    def __init__(self: Self, api: EncryptedApi) -> None:
+        self._api = api
 
     async def _get_homes(self: Self, server: str) -> list[XiaomiCloudHome]:
-        url = self.get_api_url(server) + "/v2/homeroom/gethome"
+        url = self._api.api_url(server) + "/v2/homeroom/gethome"
         params = {
             "data": '{"fg": true, "fetch_share": true, "fetch_share_dev": true, "limit": 300, "app_ver": 7}'
         }
 
         homes = []
-        homes_response = await self.execute_api_call_encrypted(url, params)
+        homes_response = (await self._api.call(url, params)).result
         if homes_response is None:
             return homes
         if homes_list := path_extractor(homes_response, "result.homelist"):
@@ -75,7 +79,7 @@ class DeviceDiscovery(EncryptedApi):
     async def _get_devices_from_home(
         self: Self, server: str, home_id: int, owner_id: int
     ) -> list[XiaomiCloudDeviceInfo]:
-        url = self.get_api_url(server) + "/v2/home/home_device_list"
+        url = self._api.api_url(server) + "/v2/home/home_device_list"
         params = {
             "data": json.dumps(
                 {
@@ -87,7 +91,7 @@ class DeviceDiscovery(EncryptedApi):
                 }
             )
         }
-        if (response := await self.execute_api_call_encrypted(url, params)) is None:
+        if (response := (await self._api.call(url, params)).result) is None:
             return []
 
         result = response.get("result") if isinstance(response, dict) else None
@@ -116,7 +120,7 @@ class DeviceDiscovery(EncryptedApi):
             if isinstance(device, dict) and device.get("did")
         ]
 
-    async def get_devices(self: Self, server: str | None = None) -> list[XiaomiCloudDeviceInfo]:
+    async def devices(self: Self, server: str | None = None) -> list[XiaomiCloudDeviceInfo]:
         """The account's devices on one server, or on every server when none is given.
 
         Errors always reach the caller for a single server (map updates): a timeout or an expired
@@ -150,6 +154,6 @@ class DeviceDiscovery(EncryptedApi):
         device_lists = await asyncio.gather(*device_coro_list)
         return [device for device_list in device_lists for device in device_list]
 
-    async def get_device_details(self: Self, device_id: str, server: str | None = None) -> XiaomiCloudDeviceInfo | None:
+    async def device_details(self: Self, device_id: str, server: str | None = None) -> XiaomiCloudDeviceInfo | None:
         """The vacuum's listing in `server`, or across every region when none is given (see `pick_listing`)."""
-        return pick_listing([d for d in await self.get_devices(server) if d.device_id == device_id], server)
+        return pick_listing([d for d in await self.devices(server) if d.device_id == device_id], server)

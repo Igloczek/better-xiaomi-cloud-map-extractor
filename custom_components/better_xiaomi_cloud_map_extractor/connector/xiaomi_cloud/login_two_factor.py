@@ -13,10 +13,10 @@ from aiohttp.typedefs import StrOrURL
 from homeassistant.util import dt as dt_util
 from yarl import URL
 
-from .network import NETWORK_ERRORS, _is_outage, _unavailable
+from .renewal import SessionRenewal
 from .session import DEFAULT_SESSION_LIFETIME, XiaomiCloudSession
+from .utils import passport_json
 from ..utils.exceptions import (
-    FailedConnectionException,
     InvalidTwoFactorCodeException,
     TwoFactorAuthRequiredException,
     VerificationIncompleteException,
@@ -32,48 +32,26 @@ FLAG_EMAIL = 8
 # Redirects between an accepted verification code and STS (result/check, Auth2/end, STS, a tips page).
 MAX_LOGIN_HOPS = 10
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
-PASSPORT_PREFIX = "&&&START&&&"
 
 
-def _passport_json(text: str) -> dict[str, Any] | None:
-    """A Xiaomi passport answer: JSON behind `&&&START&&&`, which `response.json()` can't read."""
-    if text.startswith(PASSPORT_PREFIX):
-        text = text[len(PASSPORT_PREFIX):]
-    try:
-        result = json.loads(text)
-    except ValueError:
-        return None
-    return result if isinstance(result, dict) else None
-
-
-class TwoFactorLogin(XiaomiCloudSession):
+class TwoFactorLogin:
     """Sends the verification code (email or SMS) and finishes the login with it."""
 
+    def __init__(self: Self, session: XiaomiCloudSession, renewal: SessionRenewal) -> None:
+        self._session = session
+        self._renewal = renewal
+
     async def _passport_get(self: Self, url: StrOrURL, step: str, **kwargs: Any) -> tuple[ClientResponse, str]:
-        try:
-            response = await self._session_data.get(url, **kwargs)
-            text = await response.text()
-        except NETWORK_ERRORS as e:
-            raise FailedConnectionException(e)
-        _LOGGER.debug("Xiaomi cloud verification - %s status: %s", step, response.status)
-        if _is_outage(response.status):
-            raise _unavailable(response.status)
-        return response, text
+        return await self._session.request("GET", url, f"Xiaomi cloud verification - {step}", **kwargs)
 
     async def _passport_post(self: Self, url: StrOrURL, step: str, **kwargs: Any) -> dict[str, Any]:
-        try:
-            response = await self._session_data.post(url, **kwargs)
-            text = await response.text()
-        except NETWORK_ERRORS as e:
-            raise FailedConnectionException(e)
-        if _is_outage(response.status) or (response_json := _passport_json(text)) is None:
-            _LOGGER.debug("Xiaomi cloud verification - %s: Xiaomi unavailable (status %s)", step, response.status)
-            raise _unavailable(response.status)
-        _LOGGER.debug("Xiaomi cloud verification - %s status: %s code: %s", step, response.status,
-                      response_json.get("code"))
+        _, response_json = await self._session.request_json(
+            "POST", url, f"Xiaomi cloud verification - {step}", **kwargs
+        )
+        _LOGGER.debug("Xiaomi cloud verification - %s code: %s", step, response_json.get("code"))
         return response_json
 
-    async def _raise_two_factor_exception(self, notification_url: str) -> None:
+    async def raise_two_factor_exception(self: Self, notification_url: str) -> None:
         """Asks Xiaomi to send the verification code and raises TwoFactorAuthRequiredException.
 
         identity/list names the method (email or phone) and sets the identity session cookie that
@@ -82,7 +60,7 @@ class TwoFactorLogin(XiaomiCloudSession):
         then verifies through the link instead of waiting for a code that never comes.
         """
         context = parse_qs(urlparse(notification_url).query).get("context", [""])[0]
-        if not self._send_verification_code:
+        if not self._session.send_verification_code:
             # A background login: the user verifies through the link or logs in again from reauth.
             raise TwoFactorAuthRequiredException(url=notification_url, context=context,
                                                  code_sent=False)
@@ -92,7 +70,7 @@ class TwoFactorLogin(XiaomiCloudSession):
             "identity list",
             params={"sid": "xiaomiio", "context": context, "_locale": "en_US"},
         )
-        identity = _passport_json(text) or {}
+        identity = passport_json(text) or {}
         options = [o for o in (identity.get("options") or [identity.get("flag")]) if o in (FLAG_PHONE, FLAG_EMAIL)]
         flag = identity.get("flag") if identity.get("flag") in options else (options[0] if options else FLAG_EMAIL)
         channel = "Phone" if flag == FLAG_PHONE else "Email"
@@ -115,14 +93,14 @@ class TwoFactorLogin(XiaomiCloudSession):
             code_sent=sent.get("code") == 0,
         )
 
-    async def continue_login_with_two_factor(self, code: str, exception: TwoFactorAuthRequiredException) -> bool:
+    async def continue_login(self: Self, code: str, exception: TwoFactorAuthRequiredException) -> bool:
         """Checks the verification code and finishes the login.
 
         Raises InvalidTwoFactorCodeException when Xiaomi refuses the code, VerificationIncompleteException
         when it accepted the code but no session came out of it, FailedConnectionException when Xiaomi
         can't be reached.
         """
-        async with self._login_attempt(fresh=False):
+        async with self._session.login_attempt(fresh=False):
             await self._finish_two_factor(code, exception)
         return True
 
@@ -142,12 +120,13 @@ class TwoFactorLogin(XiaomiCloudSession):
         # The location's host and first hop vary (a regional account host, result/check or Auth2/end
         # directly, a tips page first); follow it wherever it goes until STS issues the serviceToken (#780).
         await self._follow_login_redirects(verified["location"])
-        self._session_data.expiration = self._expiration_from_cookies()
-        self.pass_token = self._pass_token_from_cookies() or self.pass_token
-        if not self._session_data.has_service_token():
+        session = self._session
+        session.data.expiration = self.expiration_from_cookies()
+        session.pass_token = session.cookie("passToken") or session.pass_token
+        if not session.data.has_service_token():
             # The redirects set the passToken, but not the whole session: serviceLogin completes it,
             # as hass-xiaomi-miot does after every verification.
-            if self._session_data.userId is None or not await self.renew_session():
+            if session.data.userId is None or not await self._renewal.renew():
                 raise VerificationIncompleteException()
         _LOGGER.debug("Xiaomi cloud verification - logged in")
 
@@ -162,11 +141,11 @@ class TwoFactorLogin(XiaomiCloudSession):
                 except (ValueError, AttributeError):
                     ssecurity = None
                 if ssecurity:
-                    self._session_data.ssecurity = ssecurity
+                    self._session.data.ssecurity = ssecurity
             self._update_ids_from_cookies()
             service_token = response.cookies.get("serviceToken")
             if service_token is not None and service_token.value:
-                self._session_data.serviceToken = service_token.value
+                self._session.data.serviceToken = service_token.value
                 return
             location = response.headers.get("Location") if response.status in REDIRECT_STATUSES else None
             if location is None and response.status == 200 and "Xiaomi Account - Tips" in text and not retried:
@@ -187,15 +166,15 @@ class TwoFactorLogin(XiaomiCloudSession):
         _LOGGER.debug("Xiaomi cloud verification - too many redirects")
 
     def _update_ids_from_cookies(self: Self) -> None:
-        if user_id := self._cookie("userId"):
-            self._session_data.userId = user_id
-        if c_user_id := self._cookie("cUserId"):
-            self._session_data.cUserId = c_user_id
+        if user_id := self._session.cookie("userId"):
+            self._session.data.userId = user_id
+        if c_user_id := self._session.cookie("cUserId"):
+            self._session.data.cUserId = c_user_id
 
-    def _expiration_from_cookies(self: Self) -> datetime.datetime:
+    def expiration_from_cookies(self: Self) -> datetime.datetime:
         """When the session ends, from the userId cookie's max-age or expires."""
         now = datetime.datetime.now()
-        for cookie in self._session_data.session.cookie_jar:
+        for cookie in self._session.data.session.cookie_jar:
             if cookie.key != "userId":
                 continue
             try:

@@ -23,7 +23,7 @@ from ...utils.exceptions import (
     MapNotUploadedException,
     redact_device_id,
 )
-from ...xiaomi_cloud.connector import XiaomiCloudConnector
+from ...xiaomi_cloud.connector import FileDownload, XiaomiCloudConnector
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -88,6 +88,10 @@ class BaseXiaomiCloudVacuum(ABC):
         self._last_map_data: MapData | None = None
         self._last_raw_map_data: bytes | None = None
         self._last_download_had_url: bool = True
+        # What the last download and the last map URL call of this vacuum returned when they failed,
+        # read by `_download_failure` and `_api_error_code` right after them (the update holds a lock).
+        self._last_download: FileDownload | None = None
+        self._last_api_code: int | None = None
 
     def _loggable(self: Self, text: Any) -> str:
         """`text` for a log line: users paste debug logs into public issues, so without the device id."""
@@ -124,17 +128,31 @@ class BaseXiaomiCloudVacuum(ABC):
             detail["error_type"] = error_type
         self._record_health("run_state", status, reason, detail)
 
+    async def _download(self: Self, url: str | None) -> bytes | None:
+        """Downloads a file the cloud handed out; why it failed is kept for `_download_failure`."""
+        download = await self._connector.download_file(url)
+        self._last_download = download
+        return download.data
+
+    async def _call_api(self: Self, url: str, params: dict[str, str]) -> Any:
+        """An encrypted API call; the error code Xiaomi answered with is kept for `_api_error_code`."""
+        reply = await self._connector.call_api(url, params)
+        self._last_api_code = reply.api_code
+        return reply.result
+
     def _download_failure(self: Self) -> tuple[str, dict[str, Any]]:
         """Why the last download returned nothing, read right after it (the update holds a lock)."""
-        dl_err = getattr(self._connector, "last_download_error", None)
-        http_status, err_type = dl_err if isinstance(dl_err, tuple) and len(dl_err) == 2 else (None, None)
-        return http_failure_reason(http_status, err_type)
+        download = self._last_download
+        return http_failure_reason(
+            download.http_status if download is not None else None,
+            download.error_type if download is not None else None,
+        )
 
     def _api_error_code(self: Self, api_response: Any) -> int | None:
-        """The error code of a failed cloud call: from its response, else the one the connector kept."""
+        """The error code of a failed cloud call: from its response, else the one the last call returned."""
         for code in (
             api_response.get("code") if isinstance(api_response, dict) else None,
-            (getattr(self._connector, "last_api_error", None) or {}).get("api_code"),
+            self._last_api_code,
         ):
             if isinstance(code, int) and not isinstance(code, bool):
                 return code
@@ -324,7 +342,7 @@ class BaseXiaomiCloudVacuum(ABC):
         map_url = await self.get_map_url(map_name)
         t1 = time.perf_counter()
         self._last_download_had_url = map_url is not None
-        raw = await self._connector.get_raw_map_data(map_url)
+        raw = await self._download(map_url)
         t2 = time.perf_counter()
         if self._active_timings is not None:
             self._active_timings.url_ms += (t1 - t0) * 1000

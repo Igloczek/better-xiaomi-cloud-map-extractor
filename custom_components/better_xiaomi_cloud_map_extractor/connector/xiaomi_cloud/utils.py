@@ -46,8 +46,18 @@ def generate_enc_params(url: str, method: str, signed_nonce: str, nonce: str, pa
     return encrypted
 
 
-def to_json(response_text: str) -> Any:
-    return json.loads(response_text.replace("&&&START&&&", ""))
+PASSPORT_PREFIX = "&&&START&&&"
+
+
+def passport_json(text: str) -> dict[str, Any] | None:
+    """A Xiaomi account answer: a JSON object, often behind `&&&START&&&`; None when it is anything else."""
+    if text.startswith(PASSPORT_PREFIX):
+        text = text[len(PASSPORT_PREFIX):]
+    try:
+        result = json.loads(text)
+    except ValueError:
+        return None
+    return result if isinstance(result, dict) else None
 
 
 def encrypt_rc4(password: str, payload: str) -> str:

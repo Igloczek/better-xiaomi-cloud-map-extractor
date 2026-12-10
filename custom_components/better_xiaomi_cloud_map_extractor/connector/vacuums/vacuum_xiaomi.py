@@ -406,7 +406,7 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
             t0 = time.perf_counter()
             url = await self.get_fallback_map_url(map_name, obj_name=path)
             t1 = time.perf_counter()
-            raw = await self._connector.get_raw_map_data(url) if url is not None else None
+            raw = await self._download(url) if url is not None else None
             t2 = time.perf_counter()
             if self._active_timings is not None:
                 self._active_timings.url_ms += (t1 - t0) * 1000
@@ -447,7 +447,7 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
                         "api_code": self._api_error_code(None),
                     },
                 )
-        raw = await self._connector.get_raw_map_data(map_url)
+        raw = await self._download(map_url)
         t2 = time.perf_counter()
         if self._active_timings is not None:
             self._active_timings.url_ms += (t1 - t0) * 1000

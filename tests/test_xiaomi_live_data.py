@@ -31,6 +31,7 @@ from vacuum_map_parser_base.config.size import Sizes
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import VacuumUnreachableException
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import ApiReply, FileDownload
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import (
     OFF_UPDATES,
     XiaomiCloudVacuum,
@@ -92,23 +93,23 @@ class Cloud:
         self.signs_missing_objects = False
         self.connector = MagicMock()
         self.connector.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
-        self.connector.execute_api_call_encrypted = AsyncMock(side_effect=self._file_url)
-        self.connector.get_raw_map_data = AsyncMock(side_effect=self._download)
+        self.connector.call_api = AsyncMock(side_effect=self._file_url)
+        self.connector.download_file = AsyncMock(side_effect=self._download)
         self.connector.get_other_info = AsyncMock(side_effect=self._rpc)
 
-    async def _file_url(self, _url: str, params: dict[str, str]) -> dict[str, Any]:
+    async def _file_url(self, _url: str, params: dict[str, str]) -> ApiReply:
         path = json.loads(params["data"])["obj_name"]
         if path.split("/")[-1] not in self.objects and not self.signs_missing_objects:
-            return {"code": 0, "result": {}}
-        return {"code": 0, "result": {"url": OBJECT_URL + path}}
+            return ApiReply({"code": 0, "result": {}})
+        return ApiReply({"code": 0, "result": {"url": OBJECT_URL + path}})
 
-    async def _download(self, url: str | None) -> bytes | None:
+    async def _download(self, url: str | None) -> FileDownload:
         if url is None:
-            return None
+            return FileDownload(None)
         uid, did, name = url.removeprefix(OBJECT_URL).split("/")
         if (uid, did) != (self.owner_uid, DEVICE_ID):
-            return None  # "404 Object Not Found"
-        return self.objects.get(name)
+            return FileDownload(None)  # "404 Object Not Found"
+        return FileDownload(self.objects.get(name))
 
     async def _rpc(self, did: str, method: str, parameters: list[dict[str, Any]]) -> dict[str, Any]:
         assert did == DEVICE_ID
@@ -118,7 +119,7 @@ class Cloud:
 
     def requested(self) -> list[str]:
         """The object paths whose download was tried."""
-        return [c.args[0].removeprefix(OBJECT_URL) for c in self.connector.get_raw_map_data.await_args_list if c.args[0]]
+        return [c.args[0].removeprefix(OBJECT_URL) for c in self.connector.download_file.await_args_list if c.args[0]]
 
     def downloaded(self) -> list[str]:
         return [path.split("/")[-1] for path in self.requested()]
