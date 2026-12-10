@@ -357,7 +357,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
                 continue
             if (owner_id, device_id, hex_key) != self._map_key_ids:
                 _LOGGER.debug("Map decrypted with the %s owner id, device id %s and the %s key",
-                              "home" if owner_id == str(self._user_id) else "logged-in", device_id,
+                              "home" if owner_id == str(self._user_id) else "logged-in", self._loggable(device_id),
                               "digest" if hex_key else "short")
                 self._map_key_ids = (owner_id, device_id, hex_key)
             try:

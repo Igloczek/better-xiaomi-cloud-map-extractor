@@ -245,6 +245,62 @@ def test_build_report_redacts_all_xiaomi_secrets_and_personal_data() -> None:
     assert "map image not collected; room names and map coordinates kept" in report["redactions"]
 
 
+# A made-up Roborock device id; a real `map_name` is the cloud object name with it inside (upstream #697).
+ROBOROCK_DID = "118000123"
+ROBOROCK_MAP_NAME = f"robomap%2F{ROBOROCK_DID}%2F4"
+
+
+def _roborock_raw() -> dict[str, Any]:
+    """What an installation before the device id was redacted hands the collector for a Roborock."""
+    raw = _sample_raw()
+    for reg in raw["entity_registry"]:
+        reg["unique_id"] = reg["unique_id"].replace("aabbccddeeff", ROBOROCK_DID)
+    raw["entity_registry"].append({
+        "entity_id": "sensor.kowalski_living_room_map_name",
+        "unique_id": f"{ROBOROCK_DID}_sensor_map_name",
+        "platform": "better_xiaomi_cloud_map_extractor",
+        "config_entry_id": "01JABCDEF1234567890ABCDEF1",
+        "device_id": "dev-secret-uuid-12345",
+        "translation_key": "map_name",
+    })
+    raw["states"].append({"entity_id": "sensor.kowalski_living_room_map_name", "state": ROBOROCK_MAP_NAME})
+    diagnostics = raw["diagnostics"]["01JABCDEF1234567890ABCDEF1"]
+    diagnostics["config_entry_data"]["data"]["used_map_api"] = "ROBOROCK"
+    diagnostics["device_data"]["map_data"] = {"map_name": ROBOROCK_MAP_NAME}
+    raw["system_log"][0]["message"].append(
+        f"Request URL: https://de.api.io.mi.com/app/v2/home/rpc/{ROBOROCK_DID}"
+    )
+    return raw
+
+
+def test_report_carries_no_xiaomi_device_id() -> None:
+    report = _complete_report(_roborock_raw())
+    dumped = json.dumps(report)
+
+    assert ROBOROCK_DID not in dumped
+    assert ROBOROCK_DID not in core.render_issue_body(report)
+    # Still says what kind of map name the vacuum reported, and that the RPC call failed.
+    map_name = report["states"]["sensor.map_name"]["state"]
+    assert map_name.startswith("robomap%2F") and map_name.endswith("%2F4")
+    assert "/v2/home/rpc/" in dumped
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"Map name {ROBOROCK_MAP_NAME}",
+        f"Map name roboroommap%2F{ROBOROCK_DID}%2F8",
+        f"https://de.api.io.mi.com/app/v2/home/rpc/{ROBOROCK_DID}",
+    ],
+)
+def test_device_id_is_redacted_without_the_entity_registry(text: str) -> None:
+    """A pasted log or a report without unique ids still loses the device id."""
+    raw = _sample_raw()
+    raw["system_log"][0]["message"] = [text]
+
+    assert ROBOROCK_DID not in json.dumps(_complete_report(raw))
+
+
 def test_render_and_review_complete_report() -> None:
     report = _complete_report()
     body = core.render_issue_body(report)

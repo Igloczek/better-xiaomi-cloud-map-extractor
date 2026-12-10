@@ -62,8 +62,6 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
   instead of `map_download_failing`.
 - **Reauth only logs in.** It also asks for host, token and format and checks the Roborock LAN, so
   an unreachable Roborock blocks re-login. Move those to a reconfigure flow.
-- **Device id in logs and reports.** `Request URL` debug lines print it, and Roborock's `map_name`
-  probably carries it into diagnostics and agent reports; confirm with a capture, then redact.
 
 **API refinements (*council*)**
 

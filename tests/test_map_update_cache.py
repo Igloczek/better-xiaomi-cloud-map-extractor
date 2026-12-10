@@ -40,7 +40,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuu
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
 
 from .dreame_map import MD1808_IV, build_frame, encrypted_map, object_name_history
-from .fake_miio import lan_vacuum
+from .fake_miio import ROBOROCK_NEXT_MAP_NAME, lan_vacuum
 from .fake_xiaomi import API, USER_ID, FakeResponse
 from .ijai_map import DEVICE_ID
 from .log_secrets import assert_no_secrets
@@ -122,7 +122,7 @@ async def test_unchanged_raw_map_skips_parse_and_render_but_still_downloads(
 
         # On Roborock, get_map_v1 returns a fresh map_name on every call even when map bytes are unchanged.
         if model == "roborock.vacuum.s5":
-            vacuum.home.lan.roborock_map_name = "map-name-2"
+            vacuum.home.lan.roborock_map_name = ROBOROCK_NEXT_MAP_NAME
 
         events = async_capture_events(hass, EVENT_STATE_CHANGED)
         caplog.clear()
@@ -134,7 +134,7 @@ async def test_unchanged_raw_map_skips_parse_and_render_but_still_downloads(
         assert render_calls == 1
         assert not [e for e in events if e.data.get("entity_id") == IMAGE]
         if model == "roborock.vacuum.s5":
-            assert vacuum.entry.runtime_data.coordinator.data.map_data.map_name == "map-name-2"
+            assert vacuum.entry.runtime_data.coordinator.data.map_data.map_name == ROBOROCK_NEXT_MAP_NAME
 
         timing_lines = [r.getMessage() for r in caplog.records if TIMING_RE.search(r.getMessage())]
         assert timing_lines

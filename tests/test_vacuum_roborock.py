@@ -27,7 +27,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuu
 )
 
 from .conftest import make_device
-from .fake_miio import FakeLanVacuum, lan_vacuum
+from .fake_miio import ROBOROCK_MAP_NAME, FakeLanVacuum, lan_vacuum
 
 MODEL = "rockrobo.vacuum.v1"
 
@@ -98,7 +98,7 @@ async def test_map_not_ready_yet_is_asked_again(backoff: AsyncMock) -> None:
     with lan_vacuum(lan):
         name = await _vacuum().get_map_name()
 
-    assert name == "map-name"
+    assert name == ROBOROCK_MAP_NAME
     assert _map_name_calls(lan) == 3
     assert backoff.await_count == 2
 

@@ -21,6 +21,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.loader import async_get_integration
 
 from .connector.health import HealthRecorder
+from .connector.utils.exceptions import redact_device_id
 from .connector.vacuums.base.model import VacuumApi
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .issues import DATA_FAILURES
@@ -61,6 +62,24 @@ _PARSER_PACKAGES: dict[VacuumApi, str] = {
     VacuumApi.XIAOMI: "vacuum-map-parser-xiaomi",
 }
 _PARSER_VERSION_CACHE: dict[str, str | None] = {}
+
+
+# Base64 map bytes and image: a chance match of the device id's digits must not corrupt them.
+_BINARY_KEYS = {"map_data_raw", "map_image"}
+
+
+def _without_device_id(value: Any, device_id: Any) -> Any:
+    """`value` with the Xiaomi device id taken out of every string, e.g. Roborock's map name
+    (`robomap%2F<did>%2F4`); the `device_id` key itself is already redacted."""
+    if isinstance(value, str):
+        return redact_device_id(value, device_id)
+    if isinstance(value, dict):
+        return {
+            key: item if key in _BINARY_KEYS else _without_device_id(item, device_id) for key, item in value.items()
+        }
+    if isinstance(value, list | tuple):
+        return [_without_device_id(item, device_id) for item in value]
+    return value
 
 
 def _read_package_version(package_name: str) -> str | None:
@@ -159,7 +178,7 @@ async def async_get_config_entry_diagnostics(
         "failure_counters": dict(hass.data.get(DATA_FAILURES, {}).get(entry.entry_id, {})),
     }
 
-    return {
+    return _without_device_id({
         "config_entry_data": async_redact_data(entry.as_dict(), TO_REDACT_ENTRY),
         "device_data": (
             async_redact_data(data.as_dict(), TO_REDACT_DEVICE)
@@ -167,4 +186,4 @@ async def async_get_config_entry_diagnostics(
             else None
         ),
         "health": async_redact_data(health, TO_REDACT_HEALTH),
-    }
+    }, entry.data.get(CONF_DEVICE_ID))

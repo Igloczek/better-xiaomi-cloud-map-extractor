@@ -14,7 +14,7 @@ from .const import SERVER_CN
 from .network import _unavailable
 from .session import XiaomiCloudSession
 from .utils import generate_nonce, generate_enc_params, decrypt_rc4
-from ..utils.exceptions import FailedConnectionException, SessionExpiredException
+from ..utils.exceptions import FailedConnectionException, SessionExpiredException, redact_urls
 
 # One logger for the whole cloud connector, named as before the split, so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.connector")
@@ -85,7 +85,7 @@ class EncryptedApi(XiaomiCloudSession):
         fields = generate_enc_params(url, "POST", signed_nonce, nonce, params, self._session_data.ssecurity)
 
         try:
-            _LOGGER.debug("Request URL: %s", url)
+            _LOGGER.debug("Request URL: %s", redact_urls(url))
             response = await self._session_data.post(url, headers=headers, cookies=cookies, params=fields)
             response_text = await response.text()
         except Exception as e:
