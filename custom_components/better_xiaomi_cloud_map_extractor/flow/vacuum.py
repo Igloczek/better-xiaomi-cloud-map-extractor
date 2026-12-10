@@ -264,8 +264,9 @@ class VacuumSteps(FlowBase):
             roborock_vacuum = RoborockVacuum(host, token)
             status = await self.hass.async_add_executor_job(roborock_vacuum.status)
             return status is not None
-        except Exception:
-            _LOGGER.exception("Could not validate Roborock vacuum")
+        except Exception as err:
+            # python-miio names the vacuum's address in its errors: log only the kind of failure.
+            _LOGGER.warning("Could not validate the Roborock vacuum (%s)", type(err).__name__)
             return False
 
     def _unique_id_for(self: Self, entry: XiaomiCloudMapExtractorConfigEntry, unique_id: str) -> str | None:

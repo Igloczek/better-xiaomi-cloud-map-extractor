@@ -37,6 +37,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     SessionExpiredException,
     TwoFactorAuthRequiredException,
     UnexpectedResponseError,
+    VacuumUnreachableException,
     VerificationIncompleteException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
@@ -302,6 +303,8 @@ COORDINATOR_ERRORS = {
     "raw timeout": (TimeoutError(), UpdateFailed, "cloud_unavailable"),
     "raw connection error": (ClientConnectionError(), UpdateFailed, "cloud_unavailable"),
     "vacuum unreachable (python-miio)": (DeviceException("timeout"), UpdateFailed, "vacuum_unreachable"),
+    "vacuum unreachable on the LAN and the cloud": (
+        VacuumUnreachableException("DeviceException"), UpdateFailed, "vacuum_unreachable"),
     "unexpected answer": (KeyError("result"), UpdateFailed, "unexpected_error"),
     "invalid device token": (InvalidDeviceTokenException(), UpdateFailed, "vacuum_token_refused"),
     "vacuum not in region": (DeviceNotFoundException(), UpdateFailed, "vacuum_not_in_region"),

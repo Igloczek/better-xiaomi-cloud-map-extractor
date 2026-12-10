@@ -163,7 +163,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
                 str(self._device_id), "get_properties",
                 parameters=[{"did": str(self._device_id), "siid": siid, "piid": piid}])
         except Exception as ex:
-            _LOGGER.debug("Failed to read the map saving switch: %r", ex)
+            _LOGGER.debug("Failed to read the map saving switch (%s)", type(ex).__name__)
             return False
         for item in path_extractor(response, "result") or []:
             if (
@@ -202,7 +202,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
                 {"data": json.dumps({"params": params})})
             return True
         except Exception as ex:  # the last uploaded map is still usable
-            _LOGGER.debug("Failed to request a real-time map upload: %r", ex)
+            _LOGGER.debug("Failed to request a real-time map upload (%s)", type(ex).__name__)
             return False
 
     async def get_raw_map_data(self, map_name: str | None) -> bytes | None:
@@ -365,7 +365,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
                 return self._parser_for(decoded_map).parse(decoded_map)
             except Exception as err:  # decrypted, but not a map the parser can read
                 self._record_health("map_parse", "failed", "parse_failed", {"error_type": type(err).__name__})
-                _LOGGER.debug("Failed to parse the %s map: %r", self.model, err)
+                _LOGGER.debug("Failed to parse the %s map (%s)", self.model, type(err).__name__)
                 raise FailedMapParseException() from err
 
         # Keep the last map instead of making the entities unavailable.
@@ -375,7 +375,11 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
             "decrypt_failed",
             {"error_type": type(last_error).__name__ if last_error is not None else None},
         )
-        _LOGGER.debug("Failed to decrypt the %s map with any known key: %r", self.model, last_error)
+        _LOGGER.debug(
+            "Failed to decrypt the %s map with any known key (%s)",
+            self.model,
+            type(last_error).__name__ if last_error is not None else "no key",
+        )
         raise FailedMapParseException() from last_error
 
     def _parse_health_detail(self: Self) -> dict[str, Any]:

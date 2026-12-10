@@ -142,7 +142,7 @@ class CloudRunState:
                 "cloud_error",
                 {"source": "cloud", "error_type": type(ex).__name__, "lan_reachable": None},
             )
-            _LOGGER.debug("Could not read the run state from the cloud: %r", ex)
+            _LOGGER.debug("Could not read the run state from the cloud (%s)", type(ex).__name__)
             return None
         value = self._prop.value(response)
         if not isinstance(value, int) or isinstance(value, bool):

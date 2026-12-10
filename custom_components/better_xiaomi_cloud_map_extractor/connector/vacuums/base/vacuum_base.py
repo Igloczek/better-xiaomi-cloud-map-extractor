@@ -163,7 +163,7 @@ class BaseXiaomiCloudVacuum(ABC):
             raise
         except Exception as err:
             self._record_health("map_parse", "failed", "parse_failed", {"error_type": type(err).__name__})
-            _LOGGER.debug("Failed to read the %s map: %r", self.model, err)
+            _LOGGER.debug("Failed to read the %s map (%s)", self.model, type(err).__name__)
             raise FailedMapParseException() from err
 
     @abstractmethod

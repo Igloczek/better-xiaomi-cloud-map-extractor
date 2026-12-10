@@ -324,7 +324,7 @@ async def test_corrupt_wrong_key_and_non_dict_maps_fail_and_log_without_secrets(
         await vacuum.get_map()
 
     debug_messages = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]
-    assert any(f"Failed to read the {model} map:" in msg for msg in debug_messages)
+    assert any(f"Failed to read the {model} map (" in msg for msg in debug_messages)
     assert_no_secrets(
         caplog,
         {

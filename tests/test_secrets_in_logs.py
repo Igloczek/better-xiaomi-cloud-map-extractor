@@ -6,23 +6,26 @@ is searched for each secret the fake handed out.
 
 from __future__ import annotations
 
+import ast
 import base64
 import dataclasses
 import datetime
 import hashlib
 import json
 import logging
+import pathlib
 import re
 import struct
 import traceback
 import zlib
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from miio.exceptions import DeviceException
 from vacuum_map_parser_dreame.map_data_parser import DreameMapDataParser
 
@@ -32,14 +35,19 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     FailedConnectionException,
     FailedLoginException,
     TwoFactorAuthRequiredException,
+    XiaomiCloudMapExtractorException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_dreame import DreameCloudVacuum
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.coordinator import (
+    XiaomiCloudMapExtractorDataUpdateCoordinator,
+)
 
 from . import log_secrets
-from .fake_xiaomi import ACCOUNT, API, STS, USER_ID, FakeResponse, FakeXiaomiCloud, connection_timeout
+from .const import HOST, TOKEN
+from .fake_xiaomi import ACCOUNT, API, SSECURITY, STS, USER_ID, FakeResponse, Request, FakeXiaomiCloud, connection_timeout
 from .ijai_map import MAC as IJAI_MAC
 from .ijai_map import WIFI_SN, encrypt_map, map_key
 from .log_secrets import MAP_URL_SIGNATURE, PASSWORD
@@ -271,8 +279,9 @@ async def test_ijai_map_download(debug_log, vacuum_on_lan: bool) -> None:
 def assert_clean_exception(err: BaseException, caplog: pytest.LogCaptureFixture) -> None:
     """Neither the message nor a logged traceback of `err` carries a secret or a URL's query string."""
     logging.getLogger(__name__).error("Update failed", exc_info=err)
-    assert not re.search(r"https?://\S+\?(?!<redacted>)", str(err)), str(err)
-    log_secrets.assert_no_secrets(caplog, IJAI_SECRETS, str(err), "".join(traceback.format_exception(err)))
+    for text in (str(err), repr(err)):
+        assert not re.search(r"https?://\S+\?(?!<redacted>)", text), text
+    log_secrets.assert_no_secrets(caplog, IJAI_SECRETS, str(err), repr(err), "".join(traceback.format_exception(err)))
 
 
 async def test_api_timeout_message(debug_log) -> None:
@@ -346,3 +355,249 @@ async def test_dreame_encrypted_map_download(debug_log) -> None:
 
     assert data.map_data is not None and data.map_data.map_name == "dreame-map-0"
     log_secrets.assert_no_secrets(debug_log, {"map key": DREAME_MAP_KEY})
+
+
+# A timeout can hit any request, and aiohttp's message quotes the whole URL with its query string:
+# `ssecurity`, `signature`, `_nonce`, `clientSign`. Every endpoint a login or a map update reaches is
+# timed out in turn; neither the log at any level nor the exception (its text, its `repr()`, its
+# traceback) may carry a secret, whichever step's error handling caught it.
+
+
+def _rpc_moving(cloud: FakeXiaomiCloud) -> None:
+    """The run state the Viomi asks the cloud for before each later update: 3, cleaning."""
+    cloud.encrypted_api(f"/v2/home/rpc/{DEVICE_ID}", {"result": [3]})
+
+
+def _map_update_cloud() -> FakeXiaomiCloud:
+    cloud = vacuum_cloud()
+    cloud.valid_service_tokens.add("stored-service-token")
+    cloud.pass_token_login()
+    cloud.sts_issuing("renewed-service-token")
+    _rpc_moving(cloud)
+    return cloud
+
+
+async def _map_updates(cloud: FakeXiaomiCloud) -> list[Exception]:
+    """A renewal and a first download, then an update that asks the run state and downloads again."""
+    connector = make_connector(cloud, stored_session(expires_in=datetime.timedelta(hours=6)), SessionSaver())
+    errors: list[Exception] = []
+    for _ in range(2):
+        try:
+            await connector.get_data()
+        except Exception as err:
+            errors.append(err)
+    return errors
+
+
+def _password_login_cloud() -> FakeXiaomiCloud:
+    cloud = FakeXiaomiCloud()
+    cloud.pass_token_login(accepted=False)
+    cloud.password_login("captcha")
+    return cloud
+
+
+async def _password_login_with_captcha(cloud: FakeXiaomiCloud) -> list[Exception]:
+    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    try:
+        await connector.login_with_credentials("user@example.com", PASSWORD)
+    except CaptchaRequiredException:
+        pass
+    except Exception as err:
+        return [err]
+    cloud.password_login("ok")
+    cloud.sts_issuing("captcha-service-token")
+    try:
+        await connector.continue_login_with_captcha("abcd")
+    except Exception as err:
+        return [err]
+    return []
+
+
+def _email_verification_cloud() -> FakeXiaomiCloud:
+    cloud = FakeXiaomiCloud()
+    cloud.pass_token_login(accepted=False)
+    cloud.password_login("two_factor")
+    cloud.email_verification("verified-service-token")
+    return cloud
+
+
+async def _email_verification(cloud: FakeXiaomiCloud) -> list[Exception]:
+    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    try:
+        await connector.login_with_credentials("user@example.com", PASSWORD)
+    except TwoFactorAuthRequiredException as verification:
+        try:
+            await connector.continue_login_with_two_factor("123456", verification)
+        except Exception as err:
+            return [err]
+    except Exception as err:
+        return [err]
+    return []
+
+
+def _qr_login_cloud() -> FakeXiaomiCloud:
+    cloud = FakeXiaomiCloud()
+    cloud.qr_login("qr-service-token")
+    return cloud
+
+
+async def _qr_login(cloud: FakeXiaomiCloud) -> list[Exception]:
+    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    try:
+        await connector.login_with_qr_get_code()
+        await connector.login_with_qr_wait_for_completion()
+    except Exception as err:
+        return [err]
+    return []
+
+
+TIMEOUT_SCENARIOS = {
+    "map update": (_map_update_cloud, _map_updates),
+    "password login and captcha": (_password_login_cloud, _password_login_with_captcha),
+    "email verification": (_email_verification_cloud, _email_verification),
+    "QR login": (_qr_login_cloud, _qr_login),
+}
+
+
+def _time_out(cloud: FakeXiaomiCloud, endpoint: tuple[str, str]) -> None:
+    """The first request to `endpoint` times out, whatever the scenario registers for it later.
+
+    Once: the QR long poll waits again after a timeout, as it should, until the code expires.
+    """
+    dispatch = cloud.dispatch
+    timed_out_once: list[Request] = []
+
+    def timed_out(request):
+        if (request.method, request.endpoint) == endpoint and not timed_out_once:
+            timed_out_once.append(request)
+            cloud.requests.append(request)
+            return connection_timeout(request)
+        return dispatch(request)
+
+    cloud.dispatch = timed_out
+
+
+def _exception_texts(err: BaseException) -> list[str]:
+    return [str(err), repr(err), "".join(traceback.format_exception(err))]
+
+
+@pytest.mark.parametrize(("make_cloud", "scenario"), TIMEOUT_SCENARIOS.values(), ids=TIMEOUT_SCENARIOS.keys())
+async def test_timeout_at_every_cloud_endpoint(debug_log, make_cloud, scenario) -> None:
+    cloud = make_cloud()
+    assert await scenario(cloud) == [], "the scenario works when nothing times out"
+    endpoints = sorted({(request.method, request.endpoint) for request in cloud.requests})
+    assert endpoints
+
+    for endpoint in endpoints:
+        debug_log.clear()
+        cloud = make_cloud()
+        _time_out(cloud, endpoint)
+        errors = await scenario(cloud)
+        assert cloud.calls(endpoint[1]), f"{endpoint} was not reached"
+
+        texts = [f"{record.getMessage()} {record.exc_text or ''}" for record in debug_log.records]
+        for err in errors:
+            texts += _exception_texts(err)
+            for text in (str(err), repr(err)):
+                assert not re.search(r"https?://\S+\?(?!<redacted>)", text), f"{endpoint}: {text}"
+        found = log_secrets.leaked(texts, IJAI_SECRETS)
+        assert not found, f"timeout at {endpoint} leaked {sorted(found)}"
+
+
+def _subclasses(cls: type) -> list[type]:
+    return [sub for direct in cls.__subclasses__() for sub in (direct, *_subclasses(direct))]
+
+
+def test_every_exception_repr_is_its_redacted_text() -> None:
+    """A dataclass exception gets a generated `__repr__` that prints its fields unless it passes
+    `repr=False`; every one keeps the base class's, which shows the redacted `str()`."""
+    own = XiaomiCloudMapExtractorException.__repr__
+    assert [cls.__name__ for cls in _subclasses(XiaomiCloudMapExtractorException) if cls.__repr__ is not own] == []
+
+
+def test_connection_failure_repr_is_redacted() -> None:
+    err = FailedConnectionException(
+        TimeoutError(f"Connection timeout to host {API}/v2/home/rpc/1?ssecurity={SSECURITY}&signature=s")
+    )
+
+    assert SSECURITY not in repr(err)
+    assert repr(err) == f"FailedConnectionException({str(err)!r})"
+
+
+_LOG_METHODS = {"debug", "info", "warning", "error", "exception", "critical", "log"}
+
+
+def _percent_r_log_calls() -> list[str]:
+    root = pathlib.Path(__file__).parents[1] / "custom_components" / DOMAIN
+    found = []
+    for path in sorted(root.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(), str(path))):
+            if not (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in _LOG_METHODS
+            ):
+                continue
+            for arg in node.args[:2]:  # `log(level, msg, ...)` has the message second
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str) and "%r" in arg.value:
+                    found.append(f"{path.relative_to(root)}:{node.lineno}")
+    return found
+
+
+def test_no_log_line_prints_a_repr() -> None:
+    """`%r` prints what `str()` redacts: a third-party exception's arguments (aiohttp's URL with its
+    query string, python-miio's vacuum address) or the whole buffer a `UnicodeDecodeError` carries,
+    which can be the decoded map. Log the kind of failure, `type(err).__name__`, instead."""
+    assert _percent_r_log_calls() == []
+
+
+# python-miio names the vacuum's address in its errors ("Unable to discover the device 192.168.1.50").
+# The address identifies the user's network: it stays out of the log and of "Failed to update".
+
+
+VACUUM_ERRORS = {
+    "python-miio error a vendor lets through": (
+        DeviceException(f"Unable to discover the device {HOST}"), "vacuum_unreachable"),
+    "token refused on the LAN (Xiaomi, Ijai)": (
+        FailedConnectionException(DeviceException(f"Unable to decrypt, token is invalid? {HOST}")),
+        "vacuum_token_refused"),
+}
+
+
+@pytest.mark.parametrize(("raised", "key"), VACUUM_ERRORS.values(), ids=VACUUM_ERRORS.keys())
+async def test_vacuum_error_in_update_failure(hass, raised: Exception, key: str) -> None:
+    """Home Assistant logs the update failure's message with every failed update."""
+    connector = MagicMock()
+    connector.get_data = AsyncMock(side_effect=raised)
+    coordinator = XiaomiCloudMapExtractorDataUpdateCoordinator(hass, connector)
+
+    with pytest.raises(UpdateFailed) as failure:
+        await coordinator.update_data()
+
+    assert failure.value.translation_key == key
+    texts = [str(failure.value), repr(failure.value)]
+    if isinstance(raised, FailedConnectionException):  # the integration's own: redacted itself
+        texts += [str(raised), repr(raised)]
+    assert not log_secrets.leaked(texts)
+
+
+@pytest.mark.usefixtures("no_store", "cloud_connector")
+async def test_unreachable_roborock_in_config_flow(hass, debug_log) -> None:
+    """The Roborock check of the config flow: an unreachable vacuum is a form error, not a traceback."""
+    vacuum = MagicMock()
+    vacuum.status.side_effect = DeviceException(f"Unable to discover the device {HOST}")
+    with patch(
+        "custom_components.better_xiaomi_cloud_map_extractor.flow.vacuum.RoborockVacuum", return_value=vacuum
+    ):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "auth_credentials"})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"username": "user@example.com", "password": PASSWORD}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": HOST, "token": TOKEN, "used_map_api": "ROBOROCK"}
+        )
+
+    assert result["errors"] == {"base": "invalid_vacuum"}
+    assert vacuum.status.called
+    log_secrets.assert_no_secrets(debug_log)
