@@ -261,11 +261,7 @@ async def test_reauth_clears_the_stored_need_and_the_map_updates_again(
         result = await hass.config_entries.flow.async_configure(
             flow["flow_id"], {"next_step_id": "auth_saved_credentials"}
         )
-        assert result["step_id"] == "confirm_data"
-        result = await hass.config_entries.flow.async_configure(
-            flow["flow_id"], {"host": "192.168.1.14", "token": "0" * 32, "used_map_api": "VIOMI"}
-        )
-        await hass.async_block_till_done()
+        await hass.async_block_till_done()  # reauth only logs in: no form for the vacuum follows
 
     assert result["reason"] == "reauth_successful"
     stored = hass_storage[STORE_KEY]["data"]["connector_config"]

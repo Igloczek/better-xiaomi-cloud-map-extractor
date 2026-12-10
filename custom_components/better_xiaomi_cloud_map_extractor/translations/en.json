@@ -9,7 +9,8 @@
       "no_original_entries": "Every vacuum from Xiaomi Cloud Map Extractor is already set up here.",
       "reauth_wrong_vacuum": "The selected vacuum is not the one this entry was configured for.",
       "original_unknown_map_format": "{name} uses the {map_format} map format in {original_name}, which this version of Better Xiaomi Cloud Map Extractor can't read yet. Nothing was changed: the vacuum keeps working in {original_name}. Import it once a release supports {map_format}.",
-      "vacuum_without_mac": "Xiaomi Cloud lists this vacuum without a MAC address, which the integration needs to tell vacuums apart. Open the vacuum in the Xiaomi Home app so it reports in, then add it again."
+      "vacuum_without_mac": "Xiaomi Cloud lists this vacuum without a MAC address, which the integration needs to tell vacuums apart. Open the vacuum in the Xiaomi Home app so it reports in, then add it again.",
+      "reconfigure_successful": "The vacuum's settings were saved and the integration reloaded."
     },
     "error": {
       "invalid_captcha": "Invalid captcha provided, try again.",
@@ -27,7 +28,8 @@
       "invalid_two_factor_code": "Xiaomi did not accept this code. Enter the newest code Xiaomi sent, or leave the field empty and submit after verifying through the page linked above.",
       "two_factor_code_not_sent": "Xiaomi did not send a code this time. Open the verification page linked above, finish the verification there, then submit this form with the field left empty.",
       "verification_incomplete": "Xiaomi accepted the code but did not finish the login. Submit this form with the field left empty to log in again, or log in with the QR code instead.",
-      "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it."
+      "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it.",
+      "unknown_map_format": "{name} is stored with the map format {map_format}, which this version can't read. A supported format is preselected below; nothing changes until you submit."
     },
     "flow_title": "{name}",
     "step": {
@@ -77,7 +79,7 @@
         "description": "Confirm detected device configuration."
       },
       "reauth_confirm": {
-        "description": "Home Assistant could not keep the Xiaomi Cloud session for {name} alive and needs you to log in again. The map stays on its last version until you do.",
+        "description": "Home Assistant could not keep the Xiaomi Cloud session for {name} alive and needs you to log in again. The map stays on its last version until you do.\n\nThis only logs in again. To change the vacuum's IP address, token or map format, use **Reconfigure** on the integration's entry instead.",
         "title": "Authentication expired for {name}"
       },
       "select_vacuum": {
@@ -111,6 +113,38 @@
       "reauth_verification": {
         "title": "Xiaomi asked to verify your account",
         "description": "The Xiaomi Cloud session for {name} expired and could not be renewed automatically. When Home Assistant tried to log in again with the saved password, Xiaomi asked to verify that it's you.\n\n1. Open [this verification page]({verification_url}) on a device connected to the same network (same public IP) as Home Assistant and complete the verification.\n2. Come back and submit to log in again."
+      },
+      "reauth_vacuum_not_in_account": {
+        "title": "{name} is not in this Xiaomi account",
+        "description": "The login worked, but no Xiaomi Cloud region of this account lists {name}. You may have logged in with another account than the one the vacuum is in, or the vacuum was moved to another account in the Xiaomi Home app.\n\nNothing was changed. Submit to log in with the account that has the vacuum."
+      },
+      "reauth_cloud_changed": {
+        "title": "Xiaomi lists other settings for {name}",
+        "description": "You are logged in again. Xiaomi Cloud lists {name} with other settings than Home Assistant has stored: IP address **{host}** (stored: {stored_host}), or a new token after the vacuum was paired again.\n\nUse Xiaomi's settings, or keep yours if Home Assistant reaches the vacuum at another address on purpose (another network or VLAN). Either way the new login is saved.",
+        "menu_options": {
+          "reauth_cloud_use": "Use Xiaomi's settings",
+          "reauth_cloud_keep": "Keep my settings"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure {name}",
+        "description": "Change the vacuum's own settings. The map keeps coming from Xiaomi Cloud; the IP address and token are used to ask the vacuum on your local network whether it is cleaning, and the map format decides how its map is read.\n\nTo use the settings Xiaomi Cloud lists for the vacuum, open the repair Home Assistant shows when they stop working. To log in to Xiaomi again, use the re-authentication instead.",
+        "data": {
+          "host": "IP address",
+          "token": "API token",
+          "used_map_api": "Map format"
+        },
+        "data_description": {
+          "used_map_api": "How the map is read. (*) - detected for this model"
+        }
+      },
+      "reconfigure_unreachable": {
+        "title": "{name} did not answer",
+        "description": "Home Assistant could not reach {name} at {host} with this token. The vacuum may be asleep, on another network or VLAN, or the address or token may be wrong.\n\nSave anyway if Home Assistant can't reach the vacuum on purpose; the map still comes from Xiaomi Cloud. Otherwise change the values.",
+        "menu_options": {
+          "reconfigure_save": "Save anyway",
+          "reconfigure": "Change the values"
+        }
       }
     },
     "progress": {
@@ -883,7 +917,7 @@
           },
           "vacuum": {
             "title": "Vacuum address and token",
-            "description": "{name} has not answered at {host} for 5 minutes, so Home Assistant can't tell when it cleans. Its IP address or token may have changed (new router lease, reset, re-pairing in the Xiaomi Home app).\n\nEnter its IP address and token. The values filled in come from Xiaomi Cloud when it could be reached, otherwise they are the stored ones. If they are already right, check that the vacuum is on and on the same network as Home Assistant; this goes away by itself once it answers. If Home Assistant can't reach the vacuum on purpose (another network or VLAN), close this window and choose Ignore on the repair.",
+            "description": "{name} has not answered at {host} for 5 minutes, so Home Assistant can't tell when it cleans. Its IP address or token may have changed (new router lease, reset, re-pairing in the Xiaomi Home app).\n\nEnter its IP address and token. The values filled in come from Xiaomi Cloud when it could be reached, otherwise they are the stored ones. If they are already right, check that the vacuum is on and on the same network as Home Assistant; this goes away by itself once it answers. If Home Assistant can't reach the vacuum on purpose (another network or VLAN), close this window and choose Ignore on the repair. You can change these settings later under **Reconfigure** on the integration's entry.",
             "data": {
               "host": "IP address",
               "token": "Token"

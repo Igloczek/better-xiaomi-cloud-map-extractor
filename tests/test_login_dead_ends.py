@@ -226,7 +226,10 @@ async def test_reauth_with_a_changed_password_behind_a_captcha(hass: HomeAssista
     assert_step(result, "auth_credentials", {"base": "cloud_login_error"})
     result = await configure(hass, result, {"username": USERNAME, "password": "the-new-password"})
     result = await configure(hass, result, {CONF_CAPTCHA_CODE: CAPTCHA_SOLUTION})
-    assert_step(result, "confirm_data")
+    if result["type"] is FlowResultType.MENU:  # the cloud lists other vacuum settings: keep the stored ones
+        result = await configure(hass, result, {"next_step_id": "reauth_cloud_keep"})
+    assert result["reason"] == "reauth_successful", result
+    assert entry.data["password"] == "the-new-password"
 
 
 async def test_captcha_is_sent_with_the_session_that_fetched_it(hass: HomeAssistant, cloud: FakeXiaomiCloud):

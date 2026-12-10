@@ -20,7 +20,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
-from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -37,14 +36,9 @@ from .connector.vacuums.base.model import VacuumApi
 from .connector.xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudDeviceInfo, pick_listing
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .flow.errors import valid_token
+from .flow.match import listings_of, same_value
 from .issues import LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
 from .store import restore_connector_config, save_connector_config
-
-
-def _same_value(value: object) -> object:
-    """A stored or listed value as compared: a hex token typed in capitals or a host with spaces
-    around it (v2 YAML) is the same as the cloud's."""
-    return value.strip().lower() if isinstance(value, str) else value
 
 
 class WrongMapFormatRepairFlow(RepairsFlow):
@@ -143,10 +137,7 @@ class VacuumLookupRepairFlow(RepairsFlow):
                 raise
             await save_connector_config(self.hass, mac, connector.to_config())
             devices = await connector.get_devices()
-        device_id = entry.data.get(CONF_DEVICE_ID)
-        if by_id := [d for d in devices if d.device_id == device_id]:
-            return by_id
-        return [d for d in devices if d.mac and format_mac(d.mac) == format_mac(mac)]
+        return listings_of(devices, entry.data.get(CONF_DEVICE_ID), mac)
 
     def _cloud_values(self) -> dict[str, str]:
         device = self._device
@@ -160,7 +151,7 @@ class VacuumLookupRepairFlow(RepairsFlow):
     def _cloud_changes(self) -> bool:
         """Whether the cloud lists other values than the stored ones, written as v2 YAML may have them."""
         data = self._entry.data
-        return any(_same_value(data.get(key)) != _same_value(value) for key, value in self._cloud_values().items())
+        return any(same_value(data.get(key)) != same_value(value) for key, value in self._cloud_values().items())
 
     def _apply(self, values: dict[str, str]) -> FlowResult:
         entry = self._entry

@@ -382,7 +382,10 @@ async def test_reauth_device_list_errors(
 
     _assert_form_error(result, "devices_failed", error)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["step_id"] == ("auth_method_selection" if error == "session_rejected" else "confirm_data")
+    if error == "session_rejected":
+        assert result["step_id"] == "auth_method_selection"
+    else:
+        assert result["reason"] == "reauth_successful"  # reauth only logs in: no form for the vacuum follows
 
 
 async def test_session_that_cannot_be_saved_shows_error_and_retries(

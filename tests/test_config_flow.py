@@ -272,7 +272,7 @@ def _entry_imported_from_original() -> MockConfigEntry:
     )
 
 
-async def _reauth_until_confirm(hass: HomeAssistant, entry: MockConfigEntry) -> dict:
+async def _reauth_login(hass: HomeAssistant, entry: MockConfigEntry) -> dict:
     result = await entry.start_reauth_flow(hass)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "reauth_confirm"
@@ -282,6 +282,13 @@ async def _reauth_until_confirm(hass: HomeAssistant, entry: MockConfigEntry) -> 
     assert result["menu_options"] == ["auth_saved_credentials", "auth_credentials", "auth_qr"]
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "auth_credentials"})
     return await _submit_credentials(hass, result)
+
+
+async def _cloud_changed(hass: HomeAssistant, result: dict, choice: str) -> dict:
+    """Reauth only logs in; Xiaomi listing another IP address is offered at the end, never written unasked."""
+    assert result["type"] is FlowResultType.MENU, result
+    assert result["step_id"] == "reauth_cloud_changed"
+    return await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": choice})
 
 
 @pytest.mark.parametrize(
@@ -297,12 +304,13 @@ async def test_reauth_with_changed_host_updates_and_reloads_entry(
     entry = make_entry()
     entry.add_to_hass(hass)
 
-    result = await _confirm(hass, await _reauth_until_confirm(hass, entry))
+    result = await _cloud_changed(hass, await _reauth_login(hass, entry), "reauth_cloud_use")
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
-    assert entry.data == {**ENTRY_DATA, "used_map_api": "VIOMI"}
+    # The stored map format stays: reauth never changes it (the YAML import stores none).
+    assert entry.data == {**ENTRY_DATA, "used_map_api": make_entry().data["used_map_api"]}
     assert entry.options == OPTIONS
     assert entry.unique_id == MAC
     assert entry.state is ConfigEntryState.LOADED
@@ -313,16 +321,17 @@ async def test_reauth_with_changed_host_updates_and_reloads_entry(
 async def test_reauth_keeps_the_region_of_a_vacuum_listed_in_several(
     hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock
 ) -> None:
-    """#75: Xiaomi also lists the de vacuum in cn; reauth offers the configured region, not a choice."""
+    """#75: Xiaomi also lists the de vacuum in cn; reauth keeps the configured region, no choice."""
     cloud_connector.get_devices.return_value = [make_device(server="cn"), make_device(server="de")]
     entry = _yaml_imported_entry()
     entry.add_to_hass(hass)
 
-    result = await _confirm(hass, await _reauth_until_confirm(hass, entry))
+    result = await _cloud_changed(hass, await _reauth_login(hass, entry), "reauth_cloud_keep")
     await hass.async_block_till_done()
 
     assert result["reason"] == "reauth_successful"
     assert entry.data["server"] == "de"
+    assert entry.data["host"] == OLD_HOST
 
 
 async def test_reauth_yaml_entry_without_mac_gets_unique_id(
@@ -332,12 +341,13 @@ async def test_reauth_yaml_entry_without_mac_gets_unique_id(
     entry = _yaml_imported_entry(mac=None, device_id=None)
     entry.add_to_hass(hass)
 
-    result = await _confirm(hass, await _reauth_until_confirm(hass, entry))
+    result = await _cloud_changed(hass, await _reauth_login(hass, entry), "reauth_cloud_keep")
     await hass.async_block_till_done()
 
     assert result["reason"] == "reauth_successful"
     assert entry.unique_id == MAC
     assert entry.data["mac"] == MAC
+    assert entry.data["device_id"] == ENTRY_DATA["device_id"]
     assert entry.state is ConfigEntryState.LOADED
 
 
@@ -346,18 +356,34 @@ async def test_reauth_yaml_entry_without_mac_gets_unique_id(
     [_yaml_imported_entry, _entry_imported_from_original],
     ids=["imported_from_yaml", "imported_from_original"],
 )
-async def test_reauth_with_another_vacuum_aborts(
+async def test_reauth_with_an_account_without_the_vacuum_changes_nothing(
     hass: HomeAssistant, cloud_connector: MagicMock, no_store: AsyncMock, make_entry
 ) -> None:
     entry = make_entry()
     entry.add_to_hass(hass)
     cloud_connector.get_devices.return_value = [make_device(device_id="987", mac="11:22:33:44:55:66")]
 
-    result = await _confirm(hass, await _reauth_until_confirm(hass, entry))
+    result = await _reauth_login(hass, entry)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_vacuum_not_in_account"
+    assert entry.data["host"] == OLD_HOST
+    assert entry.data["password"] == "old-password"
+    no_store.assert_not_awaited()
+
+
+async def test_reauth_with_another_vacuum_under_the_device_id_aborts(
+    hass: HomeAssistant, cloud_connector: MagicMock, no_store: AsyncMock
+) -> None:
+    """The MAC tells vacuums apart: a listing with the entry's device id but another MAC is not this vacuum."""
+    entry = _entry_imported_from_original()
+    entry.add_to_hass(hass)
+    cloud_connector.get_devices.return_value = [make_device(mac="11:22:33:44:55:66")]
+
+    result = await _reauth_login(hass, entry)
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_wrong_vacuum"
-    assert entry.data["host"] == OLD_HOST
     assert entry.data["password"] == "old-password"
     no_store.assert_not_awaited()
 

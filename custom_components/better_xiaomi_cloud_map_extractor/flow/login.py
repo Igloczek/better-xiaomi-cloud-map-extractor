@@ -44,6 +44,10 @@ class LoginSteps(FlowBase):
             return None
         return username, password
 
+    def _stored_username(self) -> str | None:
+        """In reauth, the username of the account the entry used, to log in again with."""
+        return self._get_reauth_entry().data.get(CONF_USERNAME) if self.source == SOURCE_REAUTH else None
+
     async def async_step_user(
             self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -103,7 +107,7 @@ class LoginSteps(FlowBase):
             step_id="auth_credentials",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_USERNAME, default=self._username or vol.UNDEFINED): str,
+                    vol.Required(CONF_USERNAME, default=self._username or self._stored_username() or vol.UNDEFINED): str,
                     vol.Required(CONF_PASSWORD): str
                 }
             ),

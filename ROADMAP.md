@@ -51,8 +51,9 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
 - **Unsupported models get their own repair** (*council*: a placeholder image appears). Skip the
   cloud, draw the placeholder, and raise a non-fixable `unsupported_model` issue linking the tracker
   instead of `map_download_failing`.
-- **Reauth only logs in.** It also asks for host, token and format and checks the Roborock LAN, so
-  an unreachable Roborock blocks re-login. Move those to a reconfigure flow.
+- **New setup is not blocked by the Roborock LAN check.** `confirm_data` still refuses a Roborock
+  Home Assistant can't reach (another network or VLAN) although the map comes from the cloud; offer
+  "save anyway" as the reconfigure flow's `reconfigure_unreachable` step does.
 
 **API refinements (*council*)**
 
