@@ -8,6 +8,7 @@ from homeassistant.const import (
 )
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 from vacuum_map_parser_base.map_data import MapData
 
 from .connector.model import XiaomiCloudMapExtractorData
@@ -68,9 +69,10 @@ class XiaomiCloudMapExtractorEntity(CoordinatorEntity[XiaomiCloudMapExtractorDat
     def extra_state_attributes(self: Self) -> dict[str, Any]:
         if (data := self._data()) is None:
             return {}
+        # Stored in UTC, shown in Home Assistant's zone: templates that format them keep their wall clock.
         attributes = {}
         if data.last_update_timestamp:
-            attributes["last_update_timestamp"] = data.last_update_timestamp
+            attributes["last_update_timestamp"] = dt_util.as_local(data.last_update_timestamp)
         if data.last_successful_update_timestamp:
-            attributes["last_successful_update_timestamp"] = data.last_successful_update_timestamp
+            attributes["last_successful_update_timestamp"] = dt_util.as_local(data.last_successful_update_timestamp)
         return attributes

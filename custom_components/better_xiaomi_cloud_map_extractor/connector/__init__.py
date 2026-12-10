@@ -9,11 +9,11 @@ import hashlib
 import logging
 import time
 from collections.abc import Callable
-from datetime import datetime
 from enum import Enum, auto
 from typing import Self
 
 from aiohttp import ClientError, ClientSession
+from homeassistant.util import dt as dt_util
 
 from .cloud_session import CloudSession, SessionSaver
 from .health import HealthRecorder, StageStatus
@@ -378,7 +378,7 @@ class XiaomiCloudMapExtractorConnector:
         try:
             download = await self._update()
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.OK
-            self._map_cache.last_successful_update_timestamp = datetime.now()
+            self._map_cache.last_successful_update_timestamp = dt_util.utcnow()
             self._map_cache.two_factor_url = None
             # The image too: Xiaomi vacuums draw the robot and path from MIoT properties, so the map
             # moves while the cloud map object stays the same.
@@ -403,7 +403,7 @@ class XiaomiCloudMapExtractorConnector:
             ):
                 raise  # nothing to keep showing: the update failure carries the message
         finally:
-            self._map_cache.last_update_timestamp = datetime.now()
+            self._map_cache.last_update_timestamp = dt_util.utcnow()
             self._health.record_update(
                 "downloaded" if download is not None else "failed",
                 failure_outcome or self._map_cache.status.name.lower(),

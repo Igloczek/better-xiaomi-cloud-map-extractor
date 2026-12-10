@@ -8,7 +8,7 @@ removed, and how the entry's objects print.
 from __future__ import annotations
 
 from dataclasses import fields
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -50,8 +50,8 @@ async def test_recorder_skips_tokens_and_map_geometry(hass: HomeAssistant, map_c
     map_connector.get_data.return_value = XiaomiCloudMapExtractorData(
         status=XiaomiCloudMapExtractorConnectorStatus.OK,
         map_image=b"png",
-        last_update_timestamp=datetime(2026, 1, 1, 12, 0),
-        last_successful_update_timestamp=datetime(2026, 1, 1, 12, 0),
+        last_update_timestamp=datetime(2026, 1, 1, 12, 0, tzinfo=UTC),
+        last_successful_update_timestamp=datetime(2026, 1, 1, 12, 0, tzinfo=UTC),
     )
     entry = _entry(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
