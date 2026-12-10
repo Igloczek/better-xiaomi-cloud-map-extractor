@@ -6,14 +6,10 @@ The Xiaomi cloud and the vacuum are never contacted: the config flow talks to a 
 
 from __future__ import annotations
 
-import json
-import string
 from collections.abc import Generator
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-import voluptuous as vol
 from homeassistant.data_entry_flow import FlowManager, FlowResultType
 from homeassistant import block_async_io
 
@@ -21,12 +17,10 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
     XiaomiCloudMapExtractorConnectorStatus,
     XiaomiCloudMapExtractorData,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
-    XiaomiCloudDeviceInfo,
-)
 
-from .const import VACUUM_DEVICE
 from .original_entries import ALL_SHAPES, SHAPES_WITH_MAC, OriginalShape
+from .entries import make_device
+from .translations import _placeholders, assert_renders, TRANSLATIONS
 
 
 @pytest.fixture(autouse=True)
@@ -34,49 +28,10 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Load custom_components/ in every test."""
 
 
-TRANSLATIONS = json.loads(
-    (Path(__file__).parents[1] / "custom_components/better_xiaomi_cloud_map_extractor/translations/en.json").read_text()
-)
-# Reasons Home Assistant translates itself.
-COMMON_ABORTS = {"already_configured", "already_in_progress"}
 
 
-def _placeholders(text: str) -> set[str]:
-    return {name for _, name, _, _ in string.Formatter().parse(text) if name}
 
 
-def assert_renders(texts: dict, result: dict) -> None:
-    """The frontend can show this flow result: every text exists and gets each placeholder it uses.
-
-    A missing placeholder shows as `MISSING_VALUE` in the frontend (the QR login step, upstream #795).
-    """
-    texts = {"abort": {}, "error": {}, "step": {}, "progress": {}, **texts}
-    kind, step_id = result["type"], result.get("step_id")
-    provided = set(result.get("description_placeholders") or {})
-    if kind is FlowResultType.ABORT:
-        reason = result["reason"]
-        assert reason in COMMON_ABORTS or reason in texts["abort"], f"abort reason {reason!r} is not translated"
-        used = [texts["abort"].get(reason, "")]
-    elif kind is FlowResultType.SHOW_PROGRESS:
-        used = [texts["progress"][result["progress_action"]]]
-    elif kind in (FlowResultType.FORM, FlowResultType.MENU):
-        step = texts["step"].get(step_id)
-        assert step is not None, f"step {step_id!r} is not translated"
-        used = [step.get("title", ""), step.get("description", "")]
-        for error in (result.get("errors") or {}).values():
-            assert error in texts["error"], f"error {error!r} of step {step_id!r} is not translated"
-        for option in result.get("menu_options") or []:
-            assert option in step.get("menu_options", {}), f"menu option {option!r} is not translated"
-        # A form field without a label shows its raw key.
-        fields = result.get("data_schema") if kind is FlowResultType.FORM else None
-        for field in (fields or vol.Schema({})).schema:
-            if step_id == "room_colors_step2" and str(field).isdigit():
-                continue  # one field per room, labelled with the room id itself
-            assert str(field) in step.get("data", {}), f"field {str(field)!r} of step {step_id!r} has no label"
-    else:
-        return
-    missing = set().union(*(_placeholders(text) for text in used)) - provided
-    assert not missing, f"{kind} {step_id or result.get('reason')!r} lacks placeholders {sorted(missing)}"
 
 
 @pytest.fixture(autouse=True)
@@ -172,8 +127,6 @@ def strict_fake_cloud() -> Generator[None]:
     assert not violations, f"requests the real cloud would refuse: {violations}"
 
 
-def make_device(**overrides) -> XiaomiCloudDeviceInfo:
-    return XiaomiCloudDeviceInfo(**{**VACUUM_DEVICE, **overrides})
 
 
 @pytest.fixture
@@ -220,6 +173,27 @@ def map_connector() -> Generator[MagicMock]:
 
         connector.health = HealthRecorder()
         yield connector
+
+
+@pytest.fixture
+def setup_vacuum(hass, caplog: pytest.LogCaptureFixture):
+    """Sets up a vacuum of one vendor at home, on the real connector (tests/vacuum_home.py)."""
+    from .vacuum_home import vacuum_homes
+
+    with vacuum_homes(hass, caplog) as make:
+        yield make
+
+
+@pytest.fixture
+def no_map_parsing() -> Generator[None]:
+    """Map parsing is not under test; the session handling around the download is."""
+    from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_viomi import ViomiCloudVacuum
+
+    with (
+        patch.object(ViomiCloudVacuum, "decode_and_parse", return_value=MagicMock()),
+        patch("custom_components.better_xiaomi_cloud_map_extractor.connector.to_image", return_value=b"png"),
+    ):
+        yield
 
 
 @pytest.fixture(params=ALL_SHAPES, ids=lambda shape: shape.name)

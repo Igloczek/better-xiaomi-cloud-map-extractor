@@ -36,14 +36,11 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, STORAGE_VERSION
 
 from .fake_xiaomi import ACCOUNT, PASS_TOKEN, SERVICE_LOGIN, SERVICE_LOGIN_AUTH2, FakeXiaomiCloud, bad_gateway
-from .test_reauth_session import make_entry, reauth_flows
-from .test_session_lifecycle import (  # noqa: F401
-    SessionSaver,
-    make_connector,
-    no_map_parsing,
-    stored_session,
-    vacuum_cloud,
-)
+from .cloud import make_connector, SessionSaver, stored_session, vacuum_cloud
+from .entries import make_entry, reauth_flows
+
+# Map parsing is not under test; the session handling around the download is.
+pytestmark = pytest.mark.usefixtures("no_map_parsing")
 
 PACKAGE = "custom_components.better_xiaomi_cloud_map_extractor"
 VERIFICATION_URL = f"{ACCOUNT}/fe/service/identity/authStart?sid=xiaomiio&context=ctx123"

@@ -7,18 +7,7 @@ from collections.abc import Generator
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import (
-    CONF_DEVICE_ID,
-    CONF_HOST,
-    CONF_MAC,
-    CONF_MODEL,
-    CONF_NAME,
-    CONF_PASSWORD,
-    CONF_TOKEN,
-    CONF_USERNAME,
-)
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -29,52 +18,15 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     TwoFactorAuthRequiredException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.const import (
-    CONF_COLORS,
-    CONF_DRAWABLES,
-    CONF_IMAGE_CONFIG,
-    CONF_ROOM_COLORS,
-    CONF_SERVER,
-    CONF_SIZES,
-    CONF_TEXTS,
     CONF_TWO_FACTOR_CODE,
-    CONF_USED_MAP_API,
-    DOMAIN,
 )
+from .entries import make_entry, reauth_flows
 
 PACKAGE = "custom_components.better_xiaomi_cloud_map_extractor"
 CAPTCHA_BYTES = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00captcha"
 VERIFY_URL = "https://account.xiaomi.com/fe/service/identity/authStart?sid=xiaomiio&context=ctx123"
 
 
-def make_entry() -> MockConfigEntry:
-    return MockConfigEntry(
-        domain=DOMAIN,
-        source=config_entries.SOURCE_IMPORT,
-        title="Xiaomi Cloud Map Extractor",
-        unique_id="60:1d:9d:3b:87:37",
-        data={
-            CONF_HOST: "192.168.1.14",
-            CONF_TOKEN: "0" * 32,
-            CONF_DEVICE_ID: "428789378",
-            CONF_MODEL: "viomi.vacuum.v8",
-            CONF_MAC: "60:1d:9d:3b:87:37",
-            CONF_NAME: "Viomi V8",
-            CONF_USERNAME: "user@example.com",
-            CONF_PASSWORD: "stored-password",
-            CONF_SERVER: "de",
-            CONF_USED_MAP_API: "VIOMI",
-        },
-        options={
-            CONF_IMAGE_CONFIG: {
-                "scale": 1, "rotate": 0, "trim_left": 0, "trim_right": 0, "trim_top": 0, "trim_bottom": 0,
-            },
-            CONF_COLORS: {},
-            CONF_ROOM_COLORS: {},
-            CONF_DRAWABLES: [],
-            CONF_SIZES: {},
-            CONF_TEXTS: [],
-        },
-    )
 
 
 @pytest.fixture
@@ -96,9 +48,6 @@ async def setup_failing_entry(hass: HomeAssistant, error: Exception, get_data: A
     return entry
 
 
-def reauth_flows(hass: HomeAssistant) -> list[dict]:
-    return [f for f in hass.config_entries.flow.async_progress_by_handler(DOMAIN)
-            if f["context"]["source"] == config_entries.SOURCE_REAUTH]
 
 
 async def test_network_failure_does_not_ask_user_to_reauthenticate(

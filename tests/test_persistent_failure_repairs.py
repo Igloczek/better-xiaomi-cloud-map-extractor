@@ -39,10 +39,9 @@ from custom_components.better_xiaomi_cloud_map_extractor.store import (
     save_connector_config,
 )
 
-from .conftest import TRANSLATIONS
 from .fake_xiaomi import API, FakeResponse, FakeXiaomiCloud
-from .test_actionable_failures import _other_regions_empty
-from .test_session_lifecycle import DEVICE_ID, list_vacuum_in, stored_session, vacuum_cloud
+from .cloud import DEVICE_ID, list_vacuum_in, other_regions_empty, stored_session, vacuum_cloud
+from .translations import TRANSLATIONS
 
 MAC = "60:1d:9d:3b:87:37"  # the vacuum vacuum_cloud() lists, on "de" at 192.168.1.14
 CLOUD_HOST = "192.168.1.14"
@@ -64,7 +63,7 @@ ENTRY = {
 @pytest.fixture
 def cloud() -> Generator[FakeXiaomiCloud]:
     cloud = vacuum_cloud()
-    _other_regions_empty(cloud)
+    other_regions_empty(cloud)
     with patch(
         "custom_components.better_xiaomi_cloud_map_extractor.repairs.async_create_clientsession",
         lambda hass: cloud.session_creator(),

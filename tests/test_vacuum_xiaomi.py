@@ -14,7 +14,6 @@ under test. `tests/fixtures/xiaomi/map.json` is a synthetic map, not taken from 
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import logging
 import struct
@@ -24,8 +23,6 @@ from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from Crypto.Cipher import AES
-from Crypto.Util.Padding import pad
 from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
@@ -40,15 +37,12 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuu
     XiaomiCloudVacuum,
 )
 
-from .conftest import make_device
 from .fake_miio import FakeLanVacuum, lan_vacuum
 from .log_secrets import assert_no_secrets
+from .entries import make_device
+from .xiaomi_map import app_key, DEVICE_ID, encrypt_xiaomi_map, encrypt_xiaomi_map_raw, MAP_JSON, USER_ID
 
-MAP_JSON = (Path(__file__).parent / "fixtures" / "xiaomi" / "map.json").read_text()
 MAP_ROOM_ID_ZERO_JSON = (Path(__file__).parent / "fixtures" / "xiaomi" / "map_room_id_zero.json").read_text()
-DEVICE_ID = "123456789"
-USER_ID = 2
-IV = b"ABCDEF1234123412"
 MAP_URL = "https://example.invalid/map"
 
 # Model names from upstream reports. The ones that are not 20 characters long
@@ -63,22 +57,10 @@ MODELS = [
 ]
 
 
-def app_key(model: str, device_id: str) -> bytes:
-    model_key = model[-16:].encode()
-    wrapped = AES.new(model_key, AES.MODE_CBC, IV).encrypt(pad(model_key + device_id.encode(), 16))
-    return hashlib.md5(wrapped).digest()
 
 
-def encrypt_xiaomi_map_raw(map_json: str, model: str, device_id: str) -> bytes:
-    """Raw AES-CBC ciphertext of zlib(map_json), without the `{"data": ...}` JSON envelope."""
-    cipher = AES.new(app_key(model, device_id), AES.MODE_CBC, IV)
-    return cipher.encrypt(pad(zlib.compress(map_json.encode()), 16))
 
 
-def encrypt_xiaomi_map(map_json: str, model: str, device_id: str) -> bytes:
-    """Build the cloud object the vacuum uploads, as the Xiaomi Home app reads it."""
-    data = encrypt_xiaomi_map_raw(map_json, model, device_id)
-    return json.dumps({"version": 2, "data": base64.b64encode(data).decode()}).encode()
 
 
 def encode_unencrypted_xiaomi_map(map_json: str) -> bytes:

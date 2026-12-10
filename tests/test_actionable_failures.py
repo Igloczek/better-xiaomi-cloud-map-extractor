@@ -46,10 +46,10 @@ from custom_components.better_xiaomi_cloud_map_extractor.coordinator import (
     XiaomiCloudMapExtractorDataUpdateCoordinator,
 )
 
-from .conftest import make_device
 from .const import PASSWORD, USERNAME
 from .fake_xiaomi import API, FakeResponse
-from .test_session_lifecycle import DEVICE_ID, list_vacuum_in, vacuum_cloud
+from .cloud import DEVICE_ID, list_vacuum_in, other_regions_empty, stored_session, vacuum_cloud
+from .entries import make_device
 
 pytestmark = pytest.mark.usefixtures("no_store")
 
@@ -213,15 +213,9 @@ async def test_roborock_validation_library_error(hass: HomeAssistant, cloud_conn
 # The device list across every region: a region that fails must not read as "no vacuums".
 
 
-def _other_regions_empty(cloud) -> None:
-    for server in ("cn", "us", "ru", "tw", "sg", "in", "i2"):
-        host = "https://api.io.mi.com/app" if server == "cn" else f"https://{server}.api.io.mi.com/app"
-        cloud.on("POST", f"{host}/v2/homeroom/gethome",
-                 lambda r: FakeResponse(status=200, body='{"code": 0, "result": {"homelist": []}}'))
 
 
 async def _logged_in(cloud) -> XiaomiCloudConnector:
-    from .test_session_lifecycle import stored_session
     import datetime
 
     session = stored_session(expires_in=datetime.timedelta(days=20))
@@ -251,7 +245,7 @@ async def test_vacuum_listed_in_several_regions_is_never_picked_by_list_order(
 ) -> None:
     """#75: Xiaomi can list one vacuum in cn and in the region it is bound to."""
     cloud = vacuum_cloud()
-    _other_regions_empty(cloud)
+    other_regions_empty(cloud)
     list_vacuum_in(cloud, "cn", **cn_listing)
     connector = await _logged_in(cloud)
 
@@ -262,7 +256,7 @@ async def test_vacuum_listed_in_several_regions_is_never_picked_by_list_order(
 
 async def test_device_list_of_an_account_without_vacuums_is_empty() -> None:
     cloud = vacuum_cloud()
-    _other_regions_empty(cloud)
+    other_regions_empty(cloud)
     cloud.encrypted_api("/v2/homeroom/gethome", {"result": {"homelist": []}})
     connector = await _logged_in(cloud)
 
@@ -271,7 +265,7 @@ async def test_device_list_of_an_account_without_vacuums_is_empty() -> None:
 
 async def test_device_list_with_the_region_down_is_an_outage_not_an_empty_account() -> None:
     cloud = vacuum_cloud()
-    _other_regions_empty(cloud)
+    other_regions_empty(cloud)
     cloud.on("POST", f"{API}/v2/homeroom/gethome", lambda r: FakeResponse(status=502, body="<html/>"))
     connector = await _logged_in(cloud)
 
@@ -281,7 +275,7 @@ async def test_device_list_with_the_region_down_is_an_outage_not_an_empty_accoun
 
 async def test_device_list_with_a_broken_home_answer_is_an_outage() -> None:
     cloud = vacuum_cloud()
-    _other_regions_empty(cloud)
+    other_regions_empty(cloud)
     cloud.encrypted_api("/v2/home/home_device_list", {"code": 0})  # no "result"
     connector = await _logged_in(cloud)
 

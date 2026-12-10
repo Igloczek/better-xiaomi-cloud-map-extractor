@@ -20,7 +20,6 @@ import logging
 import struct
 import traceback
 import zlib
-from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -37,12 +36,11 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuu
     XiaomiCloudVacuum,
 )
 
-from .conftest import make_device
 from .fake_miio import FakeLanVacuum, lan_vacuum
 from .log_secrets import assert_no_secrets, leaked
-from .test_vacuum_xiaomi import DEVICE_ID, USER_ID, app_key, encrypt_xiaomi_map
+from .entries import make_device
+from .xiaomi_map import app_key, DEVICE_ID, encrypt_xiaomi_map, fixture_map, FIXTURES, USER_ID
 
-FIXTURES = Path(__file__).parent / "fixtures" / "xiaomi"
 MIOT_SPEC = json.loads((FIXTURES / "miot_spec.json").read_text())["models"]
 OBJECT_URL = "https://example.invalid/objects/"
 
@@ -63,8 +61,6 @@ def no_secrets_logged(caplog: pytest.LogCaptureFixture):
         })
 
 
-def fixture_map(name: str) -> str:
-    return (FIXTURES / name).read_text()
 
 
 def obj_name(name: str, uid: str = str(USER_ID)) -> str:

@@ -12,7 +12,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
-from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config, default_options
+from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_options
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     CaptchaRequiredException,
     FailedLoginException,
@@ -26,8 +26,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.const import (
     DOMAIN,
 )
 
-from .conftest import make_device
 from .const import ENTRY_DATA, HOST, MAC, PASSWORD, TOKEN, USERNAME
+from .entries import make_device, OPTIONS
 
 pytestmark = pytest.mark.usefixtures("no_store")
 
@@ -238,14 +238,6 @@ async def test_device_list_error_shows_retry_form(hass: HomeAssistant, cloud_con
 # (source import, no unique_id, possibly no MAC) and imported from the original integration
 # (unique_id = MAC). The host the user confirms may differ from the stored one (DHCP, typo).
 OLD_HOST = "192.168.1.10"
-OPTIONS = {
-    "image_config": default_image_config(),
-    "colors": default_colors(),
-    "room_colors": {"16": [10, 20, 30, 255]},
-    "drawables": ["charger", "path"],
-    "sizes": {},
-    "texts": [],
-}
 
 
 def _yaml_imported_entry(**data) -> MockConfigEntry:

@@ -22,9 +22,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.config_flow import Xiao
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.issues import DATA_FAILURES, VACUUM_UNREACHABLE
 
-from .conftest import make_device
 from .const import ENTRY_DATA, HOST, MAC, PASSWORD, TOKEN, USERNAME
-from .test_config_flow import OPTIONS
+from .entries import make_device, OPTIONS
 
 ROBOROCK_DATA = {**ENTRY_DATA, "model": "roborock.vacuum.s5", "used_map_api": "ROBOROCK"}
 OTHER_HOST = "192.168.1.77"

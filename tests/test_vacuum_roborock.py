@@ -25,8 +25,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuu
     RoborockCloudVacuum,
 )
 
-from .conftest import make_device
 from .fake_miio import ROBOROCK_MAP_NAME, FakeLanVacuum, lan_vacuum
+from .entries import make_device
 
 MODEL = "rockrobo.vacuum.v1"
 

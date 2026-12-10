@@ -45,17 +45,8 @@ from .ijai_map import MAC as IJAI_MAC
 from .ijai_map import WIFI_SN, encrypt_map, map_key
 from .log_secrets import MAP_URL_SIGNATURE
 from .original_entries import OPTIONS
-from .test_session_lifecycle import (
-    DEVICE_ID,
-    MAP_URL,
-    SessionSaver,
-    make_connector,
-    map_configuration,
-    stored_session,
-    vacuum_cloud,
-)
-from .test_vacuum_xiaomi import encrypt_xiaomi_map
-from .test_xiaomi_live_data import fixture_map
+from .cloud import DEVICE_ID, make_connector, map_configuration, MAP_URL, SessionSaver, stored_session, vacuum_cloud
+from .xiaomi_map import encrypt_xiaomi_map, fixture_map
 
 
 def test_health_recorder_transitions_dedup_bounds_and_primitives() -> None:
