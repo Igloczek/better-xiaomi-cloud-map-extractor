@@ -10,8 +10,15 @@ on:
 
 jobs:
   tests:
-    name: Lint and test
+    name: Lint and test (Home Assistant ${{ matrix.homeassistant }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # latest: requirements_test.txt as pinned. minimum: the same requirements with the
+        # pytest-homeassistant-custom-component pin of requirements_test_min.txt, the oldest
+        # Home Assistant that hacs.json declares.
+        homeassistant: [latest, minimum]
     steps:
       - uses: actions/checkout@v7
 
@@ -19,12 +26,23 @@ jobs:
         with:
           python-version-file: .python-version
           cache: pip
-          cache-dependency-path: requirements_test.txt
+          cache-dependency-path: requirements_test*.txt
 
       - name: Install dependencies
-        run: pip install -r requirements_test.txt
+        run: |
+          if [ "${{ matrix.homeassistant }}" = minimum ]; then
+            grep -v '^pytest-homeassistant-custom-component==' requirements_test.txt > "$RUNNER_TEMP/requirements.txt"
+            cat requirements_test_min.txt >> "$RUNNER_TEMP/requirements.txt"
+          else
+            cp requirements_test.txt "$RUNNER_TEMP/requirements.txt"
+          fi
+          pip install -r "$RUNNER_TEMP/requirements.txt"
+          python -c 'from homeassistant.const import __version__; print("Home Assistant", __version__)'
 
       # The same entrypoint agents run locally: ruff check . and the full pytest suite on
-      # xdist workers.
+      # xdist workers, with a coverage summary of the integration in the job log.
       - name: Lint and test
-        run: scripts/verify --full
+        run: >-
+          scripts/verify --full --
+          --cov=custom_components/better_xiaomi_cloud_map_extractor
+          --cov-report=term-missing:skip-covered

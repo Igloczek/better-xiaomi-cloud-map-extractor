@@ -38,6 +38,7 @@ BASE_REF = os.environ.get("VERIFY_BASE", "origin/master")
 CORE_FILES = {
     "pyproject.toml",
     "requirements_test.txt",
+    "requirements_test_min.txt",
     ".python-version",
     "scripts/verify",
     ".github/workflows/tests.yml",

@@ -93,6 +93,8 @@ Installs alongside the original and keeps your login, entity IDs and dashboards:
 
 ## Install
 
+Requires Home Assistant 2026.9 or newer.
+
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Igloczek&repository=better-xiaomi-cloud-map-extractor&category=integration)
 
 The button opens this repository in the Marketplace (Home Assistant 2026.11 and newer) or in HACS

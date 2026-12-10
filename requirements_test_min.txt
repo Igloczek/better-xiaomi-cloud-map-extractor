@@ -1,0 +1,6 @@
+# The oldest Home Assistant this integration supports. hacs.json "homeassistant" and the README name
+# the same version (tests/test_minimum_homeassistant.py). CI's minimum leg installs
+# requirements_test.txt with this line in place of its pytest-homeassistant-custom-component pin.
+# 2026.9 is the first release whose coordinator keeps the translated reason a setup retry gives;
+# before 2026.8, DeviceRegistry.async_update_device has no new_config_entry_id, which the import uses.
+pytest-homeassistant-custom-component==0.13.363  # homeassistant==2026.9.0
