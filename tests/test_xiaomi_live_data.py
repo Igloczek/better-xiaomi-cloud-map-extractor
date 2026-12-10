@@ -20,7 +20,6 @@ import logging
 import struct
 import traceback
 import zlib
-from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -29,20 +28,27 @@ from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
 
-from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import VacuumUnreachableException
+from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
+from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
+    InvalidDeviceTokenException,
+    VacuumUnreachableException,
+)
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import OFF_UPDATES
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import ApiReply, FileDownload
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
+    ApiReply,
+    FileDownload,
+    XiaomiCloudConnector,
+)
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import (
     XiaomiCloudVacuum,
 )
 
-from .conftest import make_device
 from .fake_miio import FakeLanVacuum, lan_vacuum
 from .log_secrets import assert_no_secrets, leaked
-from .test_vacuum_xiaomi import DEVICE_ID, USER_ID, app_key, encrypt_xiaomi_map
+from .entries import make_device
+from .xiaomi_map import app_key, DEVICE_ID, encrypt_xiaomi_map, fixture_map, FIXTURES, USER_ID
 
-FIXTURES = Path(__file__).parent / "fixtures" / "xiaomi"
 MIOT_SPEC = json.loads((FIXTURES / "miot_spec.json").read_text())["models"]
 OBJECT_URL = "https://example.invalid/objects/"
 
@@ -63,8 +69,6 @@ def no_secrets_logged(caplog: pytest.LogCaptureFixture):
         })
 
 
-def fixture_map(name: str) -> str:
-    return (FIXTURES / name).read_text()
 
 
 def obj_name(name: str, uid: str = str(USER_ID)) -> str:
@@ -91,7 +95,8 @@ class Cloud:
         self.owner_uid = owner_uid
         # The real cloud signs a URL for any name too (#80): only the download answers 404.
         self.signs_missing_objects = False
-        self.connector = MagicMock()
+        # Shaped like the real connector: what it does not stub, a vendor class cannot read either.
+        self.connector = MagicMock(spec=XiaomiCloudConnector)
         self.connector.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
         self.connector.call_api = AsyncMock(side_effect=self._file_url)
         self.connector.download_file = AsyncMock(side_effect=self._download)
@@ -104,12 +109,13 @@ class Cloud:
         return ApiReply({"code": 0, "result": {"url": OBJECT_URL + path}})
 
     async def _download(self, url: str | None) -> FileDownload:
+        """Like `download_file`: a failed download says why (here, always "404 Object Not Found")."""
         if url is None:
             return FileDownload(None)
         uid, did, name = url.removeprefix(OBJECT_URL).split("/")
-        if (uid, did) != (self.owner_uid, DEVICE_ID):
-            return FileDownload(None)  # "404 Object Not Found"
-        return FileDownload(self.objects.get(name))
+        if (uid, did) != (self.owner_uid, DEVICE_ID) or name not in self.objects:
+            return FileDownload(None, http_status=404)
+        return FileDownload(self.objects[name])
 
     async def _rpc(self, did: str, method: str, parameters: list[dict[str, Any]]) -> dict[str, Any]:
         assert did == DEVICE_ID
@@ -125,7 +131,7 @@ class Cloud:
         return [path.split("/")[-1] for path in self.requested()]
 
 
-def make_vacuum(model: str, cloud: Cloud) -> XiaomiCloudVacuum:
+def make_vacuum(model: str, cloud: Cloud, health: HealthRecorder | None = None) -> XiaomiCloudVacuum:
     config = VacuumConfig(
         connector=cloud.connector,
         device_info=make_device(model=model, device_id=DEVICE_ID, user_id=USER_ID),
@@ -139,6 +145,7 @@ def make_vacuum(model: str, cloud: Cloud) -> XiaomiCloudVacuum:
         image_config=ImageConfig(),
         sizes=Sizes(),
         texts=[],
+        health=health,
     )
     return XiaomiCloudVacuum(config)
 
@@ -392,6 +399,21 @@ async def test_vacuum_unreachable_on_the_lan_cannot_tell_whether_it_moves() -> N
     with lan_vacuum(lan):
         vacuum = make_vacuum(model, Cloud({}))
         assert await vacuum.should_update_map() is None
+
+
+async def test_status_refused_for_the_token_says_so_instead_of_unreachable() -> None:
+    """A wrong token is not "busy or on another network": the update reports the token, and the
+    health record says why."""
+    model = "xiaomi.vacuum.ov81gl"
+    health = HealthRecorder()
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING[model]), token_refused=True)):
+        vacuum = make_vacuum(model, Cloud({}), health)
+        with pytest.raises(InvalidDeviceTokenException):
+            await vacuum.should_update_map()
+
+    run_state = health.as_dict()["stages"]["run_state"]
+    assert (run_state["status"], run_state["reason"]) == ("failed", "invalid_token")
+    assert run_state["detail"]["lan_reachable"] is False
 
 
 # --- which map ------------------------------------------------------------------------------------

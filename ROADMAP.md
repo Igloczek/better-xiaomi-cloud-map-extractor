@@ -59,10 +59,6 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
 
 **Tests and CI (P5)**
 
-- **Test-suite gaps.** Config-flow tests on the fake cloud instead of a `MagicMock` connector; a
-  strict `FakeSession` (detach, headers); shared helpers instead of imports between test modules;
-  no mock guards in production code; tests for what the CI coverage report shows uncovered (shared
-  homes, vendor token-refused branches, camera and binary-sensor attributes).
 
 **Structure and Home Assistant hygiene**
 

@@ -22,8 +22,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     FailedMapParseException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi, VacuumConfig
+from .entries import make_device
 
-from .conftest import make_device
 
 MODELS = {
     VacuumApi.ROBOROCK: "roborock.vacuum.s5",

@@ -45,7 +45,7 @@ from .fake_xiaomi import (
     FakeXiaomiCloud,
     json_response,
 )
-from .test_session_lifecycle import DEVICE_ID, stored_session, vacuum_cloud
+from .cloud import DEVICE_ID, stored_session, vacuum_cloud
 
 VACUUM_MAC = "60:1d:9d:3b:87:37"  # the vacuum vacuum_cloud() lists
 

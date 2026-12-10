@@ -39,8 +39,8 @@ from .fake_xiaomi import (
     FakeXiaomiCloud,
 )
 from .log_secrets import assert_no_secrets
-from .test_reauth_session import make_entry
-from .test_session_lifecycle import vacuum_cloud
+from .cloud import vacuum_cloud
+from .entries import make_entry
 
 PACKAGE = "custom_components.better_xiaomi_cloud_map_extractor"
 # Longer than any timeout this integration should wait for; far shorter than aiohttp's 5 minute default.

@@ -24,28 +24,13 @@ from .fake_xiaomi import (
     NEW_SSECURITY,
     PASS_TOKEN,
     SERVICE_LOGIN,
-    SSECURITY,
     USER_ID,
     FakeResponse,
     FakeXiaomiCloud,
 )
+from .cloud import stored_config
 
 
-def stored_config(**overrides) -> XiaomiCloudConnectorConfig:
-    values = dict(
-        username="user@example.com",
-        password="made-up-password",
-        server="de",
-        user_id=USER_ID,
-        c_user_id="cUser-abc",
-        service_token="old-service-token",
-        expiration=datetime.datetime.now() + datetime.timedelta(hours=6),
-        ssecurity=SSECURITY,
-        device_id="abcdef",
-        pass_token=PASS_TOKEN,
-    )
-    values.update(overrides)
-    return XiaomiCloudConnectorConfig(**values)
 
 
 async def test_password_login_stores_pass_token_in_config() -> None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 from typing import Any
 
+import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
@@ -16,7 +17,10 @@ from custom_components.better_xiaomi_cloud_map_extractor.store import restore_co
 
 from .const import MAC
 from .fake_xiaomi import PASS_TOKEN, SERVICE_LOGIN, SSECURITY, USER_ID
-from .test_session_lifecycle import make_connector, no_map_parsing, vacuum_cloud  # noqa: F401
+from .cloud import make_connector, vacuum_cloud
+
+# Map parsing is not under test; the session handling around the download is.
+pytestmark = pytest.mark.usefixtures("no_map_parsing")
 
 
 def original_store(hass_storage: dict[str, Any], *, expiration: str, pass_token: str | None) -> None:

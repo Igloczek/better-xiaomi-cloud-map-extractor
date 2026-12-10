@@ -15,8 +15,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.utils import passport_json
 
+from .cloud import stored_config
 from .fake_xiaomi import API, SERVICE_LOGIN, SERVICE_LOGIN_AUTH2, FakeResponse, FakeXiaomiCloud
-from .test_cloud_session import stored_config
 
 MAP_URL = "https://maps.example.invalid/map_0"
 FILE_URL = f"{API}/v2/home/get_interim_file_url"

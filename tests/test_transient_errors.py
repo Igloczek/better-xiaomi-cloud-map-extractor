@@ -30,8 +30,10 @@ from .fake_xiaomi import (
     bad_gateway,
     html_page,
 )
-from .test_cloud_session import stored_config
-from .test_session_lifecycle import SessionSaver, make_connector, no_map_parsing, stored_session, vacuum_cloud  # noqa: F401
+from .cloud import make_connector, SessionSaver, stored_config, stored_session, vacuum_cloud
+
+# Map parsing is not under test; the session handling around the download is.
+pytestmark = pytest.mark.usefixtures("no_map_parsing")
 
 TRANSIENT = [bad_gateway, html_page]
 TRANSIENT_IDS = ["502-html", "200-html"]

@@ -30,17 +30,10 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuu
 from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_USED_MAP_API, DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.issues import DATA_CLOUD_OUTAGE, DATA_FAILURES, FAILURE_THRESHOLD, _async_raise
 
-from .conftest import TRANSLATIONS
 from .fake_miio import lan_vacuum
 from .fake_xiaomi import FakeResponse
-from .test_update_cycle import (  # noqa: F401 (setup_vacuum is a fixture)
-    IMAGE,
-    MAP_URL,
-    UNSUPPORTED,
-    Vendor,
-    _opaque_map,
-    setup_vacuum,
-)
+from .translations import TRANSLATIONS
+from .vacuum_home import IMAGE, MAP_URL, opaque_map, UNSUPPORTED, Vendor
 
 ISSUES_URL = "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues"
 # What Xiaomi Cloud does with a map object the vacuum never uploads: no URL, or a URL that 404s.
@@ -70,7 +63,7 @@ def _issues(hass: HomeAssistant, entry_id: str) -> dict[str, ir.IssueEntry]:
 
 @pytest.mark.parametrize("answer", CLOUD_ANSWERS.values(), ids=CLOUD_ANSWERS.keys())
 async def test_unsupported_model_shows_the_placeholder_and_its_own_repair_without_the_cloud(
-    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, answer: str | None  # noqa: F811
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, answer: str | None
 ) -> None:
     vacuum = setup_vacuum(UNSUPPORTED)
     _refuse(vacuum, answer)
@@ -108,7 +101,7 @@ async def test_unsupported_model_shows_the_placeholder_and_its_own_repair_withou
 
 
 async def test_force_map_update_answers_at_once_that_the_model_is_unsupported(
-    hass: HomeAssistant, setup_vacuum  # noqa: F811
+    hass: HomeAssistant, setup_vacuum
 ) -> None:
     vacuum = setup_vacuum(UNSUPPORTED)
     await vacuum.setup()
@@ -122,7 +115,7 @@ async def test_force_map_update_answers_at_once_that_the_model_is_unsupported(
 
 
 async def test_diagnostics_say_the_model_is_unsupported(
-    hass: HomeAssistant, setup_vacuum, hass_client: ClientSessionGenerator  # noqa: F811
+    hass: HomeAssistant, setup_vacuum, hass_client: ClientSessionGenerator
 ) -> None:
     vacuum = setup_vacuum(UNSUPPORTED)
     await vacuum.setup()
@@ -139,10 +132,10 @@ async def test_diagnostics_say_the_model_is_unsupported(
 
 
 async def test_no_stored_format_and_an_unknown_model_is_unsupported_too(
-    hass: HomeAssistant, setup_vacuum  # noqa: F811
+    hass: HomeAssistant, setup_vacuum
 ) -> None:
     """v2 YAML entries store no format; the model is detected at every setup."""
-    vacuum = setup_vacuum(Vendor("unknown.vacuum.x1", None, {}, {}, _opaque_map))
+    vacuum = setup_vacuum(Vendor("unknown.vacuum.x1", None, {}, {}, opaque_map))
     await vacuum.setup()
 
     assert list(_issues(hass, vacuum.entry.entry_id)) == ["unsupported_model"]
@@ -150,10 +143,10 @@ async def test_no_stored_format_and_an_unknown_model_is_unsupported_too(
 
 
 async def test_a_release_that_reads_the_model_replaces_the_issue_with_the_upgrade(
-    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory  # noqa: F811
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
     """Stored as unsupported, but this version reads the model: only the one-click upgrade shows."""
-    vacuum = setup_vacuum(Vendor("ijai.vacuum.v19", "UNSUPPORTED", {}, {}, _opaque_map))
+    vacuum = setup_vacuum(Vendor("ijai.vacuum.v19", "UNSUPPORTED", {}, {}, opaque_map))
     await vacuum.setup()
     await vacuum.cycles(freezer, 3)
 
@@ -162,10 +155,10 @@ async def test_a_release_that_reads_the_model_replaces_the_issue_with_the_upgrad
 
 
 async def test_a_format_this_version_does_not_know_gets_its_own_repair(
-    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory  # noqa: F811
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
     """Written by a newer release (downgrade) or another fork of the original (XTL)."""
-    vacuum = setup_vacuum(Vendor("unknown.vacuum.x1", "XTL", {}, {}, _opaque_map))
+    vacuum = setup_vacuum(Vendor("unknown.vacuum.x1", "XTL", {}, {}, opaque_map))
     await vacuum.setup()
     await vacuum.cycles(freezer, 3)
 
@@ -178,7 +171,7 @@ async def test_a_format_this_version_does_not_know_gets_its_own_repair(
     assert vacuum.home.cloud.requests == []
 
 
-async def test_removing_the_entry_removes_the_issue(hass: HomeAssistant, setup_vacuum) -> None:  # noqa: F811
+async def test_removing_the_entry_removes_the_issue(hass: HomeAssistant, setup_vacuum) -> None:
     vacuum = setup_vacuum(UNSUPPORTED)
     await vacuum.setup()
     assert _issues(hass, vacuum.entry.entry_id)
@@ -192,10 +185,10 @@ async def test_removing_the_entry_removes_the_issue(hass: HomeAssistant, setup_v
 CAUSES = {
     "unsupported model": (UNSUPPORTED, "unsupported_model", "Vacuum\nunknown.vacuum.x1\nis not supported"),
     "unknown stored format": (
-        Vendor("ijai.vacuum.v19", "XTL", {}, {}, _opaque_map), "unknown_map_format", "Map of\nijai.vacuum.v19\nsee Repairs"
+        Vendor("ijai.vacuum.v19", "XTL", {}, {}, opaque_map), "unknown_map_format", "Map of\nijai.vacuum.v19\nsee Repairs"
     ),
     "format upgrade available": (
-        Vendor("ijai.vacuum.v19", "UNSUPPORTED", {}, {}, _opaque_map),
+        Vendor("ijai.vacuum.v19", "UNSUPPORTED", {}, {}, opaque_map),
         "format_upgrade_available",
         "Map of\nijai.vacuum.v19\nsee Repairs",
     ),
@@ -204,7 +197,7 @@ CAUSES = {
 
 @pytest.mark.parametrize(("vendor", "reason", "text"), CAUSES.values(), ids=CAUSES.keys())
 async def test_the_placeholder_and_the_health_record_name_the_cause(
-    hass: HomeAssistant, setup_vacuum, vendor: Vendor, reason: str, text: str  # noqa: F811
+    hass: HomeAssistant, setup_vacuum, vendor: Vendor, reason: str, text: str
 ) -> None:
     """Only a model no release reads is called unsupported; the stored format itself is never drawn."""
     vacuum = setup_vacuum(vendor)
@@ -233,19 +226,19 @@ async def _change(hass: HomeAssistant, vacuum, **data) -> None:
 SETUP_ISSUES = {"unsupported_model", "unknown_map_format", "map_format_upgrade"}
 TRANSITIONS = {
     # Updated back to the release that wrote the format, or switched by hand.
-    "unknown format becomes known": (Vendor("ijai.vacuum.v19", "XTL", {}, {}, _opaque_map), {CONF_USED_MAP_API: "IJAI"}),
+    "unknown format becomes known": (Vendor("ijai.vacuum.v19", "XTL", {}, {}, opaque_map), {CONF_USED_MAP_API: "IJAI"}),
     # The map_format_upgrade repair stores the detected format.
     "unsupported becomes readable": (
-        Vendor("ijai.vacuum.v19", "UNSUPPORTED", {}, {}, _opaque_map), {CONF_USED_MAP_API: "IJAI"}
+        Vendor("ijai.vacuum.v19", "UNSUPPORTED", {}, {}, opaque_map), {CONF_USED_MAP_API: "IJAI"}
     ),
     # No stored format: a release that detects the model shows its map by itself.
-    "undetected model becomes detected": (Vendor("unknown.vacuum.x1", None, {}, {}, _opaque_map), {"model": "ijai.vacuum.v19"}),
+    "undetected model becomes detected": (Vendor("unknown.vacuum.x1", None, {}, {}, opaque_map), {"model": "ijai.vacuum.v19"}),
 }
 
 
 @pytest.mark.parametrize(("vendor", "change"), TRANSITIONS.values(), ids=TRANSITIONS.keys())
 async def test_the_setup_issue_goes_away_once_the_format_is_readable(
-    hass: HomeAssistant, setup_vacuum, vendor: Vendor, change: dict  # noqa: F811
+    hass: HomeAssistant, setup_vacuum, vendor: Vendor, change: dict
 ) -> None:
     vacuum = setup_vacuum(vendor)
     await vacuum.setup()
@@ -266,11 +259,11 @@ STALE = ("map_download_failing", "vacuum_token", "vacuum_unreachable", "wrong_ma
     ids=["unsupported model", "format upgrade available"],
 )
 async def test_switching_to_unsupported_drops_map_failure_repairs_nothing_would_clear(
-    hass: HomeAssistant, setup_vacuum, model: str, expected: str  # noqa: F811
+    hass: HomeAssistant, setup_vacuum, model: str, expected: str
 ) -> None:
     """The reconfigure flow offers every map format, Unsupported included. Map failure repairs raised
     before were cleared only by a good map, which an unsupported vacuum never downloads."""
-    vacuum = setup_vacuum(Vendor(model, "VIOMI", {}, {}, _opaque_map))
+    vacuum = setup_vacuum(Vendor(model, "VIOMI", {}, {}, opaque_map))
     await vacuum.setup()
     entry_id = vacuum.entry.entry_id
     for key in STALE[:-1]:

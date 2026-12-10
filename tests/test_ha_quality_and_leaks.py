@@ -32,7 +32,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.switch import (
 from .const import ENTRY_DATA, MAC, PASSWORD, USERNAME
 from .fake_xiaomi import FakeResponse, FakeXiaomiCloud, QR_LINK, SSECURITY
 from .original_entries import OPTIONS
-from .test_cloud_session import stored_config
+from .cloud import stored_config
 
 
 async def test_cloud_http_responses_are_always_released() -> None:

@@ -52,17 +52,10 @@ from .fake_xiaomi import ACCOUNT, API, SSECURITY, STS, USER_ID, FakeResponse, Re
 from .ijai_map import MAC as IJAI_MAC
 from .ijai_map import WIFI_SN, encrypt_map, map_key
 from .log_secrets import MAP_URL_SIGNATURE, PASSWORD
-from .test_cloud_session import stored_config
-from .test_session_lifecycle import (  # noqa: F401
-    DEVICE_ID,
-    MAP_URL,
-    SessionSaver,
-    make_connector,
-    map_configuration,
-    no_map_parsing,
-    stored_session,
-    vacuum_cloud,
-)
+from .cloud import DEVICE_ID, make_connector, map_configuration, MAP_URL, SessionSaver, stored_config, stored_session, vacuum_cloud
+
+# Map parsing is not under test; the session handling around the download is.
+pytestmark = pytest.mark.usefixtures("no_map_parsing")
 
 # The real parser, not the stub `no_map_parsing` puts in for the Viomi tests.
 DREAME_DECODE_AND_PARSE = DreameCloudVacuum.decode_and_parse

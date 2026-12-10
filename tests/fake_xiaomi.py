@@ -5,6 +5,11 @@ The connector only uses a narrow slice of ``aiohttp.ClientSession`` (``get``, ``
 ``aiohttp.CookieJar`` so cookies set by responses (``serviceToken``, ``passToken``, ``userId``)
 behave the way they do against the real servers, and it records every request so tests can
 assert what was (and was not) sent, e.g. that no password login happened.
+
+It is as strict as aiohttp and Xiaomi: a detached session refuses requests, every request must
+carry a User-Agent to Xiaomi's servers, and the encrypted API wants its RC4 header. The connector reads most errors
+as an outage, which would hide such a mistake, so each one is also kept in ``violations``; the
+autouse ``strict_fake_cloud`` fixture (conftest) fails the test on any of them.
 """
 
 from __future__ import annotations
@@ -16,7 +21,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
-from typing import Any
+from typing import Any, ClassVar
 
 from aiohttp import ClientTimeout, ConnectionTimeoutError, CookieJar
 from multidict import CIMultiDict
@@ -80,6 +85,7 @@ class Request:
     cookies: dict[str, str]
     data: Any
     timeout: ClientTimeout | None = None
+    headers: CIMultiDict[str] = field(default_factory=CIMultiDict)
 
     @property
     def endpoint(self) -> str:
@@ -161,7 +167,13 @@ Handler = Callable[[Request], FakeResponse]
 class FakeXiaomiCloud:
     """Routes requests to handlers registered per endpoint (URL without query)."""
 
+    # Every cloud made in the running test; conftest checks and clears it.
+    created: ClassVar[list["FakeXiaomiCloud"]] = []
+
     def __init__(self) -> None:
+        FakeXiaomiCloud.created.append(self)
+        # Requests aiohttp or Xiaomi would refuse (see the module docstring).
+        self.violations: list[str] = []
         self.routes: dict[tuple[str, str], Handler] = {}
         self.requests: list[Request] = []
         self.responses: list[FakeResponse] = []
@@ -203,6 +215,9 @@ class FakeXiaomiCloud:
         """Register an RC4-encrypted Mi Home API endpoint of one region that checks the serviceToken."""
 
         def handler(request: Request) -> FakeResponse:
+            if request.headers.get("MIOT-ENCRYPT-ALGORITHM") != "ENCRYPT-RC4":
+                self.violations.append(f"POST {request.endpoint} without MIOT-ENCRYPT-ALGORITHM: ENCRYPT-RC4")
+                return FakeResponse(body='{"code":-1,"message":"unsupported encrypt algorithm"}')
             if request.cookies.get("serviceToken") not in self.valid_service_tokens:
                 # Mi Home answers an expired session with a plain (unencrypted) JSON body.
                 status, body = self.expired_session_answer
@@ -517,13 +532,20 @@ class FakeXiaomiCloud:
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 
 
+def _is_xiaomi(host: str | None) -> bool:
+    """Xiaomi's own servers want the app's User-Agent; the signed map URL on object storage does not."""
+    return host is not None and any(host == d or host.endswith(f".{d}") for d in ("xiaomi.com", "mi.com"))
+
+
 class FakeSession:
     def __init__(self, cloud: FakeXiaomiCloud) -> None:
         self._cloud = cloud
         self.cookie_jar = CookieJar()
+        self.closed = False
 
     def detach(self) -> None:
-        pass
+        """Like aiohttp: the session lets go of its connector and refuses every later request."""
+        self.closed = True
 
     async def get(self, url, **kwargs) -> FakeResponse:
         return await self._send("GET", url, **kwargs)
@@ -533,32 +555,45 @@ class FakeSession:
 
     async def _send(self, method, url, *, allow_redirects: bool = True, **kwargs) -> FakeResponse:
         timeout = kwargs.pop("timeout", None)
+        headers = CIMultiDict(kwargs.pop("headers", None) or {})
+        endpoint = f"{method} {URL(str(url)).with_query(None)}"
+        if self.closed:
+            self._cloud.violations.append(f"{endpoint} on a detached session")
+            raise RuntimeError("Session is closed")
+        if _is_xiaomi(URL(str(url)).host) and not headers.get("User-Agent"):
+            self._cloud.violations.append(f"{endpoint} without a User-Agent")
         await asyncio.sleep(0)  # a real request yields to the event loop, so concurrent updates interleave
         if URL(str(url)).host in self._cloud.hanging_hosts:
-            self._cloud.requests.append(Request(method, URL(str(url)), {}, {}, kwargs.get("data"), timeout))
+            self._cloud.requests.append(
+                Request(method, URL(str(url)), {}, {}, kwargs.get("data"), timeout, headers)
+            )
             if timeout is None:
                 await asyncio.Event().wait()  # aiohttp's default timeout: 5 minutes, i.e. forever here
             raise TimeoutError()
         if (gate := self._cloud.gates.get(str(URL(str(url)).with_query(None)))) is not None:
             await gate.wait()
-        response = self._request(method, url, timeout=timeout, **kwargs)
+        response = self._request(method, url, timeout=timeout, headers=headers, **kwargs)
         history: list[FakeResponse] = []
         # Like aiohttp: redirects are followed unless the caller asks not to, and kept in `history`.
         while allow_redirects and response.status in REDIRECT_STATUSES and response.headers.get("Location"):
             history.append(response)
             if len(history) > 10:
                 raise AssertionError(f"Redirect loop at {response.url}")
-            response = self._request("GET", response.url.join(URL(response.headers["Location"])), timeout=timeout)
+            response = self._request(
+                "GET", response.url.join(URL(response.headers["Location"])), timeout=timeout, headers=headers
+            )
         response.history = tuple(history)
         return response
 
-    def _request(self, method, url, *, params=None, cookies=None, data=None, timeout=None, **_kwargs) -> FakeResponse:
+    def _request(
+        self, method, url, *, params=None, cookies=None, data=None, timeout=None, headers=None, **_kwargs
+    ) -> FakeResponse:
         url = URL(str(url))
         if params:
             url = url.update_query({k: str(v) for k, v in params.items()})
         sent_cookies = {k: m.value for k, m in self.cookie_jar.filter_cookies(url).items()}
         sent_cookies.update({k: str(v) for k, v in (cookies or {}).items()})
-        request = Request(method, url, dict(url.query), sent_cookies, data, timeout)
+        request = Request(method, url, dict(url.query), sent_cookies, data, timeout, headers or CIMultiDict())
         response = self._cloud.dispatch(request)
         self.cookie_jar.update_cookies(response.cookies, url)
         return response

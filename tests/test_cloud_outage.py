@@ -40,14 +40,14 @@ from custom_components.better_xiaomi_cloud_map_extractor.issues import (
 )
 
 from .const import ENTRY_DATA
-from .test_failure_backoff import _extractor
+from .entries import failing_extractor
 
 OUTAGE = FailedConnectionException(TimeoutError())
 LAST_MAP = datetime(2026, 12, 10, 9, 41, 7, tzinfo=UTC)
 
 
 def _with_map(moving: bool | None = True):
-    extractor = _extractor(moving=moving)
+    extractor = failing_extractor(moving=moving)
     extractor._map_cache.map_data = MagicMock(name="map_data")
     extractor._map_cache.map_image = b"image"
     return extractor
@@ -70,7 +70,7 @@ async def test_outage_keeps_the_shown_map(outage: Exception) -> None:
 
 
 async def test_outage_without_a_map_still_fails_the_update() -> None:
-    extractor = _extractor(moving=True)
+    extractor = failing_extractor(moving=True)
     extractor._vacuum_connector.get_map = AsyncMock(side_effect=OUTAGE)
 
     with pytest.raises(FailedConnectionException):
@@ -117,7 +117,7 @@ async def test_outage_of_a_vacuum_off_the_lan_backs_off(freezer: FrozenDateTimeF
 
 
 async def test_password_login_the_cloud_did_not_answer_waits_with_its_cause(freezer: FrozenDateTimeFactory) -> None:
-    extractor = _extractor(moving=True)
+    extractor = failing_extractor(moving=True)
     connector = extractor._cloud.cloud_connector
     connector.has_service_token.return_value = False
     connector.has_pass_token.return_value = False

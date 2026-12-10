@@ -148,8 +148,7 @@ async def async_get_config_entry_diagnostics(
     integration_version = await _async_integration_version(hass)
     parser_version = await _async_parser_version(hass, parser_package)
 
-    raw_health = getattr(connector, "health", None)
-    health = raw_health.as_dict() if isinstance(raw_health, HealthRecorder) else HealthRecorder().as_dict()
+    health = (connector.health if connector is not None else HealthRecorder()).as_dict()
     health["context"] = {
         "integration_version": integration_version,
         "home_assistant_version": HA_VERSION,
