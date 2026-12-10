@@ -1,9 +1,19 @@
+"""The placeholder shown when no release reads the configured map format.
+
+The connector draws it without asking Xiaomi Cloud anything (`placeholder_map`); the class stays the
+registered platform for `VacuumApi.UNSUPPORTED`.
+"""
 from typing import Self, Any
 
+from vacuum_map_parser_base.config.color import ColorsPalette
+from vacuum_map_parser_base.config.drawable import Drawable
+from vacuum_map_parser_base.config.image_config import ImageConfig
+from vacuum_map_parser_base.config.size import Sizes
+from vacuum_map_parser_base.config.text import Text
 from vacuum_map_parser_base.map_data import MapData
 from vacuum_map_parser_base.map_data_parser import MapDataParser
 
-from .base.model import VacuumConfig, VacuumApi
+from .base.model import UnsupportedCause, VacuumConfig, VacuumApi
 from .base.vacuum_v2 import BaseXiaomiCloudVacuumV2
 
 
@@ -35,7 +45,31 @@ class UnsupportedCloudVacuum(BaseXiaomiCloudVacuumV2):
         return {"unsupported_model": True}
 
     def decode_and_parse(self: Self, raw_map: bytes) -> MapData | None:
-        return self._unsupported_map_data_parser.create_empty(f"Vacuum\n{self.model}\nis not supported")
+        return self._unsupported_map_data_parser.create_empty(
+            placeholder_text(self.model, UnsupportedCause.UNSUPPORTED_MODEL)
+        )
+
+
+def placeholder_text(model: str, cause: UnsupportedCause) -> str:
+    """Drawn into the image. Only a model no release reads says so; for the other causes Repairs has the
+    fix. The stored format itself is never drawn."""
+    if cause is UnsupportedCause.UNSUPPORTED_MODEL:
+        return f"Vacuum\n{model}\nis not supported"
+    return f"Map of\n{model}\nsee Repairs"
+
+
+def placeholder_map(
+    model: str,
+    cause: UnsupportedCause,
+    palette: ColorsPalette,
+    sizes: Sizes,
+    drawables: list[Drawable],
+    image_config: ImageConfig,
+    texts: list[Text],
+) -> MapData:
+    return UnsupportedMapDataParser(palette, sizes, drawables, image_config, texts).create_empty(
+        placeholder_text(model, cause)
+    )
 
 
 class UnsupportedMapDataParser(MapDataParser):

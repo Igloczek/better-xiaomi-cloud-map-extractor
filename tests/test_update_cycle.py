@@ -373,12 +373,19 @@ async def test_update_cycle_never_blocks_the_event_loop(
     vacuum.home.map_version += 1
     await vacuum.cycles(freezer, 2)
     with lan_vacuum(vacuum.home.lan):
-        await vacuum.entry.runtime_data.coordinator.force_update_data()
+        if vendor is UNSUPPORTED:
+            with pytest.raises(HomeAssistantError, match="Repairs"):  # says so at once
+                await vacuum.entry.runtime_data.coordinator.force_update_data()
+        else:
+            await vacuum.entry.runtime_data.coordinator.force_update_data()
         await hass.async_block_till_done()
 
     assert BLOCKING_CALL not in caplog.text
     assert vacuum.home.lan.calls_on_event_loop == []
-    assert vacuum.home.downloads >= 2
+    if vendor is UNSUPPORTED:
+        assert vacuum.home.cloud.requests == [], "no release reads it: the placeholder needs no cloud"
+    else:
+        assert vacuum.home.downloads >= 2
 
 
 @pytest.mark.parametrize("vendor", [v for v in VENDORS if v.api in ("XIAOMI", "IJAI")], ids=str)
@@ -801,7 +808,8 @@ def warsaw() -> Iterator[None]:
 
 
 @pytest.mark.freeze_time("2026-06-01 10:00:00.250+00:00")  # 12:00 in Warsaw
-@pytest.mark.parametrize("vendor", VENDORS, ids=str)
+# The unsupported placeholder sets its times on a path of its own.
+@pytest.mark.parametrize("vendor", [*VENDORS, UNSUPPORTED], ids=str)
 async def test_map_times_carry_their_timezone(
     hass: HomeAssistant, hass_client: ClientSessionGenerator, setup_vacuum, freezer: FrozenDateTimeFactory,
     warsaw: None, vendor: Vendor,
@@ -1447,11 +1455,12 @@ def _loud_lines(caplog: pytest.LogCaptureFixture, level: int) -> list[str]:
 @pytest.mark.parametrize(
     ("vendor", "has_map"),
     [
-        *[(vendor, False) for vendor in [*VENDORS, UNSUPPORTED]],
+        # An unsupported model never downloads, so it never fails (test_unsupported_model.py).
+        *[(vendor, False) for vendor in VENDORS],
         *[(vendor, True) for vendor in VENDORS],
     ],
     ids=[
-        *[f"{vendor} no map yet" for vendor in [*VENDORS, UNSUPPORTED]],
+        *[f"{vendor} no map yet" for vendor in VENDORS],
         *[f"{vendor} map shown" for vendor in VENDORS],
     ],
 )
@@ -1491,8 +1500,6 @@ async def test_failing_download_backs_off_and_logs_once(
     caplog.clear()
     vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(body=vendor.raw_map(vacuum.home.map_version + 1)))
     await vacuum.cycles(freezer, int(FAILURE_BACKOFF[-1] / DEFAULT_UPDATE_INTERVAL), failing=None)
-    if vendor is UNSUPPORTED:
-        return  # no parser: it never shows a map
     assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
     assert _download_issue(hass, vacuum.entry.entry_id) is None
     assert _loud_lines(caplog, logging.WARNING) == []

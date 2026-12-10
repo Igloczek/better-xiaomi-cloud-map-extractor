@@ -24,6 +24,7 @@ UpdateKind = Literal[
     "skipped_unchanged_throttle",
     "skipped_auto_update_off",
     "skipped_failure_backoff",
+    "skipped_unsupported_model",
     "failed",
 ]
 
@@ -120,6 +121,7 @@ class HealthRecorder:
             "skipped_unchanged_throttle": 0,
             "skipped_auto_update_off": 0,
             "skipped_failure_backoff": 0,
+            "skipped_unsupported_model": 0,
             "failed": 0,
             "last_outcome": None,
             "last_outcome_at": None,

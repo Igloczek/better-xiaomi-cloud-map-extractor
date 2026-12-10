@@ -992,6 +992,14 @@
       "title": "The map of {name} can't be decrypted yet",
       "description": "Xiaomi Cloud sends the map of {name} ({model}) encrypted, and this integration doesn't know yet how to decrypt maps of this model, so Home Assistant can't show it. Nothing in Home Assistant or the Xiaomi Home app changes this, and your configuration is fine.\n\nSupport for the model needs an update of the integration. To help, open [the integration's issue tracker]({issues_url}) and look for {model}, or open an issue with the model name. This issue goes away by itself with the first map that can be read."
     },
+    "unsupported_model": {
+      "title": "{name}: {model} isn't supported yet",
+      "description": "No release of this integration reads {model} maps yet, so Home Assistant shows a placeholder instead of the map of {name}, and the map sensors of this integration stay empty. Controlling the vacuum in Home Assistant and in the Xiaomi Home app is not affected, and nothing in your configuration causes this.\n\nCheck whether {model} is already requested in [the issue tracker]({issues_url}), or [request support for it]({request_url}). When a release adds {model}, its map appears after updating, or Settings → Repairs offers to switch it with one click."
+    },
+    "unknown_map_format": {
+      "title": "{name}: map format {stored} is unknown to this version",
+      "description": "{name} ({model}) is set to the {stored} map format. It was set by a newer release of this integration or by another fork of the original, and this version can't read it, so Home Assistant shows a placeholder instead of the map.\n\nUpdate this integration to the release that set {stored} (in HACS, or by reinstalling the newer version you used before). Your entities, options and login stay as they are, and this issue goes away by itself once the format is known."
+    },
     "map_saving_disabled": {
       "title": "Map saving is turned off on {name}",
       "description": "{name} reports that map saving is turned off, so Xiaomi Cloud has no map for Home Assistant to download.\n\nTurn on map saving in the Xiaomi Home app: open {name} there and switch on map saving in its settings. This issue goes away by itself with the next map."
@@ -1030,6 +1038,9 @@
     },
     "map_encrypted": {
       "message": "Xiaomi Cloud sends this vacuum's map encrypted, and this integration can't decrypt maps of this model yet. Nothing in your configuration causes it; Settings → Repairs says where support for the model is tracked."
+    },
+    "unsupported_model": {
+      "message": "This integration can't show this vacuum's map yet. Settings → Repairs says why and what to do."
     },
     "map_saving_disabled": {
       "message": "Map saving is turned off on the vacuum, so Xiaomi Cloud has no map to download. Turn on map saving in the Xiaomi Home app, in the vacuum's settings; the map comes back on the next update."

@@ -17,6 +17,12 @@
   keeps showing the last map during an outage, so the entities stay available; this warning is what
   tells the user. Nothing to fix in the integration: it asks to check Home Assistant's internet
   connection and goes away with the first answer from the cloud.
+- `unsupported_model`, `unknown_map_format`: no release reads the configured format, so the connector
+  shows a placeholder without asking the cloud. Checked at setup (every change to an entry reloads it):
+  a model no release reads yet links the tracker and the support request; a stored format this version
+  doesn't know (a newer release before a downgrade, another fork) says to update. A vacuum stored as
+  unsupported that this version reads gets `map_format_upgrade` instead. Map failure issues and counters
+  from before are dropped: nothing downloads, so nothing would ever clear them.
 - `vacuum_unreachable`: the vacuum has not answered on the local network for LAN_UNREACHABLE_UPDATES
   updates. Same fix as a refused token (IP address and token); it goes away once the vacuum answers,
   since cloud maps can keep working without it. A map download that fails while the vacuum does not
@@ -50,7 +56,7 @@ from .connector.utils.exceptions import (
     MapSavingDisabledException,
     RetryLaterException,
 )
-from .connector.vacuums.base.model import VacuumApi
+from .connector.vacuums.base.model import UnsupportedCause, VacuumApi, unsupported_cause
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN, NAME
 
 # Logged under the repairs module's name, as before the split, so logger settings keep applying.
@@ -64,12 +70,17 @@ MAP_DOWNLOAD_FAILING = "map_download_failing"
 VACUUM_UNREACHABLE = "vacuum_unreachable"
 MAP_SAVING_DISABLED = "map_saving_disabled"
 MAP_ENCRYPTED = "map_encrypted"
+UNSUPPORTED_MODEL = "unsupported_model"
+UNKNOWN_MAP_FORMAT = "unknown_map_format"
+# Raised at setup for the configured format, never counted from updates.
+UNSUPPORTED_ISSUES = (UNSUPPORTED_MODEL, UNKNOWN_MAP_FORMAT)
 MAP_FAILURES = (DEVICE_NOT_FOUND, VACUUM_TOKEN, MAP_DOWNLOAD_FAILING, MAP_SAVING_DISABLED, MAP_ENCRYPTED)
 PERSISTENT_FAILURES = (*MAP_FAILURES, VACUUM_UNREACHABLE)
 # Fixed outside Home Assistant: the issue explains, it has no fix flow.
 UNFIXABLE_FAILURES = (MAP_SAVING_DISABLED, MAP_ENCRYPTED)
 # Where support for a model is tracked, for the failures only a new release can fix.
 ISSUES_URL = "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues"
+REQUEST_SUPPORT_URL = f"{ISSUES_URL}/new?template=new_platform_request.yml"
 # Fixed with the vacuum's own IP address and token, which can be typed in without the cloud.
 LAN_FAILURES = (VACUUM_TOKEN, VACUUM_UNREACHABLE)
 # Map updates in a row that fail the same way before it is worth asking the user.
@@ -118,7 +129,7 @@ def issue_ids(entry_id: str) -> list[str]:
     """Every issue this integration may raise for an entry."""
     return [
         f"{key}_{entry_id}"
-        for key in (WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE)
+        for key in (WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, *UNSUPPORTED_ISSUES, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE)
     ]
 
 
@@ -155,7 +166,7 @@ def async_report_update(
             counts[VACUUM_UNREACHABLE] = previous.get(VACUUM_UNREACHABLE, 0) + 1
         elif outcome.lan_reachable:
             ir.async_delete_issue(hass, DOMAIN, f"{VACUUM_UNREACHABLE}_{entry.entry_id}")
-        if outcome.status is Status.OK:
+        if outcome.status in (Status.OK, Status.UNSUPPORTED_MODEL):
             for key in MAP_FAILURES:
                 ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
         lan_down = outcome.lan_reachable is False
@@ -355,4 +366,44 @@ def async_check_format_upgrade(hass: HomeAssistant, entry: ConfigEntry) -> None:
             "detected_api": detected.title(),
         },
         data={"entry_id": entry.entry_id, "detected_api": detected.value},
+    )
+
+
+@callback
+def async_check_unsupported(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Explain a configured format no release reads, at setup; withdraw what no longer holds."""
+    if not (model := entry.data.get(CONF_MODEL)):
+        return  # not looked up in the cloud yet (an imported YAML entry): reauth fills it in and reloads
+    cause = unsupported_cause(entry.data.get(CONF_USED_MAP_API), model)
+    raised = {
+        UnsupportedCause.UNSUPPORTED_MODEL: UNSUPPORTED_MODEL,
+        UnsupportedCause.UNKNOWN_MAP_FORMAT: UNKNOWN_MAP_FORMAT,
+    }.get(cause)
+    for key in UNSUPPORTED_ISSUES:
+        if key != raised:
+            ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
+    if cause is None:
+        return
+    # Nothing is downloaded any more, so no good map would ever clear these (`map_format_upgrade`
+    # included: the entry stays unsupported until the user confirms the switch).
+    for key in (WRONG_MAP_FORMAT, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE):
+        ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
+    async_clear_entry_state(hass, entry.entry_id)
+    if raised is None:
+        return
+    placeholders = {"name": vacuum_name(entry), "model": model}
+    if raised == UNKNOWN_MAP_FORMAT:
+        placeholders["stored"] = str(entry.data.get(CONF_USED_MAP_API))
+    else:
+        placeholders |= {"issues_url": ISSUES_URL, "request_url": REQUEST_SUPPORT_URL}
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{raised}_{entry.entry_id}",
+        is_fixable=False,
+        # Nothing is broken that the user could repair; an unresolvable error teaches ignoring Repairs.
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=raised,
+        translation_placeholders=placeholders,
+        data={"entry_id": entry.entry_id},
     )
