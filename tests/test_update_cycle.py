@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime
 import json
 import logging
+import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from unittest.mock import AsyncMock, patch
@@ -26,7 +27,9 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.json import json_dumps
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_capture_events,
@@ -776,6 +779,75 @@ async def test_md1808_saved_map_is_downloaded_and_drawn(hass: HomeAssistant, set
     requested = {json.loads(rc4_request_value(r, "data"))["obj_name"]
                  for r in vacuum.home.cloud.calls(f"{API}/v2/home/get_interim_file_url")}
     assert requested == {f"{USER_ID}/{DEVICE_ID}/1"}
+
+
+# --- times ----------------------------------------------------------------------------------------
+
+# How the map card reads the download times (map-refresh-button.ts `timestampMs`).
+CARD_TIMESTAMP = re.compile(r"^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d):(\d\d)(?:\.(\d+))?")
+
+
+@pytest.fixture
+def warsaw() -> Iterator[None]:
+    """A zone whose wall clock is not UTC, so a naive time or a time in the wrong zone shows."""
+    previous = dt_util.get_default_time_zone()
+    dt_util.set_default_time_zone(dt_util.get_time_zone("Europe/Warsaw"))
+    yield
+    dt_util.set_default_time_zone(previous)
+
+
+@pytest.mark.freeze_time("2026-06-01 10:00:00.250+00:00")  # 12:00 in Warsaw
+@pytest.mark.parametrize("vendor", VENDORS, ids=str)
+async def test_map_times_carry_their_timezone(
+    hass: HomeAssistant, hass_client: ClientSessionGenerator, setup_vacuum, freezer: FrozenDateTimeFactory,
+    warsaw: None, vendor: Vendor,
+) -> None:
+    """The image state is aware UTC, as Home Assistant's own images are; the download times are aware
+    in Home Assistant's zone, so a template's `strftime` shows the same wall clock as before and a
+    comparison with `now()` works; diagnostics use UTC, as the health record does.
+    """
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+
+    registry = er.async_get(hass)
+    for registry_entry in er.async_entries_for_config_entry(registry, vacuum.entry.entry_id):
+        if registry_entry.domain == "camera" and registry_entry.disabled_by is not None:
+            registry.async_update_entity(registry_entry.entity_id, disabled_by=None)
+    with lan_vacuum(vacuum.home.lan):
+        assert await hass.config_entries.async_reload(vacuum.entry.entry_id)
+        await hass.async_block_till_done()
+
+    states = {
+        registry_entry.domain: hass.states.get(registry_entry.entity_id)
+        for registry_entry in er.async_entries_for_config_entry(registry, vacuum.entry.entry_id)
+        if registry_entry.domain in {"image", "camera"}
+    }
+    assert states["image"].state == "2026-06-01T10:00:00.250000+00:00"
+    for domain, state in states.items():
+        times = {key: state.attributes[key] for key in ("last_update_timestamp", "last_successful_update_timestamp")}
+        for key, value in times.items():
+            assert value == dt_util.utcnow(), (domain, key)
+            assert value.utcoffset() == datetime.timedelta(hours=2), (domain, key)
+            assert value.strftime("%H:%M") == "12:00", (domain, key)
+            assert value <= dt_util.now(), (domain, key)
+        # What reaches the frontend still matches the card, which compares the two with each other.
+        sent = json.loads(json_dumps(times))
+        assert {key: CARD_TIMESTAMP.match(text) is not None for key, text in sent.items()} == dict.fromkeys(times, True)
+
+    diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, vacuum.entry)
+    shown = {key: value for key, value in json_walk(diagnostics) if key.endswith("update_timestamp")}
+    assert shown
+    assert set(shown.values()) == {"2026-06-01T10:00:00Z"}
+
+
+def json_walk(value: object) -> Iterator[tuple[str, object]]:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield key, item
+            yield from json_walk(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from json_walk(item)
 
 
 # --- secrets ---------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 import base64
 import enum
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import IntEnum
 from typing import Self, Any
 
@@ -50,6 +50,13 @@ class XiaomiCloudMapExtractorConnectorConfiguration:
     sizes: Sizes
     texts: list[Text]
     fit_to_explored: bool = False
+
+
+def _utc_iso(moment: datetime | None) -> str | None:
+    """A time in diagnostics, as the health record writes them: UTC to the second."""
+    if moment is None:
+        return None
+    return moment.astimezone(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 @dataclass
@@ -110,11 +117,8 @@ class XiaomiCloudMapExtractorData:
             "map_data": map_data_dict,
             "map_data_raw": self.map_data_raw and base64.b64encode(self.map_data_raw).decode(),
             "map_image": self.map_image and base64.b64encode(self.map_image).decode(),
-            "last_update_timestamp": self.last_update_timestamp and self.last_update_timestamp.strftime(
-                "%Y-%m-%d %H:%M:%S"),
-            "last_successful_update_timestamp": self.last_successful_update_timestamp and self.last_successful_update_timestamp.strftime(
-                "%Y-%m-%d %H:%M:%S"),
-            "last_real_update_timestamp": self.last_real_update_timestamp and self.last_real_update_timestamp.strftime(
-                "%Y-%m-%d %H:%M:%S"),
+            "last_update_timestamp": _utc_iso(self.last_update_timestamp),
+            "last_successful_update_timestamp": _utc_iso(self.last_successful_update_timestamp),
+            "last_real_update_timestamp": _utc_iso(self.last_real_update_timestamp),
             "status": self.status,
         }

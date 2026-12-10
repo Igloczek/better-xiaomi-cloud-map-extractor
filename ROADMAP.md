@@ -59,8 +59,6 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
 
 **API refinements (*council*)**
 
-- **Timezone-aware image state and timestamps.** The image state and `last_*_timestamp` attributes
-  carry no timezone, and the attributes advance only when the map changes.
 - **Restore the `auto_update` switch** after a restart or reload instead of resetting it to on.
 
 **Tests and CI (P5)**

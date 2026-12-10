@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -273,7 +273,8 @@ async def test_autumn_clock_change_does_not_stretch_the_retry(monkeypatch: pytes
     """A failed download of an idle vacuum is tried again a minute later, not 61 minutes later."""
     clock = FakeClock()
     _AutumnWallClock.monotonic = clock
-    monkeypatch.setattr(connector_module, "datetime", _AutumnWallClock)
+    # The connector's only wall clock (the download times); the retry must not follow it.
+    monkeypatch.setattr(connector_module.dt_util, "utcnow", lambda: _AutumnWallClock.now().replace(tzinfo=UTC))
     extractor = XiaomiCloudMapExtractorConnector(MagicMock(), MagicMock(model="roborock.vacuum.s5"), None)
     extractor._policy = MapUpdatePolicy(clock)
     extractor._cloud.cloud_connector = MagicMock(spec=XiaomiCloudConnector)
