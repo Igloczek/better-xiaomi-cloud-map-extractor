@@ -1537,6 +1537,12 @@ async def test_cloud_outage_backs_off_in_home_assistant_scheduler(
     A vendor read only through the cloud: no LAN call runs in a thread the clock would not wait for."""
     vendor = next(v for v in VENDORS if v.model == "viomi.vacuum.v8")
     vacuum = setup_vacuum(vendor)
+    # The clock starts on a whole second. Home Assistant's coordinator schedules on
+    # `int(loop.time())` plus a random 0.05-0.5 s, and `async_fire_time_changed` fires every timer
+    # due within 0.5 s. In Home Assistant the loop wakes at that fraction, so the update interval
+    # stays exact; this test's whole-second ticks would keep the frozen clock's own fraction
+    # instead, and one at or above the random one plus 0.5 s made every interval 9 s.
+    freezer.move_to(dt_util.utcnow().replace(microsecond=0) + datetime.timedelta(seconds=1))
     await vacuum.setup()
     coordinator = vacuum.entry.runtime_data.coordinator
     vacuum.home.start_cleaning()
@@ -1551,7 +1557,9 @@ async def test_cloud_outage_backs_off_in_home_assistant_scheduler(
             before = url_calls()
             freezer.tick(datetime.timedelta(seconds=1))
             async_fire_time_changed(hass)
-            await hass.async_block_till_done()
+            # The scheduled update runs as a background task: wait for it, so its download lands in this
+            # second and the next update is scheduled from it, not from a later tick.
+            await hass.async_block_till_done(wait_background_tasks=True)
             if url_calls() > before:
                 attempts.append(second)
             assert coordinator.last_update_success, coordinator.last_exception
@@ -1559,9 +1567,7 @@ async def test_cloud_outage_backs_off_in_home_assistant_scheduler(
     gaps = [later - earlier for earlier, later in zip(attempts, attempts[1:], strict=False)]
     interval = int(DEFAULT_UPDATE_INTERVAL.total_seconds())
     expected = [interval, interval, int(FAILURE_BACKOFF[0].total_seconds()), int(FAILURE_BACKOFF[-1].total_seconds())]
-    assert len(gaps) == len(expected), attempts
-    for gap, want in zip(gaps, expected, strict=True):
-        assert want <= gap <= want + 1, attempts  # the scheduler's sub-second jitter
+    assert gaps == expected, attempts
     assert hass.states.get(IMAGE).attributes.get("entity_picture")
 
 
