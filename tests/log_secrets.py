@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping
 
 import pytest
 
-from .const import TOKEN
+from .const import HOST, TOKEN
 from .fake_xiaomi import CAPTCHA_ICK, IDENTITY_SESSION, NEW_SSECURITY, PASS_TOKEN, SSECURITY, VERIFY_CONTEXT
 
 PASSWORD = "made-up-password"
@@ -39,6 +39,8 @@ SESSION_SECRETS = {
     "signed map URL": MAP_URL_SIGNATURE,
     "captcha image": "JFIF",
     "device token": TOKEN,
+    # python-miio names it in its errors ("Unable to discover the device 192.168.1.50").
+    "vacuum host": HOST,
 }
 
 

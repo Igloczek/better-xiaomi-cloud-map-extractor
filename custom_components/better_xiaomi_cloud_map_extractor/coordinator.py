@@ -31,6 +31,7 @@ from .connector.utils.exceptions import (
     EncryptedMapUnsupportedException,
     RetryLaterException,
     UserActionRequiredException,
+    VacuumUnreachableException,
 )
 from .const import DOMAIN, DEFAULT_UPDATE_INTERVAL
 from .issues import async_check_map_format, async_report_update
@@ -80,7 +81,7 @@ def update_failure_key(err: Exception) -> str:
         return "map_encrypted"
     if isinstance(err, FailedMapParseException):
         return "map_parse_failed"
-    if isinstance(err, DeviceException):
+    if isinstance(err, (VacuumUnreachableException, DeviceException)):
         return "vacuum_unreachable"
     _LOGGER.error("Unexpected error while updating the map", exc_info=err)
     return "unexpected_error"
@@ -144,8 +145,11 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             if self.config_entry is not None:
                 async_report_update(self.hass, self.config_entry, err)
             key = update_failure_key(err)
+            # Only the integration's own messages are known to be redacted: python-miio's name the
+            # vacuum's address, and Home Assistant logs this message with every failed update.
+            message = (str(err) if isinstance(err, XiaomiCloudMapExtractorException) else "") or key
             raise UpdateFailed(
-                str(err) or key,
+                message,
                 translation_domain=DOMAIN,
                 translation_key=key,
                 # Home Assistant waits this long before the next update instead of the update interval.

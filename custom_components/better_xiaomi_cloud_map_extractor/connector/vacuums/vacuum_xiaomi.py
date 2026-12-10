@@ -36,6 +36,7 @@ from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import (
     FailedConnectionException,
     FailedMapParseException,
+    VacuumUnreachableException,
     XiaomiCloudMapExtractorException,
 )
 
@@ -224,14 +225,14 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
                     self._record_health(
                         "map_name", "failed", "lan_and_cloud_unreachable", {"error_type": type(cloud_error).__name__}
                     )
-                    raise lan_error from cloud_error
+                    raise VacuumUnreachableException(type(lan_error).__name__) from None
                 values = {}
             if all(values.get(p) is None for p in map_properties):
                 if not self._last_map_state:
                     # Never told which map is current: report the vacuum unreachable rather than show
                     # map "0", which may be a deleted one (upstream #720).
                     self._record_health("map_name", "failed", "lan_and_cloud_unreachable")
-                    raise
+                    raise VacuumUnreachableException(type(lan_error).__name__) from None
                 # The map the vacuum last reported; the vacuum_unreachable repair says why.
                 self._state_source = "cached_state_fallback"
                 return {**values, **self._last_map_state}
@@ -513,7 +514,7 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
             # A map in another vendor's format fails here with whatever the cipher, zlib or JSON
             # step raises; report it as a parse failure so the coordinator can offer the right format.
             self._record_health("map_parse", "failed", "parse_failed", {"error_type": type(err).__name__})
-            _LOGGER.debug("Failed to read the %s map: %r", self.model, err)
+            _LOGGER.debug("Failed to read the %s map (%s)", self.model, type(err).__name__)
             raise FailedMapParseException(f"{self.model}: the map could not be read in the Xiaomi format") from err
 
     def additional_data(self: Self) -> dict[str, Any]:

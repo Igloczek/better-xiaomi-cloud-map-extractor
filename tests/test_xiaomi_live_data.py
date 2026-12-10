@@ -18,17 +18,18 @@ import base64
 import json
 import logging
 import struct
+import traceback
 import zlib
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from miio.exceptions import DeviceException
 from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
 
+from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import VacuumUnreachableException
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import (
     OFF_UPDATES,
@@ -37,7 +38,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuu
 
 from .conftest import make_device
 from .fake_miio import FakeLanVacuum, lan_vacuum
-from .log_secrets import assert_no_secrets
+from .log_secrets import assert_no_secrets, leaked
 from .test_vacuum_xiaomi import DEVICE_ID, USER_ID, app_key, encrypt_xiaomi_map
 
 FIXTURES = Path(__file__).parent / "fixtures" / "xiaomi"
@@ -427,10 +428,12 @@ async def test_vacuum_unreachable_everywhere_is_reported_not_guessed() -> None:
     cloud = cleaning_cloud(model)
     cloud.objects["0"] = cloud.objects["3"]
     cloud.vacuum = FakeLanVacuum(model, properties=dict(CLEANING[model]), reachable=False, online=False)
-    with lan_vacuum(cloud.vacuum), pytest.raises(DeviceException):
+    with lan_vacuum(cloud.vacuum), pytest.raises(VacuumUnreachableException) as failure:
         await make_vacuum(model, cloud).get_map()
 
     assert cloud.downloaded() == []
+    # python-miio's error names the vacuum's address; the integration's own exception does not.
+    assert not leaked([str(failure.value), repr(failure.value), "".join(traceback.format_exception(failure.value))])
 
 
 async def test_last_reported_map_is_kept_when_the_vacuum_stops_answering() -> None:

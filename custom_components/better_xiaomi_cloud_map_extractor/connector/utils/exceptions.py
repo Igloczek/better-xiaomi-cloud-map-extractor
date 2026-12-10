@@ -2,6 +2,8 @@ import re
 from abc import ABC
 from dataclasses import dataclass, field
 
+from miio.exceptions import DeviceException
+
 # A URL's query string: aiohttp quotes the whole request URL in its errors ("Connection timeout to
 # host https://...?signature=...&ssecurity=..."), and the encrypted API and STS calls carry the
 # session's secrets there.
@@ -14,10 +16,18 @@ def redact_url_queries(text: str) -> str:
 
 
 class XiaomiCloudMapExtractorException(Exception, ABC):
-    pass
+    """Every exception of the integration shows the same redacted text in `repr()` as in `str()`.
+
+    Its arguments can be a request URL with `ssecurity` and a signature, or python-miio's error naming
+    the vacuum's address; a `%r` log line or a debugger must not print them. Dataclass subclasses
+    pass `repr=False` so the generated `__repr__` does not replace this one.
+    """
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({str(self)!r})"
 
 
-@dataclass
+@dataclass(repr=False)
 class FailedConnectionException(XiaomiCloudMapExtractorException):
     """Xiaomi could not be reached (timeout, DNS, connection reset). Never a reason to log in again."""
     base_exception: Exception
@@ -27,6 +37,9 @@ class FailedConnectionException(XiaomiCloudMapExtractorException):
         self.__suppress_context__ = True
 
     def __str__(self) -> str:
+        if isinstance(self.base_exception, DeviceException):
+            # python-miio names the vacuum's address in its messages: the kind of failure is enough.
+            return f"Could not connect to the vacuum: {type(self.base_exception).__name__}"
         reason = redact_url_queries(str(self.base_exception))
         return f"Could not connect to Xiaomi Cloud: {type(self.base_exception).__name__} {reason}".strip()
 
@@ -66,7 +79,7 @@ class FailedLoginException(XiaomiCloudMapExtractorException):
     pass
 
 
-@dataclass
+@dataclass(repr=False)
 class UserActionRequiredException(FailedLoginException):
     """An earlier background login ran into something only the user can resolve; Xiaomi is not asked again."""
     reason: str
@@ -85,6 +98,20 @@ class SessionExpiredException(FailedLoginException):
 
 class InvalidDeviceTokenException(XiaomiCloudMapExtractorException):
     pass
+
+
+class VacuumUnreachableException(XiaomiCloudMapExtractorException):
+    """The vacuum did not answer on the local network, and the cloud could not stand in for it.
+
+    Raised in place of python-miio's error, which names the vacuum's address.
+    """
+
+    def __init__(self, error_type: str) -> None:
+        super().__init__(error_type)
+        self.error_type = error_type
+
+    def __str__(self) -> str:
+        return f"The vacuum did not answer on the local network ({self.error_type})"
 
 
 class FailedMapDownloadException(XiaomiCloudMapExtractorException):
@@ -123,7 +150,7 @@ class VerificationIncompleteException(FailedLoginException):
         return "Xiaomi accepted the verification code but did not complete the login"
 
 
-@dataclass
+@dataclass(repr=False)
 class EncryptedMapUnsupportedException(XiaomiCloudMapExtractorException):
     """The cloud serves this model's map encrypted, and how to decrypt it for this model is not known."""
 
@@ -133,7 +160,7 @@ class EncryptedMapUnsupportedException(XiaomiCloudMapExtractorException):
         return f"Xiaomi Cloud sends the map of {self.model} encrypted, and this integration cannot decrypt it yet"
 
 
-@dataclass
+@dataclass(repr=False)
 class TwoFactorAuthRequiredException(XiaomiCloudMapExtractorException):
     url: str
     context: str = field(repr=False)
@@ -145,7 +172,7 @@ class TwoFactorAuthRequiredException(XiaomiCloudMapExtractorException):
         return "Xiaomi requires additional identity verification"
 
 
-@dataclass
+@dataclass(repr=False)
 class CaptchaRequiredException(XiaomiCloudMapExtractorException):
     url: str
     image_data: bytes = field(repr=False)
