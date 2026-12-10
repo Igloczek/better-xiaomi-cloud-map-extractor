@@ -20,6 +20,13 @@ reporter must send before it can be fixed with a test. *fixed*: the release (1.0
 *duplicate* follow. *deferred*: worth doing, but not until what [ROADMAP.md](ROADMAP.md#later) names.
 **Users** is comments plus 👍 on the upstream item.
 
+**Telling upstream authors.** Upstream is read-only. The *fixed* rows released in a stable version are
+listed, with each author @-mentioned, in the pinned fork issue
+[Upstream issues fixed in this fork](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/104);
+the Friday release adds its new rows there ([AGENTS.md](AGENTS.md), "Weekly release"). Rows marked
+*fixed* that are not in that issue (#491, #663, #698) do not name the reporter's own model or setup
+well enough to say it is fixed for them.
+
 **Refresh.** List what is open now and diff it against the numbers below:
 
 ```sh
