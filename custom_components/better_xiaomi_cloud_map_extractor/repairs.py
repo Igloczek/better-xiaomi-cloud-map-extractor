@@ -27,13 +27,10 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
 )
 
-from .connector.utils.exceptions import (
-    FailedConnectionException,
-    FailedLoginException,
-    SessionExpiredException,
-)
+from .connector.cloud_session import CloudSession, StoredSessionOnly
+from .connector.utils.exceptions import FailedConnectionException, FailedLoginException
 from .connector.vacuums.base.model import VacuumApi
-from .connector.xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudDeviceInfo, pick_listing
+from .connector.xiaomi_cloud.connector import XiaomiCloudConnectorConfig, XiaomiCloudDeviceInfo, pick_listing
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .flow.errors import valid_token
 from .flow.match import listings_of, same_value
@@ -129,14 +126,12 @@ class VacuumLookupRepairFlow(RepairsFlow):
         def session_creator() -> ClientSession:
             return async_create_clientsession(self.hass)
 
-        connector = await XiaomiCloudConnector.from_config(config, session_creator)
-        try:
-            devices = await connector.get_devices()
-        except SessionExpiredException:
-            if not await connector.renew_session():
-                raise
-            await save_connector_config(self.hass, mac, connector.to_config())
-            devices = await connector.get_devices()
+        async def save(session: XiaomiCloudConnectorConfig) -> None:
+            await save_connector_config(self.hass, mac, session)
+
+        # The stored session, renewed with its passToken when needed; a password login is left to reauth.
+        cloud = CloudSession(session_creator, StoredSessionOnly(config.server), config, save)
+        devices = await cloud.call(lambda connector: connector.get_devices())
         return listings_of(devices, entry.data.get(CONF_DEVICE_ID), mac)
 
     def _cloud_values(self) -> dict[str, str]:

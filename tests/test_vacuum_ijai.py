@@ -37,6 +37,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums impor
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_ijai import IjaiCloudVacuum
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
+    ApiReply,
+    FileDownload,
     XiaomiCloudConnector,
     XiaomiCloudDeviceInfo,
 )
@@ -82,8 +84,9 @@ class FakeCloud:
         self.connector = MagicMock(spec=XiaomiCloudConnector)
         self.connector.get_api_url = MagicMock(return_value=API)
         self.connector.execute_api_call_encrypted = AsyncMock(side_effect=self._call)
-        self.connector.get_raw_map_data = AsyncMock(
-            side_effect=lambda url: self.raw_map if url == MAP_URL else None
+        self.connector.call_api = AsyncMock(side_effect=self._reply)
+        self.connector.download_file = AsyncMock(
+            side_effect=lambda url: FileDownload(self.raw_map if url == MAP_URL else None)
         )
         self.properties = {
             (entry["siid"], entry["piid"]): entry for response in properties for entry in response["result"]
@@ -99,6 +102,9 @@ class FakeCloud:
         return {"code": 0, "message": "ok", "result": [
             self.properties.get((p["siid"], p["piid"]), {**p, "code": -4003}) for p in parameters
         ]}
+
+    async def _reply(self, url: str, params: dict[str, str]) -> ApiReply:
+        return ApiReply(await self._call(url, params))
 
     async def _call(self, url: str, params: dict[str, str]) -> Any:
         self.calls.append(url)
@@ -195,7 +201,7 @@ async def test_alpha_24_vacuum_makes_the_same_requests_and_key(ijai, model: str)
 
     assert map_data.image is not None
     assert [url for url in cloud.calls if url != ACTION_URL] == [PRO_URL]
-    cloud.connector.get_raw_map_data.assert_awaited_once_with(MAP_URL)
+    cloud.connector.download_file.assert_awaited_once_with(MAP_URL)
     assert vacuum._miot_device.get_property_by.call_args_list == [call(1, 3)]
     cloud.connector.get_other_info.assert_not_awaited()
     assert vacuum.additional_data()["enc_key"] == map_key(model, WIFI_SN, OWNER_ID, DEVICE_ID, hex_key=True).hex()
@@ -375,9 +381,7 @@ async def test_s12_requests_a_realtime_map_upload_through_the_cloud(ijai) -> Non
 
 async def test_failed_realtime_upload_request_still_downloads_the_map(ijai) -> None:
     vacuum, cloud = ijai("xiaomi.vacuum.b106eu")
-    cloud.connector.execute_api_call_encrypted.side_effect = [FailedConnectionException(TimeoutError())] + [
-        CLOUD["interim_file_url"]
-    ] * 2
+    cloud.connector.execute_api_call_encrypted.side_effect = FailedConnectionException(TimeoutError())
 
     map_data = (await vacuum.get_map()).map_data
 
@@ -388,6 +392,7 @@ async def test_expired_session_on_the_upload_request_is_not_swallowed(ijai) -> N
     """The extractor renews the session when Xiaomi rejects it; the upload request must let that through."""
     vacuum, cloud = ijai("xiaomi.vacuum.b106eu")
     cloud.connector.execute_api_call_encrypted.side_effect = SessionExpiredException()
+    cloud.connector.call_api.side_effect = SessionExpiredException()
 
     with pytest.raises(SessionExpiredException):
         await vacuum.get_map()

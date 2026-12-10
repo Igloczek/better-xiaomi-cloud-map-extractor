@@ -23,7 +23,7 @@ class BaseXiaomiCloudVacuumV2(BaseXiaomiCloudVacuum, ABC):
         params = {
             "data": f'{{"obj_name":"{self._user_id}/{self._device_id}/{map_name}"}}'
         }
-        api_response = await self._connector.execute_api_call_encrypted(url, params)
+        api_response = await self._call_api(url, params)
         signed = path_extractor(api_response, "result.url")
         if signed is not None:
             self._record_health(
@@ -58,7 +58,7 @@ class BaseXiaomiCloudVacuumV2(BaseXiaomiCloudVacuum, ABC):
             "data": json.dumps({"obj_name": obj_name or f"{self._user_id}/{self._device_id}/{map_name}"},
                                separators=(",", ":"))
         }
-        api_response = await self._connector.execute_api_call_encrypted(url, params)
+        api_response = await self._call_api(url, params)
         return path_extractor(api_response, "result.url")
 
     def additional_data(self: Self) -> dict[str, Any]:

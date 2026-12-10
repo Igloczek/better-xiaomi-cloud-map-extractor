@@ -10,19 +10,20 @@ Every new session is handed to `on_session_changed` to be stored.
 """
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Self
+from typing import Protocol, Self, TypeVar
 
 from aiohttp import ClientSession
 
 from .health import HealthRecorder
-from .model import XiaomiCloudMapExtractorConnectorConfiguration
 from .utils.exceptions import (
     CaptchaRequiredException,
     FailedConnectionException,
     FailedLoginException,
     InvalidCredentialsException,
     RetryLaterException,
+    SessionExpiredException,
     TwoFactorAuthRequiredException,
     UserActionRequiredException,
 )
@@ -40,6 +41,27 @@ PASSWORD_LOGIN_RETRY_INTERVAL = timedelta(minutes=15)
 NEEDS_USER_REASONS = frozenset({"captcha_required", "verification_required", "invalid_credentials"})
 
 SessionSaver = Callable[[XiaomiCloudConnectorConfig], Awaitable[None]]
+_T = TypeVar("_T")
+
+
+class CloudAccount(Protocol):
+    """The account a session belongs to: the entry's configuration, or a `StoredSessionOnly`."""
+
+    @property
+    def server(self) -> str | None: ...
+    @property
+    def username(self) -> str | None: ...
+    @property
+    def password(self) -> str | None: ...
+
+
+@dataclass(frozen=True)
+class StoredSessionOnly:
+    """Works with the stored session and its passToken only: never a password login (Repairs)."""
+
+    server: str | None
+    username: str | None = field(default=None, init=False)
+    password: str | None = field(default=None, init=False, repr=False)
 
 
 class CloudSession:
@@ -50,7 +72,7 @@ class CloudSession:
     def __init__(
         self: Self,
         session_creator: Callable[[], ClientSession],
-        config: XiaomiCloudMapExtractorConnectorConfiguration,
+        config: CloudAccount,
         connector_config: XiaomiCloudConnectorConfig | None,
         on_session_changed: SessionSaver | None = None,
         health: HealthRecorder | None = None,
@@ -108,6 +130,17 @@ class CloudSession:
 
         await self._ensure_session()
         return self.cloud_connector
+
+    async def call(self: Self, call: Callable[[XiaomiCloudConnector], Awaitable[_T]]) -> _T:
+        """Runs `call` with a working session; one Xiaomi rejects is recovered and the call made once more."""
+        connector = await self.connect()
+        try:
+            return await call(connector)
+        except SessionExpiredException:
+            # The serviceToken can stop working before its stored expiration.
+            _LOGGER.info("Xiaomi Cloud rejected the session, renewing it")
+            await self.recover()
+            return await call(connector)
 
     async def _ensure_session(self: Self) -> None:
         """Makes sure there is a session to use, renewing it ahead of its expiration when possible.

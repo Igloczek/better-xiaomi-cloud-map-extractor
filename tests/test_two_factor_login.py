@@ -203,12 +203,12 @@ async def test_session_end_from_the_expires_date_is_read_as_gmt(monkeypatch: pyt
         cookie = SimpleCookie()
         cookie["userId"] = "2"
         cookie["userId"]["expires"] = end.strftime("%a, %d %b %Y %H:%M:%S GMT")
-        jar = connector._session_data.session.cookie_jar
+        jar = connector._session.data.session.cookie_jar
         jar.clear()
         jar.update_cookies(cookie, URL("https://account.xiaomi.com"))
 
         # Session times are naive local time.
-        remaining = connector._expiration_from_cookies() - datetime.datetime.now()
+        remaining = connector._two_factor.expiration_from_cookies() - datetime.datetime.now()
     finally:
         monkeypatch.undo()  # restores a TZ the runner had set
         time.tzset()

@@ -214,14 +214,7 @@ class XiaomiCloudMapExtractorConnector:
         self._map_cache.last_real_update_timestamp = now
 
     async def _update(self: Self) -> MapDownload:
-        await self._cloud.connect()
-        try:
-            return await self._download_map()
-        except SessionExpiredException:
-            # The serviceToken can stop working before its stored expiration.
-            _LOGGER.info("Xiaomi Cloud rejected the session, renewing it")
-            await self._cloud.recover()
-            return await self._download_map()
+        return await self._cloud.call(lambda _connector: self._download_map())
 
     async def _download_map(self: Self) -> MapDownload:
         if self._vacuum_connector is None:

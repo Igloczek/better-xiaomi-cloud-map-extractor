@@ -42,7 +42,7 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         params = {
             "data": '{"obj_name":"' + map_name + '"}'
         }
-        api_response = await self._connector.execute_api_call_encrypted(url, params)
+        api_response = await self._call_api(url, params)
         signed = path_extractor(api_response, "result.url")
         if signed is not None:
             self._record_health("map_url", "ok", "ok", {"endpoint": "getmapfileurl", "used_fallback": False})
