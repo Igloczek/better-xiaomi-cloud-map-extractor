@@ -153,7 +153,7 @@ async def test_identity_verification_in_background_shows_the_link_in_reauth(
     hass: HomeAssistant, background_failure: AsyncMock
 ) -> None:
     await setup_failing_entry(
-        hass, TwoFactorAuthRequiredException(VERIFY_URL, {"User-Agent": "x"}, "ctx123"), background_failure
+        hass, TwoFactorAuthRequiredException(VERIFY_URL, "ctx123"), background_failure
     )
     [flow] = reauth_flows(hass)
 
@@ -173,7 +173,7 @@ async def test_two_factor_step_shows_the_link_and_can_retry_after_browser_verifi
         connector = connector_cls.return_value
         connector.login_with_credentials = AsyncMock(
             side_effect=[
-                TwoFactorAuthRequiredException(VERIFY_URL, {"User-Agent": "x"}, "ctx123"),
+                TwoFactorAuthRequiredException(VERIFY_URL, "ctx123"),
                 CaptchaRequiredException("https://account.xiaomi.com/pass/getCode", CAPTCHA_BYTES),
             ]
         )

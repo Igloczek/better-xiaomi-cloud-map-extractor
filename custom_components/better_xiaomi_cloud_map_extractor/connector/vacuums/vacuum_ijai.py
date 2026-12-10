@@ -142,10 +142,6 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         return VacuumApi.IJAI
 
     @property
-    def map_archive_extension(self) -> str:
-        return "zlib.enc"
-
-    @property
     def map_data_parser(self) -> IjaiMapDataParser:
         return self._ijai_map_data_parser
 

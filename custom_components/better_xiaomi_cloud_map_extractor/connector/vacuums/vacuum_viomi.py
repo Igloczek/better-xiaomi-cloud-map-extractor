@@ -29,9 +29,5 @@ class ViomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         return VacuumApi.VIOMI
 
     @property
-    def map_archive_extension(self: Self) -> str:
-        return "zlib"
-
-    @property
     def map_data_parser(self: Self) -> ViomiMapDataParser:
         return self._viomi_map_data_parser

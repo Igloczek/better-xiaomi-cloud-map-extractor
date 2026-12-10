@@ -4,7 +4,6 @@ pytest-homeassistant-custom-component==0.13.375
 pytest-xdist  # scripts/verify runs pytest -n auto; the harness pins its version
 ruff==0.17.6
 Pillow  # provided by Home Assistant itself; hassfest forbids it in the manifest
-pybase64
 python-miio
 pycryptodome
 vacuum-map-parser-base==0.1.5

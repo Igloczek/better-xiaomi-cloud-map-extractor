@@ -121,7 +121,6 @@ class EncryptedMapUnsupportedException(XiaomiCloudMapExtractorException):
 @dataclass
 class TwoFactorAuthRequiredException(XiaomiCloudMapExtractorException):
     url: str
-    headers: dict[str, str] = field(repr=False)
     context: str = field(repr=False)
     # How Xiaomi sends the code (4 phone, 8 email) and whether it did: without a code, only the link helps.
     flag: int = 8

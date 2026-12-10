@@ -24,10 +24,6 @@ class UnsupportedCloudVacuum(BaseXiaomiCloudVacuumV2):
     def vacuum_platform() -> VacuumApi:
         return VacuumApi.UNSUPPORTED
 
-    @property
-    def map_archive_extension(self: Self):
-        return "unknown"
-
     async def should_update_map(self: Self) -> bool | None:
         return False
 

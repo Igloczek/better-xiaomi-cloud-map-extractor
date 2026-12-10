@@ -58,7 +58,6 @@ class XiaomiCloudMapExtractorOptionsFlowHandler(OptionsFlow):
                 "room_colors_step1",
                 "drawables",
                 "sizes",
-                # "texts"
             ],
         )
 
@@ -227,17 +226,6 @@ class XiaomiCloudMapExtractorOptionsFlowHandler(OptionsFlow):
         for k, v in self.config_entry.options[CONF_SIZES].items():
             defaults[k] = v
         return defaults
-
-    # async def async_step_texts(self: Self, user_input=None) -> ConfigFlowResult:
-    #     schema = vol.All(cv.ensure_list, [vol.Schema({
-    #         vol.Required(CONF_TEXT_VALUE): cv.string,
-    #         vol.Required(CONF_TEXT_X): vol.Coerce(float),
-    #         vol.Required(CONF_TEXT_Y): vol.Coerce(float),
-    #         vol.Optional(CONF_TEXT_COLOR, default=(0, 0, 0)): COLOR_SCHEMA,
-    #         vol.Optional(CONF_TEXT_FONT, default=None): vol.Or(cv.string, vol.Equal(None)),
-    #         vol.Optional(CONF_TEXT_FONT_SIZE, default=0): cv.positive_int
-    #     })])
-    #     return self.async_show_form(step_id="texts", data_schema=schema, last_step=True)
 
     async def _update_entry(self: Self) -> ConfigFlowResult:
         updated_options = {

@@ -95,9 +95,6 @@ class XiaomiCloudSessionData:
     def is_expiring(self) -> bool:
         return self.expiration is None or self.expiration < datetime.datetime.now() + SESSION_RENEWAL_MARGIN
 
-    def is_authenticated(self) -> bool:
-        return self.has_service_token() and not self.is_expiring()
-
     async def get(self: Self, url: StrOrURL, **kwargs: Unpack[_RequestOptions]):
         passed_headers = kwargs.pop("headers", {})
         kwargs.setdefault("timeout", REQUEST_TIMEOUT)
@@ -200,9 +197,6 @@ class XiaomiCloudSession:
             else:
                 self._pending_login = self._session_data
                 self._session_data, self.pass_token = committed
-
-    def is_authenticated(self: Self) -> bool:
-        return self._session_data is not None and self._session_data.is_authenticated()
 
     def has_service_token(self: Self) -> bool:
         return self._session_data is not None and self._session_data.has_service_token()
