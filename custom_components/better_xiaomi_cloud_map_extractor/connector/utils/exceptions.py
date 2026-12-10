@@ -8,11 +8,22 @@ from miio.exceptions import DeviceException
 # host https://...?signature=...&ssecurity=..."), and the encrypted API and STS calls carry the
 # session's secrets there.
 _URL_QUERY = re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s?#'\"<>]*)\?[^\s'\"<>]*", re.IGNORECASE)
+# The Xiaomi device id in the path of a cloud RPC call (`/v2/home/rpc/<did>`).
+_RPC_DEVICE_ID = re.compile(r"(/rpc/)[^/\s?#'\"<>]+", re.IGNORECASE)
+DEVICE_ID_PLACEHOLDER = "<device id>"
 
 
-def redact_url_queries(text: str) -> str:
-    """`text` with every URL's query string removed; the host and path stay for debugging."""
-    return _URL_QUERY.sub(r"\1?<redacted>", text)
+def redact_urls(text: str) -> str:
+    """`text` with every URL's query string and RPC device id removed; the host and path stay for debugging."""
+    without_queries = _URL_QUERY.sub(r"\1?<redacted>", text)  # first: the placeholder ends a URL match
+    return _RPC_DEVICE_ID.sub(rf"\1{DEVICE_ID_PLACEHOLDER}", without_queries)
+
+
+def redact_device_id(text: str, device_id: str | int | None) -> str:
+    """`text` without the Xiaomi device id, e.g. Roborock's map name `robomap%2F<did>%2F4`."""
+    if device_id is None or not str(device_id):
+        return text
+    return text.replace(str(device_id), DEVICE_ID_PLACEHOLDER)
 
 
 class XiaomiCloudMapExtractorException(Exception, ABC):
@@ -40,7 +51,7 @@ class FailedConnectionException(XiaomiCloudMapExtractorException):
         if isinstance(self.base_exception, DeviceException):
             # python-miio names the vacuum's address in its messages: the kind of failure is enough.
             return f"Could not connect to the vacuum: {type(self.base_exception).__name__}"
-        reason = redact_url_queries(str(self.base_exception))
+        reason = redact_urls(str(self.base_exception))
         return f"Could not connect to Xiaomi Cloud: {type(self.base_exception).__name__} {reason}".strip()
 
 

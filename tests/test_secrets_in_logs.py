@@ -46,7 +46,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.coordinator import (
 )
 
 from . import log_secrets
-from .const import HOST, TOKEN
+from .const import HOST, TOKEN, VACUUM_DEVICE
 from .fake_xiaomi import ACCOUNT, API, SSECURITY, STS, USER_ID, FakeResponse, Request, FakeXiaomiCloud, connection_timeout
 from .ijai_map import MAC as IJAI_MAC
 from .ijai_map import WIFI_SN, encrypt_map, map_key
@@ -522,6 +522,18 @@ def test_connection_failure_repr_is_redacted() -> None:
 
     assert SSECURITY not in repr(err)
     assert repr(err) == f"FailedConnectionException({str(err)!r})"
+
+
+def test_connection_failure_names_no_device_id() -> None:
+    """aiohttp quotes the whole URL, and a cloud RPC call's path ends in the device id."""
+    did = VACUUM_DEVICE["device_id"]
+    err = FailedConnectionException(
+        TimeoutError(f"Connection timeout to host {API}/v2/home/rpc/{did}?ssecurity={SSECURITY}&signature=s")
+    )
+
+    assert did not in str(err)
+    assert SSECURITY not in str(err)
+    assert "/v2/home/rpc/<device id>?<redacted>" in str(err)
 
 
 _LOG_METHODS = {"debug", "info", "warning", "error", "exception", "critical", "log"}

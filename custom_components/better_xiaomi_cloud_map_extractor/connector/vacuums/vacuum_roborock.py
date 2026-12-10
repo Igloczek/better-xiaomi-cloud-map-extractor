@@ -151,7 +151,7 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
                 )
                 return MISSING_MAP_VALUE
             self.lan_reachable = True
-            _LOGGER.debug("Map name %s", map_name)
+            _LOGGER.debug("Map name %s", self._loggable(map_name))
             if map_name != MISSING_MAP_VALUE:
                 self._record_health("map_name", "ok", "ok", {"attempts": attempts})
                 return map_name

@@ -113,10 +113,17 @@ PERSONAL_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
         ),
         "<ip>",
     ),
-    ("home-path", re.compile(r"(/(?:Users|home)/)[^/\s\"']+"), r"\1<user>"),
+    # The Xiaomi device id, in a cloud RPC URL (`/v2/home/rpc/<did>`) and in Roborock's map name
+    # (`robomap%2F<did>%2F4`, upstream #697), even when no unique id says which id it is.
+    ("device-id", re.compile(r"(/rpc/)\d+(?!\d)"), r"\1<device-id>"),
+    ("device-id", re.compile(r"(\brobo(?:room)?map(?:%2F|/))\d+(?=%2F|/)", re.IGNORECASE), r"\1<device-id>"),
+    # A filesystem home path, not a URL path such as `/app/v2/home/rpc`.
+    ("home-path", re.compile(r"(?<![\w/.:-])(/(?:Users|home)/)[^/\s\"']+"), r"\1<user>"),
     ("hex32", re.compile(r"\b[0-9a-fA-F]{32}\b"), "<redacted-hex32>"),
 )
 
+# Entity unique ids are `<Xiaomi device id>_<entity domain>_<key>`.
+XIAOMI_DEVICE_ID_RE = re.compile(r"^([^_\s]+)_(?:image|camera|sensor|binary_sensor|button|switch)_")
 UNIQUE_ID_CHUNK_RE = re.compile(r"[0-9A-Fa-f]{2}(?:[:-]?[0-9A-Fa-f]{2}){5,}|[0-9A-Za-z]{12,}|\d{6,}")
 PURE_HEX_MAC_RE = re.compile(r"^(?:[0-9A-Fa-f]{2}(?:[:-]?[0-9A-Fa-f]{2}){5,})$")
 
@@ -490,6 +497,8 @@ class _Aliases:
         self._used_entity_aliases: set[str] = set()
         self._entity_re: re.Pattern[str] | None = None
         self._entry_re: re.Pattern[str] | None = None
+        self._xiaomi_ids: set[str] = set()
+        self._xiaomi_id_re: re.Pattern[str] | None = None
 
     @classmethod
     def collect(cls, report: dict[str, Any]) -> _Aliases:
@@ -510,6 +519,15 @@ class _Aliases:
             if isinstance(reg, dict):
                 self._add_entity(reg.get("entity_id"), reg.get("translation_key"))
                 self._add_entry(reg.get("config_entry_id"))
+                self._add_xiaomi_id(reg.get("unique_id"))
+
+    def _add_xiaomi_id(self, unique_id: Any) -> None:
+        """The Xiaomi device id a unique id starts with, aliased like the unique id itself, so a map
+        name or log line that carries it reads `robomap%2FID1%2F4` next to `ID1_sensor_map_name`."""
+        match = XIAOMI_DEVICE_ID_RE.match(unique_id) if isinstance(unique_id, str) else None
+        if match and any(ch.isdigit() for ch in match.group(1)):
+            self._xiaomi_ids.add(match.group(1))
+            _scrub_unique_id(match.group(1), self.unique_id_chunks)
 
     def _collect_devices(self, devices: list[Any]) -> None:
         for device in devices:
@@ -545,13 +563,20 @@ class _Aliases:
         if self.entries:
             ids = sorted(self.entries, key=len, reverse=True)
             self._entry_re = re.compile("|".join(re.escape(eid) for eid in ids))
+        if self._xiaomi_ids:
+            ids = sorted(self._xiaomi_ids, key=len, reverse=True)
+            self._xiaomi_id_re = re.compile(
+                r"(?:(?<![0-9A-Za-z])|(?<=%2F))(?:" + "|".join(re.escape(i) for i in ids) + r")(?![0-9A-Za-z])"
+            )
 
     def text(self, text: str) -> str:
-        """Replace every known entity and config entry id inside free text."""
+        """Replace every known entity, config entry and Xiaomi device id inside free text."""
         if self._entity_re:
             text = self._entity_re.sub(lambda m: self.entities[m.group(0)], text)
         if self._entry_re:
             text = self._entry_re.sub(lambda m: self.entries[m.group(0)], text)
+        if self._xiaomi_id_re:
+            text = self._xiaomi_id_re.sub(lambda m: self.unique_id_chunks[m.group(0)], text)
         return text
 
     def id_value(self, key: str | None, value: Any) -> str | None:

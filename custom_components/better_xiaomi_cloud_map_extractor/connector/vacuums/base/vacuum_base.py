@@ -17,7 +17,12 @@ from vacuum_map_parser_base.map_data_parser import MapDataParser
 
 from .model import VacuumConfig, VacuumApi
 from ...health import HealthRecorder, StageStatus, http_failure_reason
-from ...utils.exceptions import FailedMapDownloadException, FailedMapParseException, MapNotUploadedException
+from ...utils.exceptions import (
+    FailedMapDownloadException,
+    FailedMapParseException,
+    MapNotUploadedException,
+    redact_device_id,
+)
 from ...xiaomi_cloud.connector import XiaomiCloudConnector
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,6 +78,10 @@ class BaseXiaomiCloudVacuum(ABC):
         self._last_map_data: MapData | None = None
         self._last_raw_map_data: bytes | None = None
         self._last_download_had_url: bool = True
+
+    def _loggable(self: Self, text: Any) -> str:
+        """`text` for a log line: users paste debug logs into public issues, so without the device id."""
+        return redact_device_id(str(text), self._device_id)
 
     def _record_health(
         self: Self,
@@ -216,7 +225,7 @@ class BaseXiaomiCloudVacuum(ABC):
                 0.0,
                 (time.perf_counter() - name_start) * 1000 - timings.url_ms - timings.download_ms,
             )
-            _LOGGER.debug("Got map name: \"%s\".", map_name)
+            _LOGGER.debug("Got map name: \"%s\".", self._loggable(map_name))
 
             download_key = self._download_cache_key(map_name)
             if (

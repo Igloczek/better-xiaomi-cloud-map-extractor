@@ -21,6 +21,13 @@ from unittest.mock import patch
 from miio.exceptions import DeviceException
 from miio.miioprotocol import MiIOProtocol
 
+from .const import VACUUM_DEVICE
+
+# What a real Roborock answers to `get_map_v1` (upstream #697): the object name in the Xiaomi cloud,
+# which carries the device id, so every log and report scan sees it.
+ROBOROCK_MAP_NAME = f"robomap%2F{VACUUM_DEVICE['device_id']}%2F4"
+ROBOROCK_NEXT_MAP_NAME = f"robomap%2F{VACUUM_DEVICE['device_id']}%2F5"
+
 # Long enough to block, short enough to keep the suite fast.
 ROUND_TRIP = 0.001
 
@@ -50,7 +57,7 @@ class FakeLanVacuum:
     roborock_state: int = 8
     # Roborock `get_status` `map_status`: the current map flag is `map_status >> 2` (3 is map 0, 7 map 1).
     roborock_map_status: int = 3
-    roborock_map_name: str = "map-name"
+    roborock_map_name: str = ROBOROCK_MAP_NAME
     reachable: bool = True
     # Whether the vacuum is connected to the Xiaomi cloud, which forwards `/v2/home/rpc` to it.
     online: bool = True
