@@ -27,8 +27,11 @@ maintainer.
   (`t3_thread_search` for `Chief of staff`).
 - **Locally proven changes ship autonomously:** a build thread follows `AGENTS.md`, proves the
   change with red-first tests and local checks (`ruff check .`, `pytest`), opens a pull request, and
-  hands it to `Chief of staff` for review, merge and batched release — without waiting for
-  maintainer approval.
+  hands it to `Chief of staff` for review and merge — without waiting for maintainer approval.
+- **After a fix merges:** it goes out as a `vX.Y+1.0-beta.N` pre-release from `master`, and the
+  issue's agent status comment is edited to give that beta (link, HACS install steps) and the date
+  of the Friday on which it ships as stable. Never promise or cut an immediate stable release
+  unless it is a hotfix ("Releases" in `AGENTS.md`): urgent, breaking or critical for users.
 - **Hardware, regions or accounts we do not own:** if the change genuinely cannot be verified
   without the reporter's vacuum, region or account, the build thread ships a `vX.Y+1.0-beta.N`
   pre-release on the pull request head ("GitHub releases" in `AGENTS.md`) and posts or edits the
@@ -85,7 +88,7 @@ maintainer.
   verified, and that replying with a problem on that version will reopen it (never a new close
   comment, never close an issue silently). When confirmation or
   captures arrive — even for a single model on a multi-model testing issue — route them immediately
-  to `Chief of staff` so confirmed fixes are merged, shipped and closed right away. If a user later
+  to `Chief of staff` so confirmed fixes are merged right away and ship on the next Friday. If a user later
   comments on a closed issue reporting a bug or regression, reopen it and act on it. Never post an
   empty "recorded, waiting for others" reply that triggers no action; every comment should explain
   a concrete action or next step (closing as fixed in `vX.Y.Z`, routing for merge/release,
