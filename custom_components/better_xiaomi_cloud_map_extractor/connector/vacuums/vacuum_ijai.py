@@ -50,6 +50,10 @@ WIFI_SN_PROPERTIES = [(1, 3), (1, 5), (7, 45)]
 WIFI_SN_IN_MULTI_PROPERTY = re.compile(r"[0-9A-Z/]*[A-Z][0-9A-Z/]*")
 # v3.0.0-alpha-24 accepted only these lengths; 19 (ijai.vacuum.v1) is tried after its rules.
 ALPHA_24_WIFI_SN_LEN = [18, 20]
+# roidmi.vacuum.v62 reports a 15-character serial in 1/5 (upstream #477, #790). Such a value is only
+# a fallback: tried after the serial the rules above pick, when no key built from that one decrypts.
+FALLBACK_WIFI_SN = re.compile(r"[0-9A-Z]{15}")
+FALLBACK_WIFI_SN_PROPERTIES = [(1, 5), (1, 3)]
 
 # "remember-state" in the map service (0 Close, 1 Open): the map saving switch of the Xiaomi Home app.
 # Same place in the miot-spec of every ijai.vacuum model and of xiaomi.vacuum.b106eu, c103 and d106gl.
@@ -73,7 +77,11 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         self._token = vacuum_config.token
         self._host = vacuum_config.host
         self._mac = vacuum_config.device_info.mac
+        # The serial tried first (the one that decrypted the last map), then the fallbacks.
         self._wifi_info_sn = None
+        self._wifi_info_sn_fallbacks: tuple[str, ...] = ()
+        # Position of the serial that decrypted the last map among the candidates of the lookup.
+        self._serial_index: int | None = None
         # (owner id, device id, hex key) the last map was encrypted with; tried first next time.
         self._map_key_ids: tuple[str, str, bool] | None = None
         self._realtime_upload: str | None = None
@@ -212,20 +220,25 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
     async def get_raw_map_data(self, map_name: str | None) -> bytes | None:
         raw_map = await super().get_raw_map_data(map_name)
         if raw_map is not None and not self._wifi_info_sn:
-            self._wifi_info_sn = await self._resolve_wifi_info_sn()
+            candidates = await self._resolve_wifi_info_sn()
+            self._wifi_info_sn, self._wifi_info_sn_fallbacks = candidates[0], tuple(candidates[1:])
         return raw_map
 
-    async def _resolve_wifi_info_sn(self) -> str:
+    def _wifi_info_sn_candidates(self) -> list[str]:
+        return list(dict.fromkeys(sn for sn in (self._wifi_info_sn, *self._wifi_info_sn_fallbacks) if sn))
+
+    async def _resolve_wifi_info_sn(self) -> list[str]:
         # Ask the vacuum on the local network first; when it cannot be reached (another network,
         # VLAN isolation, no host configured), read the same properties through the cloud.
         try:
-            wifi_info_sn = await asyncio.get_running_loop().run_in_executor(None, self.get_wifi_info_sn)
+            wifi_info_sns = await asyncio.get_running_loop().run_in_executor(None, self.get_wifi_info_sns)
             self.lan_reachable = True
-            if wifi_info_sn:
+            if wifi_info_sns:
                 self._record_health(
-                    "wifi_sn_lookup", "ok", "ok", {"source": "lan", "length": len(wifi_info_sn)}
+                    "wifi_sn_lookup", "ok", "ok",
+                    {"source": "lan", "length": len(wifi_info_sns[0]), "candidates": len(wifi_info_sns)},
                 )
-                return wifi_info_sn
+                return wifi_info_sns
             _LOGGER.debug("The vacuum did not report a WiFi serial number locally, asking the cloud")
         except Exception as ex:
             if isinstance(ex, DeviceException) and "token" not in repr(ex):
@@ -235,7 +248,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
                 "Reading the WiFi serial number locally failed (%s), asking the cloud", type(ex).__name__
             )
         try:
-            wifi_info_sn = await self._get_wifi_info_sn_from_cloud()
+            wifi_info_sns = await self._get_wifi_info_sn_from_cloud()
         except XiaomiCloudMapExtractorException:
             raise  # an expired session is renewed by the extractor
         except Exception as ex:
@@ -243,7 +256,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
                 "wifi_sn_lookup", "failed", "cloud_error", {"source": "cloud_fallback", "error_type": type(ex).__name__}
             )
             raise FailedConnectionException(ex) from ex
-        if not wifi_info_sn:
+        if not wifi_info_sns:
             self._record_health("wifi_sn_lookup", "failed", "missing", {"source": "cloud_fallback"})
             _LOGGER.error("Failed to get wifi_sn from vacuum")
             raise FailedConnectionException(Exception("The vacuum did not report its WiFi serial number"))
@@ -251,11 +264,11 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
             "wifi_sn_lookup",
             "degraded",
             "cloud_fallback",
-            {"source": "cloud_fallback", "length": len(wifi_info_sn)},
+            {"source": "cloud_fallback", "length": len(wifi_info_sns[0]), "candidates": len(wifi_info_sns)},
         )
-        return wifi_info_sn
+        return wifi_info_sns
 
-    async def _get_wifi_info_sn_from_cloud(self) -> str | None:
+    async def _get_wifi_info_sn_from_cloud(self) -> list[str]:
         response = await self._connector.get_other_info(
             str(self._device_id), "get_properties",
             parameters=[{"did": str(self._device_id), "siid": siid, "piid": piid}
@@ -265,9 +278,9 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
             for item in path_extractor(response, "result") or []
             if isinstance(item, dict)
         }
-        return self._wifi_info_sn_from_properties(values)
+        return self._wifi_info_sn_candidates_from_properties(values)
 
-    def get_wifi_info_sn(self) -> str | None:
+    def get_wifi_info_sns(self) -> list[str]:
         # Read the properties one by one and stop at the first v3.0.0-alpha-24 match, as it did.
         values = {}
         for siid, piid in WIFI_SN_PROPERTIES:
@@ -275,8 +288,22 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
             values[(siid, piid)] = data[0].get("value") if data and isinstance(data[0], dict) else None
             wifi_info_sn = self._alpha_24_wifi_info_sn(values)
             if wifi_info_sn:
-                return wifi_info_sn
-        return self._wifi_info_sn_from_properties(values)
+                # Fallbacks only from the properties read so far: the same requests as before.
+                return list(dict.fromkeys([wifi_info_sn, *self._fallback_wifi_info_sns(values)]))
+        return self._wifi_info_sn_candidates_from_properties(values)
+
+    def _wifi_info_sn_candidates_from_properties(self, values: dict[tuple[int, int], Any]) -> list[str]:
+        # The serial the length rules pick first, then 15-character fallbacks.
+        return list(dict.fromkeys(
+            sn for sn in (self._wifi_info_sn_from_properties(values), *self._fallback_wifi_info_sns(values)) if sn
+        ))
+
+    @staticmethod
+    def _fallback_wifi_info_sns(values: dict[tuple[int, int], Any]) -> list[str]:
+        return [
+            value for prop in FALLBACK_WIFI_SN_PROPERTIES
+            if isinstance(value := values.get(prop), str) and FALLBACK_WIFI_SN.fullmatch(value)
+        ]
 
     def _alpha_24_wifi_info_sn(self, values: dict[tuple[int, int], Any]) -> str | None:
         # The serial v3.0.0-alpha-24 picked, so a vacuum that worked keeps the same map key.
@@ -350,37 +377,54 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
             candidates.insert(0, self._map_key_ids)
         return list(dict.fromkeys(candidates))
 
-    def decode_and_parse(self, raw_map: bytes) -> MapData:
+    def _decrypt(self, raw_map: bytes) -> tuple[bytes, str, str, str, bool]:
+        """The decrypted map and what decrypted it: serial, owner id, device id, key type."""
         last_error: Exception | None = None
-        for owner_id, device_id, hex_key in self._map_key_id_candidates():
-            key = map_key(self._wifi_info_sn, owner_id, device_id, self.model, self._mac, hex_key)
-            try:
-                decoded_map = unpack_map(raw_map, key, hex_key)
-            except DECRYPT_ERRORS as err:
-                last_error = err
-                continue
-            if (owner_id, device_id, hex_key) != self._map_key_ids:
-                _LOGGER.debug("Map decrypted with the %s owner id, device id %s and the %s key",
-                              "home" if owner_id == str(self._user_id) else "logged-in", device_id,
-                              "digest" if hex_key else "short")
-                self._map_key_ids = (owner_id, device_id, hex_key)
-            try:
-                decoded_map = _with_current_map_info(decoded_map)
-                return self._parser_for(decoded_map).parse(decoded_map)
-            except Exception as err:  # decrypted, but not a map the parser can read
-                self._record_health("map_parse", "failed", "parse_failed", {"error_type": type(err).__name__})
-                _LOGGER.debug("Failed to parse the %s map: %r", self.model, err)
-                raise FailedMapParseException() from err
-
+        serials = self._wifi_info_sn_candidates()
+        for serial in serials:
+            for owner_id, device_id, hex_key in self._map_key_id_candidates():
+                key = map_key(serial, owner_id, device_id, self.model, self._mac, hex_key)
+                try:
+                    return unpack_map(raw_map, key, hex_key), serial, owner_id, device_id, hex_key
+                except DECRYPT_ERRORS as err:
+                    last_error = err
         # Keep the last map instead of making the entities unavailable.
         self._record_health(
             "map_parse",
             "failed",
             "decrypt_failed",
-            {"error_type": type(last_error).__name__ if last_error is not None else None},
+            {
+                "error_type": type(last_error).__name__ if last_error is not None else None,
+                "serial_candidates": len(serials),
+                "serial_lengths": ",".join(str(len(serial)) for serial in serials),
+            },
         )
         _LOGGER.warning("Failed to decrypt the %s map with any known key: %r", self.model, last_error)
         raise FailedMapParseException() from last_error
+
+    def decode_and_parse(self, raw_map: bytes) -> MapData:
+        decoded_map, serial, owner_id, device_id, hex_key = self._decrypt(raw_map)
+        if serial != self._wifi_info_sn:
+            # Tried first from now on; the order of the lookup stays in the health record.
+            serials = self._wifi_info_sn_candidates()
+            self._serial_index = serials.index(serial)
+            self._wifi_info_sn = serial
+            self._wifi_info_sn_fallbacks = tuple(sn for sn in serials if sn != serial)
+            _LOGGER.debug("Map decrypted with fallback serial number %d of %d", self._serial_index + 1, len(serials))
+        elif self._serial_index is None:
+            self._serial_index = 0
+        if (owner_id, device_id, hex_key) != self._map_key_ids:
+            _LOGGER.debug("Map decrypted with the %s owner id, device id %s and the %s key",
+                          "home" if owner_id == str(self._user_id) else "logged-in", device_id,
+                          "digest" if hex_key else "short")
+            self._map_key_ids = (owner_id, device_id, hex_key)
+        try:
+            decoded_map = _with_current_map_info(decoded_map)
+            return self._parser_for(decoded_map).parse(decoded_map)
+        except Exception as err:  # decrypted, but not a map the parser can read
+            self._record_health("map_parse", "failed", "parse_failed", {"error_type": type(err).__name__})
+            _LOGGER.debug("Failed to parse the %s map: %r", self.model, err)
+            raise FailedMapParseException() from err
 
     def _parse_health_detail(self: Self) -> dict[str, Any]:
         if self._map_key_ids is None:
@@ -391,6 +435,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         key_kind = "digest" if hex_key else "short"
         fallback_used = owner_kind != "home" or device_id_kind != "device_id" or not hex_key
         return {
+            "serial_candidate": self._serial_index,
             "owner_kind": owner_kind,
             "device_id_kind": device_id_kind,
             "key_kind": key_kind,
@@ -406,7 +451,8 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         return self.map_data_parser
 
     def _parse_cache_extra(self: Self) -> bytes:
-        return self._wifi_info_sn.encode("utf-8") if self._wifi_info_sn else b""
+        # Every serial that may be tried, in a fixed order: finding the one that works keeps the key.
+        return "\x00".join(sorted(self._wifi_info_sn_candidates())).encode("utf-8")
 
     def additional_data(self: Self) -> dict[str, Any]:
         super_data = super().additional_data()

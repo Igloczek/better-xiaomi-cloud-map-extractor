@@ -215,7 +215,7 @@ listed below, it often works by picking its brand's format there.
   - `viomi.vacuum.v7` (Mi Robot Vacuum-Mop Pro)
   - `viomi.vacuum.v8` (Mi Robot Vacuum-Mop Pro)
   - `viomi.vacuum.v13` (Viomi V3)
-- **Roidmi** (`roidmi.vacuum.*`, `zhimi.vacuum.*`, `chuangmi.vacuum.*`, and `viomi.vacuum.v18`, `v23`, `v38`):
+- **Roidmi** (`roidmi.vacuum.*` except `v62`, `zhimi.vacuum.*`, `chuangmi.vacuum.*`, and `viomi.vacuum.v18`, `v23`, `v38`):
   - `roidmi.vacuum.v60` (Roidmi EVE Plus)
   - `viomi.vacuum.v18` (Viomi S9)
   - `viomi.vacuum.v38` (Viomi V5 Pro)
@@ -233,7 +233,7 @@ listed below, it often works by picking its brand's format there.
   - `dreame.vacuum.p2140` (Mijia Robot Vacuum-Mop 2C)
   - `dreame.vacuum.p2157` (MOVA L600)
   - `dreame.vacuum.p2259` (Dreame D9 Max)
-- **Ijai** (`ijai.vacuum.*`, and `xiaomi.vacuum.b106eu`, `c103`, `d106gl`):
+- **Ijai** (`ijai.vacuum.*`, `roidmi.vacuum.v62`, and `xiaomi.vacuum.b106eu`, `c103`, `d106gl`):
   - Mi Robot Vacuum-Mop 2 Pro (`ijai.vacuum.v3`), Xiaomi S10, S12, S20, and other Ijai models.
 - **Xiaomi** (other `xiaomi.vacuum.*` models):
   - Xiaomi H50 (`ov43gb`), M40S (`ov31cn`), and other Xiaomi-format models.
