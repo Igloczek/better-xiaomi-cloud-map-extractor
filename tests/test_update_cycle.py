@@ -27,7 +27,11 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+)
 from pytest_homeassistant_custom_component.components.diagnostics import get_diagnostics_for_config_entry
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
@@ -35,7 +39,11 @@ from custom_components.better_xiaomi_cloud_map_extractor.config_flow import Xiao
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base import (
     BaseXiaomiCloudVacuum,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.connector import UNCHANGED_MAP_DOWNLOADS
+from custom_components.better_xiaomi_cloud_map_extractor.connector import (
+    FAILURE_BACKOFF,
+    FAILURE_BACKOFF_AFTER,
+    UNCHANGED_MAP_DOWNLOADS,
+)
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.backoff import Backoff
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_roborock import (
     RoborockCloudVacuum,
@@ -719,7 +727,7 @@ async def test_first_map_is_retried_while_docked(
     await vacuum.cycles(freezer, 6)
 
     vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(body=vendor.raw_map(0)))
-    await vacuum.cycles(freezer, 1)
+    await vacuum.cycles(freezer, int(FAILURE_BACKOFF[-1] / DEFAULT_UPDATE_INTERVAL))  # at the latest after the wait
 
     assert vacuum.entry.runtime_data.coordinator.data.map_data is not None
 
@@ -1163,7 +1171,7 @@ async def test_downloads_that_keep_failing_while_docked_still_raise_the_repair(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
 ) -> None:
     """The other side: a docked vacuum whose map download really keeps failing gets the repair, from
-    retried downloads, and the next good download clears it."""
+    retried downloads, and the next good download clears it (once the failure backoff lets it try)."""
     vacuum = setup_vacuum(vendor)
     await vacuum.setup()
     await _settle_docked(vacuum, freezer)
@@ -1174,5 +1182,149 @@ async def test_downloads_that_keep_failing_while_docked_still_raise_the_repair(
         assert _download_issue(hass, vacuum.entry.entry_id) is not None
 
         vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(body=vendor.raw_map(vacuum.home.map_version)))
-        await vacuum.cycles(freezer, CYCLES_PER_MINUTE, failing=None)
+        await vacuum.cycles(freezer, int(FAILURE_BACKOFF[-1] / DEFAULT_UPDATE_INTERVAL), failing=None)
     assert _download_issue(hass, vacuum.entry.entry_id) is None
+
+
+# --- a download that keeps failing ---------------------------------------------------------------
+# Upstream tried a failing download at every update (every 10 s), with an ERROR line each time, for
+# every vendor without a map yet and for a vacuum that cannot report whether it moves: about 8,640 cloud
+# calls and log lines a day. After FAILURE_BACKOFF_AFTER failures it waits 1 minute, then 5 minutes.
+BACKOFF_SPAN = 20 * CYCLES_PER_MINUTE
+
+
+def _backoff_attempts(first: int) -> list[int]:
+    """The update cycles that try a download when the one at cycle `first` is the first to fail."""
+    attempts = list(range(first, first + FAILURE_BACKOFF_AFTER))
+    attempts.append(attempts[-1] + int(FAILURE_BACKOFF[0] / DEFAULT_UPDATE_INTERVAL))
+    while (nxt := attempts[-1] + int(FAILURE_BACKOFF[-1] / DEFAULT_UPDATE_INTERVAL)) <= BACKOFF_SPAN:
+        attempts.append(nxt)
+    return attempts
+
+
+def _loud_lines(caplog: pytest.LogCaptureFixture, level: int) -> list[str]:
+    """What the integration logged at `level` or above, apart from the Repairs notice."""
+    return [
+        record.getMessage() for record in caplog.records
+        if record.name.startswith(f"custom_components.{DOMAIN}") and record.levelno >= level
+        and not record.name.endswith(".repairs")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("vendor", "has_map"),
+    [
+        *[(vendor, False) for vendor in [*VENDORS, UNSUPPORTED]],
+        *[(vendor, True) for vendor in VENDORS],
+    ],
+    ids=[
+        *[f"{vendor} no map yet" for vendor in [*VENDORS, UNSUPPORTED]],
+        *[f"{vendor} map shown" for vendor in VENDORS],
+    ],
+)
+async def test_failing_download_backs_off_and_logs_once(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture,
+    vendor: Vendor, has_map: bool,
+) -> None:
+    vacuum = setup_vacuum(vendor)
+    if not has_map:
+        vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(status=404, body=b"Not Found"))
+    await vacuum.setup()
+    if has_map:
+        vacuum.home.start_cleaning()  # every update downloads; viomi.vacuum.x1 cannot tell, so it does too
+        vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(status=404, body=b"Not Found"))
+    else:
+        assert vacuum.home.downloads > 0, "setup tried the first map"
+    caplog.clear()
+
+    attempts = []
+    with patch.object(Backoff, "sleep", AsyncMock()):
+        for cycle in range(1, BACKOFF_SPAN + 1):
+            before = vacuum.home.downloads
+            await vacuum.cycles(freezer, 1, failing=None)
+            if vacuum.home.downloads > before:
+                attempts.append(cycle)
+
+    # Without a map the download at setup was the first failure.
+    assert attempts == (_backoff_attempts(1) if has_map else _backoff_attempts(0)[1:])
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == "FAILED_MAP_DOWNLOAD"
+    assert _download_issue(hass, vacuum.entry.entry_id) is not None, "the repair still comes from real attempts"
+    loud = _loud_lines(caplog, logging.WARNING)
+    if has_map:
+        assert len(loud) == 1, loud
+        assert vendor.model in loud[0]
+    else:
+        assert loud == [], "the first failure was logged at setup"
+
+    caplog.clear()
+    vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(body=vendor.raw_map(vacuum.home.map_version + 1)))
+    with patch.object(Backoff, "sleep", AsyncMock()):
+        await vacuum.cycles(freezer, int(FAILURE_BACKOFF[-1] / DEFAULT_UPDATE_INTERVAL), failing=None)
+    if vendor is UNSUPPORTED:
+        return  # no parser: it never shows a map
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
+    assert _download_issue(hass, vacuum.entry.entry_id) is None
+    assert _loud_lines(caplog, logging.WARNING) == []
+    assert [line for line in _loud_lines(caplog, logging.INFO) if "again" in line] == [
+        f"The {vendor.model} map updates again"
+    ]
+
+
+async def test_force_map_update_ends_the_backoff(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    vendor = next(v for v in VENDORS if v.model == "viomi.vacuum.x1")
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(status=404, body=b"Not Found"))
+    await vacuum.cycles(freezer, FAILURE_BACKOFF_AFTER + 2, failing=None)  # now waiting
+
+    vacuum.home.map_version += 1
+    vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(body=vendor.raw_map(vacuum.home.map_version)))
+    before = vacuum.home.downloads
+    with lan_vacuum(vacuum.home.lan):
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+    await hass.async_block_till_done()
+
+    assert vacuum.home.downloads == before + 1
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
+
+
+async def test_raised_failure_waits_in_home_assistant_scheduler(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """A failure that makes the update fail (the cloud API times out) tells Home Assistant when to try
+    again (`UpdateFailed.retry_after`), so its own scheduler, not the connector, holds the next update.
+    A vendor read only through the cloud: no LAN call runs in a thread the clock would not wait for."""
+    vendor = next(v for v in VENDORS if v.model == "viomi.vacuum.v8")
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    coordinator = vacuum.entry.runtime_data.coordinator
+    vacuum.home.start_cleaning()
+    _api_times_out(vacuum.home)
+
+    def url_calls() -> int:
+        return sum(len(vacuum.home.cloud.calls(f"{API}{endpoint}")) for endpoint in MAP_URL_ENDPOINTS)
+
+    attempts: list[int] = []
+    retry_after = []
+    with lan_vacuum(vacuum.home.lan):
+        for second in range(1, 11 * 60 + 1):  # Home Assistant's own timer, one second at a time
+            before = url_calls()
+            freezer.tick(datetime.timedelta(seconds=1))
+            async_fire_time_changed(hass)
+            await hass.async_block_till_done()
+            if url_calls() > before:
+                attempts.append(second)
+                retry_after.append(coordinator.last_exception.retry_after)
+
+    gaps = [later - earlier for earlier, later in zip(attempts, attempts[1:], strict=False)]
+    interval = int(DEFAULT_UPDATE_INTERVAL.total_seconds())
+    expected = [interval, interval, int(FAILURE_BACKOFF[0].total_seconds()), int(FAILURE_BACKOFF[-1].total_seconds())]
+    assert len(gaps) == len(expected), attempts
+    for gap, want in zip(gaps, expected, strict=True):
+        assert want <= gap <= want + 1, attempts  # the scheduler's sub-second jitter
+    assert not coordinator.last_update_success
+    assert retry_after[:2] == [None, None]
+    assert retry_after[2] == pytest.approx(FAILURE_BACKOFF[0].total_seconds(), abs=1)
+    assert retry_after[3] == pytest.approx(FAILURE_BACKOFF[-1].total_seconds(), abs=1)

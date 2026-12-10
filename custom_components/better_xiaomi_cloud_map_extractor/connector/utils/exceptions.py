@@ -45,6 +45,11 @@ class UnexpectedResponseError(Exception):
 class RetryLaterException(XiaomiCloudMapExtractorException):
     """A password login failed moments ago; trying again now would only make Xiaomi ask for a captcha."""
 
+    def __init__(self, retry_after: float | None = None) -> None:
+        super().__init__()
+        # Seconds until the login may be tried again; None when unknown.
+        self.retry_after = retry_after
+
     def __str__(self) -> str:
         return "Waiting before logging in to Xiaomi Cloud again"
 

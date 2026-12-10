@@ -144,7 +144,13 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             if self.config_entry is not None:
                 async_report_update(self.hass, self.config_entry, err)
             key = update_failure_key(err)
-            raise UpdateFailed(str(err) or key, translation_domain=DOMAIN, translation_key=key) from err
+            raise UpdateFailed(
+                str(err) or key,
+                translation_domain=DOMAIN,
+                translation_key=key,
+                # Home Assistant waits this long before the next update instead of the update interval.
+                retry_after=err.retry_after if isinstance(err, RetryLaterException) else self.connector.retry_after(),
+            ) from err
         self.auth_issue = None
         if self.config_entry is not None:
             async_check_map_format(self.hass, self.config_entry, data.status)
