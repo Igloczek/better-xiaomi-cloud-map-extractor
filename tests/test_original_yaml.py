@@ -220,4 +220,5 @@ async def test_leftover_original_yaml_is_instruction_only_and_never_touches_file
     assert not issue.is_fixable
     assert issue.data is None
     assert (tmp_path / "configuration.yaml").read_text() == configuration
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["configuration.yaml", "secrets.yaml"]
+    names = await hass.async_add_executor_job(lambda: sorted(p.name for p in tmp_path.iterdir()))
+    assert names == ["configuration.yaml", "secrets.yaml"]
