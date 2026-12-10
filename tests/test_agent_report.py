@@ -241,7 +241,8 @@ def test_build_report_redacts_all_xiaomi_secrets_and_personal_data() -> None:
     assert report["repairs"][0]["translation_key"] == "map_saving_disabled"
     assert len(report["logs"]["ha"]) == 1
     assert "cloud session store not collected" in report["redactions"]
-    assert "map image not collected" in report["redactions"]
+    # The map image is dropped, but room names and map coordinates stay; say so accurately.
+    assert "map image not collected; room names and map coordinates kept" in report["redactions"]
 
 
 def test_render_and_review_complete_report() -> None:
@@ -251,6 +252,7 @@ def test_render_and_review_complete_report() -> None:
     assert core.DATA_START in body
     assert core.DATA_END in body
     assert "xiaomi.vacuum.b106eu" in body
+    assert "Room names and map coordinates (rooms, calibration points, paths, zones) are kept." in body
 
     review = core.review_issue(body)
     assert review["isAgent"] is True

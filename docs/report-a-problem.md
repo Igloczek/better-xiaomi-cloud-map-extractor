@@ -72,7 +72,10 @@ missing details.
 
 The report contains your integration and Home Assistant versions, vacuum model and map format,
 non-sensitive options, redacted diagnostics, active Repairs issues for this integration, entity
-states, and related log lines.
+states, and related log lines. The map image itself is not included, but the map entities' room
+names and map coordinates (room outlines, calibration points, vacuum paths and zones) are, because
+map and card problems cannot be diagnosed without them. You see them in the report before you
+confirm.
 
 It never contains:
 
