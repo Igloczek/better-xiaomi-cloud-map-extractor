@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+from typing import Any
 
 from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.image_config import ImageConfig
@@ -17,6 +18,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.
     XiaomiCloudConnectorConfig,
 )
 
+from .const import VACUUM_DEVICE
 from .fake_xiaomi import PASS_TOKEN, SSECURITY, USER_ID, FakeResponse, FakeXiaomiCloud
 from .log_secrets import MAP_URL_SIGNATURE  # the interim map URL is signed: it must not reach the log
 
@@ -73,18 +75,42 @@ VACUUM_LISTING = {
 }
 
 
-def list_vacuum_in(cloud: FakeXiaomiCloud, server: str, **listing) -> None:
-    """The account's home in `server` lists the vacuum too (fields of `listing` replace its own).
+def list_vacuum_in(cloud: FakeXiaomiCloud, server: str, *, without: tuple[str, ...] = (), **listing) -> None:
+    """The account's home in `server` lists the vacuum too (fields of `listing` replace its own, and
+    the fields named in `without` are left out, as Xiaomi leaves some out for some devices).
 
     The real cloud can list one vacuum in several regions, e.g. a stale `cn` copy next to the region
     it is bound to (#75); fixtures must not assume one region per vacuum.
     """
+    device = {key: value for key, value in {**VACUUM_LISTING, **listing}.items() if key not in without}
+    list_devices_in(cloud, server, device)
+
+
+def list_devices_in(cloud: FakeXiaomiCloud, server: str, *devices: dict[str, Any]) -> None:
+    """The account's one home in `server` lists these devices (`home_device_list` rows)."""
     cloud.encrypted_api(
         "/v2/homeroom/gethome", {"result": {"homelist": [{"id": "1", "uid": int(USER_ID)}]}}, server=server
     )
-    cloud.encrypted_api(
-        "/v2/home/home_device_list", {"result": {"device_info": [{**VACUUM_LISTING, **listing}]}}, server=server
-    )
+    cloud.encrypted_api("/v2/home/home_device_list", {"result": {"device_info": list(devices)}}, server=server)
+
+
+def device_listing(device: dict[str, Any] = VACUUM_DEVICE, *, without: tuple[str, ...] = (), **fields) -> dict:
+    """How `home_device_list` lists a device given in `XiaomiCloudDeviceInfo` fields (tests/const.py).
+
+    `fields` are raw listing fields that replace its own; those named in `without` are left out.
+    """
+    listing = {
+        "did": device["device_id"],
+        "name": device["name"],
+        "model": device["model"],
+        "token": device["token"],
+        "spec_type": device["spec_type"],
+        "localip": device["local_ip"],
+        "mac": device["mac"],
+        "isOnline": True,
+        **fields,
+    }
+    return {key: value for key, value in listing.items() if key not in without}
 
 
 def vacuum_cloud() -> FakeXiaomiCloud:

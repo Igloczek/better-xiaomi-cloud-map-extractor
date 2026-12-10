@@ -20,6 +20,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
 
 from .original_entries import ALL_SHAPES, SHAPES_WITH_MAC, OriginalShape
 from .entries import make_device
+from .fake_xiaomi import FakeXiaomiCloud
 from .translations import _placeholders, assert_renders, TRANSLATIONS
 
 
@@ -141,6 +142,34 @@ def cloud_connector() -> Generator[MagicMock]:
         connector.get_devices = AsyncMock(return_value=[make_device()])
         connector.to_config = MagicMock(return_value=None)
         yield connector
+
+
+@pytest.fixture
+def flow_cloud() -> Generator[FakeXiaomiCloud]:
+    """The fake Xiaomi cloud the config flow logs in to: the password is accepted and the account's
+    home in `de` lists the vacuum of `tests/const.py`; the other regions have no homes.
+
+    Unlike `cloud_connector`, the flow runs the real `XiaomiCloudConnector`, so what the cloud lists
+    (an odd token, a device without a MAC) reaches the flow the way it does on an installation.
+    """
+    from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.const import AVAILABLE_SERVERS
+
+    from .cloud import device_listing, list_devices_in
+    from .fake_xiaomi import api_host
+
+    cloud = FakeXiaomiCloud()
+    list_devices_in(cloud, "de", device_listing())
+    cloud.pass_token_login(accepted=False)
+    cloud.password_login("ok")
+    cloud.sts_issuing("flow-service-token")
+    for server in AVAILABLE_SERVERS:
+        if ("POST", f"{api_host(server)}/v2/homeroom/gethome") not in cloud.routes:
+            cloud.encrypted_api("/v2/homeroom/gethome", {"result": {"homelist": []}}, server=server)
+    with patch(
+        "custom_components.better_xiaomi_cloud_map_extractor.flow.login.async_create_clientsession",
+        lambda hass: cloud.session_creator(),
+    ):
+        yield cloud
 
 
 @pytest.fixture
