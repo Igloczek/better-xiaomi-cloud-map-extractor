@@ -77,41 +77,34 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
             if is_moving:
                 self._off_counter = 0
                 _LOGGER.debug("Vacuum is moving. Updating map.")
-                self._record_health(
-                    "run_state",
-                    "ok",
-                    "ok",
-                    {"source": "lan", "moving": True, "status_code": code, "lan_reachable": True},
-                )
+                self._record_lan_run_state("ok", "ok", moving=True, status_code=code, lan_reachable=True)
                 return True
             else:
                 self._off_counter += 1
                 _LOGGER.debug("Vacuum is not moving. Off counter: %d", self._off_counter)
                 moving = self._off_counter <= OFF_UPDATES
-                self._record_health(
-                    "run_state",
-                    "ok",
-                    "ok",
-                    {"source": "lan", "moving": moving, "status_code": code, "lan_reachable": True},
-                )
+                self._record_lan_run_state("ok", "ok", moving=moving, status_code=code, lan_reachable=True)
                 return moving
 
         except DeviceException as de:
             if "token" in repr(de):
-                self._record_health(
-                    "run_state",
+                self._record_lan_run_state(
                     "failed",
                     "invalid_token",
-                    {"source": "lan", "moving": False, "status_code": None, "lan_reachable": False},
+                    moving=False,
+                    status_code=None,
+                    lan_reachable=False,
                 )
                 raise InvalidDeviceTokenException()
             self.lan_reachable = False
             self._map_status = None
-            self._record_health(
-                "run_state",
+            self._record_lan_run_state(
                 "failed",
                 "lan_unreachable",
-                {"source": "lan", "moving": False, "status_code": None, "lan_reachable": False, "error_type": type(de).__name__},
+                moving=False,
+                status_code=None,
+                lan_reachable=False,
+                error_type=type(de).__name__,
             )
             return False
 

@@ -84,6 +84,27 @@ class BaseXiaomiCloudVacuum(ABC):
         if self._health is not None:
             self._health.record(stage, status, reason, detail)
 
+    def _record_lan_run_state(
+        self: Self,
+        status: StageStatus,
+        reason: str,
+        *,
+        moving: bool | None,
+        status_code: int | None,
+        lan_reachable: bool,
+        error_type: str | None = None,
+    ) -> None:
+        """Record `run_state` for a status read over the local network."""
+        detail: dict[str, Any] = {
+            "source": "lan",
+            "moving": moving,
+            "status_code": status_code,
+            "lan_reachable": lan_reachable,
+        }
+        if error_type is not None:
+            detail["error_type"] = error_type
+        self._record_health("run_state", status, reason, detail)
+
     def _download_failure(self: Self) -> tuple[str, dict[str, Any]]:
         """Why the last download returned nothing, read right after it (the update holds a lock)."""
         dl_err = getattr(self._connector, "last_download_error", None)

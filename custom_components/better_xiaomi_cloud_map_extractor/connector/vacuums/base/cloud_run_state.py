@@ -11,7 +11,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Self
 
-from ...health import HealthRecorder
+from ...health import HealthRecorder, StageStatus
 from ...utils.dict_operations import path_extractor
 from ...xiaomi_cloud.connector import XiaomiCloudConnector
 
@@ -94,9 +94,9 @@ class CloudRunState:
         self._health = health
         self._off_counter = 0
 
-    def _record(self: Self, status: str, reason: str, detail: dict[str, Any]) -> None:
+    def _record(self: Self, status: StageStatus, reason: str, detail: dict[str, Any]) -> None:
         if self._health is not None:
-            self._health.record("run_state", status, reason, detail)  # type: ignore[arg-type]
+            self._health.record("run_state", status, reason, detail)
 
     async def should_update_map(self: Self) -> bool | None:
         """True while the vacuum moves, False once it stopped, None when the cloud cannot tell."""
