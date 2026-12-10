@@ -93,7 +93,8 @@ and update the triage table in `ROADMAP.md`. Then follow "Who decides what ships
 Upstream is unmaintained and read-only: never push a branch or tag to it, open or edit a pull request
 or issue, react, or run any workflow there; each one notifies the maintainer. Only fetch. The one
 exception: once a **stable** fork release ships the fix, one marked comment on the upstream issue or
-pull request it fixes, with the fork's release link and HACS install steps, and nothing else
+pull request it fixes: the marked header, then one short sentence naming the fix with the fork's
+release link, and nothing else (no install steps, no explanation of the cause)
 (`AGENTS.md`, "Fork relationship"). Never comment for a pre-release, and never reply or discuss there.
 Open the import's pull request on the fork with
 `gh pr create -R Igloczek/better-xiaomi-cloud-map-extractor` (every writing `gh` command passes that
