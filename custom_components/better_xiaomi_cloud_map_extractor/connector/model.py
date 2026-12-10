@@ -34,10 +34,11 @@ class XiaomiCloudMapExtractorConnectorStatus(IntEnum):
 
 @dataclass
 class XiaomiCloudMapExtractorConnectorConfiguration:
-    host: str
-    token: str
-    username: str
-    password: str
+    # Secrets stay out of repr(): this object can reach debug logs.
+    host: str = field(repr=False)
+    token: str = field(repr=False)
+    username: str = field(repr=False)
+    password: str = field(repr=False)
     server: str
     used_api: VacuumApi
     device_id: str

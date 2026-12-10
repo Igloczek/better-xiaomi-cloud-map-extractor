@@ -11,7 +11,7 @@ import os
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from typing import Self, Unpack
 
 from aiohttp import ClientSession, ClientResponse, ClientTimeout
@@ -46,20 +46,21 @@ def _default_locale() -> str | None:
 
 @dataclass
 class XiaomiCloudConnectorConfig:
-    username: str | None
-    password: str | None
+    # Secrets stay out of repr(): this object can reach debug logs.
+    username: str | None = field(repr=False)
+    password: str | None = field(repr=False)
     server: str
     user_id: str
     c_user_id: str
-    service_token: str
+    service_token: str = field(repr=False)
     expiration: datetime.datetime
-    ssecurity: str
+    ssecurity: str = field(repr=False)
     device_id: str
-    pass_token: str | None = None
+    pass_token: str | None = field(default=None, repr=False)
     # Set when a background login ran into something only the user can resolve (a captcha, identity
     # verification, a wrong password): setup then starts reauth without asking Xiaomi again.
     needs_user: str | None = None
-    verification_url: str | None = None
+    verification_url: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_dict(

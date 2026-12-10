@@ -120,7 +120,7 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             hass,
             _LOGGER,
             config_entry=config_entry,
-            name=DOMAIN,
+            name=f"{DOMAIN} {config_entry.title}" if config_entry is not None else DOMAIN,
             update_interval=DEFAULT_UPDATE_INTERVAL,
             update_method=self.update_data,
             always_update=False,

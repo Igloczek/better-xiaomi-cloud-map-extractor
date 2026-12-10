@@ -19,7 +19,12 @@ from .types import XiaomiCloudMapExtractorConfigEntry
 
 class XiaomiCloudMapExtractorEntity(CoordinatorEntity[XiaomiCloudMapExtractorDataUpdateCoordinator]):
     _attr_has_entity_name = True
-    _entity_component_unrecorded_attributes = frozenset({"path", "zones", "walls", "obstacles", "areas", "calibration_points", "rooms"})
+    # Merged by Home Assistant with each platform's own set (the image and camera access tokens).
+    # The timestamps change on every update, so recording them would write a new row each time.
+    _unrecorded_attributes = frozenset({
+        "path", "zones", "walls", "obstacles", "areas", "calibration_points", "rooms",
+        "last_update_timestamp", "last_successful_update_timestamp",
+    })
     _mac: str
     _model: str
     _device_id: str

@@ -114,9 +114,11 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
-    coordinator = entry.runtime_data.coordinator
-    connector = coordinator.connector
-    data = coordinator.data
+    # Setup can fail before the coordinator exists; diagnostics matter most then.
+    runtime_data = getattr(entry, "runtime_data", None)
+    coordinator = runtime_data.coordinator if runtime_data is not None else None
+    connector = coordinator.connector if coordinator is not None else None
+    data = coordinator.data if coordinator is not None else None
 
     model = str(entry.data.get(CONF_MODEL) or "")
     configured_api = entry.data.get(CONF_USED_MAP_API)
@@ -140,10 +142,18 @@ async def async_get_config_entry_diagnostics(
         "parser_package": parser_package,
         "parser_version": parser_version,
         "status": data.status.name.lower() if data is not None else None,
-        "auto_updating": bool(coordinator.is_auto_updating()),
-        "coordinator_last_update_success": bool(coordinator.last_update_success),
-        "coordinator_last_exception_key": _last_exception_key(coordinator.last_exception),
-        "auth_issue_reason": coordinator.auth_issue.reason if coordinator.auth_issue is not None else None,
+        "auto_updating": bool(coordinator.is_auto_updating()) if coordinator is not None else None,
+        "coordinator_last_update_success": (
+            bool(coordinator.last_update_success) if coordinator is not None else None
+        ),
+        "coordinator_last_exception_key": (
+            _last_exception_key(coordinator.last_exception) if coordinator is not None else None
+        ),
+        "auth_issue_reason": (
+            coordinator.auth_issue.reason
+            if coordinator is not None and coordinator.auth_issue is not None
+            else None
+        ),
         "lan_reachable": data.lan_reachable if data is not None else None,
         "active_repairs": _active_repairs_for_entry(hass, entry.entry_id),
         "failure_counters": dict(hass.data.get(DATA_FAILURES, {}).get(entry.entry_id, {})),
