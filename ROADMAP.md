@@ -19,6 +19,7 @@ Out as pre-releases, waiting for owners to confirm; merged in 1.0.x once confirm
 
 - **Roborock map without the local network** (fork PR #22, issue #24; a Roborock owner off the LAN): the map name and status through the cloud when Home Assistant cannot reach the vacuum (#601, #381).
 - **Jonr P20 and Roidmi sdj60** (fork PR #28, issue #29; owners of each): the new XTL map format for `xtl.vacuum.xm2216` (#621) and the sdj60 map from upstream PR #768 (#572).
+- **Roidmi EVE CC** (fork PR #106, `v1.1.0-beta.20`; the owner from #790): `roidmi.vacuum.v62` read in the Ijai format, a Repairs fix for entries set to Roidmi, and its 15-character serial (#477, #790).
 
 Unverified: an unencrypted API answer with code 2 or 3, or the message `invalid signature`, is
 treated as an expired session (renewal, then password login). That mirrors other Xiaomi cloud
@@ -85,7 +86,7 @@ classes in [AGENTS.md](AGENTS.md#who-decides-what-ships).
   of DejaVu; test with a room name per script through the real parser.
 - **Ijai fit on by default for new setups.** "Fit to the explored area" is off for everyone (fork
   PR for upstream #794). New Ijai setups could start with it on; the maintainer's call.
-- **Waiting for a capture**: 20 upstream items need a raw map, a debug log or a tester before they
+- **Waiting for a capture**: 19 upstream items need a raw map, a debug log or a tester before they
   can be fixed with a test; [TRIAGE.md](TRIAGE.md) says what each needs. The biggest groups: Dreame
   encrypted maps ("incorrect header check", #459 with #571, #607, #608; md1808 #450 with #757, #772,
   where Repairs now says the map can't be decrypted yet: the IV and a map key are needed) and Viomi maps (#315, #534,

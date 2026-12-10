@@ -7,8 +7,9 @@ on **2026-12-10**: 145 issues and 28 pull requests. The first sweep (2026-11-25)
 since, classified them against the fork's `master` (1.0.20) and [CHANGELOG.md](CHANGELOG.md), and moved
 the rows that fork PR #18 shipped in 1.0.2 to *fixed*. Items closed upstream are not listed (reviewed
 on 2026-12-10 and left out: #4, closed in 2020 with a new comment, and PRs #767, #797 and #798, closed
-on the day they were opened). Two fork pull requests are out as pre-releases and waiting for owners
-to confirm: #22 (Roborock map without the local network) and #28 (Jonr P20, Roidmi sdj60). Upstream
+on the day they were opened). Three fork pull requests are out as pre-releases and waiting for owners
+to confirm: #22 (Roborock map without the local network), #28 (Jonr P20, Roidmi sdj60) and #106
+(Roidmi EVE CC). Upstream
 numbers are links; "fork PR" means this repository. Planned work is ranked in
 [ROADMAP.md](ROADMAP.md#next-in-order).
 
@@ -36,8 +37,8 @@ whose fix shipped to *fixed*. Update this header's date and counts and the ROADM
 
 | Status | Count |
 | --- | ---: |
-| planned | 5 |
-| needs a capture | 20 |
+| planned | 6 |
+| needs a capture | 19 |
 | feature request kept | 12 |
 | deferred | 1 |
 | fixed | 65 |
@@ -46,8 +47,8 @@ whose fix shipped to *fixed*. Update this header's date and counts and the ROADM
 | v2-only / obsolete on v3 | 38 |
 | **Total** | **173** |
 
-All 65 fixed items are released (0.1.0 to 1.0.2). The 5 planned items are built in fork PRs #22 and
-#28 and wait for owners to confirm their pre-releases.
+All 65 fixed items are released (0.1.0 to 1.0.2). The 6 planned items are built in fork PRs #22,
+#28 and #106 and wait for owners to confirm their pre-releases.
 
 ## All items
 
@@ -58,13 +59,13 @@ All 65 fixed items are released (0.1.0 to 1.0.2). The 5 planned items are built 
 | [381](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/381) | Cloud-Only Mode | issue | planned | P1 reliability: fork PRs #18 (Xiaomi) and #22 (Roborock), pre-release, awaiting owner (map without the local network). | 3 |
 | [601](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/601) | Map is not updating. ever. | issue | planned | P1 reliability: fork PR #22, pre-release, awaiting owner (Roborock map name and status through the cloud off the LAN). | 1 |
 | [768](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/768) | Fix map parsing for roidmi.vacuum.sdj60 (#572) | PR | planned | P4 backlog: fork PR #28, pre-release, awaiting owner (ported to `vacuum_roidmi.py`). | 0 |
+| [477](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/477) | Request support for ROIDMI EVE CC | issue | planned | P4 backlog: fork PR #106, pre-release, awaiting owner. v62 is detected as Ijai (its map is Ijai's, #790), with a Repairs fix for entries set to Roidmi, and its 15-character serial (MIoT 1/5) is tried as a fallback. | 9 |
 | [558](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/558) | Add suport for Xiaomi Robot Vacuum X20+ | issue | needs a capture | A debug log from the fork for xiaomi.vacuum.c102gl (d102gl and d109gl work on v3). | 23 |
 | [259](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/259) | Support for the 'mijia.vacuum.v2' cleaner. | issue | needs a capture | `mijia.vacuum.v2` has no vendor mapping: a raw map and diagnostics from the fork with each map API. | 21 |
 | [459](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/459) | Add support for Dreame vacuums with encrypted map | issue | needs a capture | A raw map from an encrypted Dreame model that fails on the fork. A model without a known IV now says so (see #450); one with a known IV that still fails is a different bug. | 16 |
 | [533](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/533) | Xiaomi Vacuum E5 | issue | needs a capture | A debug log from the fork for xiaomi.vacuum.c108 (0.1.0 fixed the map key for short models). | 16 |
 | [602](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/602) | Support for Mijia M40 (xiaomi.vacuum.d110ch) | issue | needs a capture | A debug log from the fork for xiaomi.vacuum.d110ch ("No supported devices found"). | 11 |
 | [403](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/403) | Request support for Smartmi A1 Vortex | issue | needs a capture | A debug log from the fork: v3 Roidmi-family code already falls back to `get_interim_file_url_pro`, the fix found in the thread. | 9 |
-| [477](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/477) | Request support for ROIDMI EVE CC | issue | needs a capture | An owner to test a pre-release. A v62 owner found the cause (#790, 2026-11-26): the map is in the Ijai format (AES-ECB, not gzip), and the vacuum's serial (MIoT 1/5) has 15 characters, which Ijai's serial lookup rejects. The map key is the hex variant, which `vacuum-map-parser-ijai` uses only for its own model list. Changing the format v62 is detected as and the key choice cannot be tested without the vacuum. | 9 |
 | [522](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/522) | Xiaomi Rovot vaccum and mop 2 | issue | needs a capture | Protobuf map format documented in the thread; a raw xiaomi.vacuum.c101 map and an owner to test. | 7 |
 | [313](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/313) | Vacuum szkj.vacuum.mjfc01 | issue | needs a capture | `szkj.vacuum.*` map format is unknown: a raw map. | 6 |
 | [534](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/534) | Viomi Alpha 2 pro does not work either | issue | needs a capture | A raw viomi.vacuum.v40 map. | 4 |
