@@ -48,7 +48,6 @@ def _extractor(error: Exception) -> XiaomiCloudMapExtractorConnector:
     extractor._cloud.cloud_connector.is_session_expiring.return_value = False
     extractor._vacuum_connector = MagicMock()
     extractor._vacuum_connector.get_map = AsyncMock(side_effect=error)
-    extractor._status = Status.OK
     return extractor
 
 

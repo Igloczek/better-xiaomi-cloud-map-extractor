@@ -176,7 +176,7 @@ async def test_cleaning_vacuum_shows_its_position_and_path(model: str) -> None:
     lan = FakeLanVacuum(model, properties=dict(CLEANING[model]))
     with lan_vacuum(lan):
         vacuum = make_vacuum(model, cloud)
-        map_data, _ = await vacuum.get_map()
+        map_data = (await vacuum.get_map()).map_data
 
     assert map_data.map_name == "3"
     assert [(p.x, p.y) for p in map_data.path.path[0]] == PATH
@@ -193,7 +193,7 @@ async def test_docked_vacuum_does_not_show_the_last_trajectory(model: str) -> No
     lan = FakeLanVacuum(model, properties={**CLEANING[model], status: docked})
     with lan_vacuum(lan):
         vacuum = make_vacuum(model, cloud)
-        map_data, _ = await vacuum.get_map()
+        map_data = (await vacuum.get_map()).map_data
 
     assert cloud.downloaded() == ["3"]
     assert map_data.path is None
@@ -207,7 +207,7 @@ async def test_path_in_the_cloud_map_is_kept() -> None:
     cloud = Cloud({"3": encrypt_xiaomi_map(json.dumps(payload), model, DEVICE_ID),
                    "traj-17": encode_trajectory(PATH)})
     with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING[model]))):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
 
     assert [(p.x, p.y) for p in map_data.path.path[0]] == [(10, 20), (30, 40)]
 
@@ -225,7 +225,7 @@ async def test_unknown_position_keeps_the_map_position(position: str | None) -> 
         del properties[(10, 4)]
     cloud = Cloud({"3": encrypt_xiaomi_map(fixture_map("map.json"), model, DEVICE_ID)})
     with lan_vacuum(FakeLanVacuum(model, properties=properties)):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
 
     assert (map_data.vacuum_position.x, map_data.vacuum_position.y) == (50, 50)  # map.json
 
@@ -234,7 +234,7 @@ async def test_unreadable_trajectory_never_fails_the_map() -> None:
     model = "xiaomi.vacuum.ov81gl"
     cloud = cleaning_cloud(model, **{"traj-17": b"\x00garbage that is neither zlib nor a trajectory"})
     with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING[model]))):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
 
     assert map_data.image.dimensions.width == 10
     assert map_data.path is None
@@ -245,7 +245,7 @@ async def test_missing_trajectory_object_never_fails_the_map() -> None:
     cloud = cleaning_cloud(model)
     del cloud.objects["traj-17"]
     with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING[model]))):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
 
     assert map_data.path is None
     assert (map_data.vacuum_position.x, map_data.vacuum_position.y) == (120, -80)
@@ -274,7 +274,7 @@ async def test_trajectory_object_not_found_says_so_once(model: str, caplog: pyte
     with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING[model]))):
         vacuum = make_vacuum(model, cloud)
         for _ in range(3):
-            map_data, _ = await vacuum.get_map()
+            map_data = (await vacuum.get_map()).map_data
 
     assert map_data.path is None
     lines = trajectory_lines(caplog)
@@ -304,7 +304,7 @@ async def test_unreadable_trajectory_property_says_so_once(
     with lan_vacuum(FakeLanVacuum(model, properties=properties)):
         vacuum = make_vacuum(model, cloud)
         for _ in range(3):
-            map_data, _ = await vacuum.get_map()
+            map_data = (await vacuum.get_map()).map_data
 
     assert map_data.map_name == "3"
     lines = trajectory_lines(caplog)
@@ -403,7 +403,7 @@ async def test_current_map_through_the_cloud_when_the_lan_does_not_answer(model:
     cloud = cleaning_cloud(model)
     cloud.vacuum = lan
     with lan_vacuum(lan):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
 
     assert [call["method"] for call in lan.cloud_calls] == ["get_properties"]
 
@@ -417,7 +417,7 @@ async def test_current_map_id_when_the_map_object_name_is_missing() -> None:
     cloud = cleaning_cloud(model)
     properties = {(2, 2): 1, (10, 6): 3}
     with lan_vacuum(FakeLanVacuum(model, properties=properties)):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
 
     assert map_data.map_name == "3"
 
@@ -450,7 +450,7 @@ async def test_last_reported_map_is_kept_when_the_vacuum_stops_answering() -> No
 
         lan.reachable = False
         lan.online = False
-        map_data, _ = await vacuum.get_map()
+        map_data = (await vacuum.get_map()).map_data
 
     assert map_data.map_name == "3"
     assert cloud.downloaded() == ["3", "3"]
@@ -477,7 +477,7 @@ async def test_lan_reachable_says_whether_the_vacuum_answered_on_the_lan(cloud_a
         assert vacuum.lan_reachable is True
 
         lan.reachable = False
-        map_data, _ = await vacuum.get_map()  # from the cloud, or the map of the previous answer
+        map_data = (await vacuum.get_map()).map_data  # from the cloud, or the map of the previous answer
         assert map_data.map_name == "3"
         assert vacuum.lan_reachable is False
 
@@ -498,7 +498,7 @@ async def test_map_and_trajectory_come_from_the_path_the_vacuum_reports() -> Non
     })
     cloud.objects["0"] = cloud.objects.pop("3")
     with lan_vacuum(lan):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
 
     assert cloud.requested() == [f"{VACUUM_UID}/{DEVICE_ID}/traj-17", f"{VACUUM_UID}/{DEVICE_ID}/0"]
     assert map_data.map_name == "0"
@@ -511,7 +511,7 @@ async def test_account_path_is_tried_when_the_reported_path_has_no_object() -> N
     cloud = cleaning_cloud(model)
     lan = FakeLanVacuum(model, properties={(2, 2): 1, (10, 1): obj_name("3", VACUUM_UID)})
     with lan_vacuum(lan):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
 
     assert cloud.requested() == [f"{VACUUM_UID}/{DEVICE_ID}/3", f"{USER_ID}/{DEVICE_ID}/3"]
     assert map_data.map_name == "3"
@@ -531,7 +531,7 @@ async def test_legacy_models_read_the_numeric_map_id() -> None:
     model = "xiaomi.vacuum.c101"
     cloud = Cloud({"5": encrypt_xiaomi_map(fixture_map("map.json"), model, DEVICE_ID)})
     with lan_vacuum(FakeLanVacuum(model, properties={(2, 1): 1, (10, 2): 5})):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
 
     assert map_data.map_name == "5"
 
@@ -610,7 +610,7 @@ def tuple_or_none(value: list[int] | None) -> tuple[int, int] | None:
 async def parse_fixture(model: str, payload: str) -> Any:
     cloud = Cloud({"3": encrypt_xiaomi_map(payload, model, DEVICE_ID)})
     with lan_vacuum(FakeLanVacuum(model, properties={(2, 2): 1, (10, 1): obj_name("3")})):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
     return map_data
 
 
@@ -775,7 +775,7 @@ async def test_live_path_mostly_outside_the_map_is_dropped(caplog: pytest.LogCap
     garbage = [(-100, -50), (90_000, 40_000), (-70_000, 120_000), (500_000, -300_000)]
     cloud = cleaning_cloud(model, **{"traj-17": encode_trajectory(garbage)})
     with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING[model]))):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
 
     assert map_data.path is None
     position = map_data.vacuum_position
@@ -788,7 +788,7 @@ async def test_live_path_with_a_few_points_outside_the_map_is_kept() -> None:
     points = [(-100, -50), (0, 0), (120, -80), (900, 0)]
     cloud = cleaning_cloud(model, **{"traj-17": encode_trajectory(points)})
     with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING[model]))):
-        map_data, _ = await make_vacuum(model, cloud).get_map()
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
 
     assert [(p.x, p.y) for p in map_data.path.path[0]] == points
 

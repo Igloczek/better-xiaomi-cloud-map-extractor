@@ -21,6 +21,7 @@ from vacuum_map_parser_ijai.RobotMap_pb2 import RobotMap
 from .base.vacuum_v2 import BaseXiaomiCloudVacuumV2
 from .ijai_render import fitted_parser
 from .base.model import VacuumConfig, VacuumApi
+from .base.vacuum_base import MapDownload
 from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import (
     FailedConnectionException,
@@ -145,7 +146,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
     def map_data_parser(self) -> IjaiMapDataParser:
         return self._ijai_map_data_parser
 
-    async def get_map(self) -> tuple[MapData, bytes]:
+    async def get_map(self) -> MapDownload:
         try:
             return await super().get_map()
         except (FailedMapDownloadException, FailedMapParseException) as err:

@@ -123,7 +123,8 @@ async def test_xiaomi_map_decrypts_for_every_model_length(model: str, miot_devic
     raw_map = encrypt_xiaomi_map(MAP_JSON, model, DEVICE_ID)
     vacuum, connector = make_vacuum(model, raw_map)
 
-    map_data, returned_raw = await vacuum.get_map()
+    download = await vacuum.get_map()
+    map_data, returned_raw = download.map_data, download.raw_map_data
 
     connector.get_raw_map_data.assert_awaited_once_with(MAP_URL)
     assert returned_raw == raw_map
@@ -202,7 +203,7 @@ async def test_other_vendor_whose_map_is_in_xiaomi_format_still_works(miot_devic
     model = "roborock.vacuum.a15"
     vacuum, _ = make_vacuum(model, encrypt_xiaomi_map(MAP_JSON, model, DEVICE_ID))
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image.dimensions.width == 10
 
@@ -213,7 +214,8 @@ async def test_encrypted_raw_ciphertext_xiaomi_map_still_decrypts(miot_device: F
     raw_map = encrypt_xiaomi_map_raw(MAP_JSON, model, DEVICE_ID)
     vacuum, _ = make_vacuum(model, raw_map)
 
-    map_data, returned_raw = await vacuum.get_map()
+    download = await vacuum.get_map()
+    map_data, returned_raw = download.map_data, download.raw_map_data
 
     assert returned_raw == raw_map
     assert map_data.image.dimensions.width == 10
@@ -237,7 +239,8 @@ async def test_unencrypted_c107_xiaomi_map_decodes_and_parses(
     model = "xiaomi.vacuum.c107"
     vacuum, connector = make_vacuum(model, raw_map)
 
-    map_data, returned_raw = await vacuum.get_map()
+    download = await vacuum.get_map()
+    map_data, returned_raw = download.map_data, download.raw_map_data
 
     connector.get_raw_map_data.assert_awaited_once_with(MAP_URL)
     assert returned_raw == raw_map
@@ -282,7 +285,8 @@ async def test_unencrypted_xiaomi_map_applies_unique_room_ids_and_live_data() ->
         },
     )
     with lan_vacuum(lan):
-        map_data, returned_raw = await vacuum.get_map()
+        download = await vacuum.get_map()
+    map_data, returned_raw = download.map_data, download.raw_map_data
 
     assert returned_raw == raw_map
     assert map_data.map_name == "3"

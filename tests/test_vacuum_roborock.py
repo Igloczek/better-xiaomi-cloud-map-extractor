@@ -3,13 +3,13 @@
 A vacuum that does not answer costs python-miio's whole timeout and its own retries on every call
 (5 s per try, up to four tries). The fake LAN vacuum answers at once, so a retry loop above it looked
 free in the suite while on a real installation ten tries plus backoff held Home Assistant's start-up
-for minutes (#75). These tests count the calls and the backoff waits instead of the time.
+for minutes (#75). These tests count the calls instead of the time:
+an update asks once, and the update policy retries a failed download.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from miio.exceptions import DeviceException
@@ -17,7 +17,6 @@ from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
 
-from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.backoff import Backoff
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     InvalidDeviceTokenException,
 )
@@ -51,12 +50,6 @@ def _vacuum() -> RoborockCloudVacuum:
     )
 
 
-@pytest.fixture
-def backoff() -> Iterator[AsyncMock]:
-    with patch.object(Backoff, "sleep", AsyncMock()) as sleep:
-        yield sleep
-
-
 class _MapNotReadyYet(FakeLanVacuum):
     """Answers `get_map_v1` with "retry" (the map is still being uploaded) a few times first."""
 
@@ -74,7 +67,7 @@ def _map_name_calls(lan: FakeLanVacuum) -> int:
 
 
 async def test_vacuum_not_answering_is_asked_for_the_map_name_once(
-    backoff: AsyncMock, caplog: pytest.LogCaptureFixture
+    caplog: pytest.LogCaptureFixture
 ) -> None:
     lan = FakeLanVacuum(model=MODEL, reachable=False)
     vacuum = _vacuum()
@@ -88,22 +81,25 @@ async def test_vacuum_not_answering_is_asked_for_the_map_name_once(
 
     assert name == "retry"
     assert len(lan.calls) == 1  # python-miio's model lookup, which already got no answer
-    backoff.assert_not_awaited()
     assert vacuum.lan_reachable is False
 
 
-async def test_map_not_ready_yet_is_asked_again(backoff: AsyncMock) -> None:
+async def test_map_not_ready_yet_is_asked_once_per_update() -> None:
+    """"retry" (the map is still being uploaded) used to be asked again up to ten times with backoff
+    inside one update, about 1.5 minutes while the update held its lock. The update policy retries a
+    download that failed (`test_roborock_map_not_uploaded_yet_is_downloaded_by_a_later_update`)."""
     lan = _MapNotReadyYet(model=MODEL)
+    vacuum = _vacuum()
 
     with lan_vacuum(lan):
-        name = await _vacuum().get_map_name()
+        names = [await vacuum.get_map_name() for _ in range(3)]
 
-    assert name == ROBOROCK_MAP_NAME
+    assert names == ["retry", "retry", ROBOROCK_MAP_NAME]
     assert _map_name_calls(lan) == 3
-    assert backoff.await_count == 2
+    assert vacuum.lan_reachable is True
 
 
-async def test_refused_token_is_reported_instead_of_retried(backoff: AsyncMock) -> None:
+async def test_refused_token_is_reported_instead_of_retried() -> None:
     lan = FakeLanVacuum(model=MODEL)
 
     def refuse(command, parameters=None):
@@ -114,4 +110,3 @@ async def test_refused_token_is_reported_instead_of_retried(backoff: AsyncMock) 
         await _vacuum().get_map_name()
 
     assert len(lan.calls) == 1
-    backoff.assert_not_awaited()

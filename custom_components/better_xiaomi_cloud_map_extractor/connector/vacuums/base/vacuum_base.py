@@ -44,6 +44,15 @@ class MapUpdateTimings:
     skipped_render: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class MapDownload:
+    """What one `get_map` returns: the parsed map, the raw map it came from, and how long each step took."""
+
+    map_data: MapData
+    raw_map_data: bytes
+    timings: MapUpdateTimings
+
+
 class BaseXiaomiCloudVacuum(ABC):
     model: str
     _connector: XiaomiCloudConnector
@@ -58,6 +67,8 @@ class BaseXiaomiCloudVacuum(ABC):
     # Whether the vacuum answered on the local network at the last should_update_map; None when it
     # was not asked (vendors whose maps and status come only from the cloud).
     lan_reachable: bool | None = None
+    # Whether the vendor reads a map signal (`map_signal`); its empty read is then recorded as degraded.
+    has_map_signal: bool = False
 
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
         self.model = vacuum_config.model
@@ -71,7 +82,6 @@ class BaseXiaomiCloudVacuum(ABC):
         self._sizes = vacuum_config.sizes
         self._texts = vacuum_config.texts
         self._health: HealthRecorder | None = vacuum_config.health
-        self.last_timings: MapUpdateTimings | None = None
         self._active_timings: MapUpdateTimings | None = None
         self._last_download_key: Hashable | None = None
         self._last_parse_key: bytes | None = None
@@ -212,7 +222,7 @@ class BaseXiaomiCloudVacuum(ABC):
         """Vendor hook called when get_map returns a cached MapData."""
         return None
 
-    async def get_map(self: Self) -> tuple[MapData, bytes]:
+    async def get_map(self: Self) -> MapDownload:
         timings = MapUpdateTimings()
         self._active_timings = timings
         total_start = time.perf_counter()
@@ -242,7 +252,7 @@ class BaseXiaomiCloudVacuum(ABC):
                 self._on_map_cache_hit()
                 self._record_health("map_download", "skipped", "cache_hit")
                 self._record_health("map_parse", "skipped", "cache_hit")
-                return self._last_map_data, self._last_raw_map_data
+                return MapDownload(self._last_map_data, self._last_raw_map_data, timings)
 
             if not self.has_map_name(map_name):
                 # No object to ask the cloud a URL for: the URL call could only fail.
@@ -273,7 +283,7 @@ class BaseXiaomiCloudVacuum(ABC):
                 self._last_download_key = download_key
                 self._on_map_cache_hit()
                 self._record_health("map_parse", "skipped", "cache_hit")
-                return self._last_map_data, raw_map_data
+                return MapDownload(self._last_map_data, raw_map_data, timings)
 
             _LOGGER.debug("Parsing map...")
             parse_start = time.perf_counter()
@@ -301,10 +311,9 @@ class BaseXiaomiCloudVacuum(ABC):
             self._last_raw_map_data = raw_map_data
             self._last_parse_key = parse_key
             self._last_download_key = download_key
-            return map_data, raw_map_data
+            return MapDownload(map_data, raw_map_data, timings)
         finally:
             timings.total_ms = (time.perf_counter() - total_start) * 1000
-            self.last_timings = timings
             self._active_timings = None
 
     async def get_raw_map_data(self: Self, map_name: str | None) -> bytes | None:
