@@ -627,3 +627,26 @@ async def test_removing_the_entry_removes_its_issues(
     await hass.config_entries.async_remove(entry.entry_id)
 
     assert not _issues(hass)
+
+
+async def test_token_fix_refuses_a_token_that_is_not_32_hex_characters(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    entry = await _entry(hass, cloud, map_connector, server="de")
+    _fails(map_connector, InvalidDeviceTokenException())
+    await _updates(entry, FAILURE_THRESHOLD)
+    manager, result = await _fix(hass, "vacuum_token")
+    assert result["step_id"] == "vacuum"
+
+    result = await manager.async_configure(result["flow_id"], {"host": CLOUD_HOST, "token": "not-a-token"})
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "vacuum"
+    assert result["errors"] == {"token": "invalid_token"}
+    assert entry.data["token"] == ENTRY["token"]
+
+    _fails(map_connector, Status.OK)
+    result = await manager.async_configure(result["flow_id"], {"host": CLOUD_HOST, "token": f" {CLOUD_TOKEN} "})
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.data["token"] == CLOUD_TOKEN

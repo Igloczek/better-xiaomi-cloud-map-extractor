@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import string
 
 from aiohttp import ClientError
 
@@ -17,6 +18,20 @@ _LOGGER = logging.getLogger(f"{__package__.rpartition('.')[0]}.config_flow")
 
 # Errors that mean Xiaomi could not be reached, whether or not the connector wrapped them.
 CONNECTION_ERRORS = (FailedConnectionException, RetryLaterException, ClientError, TimeoutError)
+
+def valid_token(value: object) -> str | None:
+    """The vacuum's token without surrounding whitespace, or None unless it is 32 hexadecimal characters.
+
+    The config flow and the token repair both check with this, so neither stores a token that
+    python-miio cannot use (it would fail every update with an unexpected error).
+    """
+    if not isinstance(value, str):
+        return None
+    token = value.strip()
+    if len(token) != 32 or any(char not in string.hexdigits for char in token):
+        return None
+    return token
+
 
 def login_error(error: Exception) -> str:
     """The form error for a failed login: what the user can do about it."""

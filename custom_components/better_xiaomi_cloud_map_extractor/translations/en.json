@@ -8,7 +8,8 @@
       "reauth_successful": "Re-authentication was successful",
       "no_original_entries": "Every vacuum from Xiaomi Cloud Map Extractor is already set up here.",
       "reauth_wrong_vacuum": "The selected vacuum is not the one this entry was configured for.",
-      "original_unknown_map_format": "{name} uses the {map_format} map format in {original_name}, which this version of Better Xiaomi Cloud Map Extractor can't read yet. Nothing was changed: the vacuum keeps working in {original_name}. Import it once a release supports {map_format}."
+      "original_unknown_map_format": "{name} uses the {map_format} map format in {original_name}, which this version of Better Xiaomi Cloud Map Extractor can't read yet. Nothing was changed: the vacuum keeps working in {original_name}. Import it once a release supports {map_format}.",
+      "vacuum_without_mac": "Xiaomi Cloud lists this vacuum without a MAC address, which the integration needs to tell vacuums apart. Open the vacuum in the Xiaomi Home app so it reports in, then add it again."
     },
     "error": {
       "invalid_captcha": "Invalid captcha provided, try again.",
@@ -25,7 +26,8 @@
       "session_not_saved": "Home Assistant could not save the Xiaomi Cloud session (is the disk full or read-only?). Fix that and submit again.",
       "invalid_two_factor_code": "Xiaomi did not accept this code. Enter the newest code Xiaomi sent, or leave the field empty and submit after verifying through the page linked above.",
       "two_factor_code_not_sent": "Xiaomi did not send a code this time. Open the verification page linked above, finish the verification there, then submit this form with the field left empty.",
-      "verification_incomplete": "Xiaomi accepted the code but did not finish the login. Submit this form with the field left empty to log in again, or log in with the QR code instead."
+      "verification_incomplete": "Xiaomi accepted the code but did not finish the login. Submit this form with the field left empty to log in again, or log in with the QR code instead.",
+      "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it."
     },
     "flow_title": "{name}",
     "step": {
@@ -789,7 +791,8 @@
           }
         },
         "error": {
-          "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection."
+          "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
+          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it."
         }
       }
     },
@@ -838,7 +841,8 @@
           }
         },
         "error": {
-          "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection."
+          "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
+          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it."
         }
       }
     },
@@ -887,7 +891,8 @@
           }
         },
         "error": {
-          "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection."
+          "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
+          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it."
         }
       }
     },
@@ -936,7 +941,8 @@
           }
         },
         "error": {
-          "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection."
+          "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
+          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it."
         }
       }
     },

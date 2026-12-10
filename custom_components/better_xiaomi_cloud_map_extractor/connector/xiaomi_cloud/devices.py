@@ -99,10 +99,12 @@ class DeviceDiscovery(EncryptedApi):
         return [
             XiaomiCloudDeviceInfo(
                 device_id=device["did"],
-                name=device["name"],
-                model=device["model"],
-                token=device.get("token", ""),
-                spec_type=device.get("spec_type", ""),
+                # Xiaomi lists every device of the account; a row without a name or model is no reason
+                # to fail the whole list.
+                name=device.get("name") or device["did"],
+                model=device.get("model") or "",
+                token=device.get("token") or "",
+                spec_type=device.get("spec_type") or "",
                 local_ip=device.get("localip", None),
                 mac=device.get("mac", None),
                 server=server,
@@ -111,6 +113,7 @@ class DeviceDiscovery(EncryptedApi):
                 is_online=online if isinstance(online := device.get("isOnline"), bool) else None,
             )
             for device in raw_devices
+            if isinstance(device, dict) and device.get("did")
         ]
 
     async def get_devices(self: Self, server: str | None = None) -> list[XiaomiCloudDeviceInfo]:

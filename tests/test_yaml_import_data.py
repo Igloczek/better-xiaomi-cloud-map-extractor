@@ -163,3 +163,13 @@ async def test_force_api_is_stored_as_the_map_format() -> None:
 def test_entries_imported_with_a_lower_case_map_format_still_load(stored: str) -> None:
     """Entries imported before the fix hold the YAML spelling."""
     assert VacuumApi.configured(stored, "viomi.vacuum.v8") is VacuumApi.VIOMI
+
+
+async def test_yaml_token_matches_the_cloud_token_in_any_case() -> None:
+    """v2 YAML tokens were often copied in capitals; Xiaomi Cloud lists them in lower case."""
+    yaml = _yaml(country="de")
+    yaml["token"] = f"  {TOKEN.upper()} "
+
+    data, _ = await create_config_entry_data_from_yaml(yaml, _cloud([DEVICE]).session_creator)
+
+    assert data["device_id"] == "123456789"

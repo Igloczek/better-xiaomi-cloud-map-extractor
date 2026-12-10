@@ -115,7 +115,9 @@ async def create_config_entry_data_from_yaml(
     try:
         await connector.login_with_credentials(import_info[CONF_USERNAME], import_info[CONF_PASSWORD])
         devices = await connector.get_devices(server)
-        listings = [d for d in devices if d.token == import_info[CONF_TOKEN]]
+        # v2 YAML tokens were often written in capitals; Xiaomi lists them in lower case.
+        yaml_token = str(import_info[CONF_TOKEN]).strip().lower()
+        listings = [d for d in devices if d.token and d.token.lower() == yaml_token]
         # A vacuum Xiaomi lists in several regions keeps the region open when the cloud can't tell
         # which one it uses: setup then raises the region repair, where the user picks (#75).
         device = pick_listing(listings, server)

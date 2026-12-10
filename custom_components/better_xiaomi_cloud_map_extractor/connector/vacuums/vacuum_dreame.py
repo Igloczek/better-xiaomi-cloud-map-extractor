@@ -202,8 +202,18 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
                 )
                 return None
 
-            _map_name = _key.split(",")
-            map_name = _map_name[0].split("/")[2]
+            # "<a>/<b>/<map name>,<key>"; any other shape is no usable map name.
+            _map_name = _key.split(",") if isinstance(_key, str) else []
+            path = _map_name[0].split("/") if _map_name else []
+            if len(_map_name) < 2 or len(path) < 3:
+                self._record_health(
+                    "map_name",
+                    "failed",
+                    "unexpected_map_key",
+                    {"mode": "action_6_1", "parts": len(_map_name), "path_parts": len(path)},
+                )
+                return None
+            map_name = path[2]
             self._enc_key = _map_name[1]
             self._robot_stamp = 0
             self._record_health("map_name", "ok", "ok", {"mode": "action_6_1"})
