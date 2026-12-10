@@ -12,7 +12,10 @@ import datetime as dt
 import threading
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Any, Literal, Self
+from typing import TYPE_CHECKING, Any, Literal, Self
+
+if TYPE_CHECKING:
+    from .vacuums.base.vacuum_base import MapUpdateTimings
 
 StageStatus = Literal["ok", "degraded", "failed", "skipped"]
 UpdateKind = Literal[
@@ -144,40 +147,32 @@ class HealthRecorder:
 
             rec.counts[status] += 1
 
-            if status == "ok":
-                rec.status = "ok"
-                rec.reason = reason
-                rec.detail = clean
-                rec.consecutive_failures = 0
-                rec.last_ok_at = now
-                if prev_status in ("failed", "degraded") or (stage, reason) in MILESTONE_EVENTS:
-                    self._append_event(now, stage, status, reason, clean)
-            elif status == "degraded":
-                rec.status = "degraded"
-                rec.reason = reason
-                rec.detail = clean
-                rec.consecutive_failures = 0
-                self._append_event(now, stage, status, reason, clean)
-            elif status == "failed":
-                rec.status = "failed"
-                rec.reason = reason
-                rec.detail = clean
+            if status == "skipped":
+                # A skip shows only until the stage has a real outcome; it never hides one.
+                if prev_status in (None, "skipped"):
+                    rec.status, rec.reason, rec.detail = status, reason, clean
+                return
+
+            rec.status, rec.reason, rec.detail = status, reason, clean
+            if status == "failed":
                 rec.consecutive_failures += 1
                 rec.last_failure_at = now
                 rec.last_failure_reason = reason
                 rec.last_failure_detail = dict(clean)
-                self._append_event(now, stage, status, reason, clean)
-            elif status == "skipped":
-                if prev_status is None or prev_status == "skipped":
-                    rec.status = "skipped"
-                    rec.reason = reason
-                    rec.detail = clean
+            else:
+                rec.consecutive_failures = 0
+            if status == "ok":
+                rec.last_ok_at = now
+                # An "ok" is an event only as a recovery or a rare milestone.
+                if prev_status not in ("failed", "degraded") and (stage, reason) not in MILESTONE_EVENTS:
+                    return
+            self._append_event(now, stage, status, reason, clean)
 
     def record_update(
         self: Self,
         kind: UpdateKind,
         outcome: str,
-        timings: Any | None = None,
+        timings: MapUpdateTimings | None = None,
     ) -> None:
         """Record one top-level update cycle outcome."""
         now = _now_iso()
