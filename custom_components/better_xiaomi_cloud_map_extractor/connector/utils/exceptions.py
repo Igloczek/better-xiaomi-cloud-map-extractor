@@ -61,6 +61,16 @@ class FailedLoginException(XiaomiCloudMapExtractorException):
     pass
 
 
+@dataclass
+class UserActionRequiredException(FailedLoginException):
+    """An earlier background login ran into something only the user can resolve; Xiaomi is not asked again."""
+    reason: str
+    verification_url: str | None = field(default=None, repr=False)
+
+    def __str__(self) -> str:
+        return "Xiaomi Cloud needs the user to log in again"
+
+
 class SessionExpiredException(FailedLoginException):
     """Xiaomi Cloud rejected the stored serviceToken; the session has to be renewed."""
 

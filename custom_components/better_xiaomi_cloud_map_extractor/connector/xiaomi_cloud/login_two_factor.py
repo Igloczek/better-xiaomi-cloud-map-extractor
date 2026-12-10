@@ -82,6 +82,10 @@ class TwoFactorLogin(XiaomiCloudSession):
         then verifies through the link instead of waiting for a code that never comes.
         """
         context = parse_qs(urlparse(notification_url).query).get("context", [""])[0]
+        if not self._send_verification_code:
+            # A background login: the user verifies through the link or logs in again from reauth.
+            raise TwoFactorAuthRequiredException(url=notification_url, context=context,
+                                                 code_sent=False)
         await self._passport_get(notification_url, "authStart")
         _, text = await self._passport_get(
             f"{ACCOUNT_URL}/identity/list",
