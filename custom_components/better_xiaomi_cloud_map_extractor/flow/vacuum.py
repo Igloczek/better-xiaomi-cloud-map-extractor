@@ -24,10 +24,6 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
 )
 from miio import RoborockVacuum
-from vacuum_map_parser_base.config.color import ColorsPalette
-from vacuum_map_parser_base.config.drawable import Drawable
-from vacuum_map_parser_base.config.image_config import ImageConfig
-from vacuum_map_parser_base.config.size import Sizes
 
 from .base import FlowBase
 from .errors import device_list_error, valid_token
@@ -36,19 +32,8 @@ from ..connector.xiaomi_cloud.connector import XiaomiCloudDeviceInfo, pick_listi
 from ..const import (
     CONF_USED_MAP_API,
     CONF_SERVER,
-    CONF_COLORS,
-    CONF_IMAGE_CONFIG,
-    CONF_ROOM_COLORS,
-    CONF_DRAWABLES,
-    CONF_SIZES,
-    CONF_TEXTS,
-    CONF_IMAGE_CONFIG_SCALE,
-    CONF_IMAGE_CONFIG_ROTATE,
-    CONF_IMAGE_CONFIG_TRIM_LEFT,
-    CONF_IMAGE_CONFIG_TRIM_BOTTOM,
-    CONF_IMAGE_CONFIG_TRIM_TOP,
-    CONF_IMAGE_CONFIG_TRIM_RIGHT,
 )
+from ..defaults import default_options
 from ..store import save_connector_config
 from ..types import XiaomiCloudMapExtractorConfigEntry
 
@@ -210,24 +195,7 @@ class VacuumSteps(FlowBase):
                             CONF_SERVER: self._cloud_vacuum.server,
                             CONF_USED_MAP_API: used_map_api,
                         },
-                        options={
-                            CONF_IMAGE_CONFIG: self._default_image_config(),
-                            CONF_COLORS: self._default_colors(),
-                            CONF_ROOM_COLORS: {},
-                            CONF_DRAWABLES: [
-                                e.value
-                                for e in Drawable
-                                if e
-                                not in [
-                                    Drawable.ROOM_NAMES,
-                                    Drawable.NO_CARPET_AREAS,
-                                    Drawable.IGNORED_OBSTACLES,
-                                    Drawable.IGNORED_OBSTACLES_WITH_PHOTO,
-                                ]
-                            ],
-                            CONF_SIZES: {k.value: v for k, v in Sizes.SIZES.items()},
-                            CONF_TEXTS: [],
-                        },
+                        options=default_options(),
                     )
                 if not errors:
                     return result_entry
@@ -274,18 +242,3 @@ class VacuumSteps(FlowBase):
         )
         return None if taken else unique_id
 
-    @staticmethod
-    def _default_image_config() -> dict[str, float]:
-        image_config = ImageConfig()
-        return {
-            CONF_IMAGE_CONFIG_SCALE: image_config.scale,
-            CONF_IMAGE_CONFIG_ROTATE: image_config.rotate,
-            CONF_IMAGE_CONFIG_TRIM_LEFT: image_config.trim.left,
-            CONF_IMAGE_CONFIG_TRIM_RIGHT: image_config.trim.right,
-            CONF_IMAGE_CONFIG_TRIM_TOP: image_config.trim.top,
-            CONF_IMAGE_CONFIG_TRIM_BOTTOM: image_config.trim.bottom,
-        }
-
-    @staticmethod
-    def _default_colors() -> dict[str, tuple[int, int, int, int]]:
-        return {k: ([*v] if len(v) == 4 else [*v, 255]) for k, v in ColorsPalette.COLORS.items()}

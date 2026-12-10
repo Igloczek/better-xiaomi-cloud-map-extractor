@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -9,7 +11,6 @@ from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     CaptchaRequiredException,
     FailedLoginException,
@@ -19,20 +20,24 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     TwoFactorAuthRequiredException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config
 
 from .const import ENTRY_DATA, MAC
 
+TRANSLATIONS = json.loads(
+    (Path(__file__).parents[1] / "custom_components/better_xiaomi_cloud_map_extractor/translations/en.json").read_text()
+)
+
 
 def _entry(hass: HomeAssistant) -> MockConfigEntry:
-    flow = XiaomiCloudMapExtractorFlowHandler
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=MAC,
         title="Living room vacuum",
         data=ENTRY_DATA,
         options={
-            "image_config": flow._default_image_config(),
-            "colors": flow._default_colors(),
+            "image_config": default_image_config(),
+            "colors": default_colors(),
             "room_colors": {},
             "drawables": ["charger", "path"],
             "sizes": {},
@@ -107,3 +112,6 @@ async def test_entry_without_device_id_asks_for_reauth(hass: HomeAssistant, map_
 
     assert entry.state is ConfigEntryState.SETUP_ERROR
     map_connector.get_data.assert_not_awaited()
+    # Home Assistant shows this reason on the entry; untranslated it would read "Authentication failed".
+    assert entry.error_reason_translation_key == "vacuum_not_looked_up"
+    assert entry.error_reason_translation_key in TRANSLATIONS["exceptions"]

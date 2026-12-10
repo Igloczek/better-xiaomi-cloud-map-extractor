@@ -20,13 +20,13 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 import custom_components.better_xiaomi_cloud_map_extractor as integration
-from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
     XiaomiCloudMapExtractorConnectorStatus as Status,
     XiaomiCloudMapExtractorData,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi
 from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_USED_MAP_API, DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config
 
 from .const import ENTRY_DATA, MAC
 
@@ -34,15 +34,14 @@ ROBOROCK = "roborock.vacuum.s5e"
 
 
 def _entry(hass: HomeAssistant, model: str = ROBOROCK, used_api: str = "XIAOMI") -> MockConfigEntry:
-    flow = XiaomiCloudMapExtractorFlowHandler
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=MAC,
         title="Living room vacuum",
         data={**ENTRY_DATA, "model": model, CONF_USED_MAP_API: used_api},
         options={
-            "image_config": flow._default_image_config(),
-            "colors": flow._default_colors(),
+            "image_config": default_image_config(),
+            "colors": default_colors(),
             "room_colors": {},
             "drawables": ["charger", "path"],
             "sizes": {},

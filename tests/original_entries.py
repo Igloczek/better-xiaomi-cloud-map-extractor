@@ -27,14 +27,14 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, MockModule, mock_integration, mock_platform
 
-from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
 from custom_components.better_xiaomi_cloud_map_extractor.const import ORIGINAL_DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config
 
 from .const import ENTRY_DATA, HOST, MAC, PASSWORD, TOKEN, USERNAME
 
 OPTIONS = {
-    "image_config": XiaomiCloudMapExtractorFlowHandler._default_image_config(),
-    "colors": XiaomiCloudMapExtractorFlowHandler._default_colors(),
+    "image_config": default_image_config(),
+    "colors": default_colors(),
     "room_colors": {"16": [10, 20, 30, 255]},
     "drawables": ["charger", "path", "room_names"],
     "sizes": {"charger_radius": 6},

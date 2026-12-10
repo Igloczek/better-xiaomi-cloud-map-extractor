@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import importlib
+import json
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from homeassistant.core import HomeAssistant
@@ -18,7 +21,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import DeviceNotFoundException
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.utils import generate_enc_params
-from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, PLATFORMS
 from custom_components.better_xiaomi_cloud_map_extractor.image import XiaomiCloudMapExtractorImageEntity
 from custom_components.better_xiaomi_cloud_map_extractor.issues import async_report_update
 from custom_components.better_xiaomi_cloud_map_extractor.switch import (
@@ -184,3 +187,18 @@ async def test_camera_and_image_return_bytes_without_executor_job(
     with patch.object(hass, "async_add_executor_job", side_effect=AssertionError("unexpected executor hop")):
         assert await camera.async_camera_image() == b"\x89PNG\r\n"
         assert await image.async_image() == b"\x89PNG\r\n"
+
+
+INTEGRATION = Path(__file__).parents[1] / "custom_components" / "better_xiaomi_cloud_map_extractor"
+
+
+def test_every_platform_sets_parallel_updates() -> None:
+    """All entities read the coordinator's data, so none of them limits updates or actions (Quality Scale)."""
+    for platform in PLATFORMS:
+        module = importlib.import_module(f"custom_components.better_xiaomi_cloud_map_extractor.{platform.value}")
+        assert getattr(module, "PARALLEL_UPDATES", None) == 0, platform
+
+
+def test_manifest_declares_one_device_per_entry() -> None:
+    """Each config entry is one vacuum, so Home Assistant offers to add a device, not a hub."""
+    assert json.loads((INTEGRATION / "manifest.json").read_text())["integration_type"] == "device"

@@ -12,6 +12,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
+from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config, default_options
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     CaptchaRequiredException,
     FailedLoginException,
@@ -19,9 +20,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
 )
 from custom_components.better_xiaomi_cloud_map_extractor.const import (
     CONF_CAPTCHA_CODE,
-    CONF_COLORS,
     CONF_DRAWABLES,
-    CONF_IMAGE_CONFIG,
     CONF_TWO_FACTOR_CODE,
     CONF_USED_MAP_API,
     DOMAIN,
@@ -68,7 +67,7 @@ async def test_credentials_login_creates_entry(hass: HomeAssistant, cloud_connec
     assert result["data"] == ENTRY_DATA
     assert result["result"].unique_id == MAC
     options = result["options"]
-    assert {CONF_IMAGE_CONFIG, CONF_COLORS, CONF_DRAWABLES} <= options.keys()
+    assert options == default_options()
     assert "room_names" not in options[CONF_DRAWABLES]
 
 
@@ -240,8 +239,8 @@ async def test_device_list_error_shows_retry_form(hass: HomeAssistant, cloud_con
 # (unique_id = MAC). The host the user confirms may differ from the stored one (DHCP, typo).
 OLD_HOST = "192.168.1.10"
 OPTIONS = {
-    "image_config": XiaomiCloudMapExtractorFlowHandler._default_image_config(),
-    "colors": XiaomiCloudMapExtractorFlowHandler._default_colors(),
+    "image_config": default_image_config(),
+    "colors": default_colors(),
     "room_colors": {"16": [10, 20, 30, 255]},
     "drawables": ["charger", "path"],
     "sizes": {},

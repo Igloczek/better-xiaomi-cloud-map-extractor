@@ -1,5 +1,5 @@
 import logging
-from typing import Self, Any
+from typing import Self
 
 from homeassistant.components.camera import DOMAIN as CAMERA_DOMAIN, Camera, CameraEntityDescription
 from homeassistant.core import HomeAssistant
@@ -8,10 +8,13 @@ from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 
 from .const import CONTENT_TYPE
 from .coordinator import XiaomiCloudMapExtractorDataUpdateCoordinator
-from .entity import XiaomiCloudMapExtractorEntity
+from .entity import XiaomiCloudMapExtractorMapEntity
 from .types import XiaomiCloudMapExtractorConfigEntry
 from .legacy import handle_old_config
 from .legacy_schema import LEGACY_PLATFORM_SCHEMA
+
+# Entities only read the coordinator's data, so updates and actions are not serialised.
+PARALLEL_UPDATES = 0
 
 _LOGGER = logging.getLogger(__name__)
 KEY = "live_map"
@@ -39,14 +42,14 @@ async def async_setup_entry(
     async_add_entities([XiaomiCloudMapExtractorCamera(coordinator, config_entry)])
 
 
-class XiaomiCloudMapExtractorCamera(XiaomiCloudMapExtractorEntity, Camera):
+class XiaomiCloudMapExtractorCamera(XiaomiCloudMapExtractorMapEntity, Camera):
 
     def __init__(
             self: Self,
             coordinator: XiaomiCloudMapExtractorDataUpdateCoordinator,
             config_entry: XiaomiCloudMapExtractorConfigEntry
     ) -> None:
-        XiaomiCloudMapExtractorEntity.__init__(self, coordinator, config_entry, CAMERA_DOMAIN, KEY)
+        XiaomiCloudMapExtractorMapEntity.__init__(self, coordinator, config_entry, CAMERA_DOMAIN, KEY)
         Camera.__init__(self)
         self.content_type = CONTENT_TYPE
         self.entity_description = CameraEntityDescription(
@@ -61,15 +64,4 @@ class XiaomiCloudMapExtractorCamera(XiaomiCloudMapExtractorEntity, Camera):
         return 0.2
 
     async def async_camera_image(self: Self, width: int | None = None, height: int | None = None) -> bytes | None:
-        data = self._data()
-        if data is None:
-            return None
-        return data.map_image
-
-    @property
-    def extra_state_attributes(self: Self) -> dict[str, Any]:
-        attrs = super().extra_state_attributes
-        if (map_data := self._map_data()) is not None:
-            attrs["calibration_points"] = map_data.calibration()
-            attrs["rooms"] = {k: v.as_dict() for k, v in (map_data.rooms or {}).items()}
-        return attrs
+        return self._map_image()
