@@ -31,7 +31,11 @@ from vacuum_map_parser_base.config.size import Sizes
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import VacuumUnreachableException
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import OFF_UPDATES
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import ApiReply, FileDownload
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
+    ApiReply,
+    FileDownload,
+    XiaomiCloudConnector,
+)
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import (
     XiaomiCloudVacuum,
 )
@@ -87,7 +91,8 @@ class Cloud:
         self.owner_uid = owner_uid
         # The real cloud signs a URL for any name too (#80): only the download answers 404.
         self.signs_missing_objects = False
-        self.connector = MagicMock()
+        # Shaped like the real connector: what it does not stub, a vendor class cannot read either.
+        self.connector = MagicMock(spec=XiaomiCloudConnector)
         self.connector.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
         self.connector.call_api = AsyncMock(side_effect=self._file_url)
         self.connector.download_file = AsyncMock(side_effect=self._download)
@@ -100,12 +105,13 @@ class Cloud:
         return ApiReply({"code": 0, "result": {"url": OBJECT_URL + path}})
 
     async def _download(self, url: str | None) -> FileDownload:
+        """Like `download_file`: a failed download says why (here, always "404 Object Not Found")."""
         if url is None:
             return FileDownload(None)
         uid, did, name = url.removeprefix(OBJECT_URL).split("/")
-        if (uid, did) != (self.owner_uid, DEVICE_ID):
-            return FileDownload(None)  # "404 Object Not Found"
-        return FileDownload(self.objects.get(name))
+        if (uid, did) != (self.owner_uid, DEVICE_ID) or name not in self.objects:
+            return FileDownload(None, http_status=404)
+        return FileDownload(self.objects[name])
 
     async def _rpc(self, did: str, method: str, parameters: list[dict[str, Any]]) -> dict[str, Any]:
         assert did == DEVICE_ID

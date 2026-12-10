@@ -366,7 +366,7 @@ class BaseXiaomiCloudVacuum(ABC):
                 "ok",
                 {
                     "rooms_count": len(map_data.rooms) if map_data.rooms else 0,
-                    "has_path": bool(map_data.path and getattr(map_data.path, "path", None)),
+                    "has_path": bool(map_data.path and map_data.path.path),
                     "has_vacuum_position": map_data.vacuum_position is not None,
                     "has_charger": map_data.charger is not None,
                     **self._parse_health_detail(),
