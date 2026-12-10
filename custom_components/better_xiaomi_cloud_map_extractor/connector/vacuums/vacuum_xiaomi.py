@@ -88,52 +88,40 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
             values = await self._read_lan([self._layout.status])
         except DeviceException as de:
             if "token" in repr(de):
-                self._record_health(
-                    "run_state",
+                self._record_lan_run_state(
                     "failed",
                     "invalid_token",
-                    {"source": "lan", "moving": None, "status_code": None, "lan_reachable": False},
+                    moving=None,
+                    status_code=None,
+                    lan_reachable=False,
                 )
                 raise FailedConnectionException(de)
             # Busy cleaning or on another network: unknown, so the map keeps following the cloud
             # (it used to stop downloading for good, upstream PR #748).
-            self._record_health(
-                "run_state",
+            self._record_lan_run_state(
                 "degraded",
                 "lan_unreachable",
-                {"source": "lan", "moving": None, "status_code": None, "lan_reachable": False, "error_type": type(de).__name__},
+                moving=None,
+                status_code=None,
+                lan_reachable=False,
+                error_type=type(de).__name__,
             )
             _LOGGER.debug("The vacuum did not report its status on the local network (%s)", type(de).__name__)
             return None
 
         status_value = as_int(values.get(self._layout.status))
         if status_value is None:
-            self._record_health(
-                "run_state",
-                "degraded",
-                "unknown_status",
-                {"source": "lan", "moving": None, "status_code": None, "lan_reachable": True},
-            )
+            self._record_lan_run_state("degraded", "unknown_status", moving=None, status_code=None, lan_reachable=True)
             return None  # not a status: a model this integration does not know
         if status_value in self._layout.idle_at:
             self._off_counter += 1
             _LOGGER.debug(
                 "Vacuum is not moving. Off counter: %d", self._off_counter)
             moving = self._off_counter <= OFF_UPDATES
-            self._record_health(
-                "run_state",
-                "ok",
-                "ok",
-                {"source": "lan", "moving": moving, "status_code": status_value, "lan_reachable": True},
-            )
+            self._record_lan_run_state("ok", "ok", moving=moving, status_code=status_value, lan_reachable=True)
             return moving
         self._off_counter = 0
-        self._record_health(
-            "run_state",
-            "ok",
-            "ok",
-            {"source": "lan", "moving": True, "status_code": status_value, "lan_reachable": True},
-        )
+        self._record_lan_run_state("ok", "ok", moving=True, status_code=status_value, lan_reachable=True)
         return True
 
     async def map_signal(self: Self) -> Hashable | None:

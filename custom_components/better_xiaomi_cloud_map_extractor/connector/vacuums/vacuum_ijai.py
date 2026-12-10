@@ -102,11 +102,12 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
             self.lan_reachable = True
 
             if not isinstance(status_value, int):
-                self._record_health(
-                    "run_state",
+                self._record_lan_run_state(
                     "degraded",
                     "unknown_status",
-                    {"source": "lan", "moving": None, "status_code": None, "lan_reachable": True},
+                    moving=None,
+                    status_code=None,
+                    lan_reachable=True,
                 )
                 return None
             if status_value in self._status_mapping.idle_at:
@@ -114,39 +115,26 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
                 _LOGGER.debug(
                     "Vacuum is not moving. Off counter: %d", self._off_counter)
                 moving = self._off_counter <= OFF_UPDATES
-                self._record_health(
-                    "run_state",
-                    "ok",
-                    "ok",
-                    {"source": "lan", "moving": moving, "status_code": status_value, "lan_reachable": True},
-                )
+                self._record_lan_run_state("ok", "ok", moving=moving, status_code=status_value, lan_reachable=True)
                 return moving
             else:
                 self._off_counter = 0
-                self._record_health(
-                    "run_state",
-                    "ok",
-                    "ok",
-                    {"source": "lan", "moving": True, "status_code": status_value, "lan_reachable": True},
-                )
+                self._record_lan_run_state("ok", "ok", moving=True, status_code=status_value, lan_reachable=True)
                 return True
         except DeviceException as de:
             if "token" not in repr(de):
                 # Not reachable on the local network: the map itself comes from the cloud.
                 self.lan_reachable = False
-                self._record_health(
-                    "run_state",
+                self._record_lan_run_state(
                     "degraded",
                     "lan_unreachable",
-                    {"source": "lan", "moving": None, "status_code": None, "lan_reachable": False, "error_type": type(de).__name__},
+                    moving=None,
+                    status_code=None,
+                    lan_reachable=False,
+                    error_type=type(de).__name__,
                 )
                 return None
-            self._record_health(
-                "run_state",
-                "failed",
-                "invalid_token",
-                {"source": "lan", "moving": None, "status_code": None, "lan_reachable": False},
-            )
+            self._record_lan_run_state("failed", "invalid_token", moving=None, status_code=None, lan_reachable=False)
             raise FailedConnectionException(de)
 
     @staticmethod

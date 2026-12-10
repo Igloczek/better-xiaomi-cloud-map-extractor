@@ -15,7 +15,7 @@ from typing import Self
 from aiohttp import ClientSession
 
 from .cloud_session import CloudSession, SessionSaver
-from .health import HealthRecorder
+from .health import HealthRecorder, StageStatus, UpdateKind
 from .model import (
     XiaomiCloudMapExtractorData,
     XiaomiCloudMapExtractorConnectorConfiguration,
@@ -102,7 +102,7 @@ class XiaomiCloudMapExtractorConnector:
         self._last_hash = None
         self._unchanged_downloads = 0
         self._last_download: datetime | None = None
-        self._last_skip_reason: str | None = None
+        self._last_skip_reason: UpdateKind | None = None
         # The map signal the shown map matches, a changed one being followed, and when it was last read.
         self._map_signal: Hashable | None = None
         self._new_map_signal: Hashable | None = None
@@ -133,8 +133,8 @@ class XiaomiCloudMapExtractorConnector:
                 await self._get_map()
             else:
                 _LOGGER.debug("Using cached map.")
-                skip_kind = self._last_skip_reason or "skipped_idle"
-                self._health.record_update(skip_kind, skip_kind)  # type: ignore[arg-type]
+                skip_kind: UpdateKind = self._last_skip_reason or "skipped_idle"
+                self._health.record_update(skip_kind, skip_kind)
             # A copy: the coordinator compares it with the previous one to skip unchanged updates.
             return dataclasses.replace(self._map_cache)
 
@@ -306,41 +306,29 @@ class XiaomiCloudMapExtractorConnector:
         signal = await self._vacuum_connector.map_signal()
         if signal is None:
             if type(self._vacuum_connector).map_signal is not BaseXiaomiCloudVacuum.map_signal:
-                self._health.record(
-                    "map_signal",
-                    "degraded",
-                    "empty",
-                    {"signal_misses": self._signal_misses, "noisy_disabled": False},
-                )
+                self._record_map_signal("degraded", "empty")
             return False  # none, or unreadable: the hourly check and the button still work
         if self._map_signal is None:
             # The first idle read after setup, which downloaded the map. Later downloads do not move it,
             # so an edit made while the vacuum moved is not missed: a changed signal is followed instead.
             self._map_signal = signal
-            self._health.record(
-                "map_signal",
-                "ok",
-                "ok",
-                {"signal_misses": self._signal_misses, "noisy_disabled": False},
-            )
+            self._record_map_signal("ok", "ok")
             return False
         if signal == self._map_signal:
-            self._health.record(
-                "map_signal",
-                "ok",
-                "ok",
-                {"signal_misses": self._signal_misses, "noisy_disabled": False},
-            )
+            self._record_map_signal("ok", "ok")
             return False
         _LOGGER.debug("The map signal changed while the vacuum is idle, downloading the map")
         self._new_map_signal = signal
+        self._record_map_signal("ok", "changed")
+        return True
+
+    def _record_map_signal(self: Self, status: StageStatus, reason: str) -> None:
         self._health.record(
             "map_signal",
-            "ok",
-            "changed",
-            {"signal_misses": self._signal_misses, "noisy_disabled": False},
+            status,
+            reason,
+            {"signal_misses": self._signal_misses, "noisy_disabled": self._signal_misses >= NOISY_SIGNAL_CHANGES},
         )
-        return True
 
     def _follow_map_signal(self: Self, downloaded: bool) -> None:
         """After a download that followed a changed signal: done once the map changed."""
@@ -361,12 +349,7 @@ class XiaomiCloudMapExtractorConnector:
         self._map_signal = self._new_map_signal
         self._signal_misses += 1
         if self._signal_misses >= NOISY_SIGNAL_CHANGES:
-            self._health.record(
-                "map_signal",
-                "degraded",
-                "noisy_disabled",
-                {"signal_misses": self._signal_misses, "noisy_disabled": True},
-            )
+            self._record_map_signal("degraded", "noisy_disabled")
             _LOGGER.debug("The map signal changed %d times without the map changing; ignoring it until restart",
                           self._signal_misses)
 
