@@ -30,7 +30,7 @@ from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
 
 from .base import FlowBase
-from .errors import device_list_error
+from .errors import device_list_error, valid_token
 from ..connector.vacuums.base.model import VacuumApi
 from ..connector.xiaomi_cloud.connector import XiaomiCloudDeviceInfo, pick_listing
 from ..const import (
@@ -143,12 +143,17 @@ class VacuumSteps(FlowBase):
             self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        if not self._cloud_vacuum.mac:
+            # The MAC tells vacuums apart (unique id, stored session); without it no entry can work.
+            return self.async_abort(reason="vacuum_without_mac")
         if user_input is not None:
             host = user_input.get(CONF_HOST)
-            token = user_input.get(CONF_TOKEN)
+            token = valid_token(user_input.get(CONF_TOKEN))
             used_map_api = user_input.get(CONF_USED_MAP_API)
 
-            if not await self._validate_vacuum(host, token, VacuumApi(used_map_api)):
+            if token is None:
+                errors[CONF_TOKEN] = "invalid_token"
+            elif not await self._validate_vacuum(host, token, VacuumApi(used_map_api)):
                 errors["base"] = "invalid_vacuum"
             else:
                 unique_id = format_mac(self._cloud_vacuum.mac)
@@ -238,7 +243,7 @@ class VacuumSteps(FlowBase):
         ]
         confirm_data_schema = vol.Schema({
             vol.Required(CONF_HOST, default=self._cloud_vacuum.local_ip): str,
-            vol.Required(CONF_TOKEN, default=self._cloud_vacuum.token): vol.All(str, vol.Length(min=32, max=32)),
+            vol.Required(CONF_TOKEN, default=self._cloud_vacuum.token): str,
             vol.Required(CONF_USED_MAP_API, default=detected_api): SelectSelector(
                 SelectSelectorConfig(
                     options=api_options,
@@ -255,8 +260,8 @@ class VacuumSteps(FlowBase):
     async def _validate_vacuum(self: Self, host: str, token: str, used_map_api: VacuumApi) -> bool:
         if used_map_api != VacuumApi.ROBOROCK:
             return True
-        roborock_vacuum = RoborockVacuum(host, token)
         try:
+            roborock_vacuum = RoborockVacuum(host, token)
             status = await self.hass.async_add_executor_job(roborock_vacuum.status)
             return status is not None
         except Exception:

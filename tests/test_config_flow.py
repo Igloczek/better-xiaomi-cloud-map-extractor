@@ -393,3 +393,44 @@ async def test_user_flow_does_not_take_over_another_vacuums_entry_on_same_host(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["result"].unique_id == MAC
     assert other.data["mac"] == "11:22:33:44:55:66"
+
+
+NOT_HEX_TOKEN = "z" * 32
+
+
+@pytest.mark.parametrize("used_map_api", ["ROBOROCK", "VIOMI"])
+async def test_token_that_is_not_32_hex_characters_is_a_field_error(
+    hass: HomeAssistant, cloud_connector: MagicMock, used_map_api: str
+) -> None:
+    """Never "Unknown error", never an entry that can't talk to the vacuum."""
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": HOST, "token": NOT_HEX_TOKEN, CONF_USED_MAP_API: used_map_api}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "confirm_data"
+    assert result["errors"] == {"token": "invalid_token"}
+    assert not hass.config_entries.async_entries(DOMAIN)
+
+
+async def test_token_pasted_with_spaces_is_stored_without_them(
+    hass: HomeAssistant, cloud_connector: MagicMock
+) -> None:
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": HOST, "token": f" {TOKEN}\n", CONF_USED_MAP_API: "VIOMI"}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["token"] == TOKEN
+
+
+async def test_vacuum_without_a_mac_aborts_with_a_reason(hass: HomeAssistant, cloud_connector: MagicMock) -> None:
+    cloud_connector.get_devices.return_value = [make_device(mac=None)]
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "vacuum_without_mac"

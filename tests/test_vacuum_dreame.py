@@ -221,3 +221,19 @@ async def test_map_view_model_off_the_lan_logs_no_address(caplog: pytest.LogCapt
 
     assert "Error while calling map_view (DeviceException)" in caplog.text
     assert "192.0.2.10" not in caplog.text
+
+
+@pytest.mark.parametrize("value", ["no-slashes,key", "robomap/123", "a/b/name"], ids=["no-slashes", "short-path", "no-key"])
+async def test_map_name_answer_in_an_unexpected_shape_gives_no_map_name(value: str) -> None:
+    """An answer without the `<a>/<b>/<name>,<key>` shape is "no map yet", recorded, never IndexError."""
+    from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
+
+    vacuum = dreame(ENCRYPTED_MODEL)
+    vacuum._health = HealthRecorder()
+    vacuum._connector.get_other_info = AsyncMock(
+        return_value={"result": {"out": [{"value": ""}, {"value": value}]}}
+    )
+
+    assert await vacuum.get_map_name() is None
+    stage = vacuum._health.as_dict()["stages"]["map_name"]
+    assert (stage["status"], stage["reason"]) == ("failed", "unexpected_map_key")

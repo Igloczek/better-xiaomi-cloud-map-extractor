@@ -36,6 +36,7 @@ from .connector.utils.exceptions import (
 from .connector.vacuums.base.model import VacuumApi
 from .connector.xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudDeviceInfo, pick_listing
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
+from .flow.errors import valid_token
 from .issues import LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
 from .store import restore_connector_config, save_connector_config
 
@@ -196,11 +197,15 @@ class VacuumLookupRepairFlow(RepairsFlow):
         )
 
     async def async_step_vacuum(self, user_input: dict[str, str] | None = None) -> FlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            values = {CONF_HOST: user_input[CONF_HOST], CONF_TOKEN: user_input[CONF_TOKEN]}
-            if self._device is not None:
-                values = {**self._cloud_values(), **values}
-            return self._apply(values)
+            if (token := valid_token(user_input[CONF_TOKEN])) is None:
+                errors[CONF_TOKEN] = "invalid_token"
+            else:
+                values = {CONF_HOST: user_input[CONF_HOST], CONF_TOKEN: token}
+                if self._device is not None:
+                    values = {**self._cloud_values(), **values}
+                return self._apply(values)
         data = self._entry.data
         cloud = self._cloud_values() if self._device is not None else {}
         return self.async_show_form(
@@ -209,6 +214,7 @@ class VacuumLookupRepairFlow(RepairsFlow):
                 vol.Required(CONF_HOST, default=cloud.get(CONF_HOST, data.get(CONF_HOST))): str,
                 vol.Required(CONF_TOKEN, default=cloud.get(CONF_TOKEN, data.get(CONF_TOKEN))): str,
             }),
+            errors=errors,
             description_placeholders=self._placeholders(),
         )
 
