@@ -17,14 +17,13 @@ with a test that fails first (see [AGENTS.md](AGENTS.md)).
 
 Out as pre-releases, waiting for owners to confirm; merged in 1.0.x once confirmed:
 
-- **Roborock map without the local network** (fork PR #22, `v1.0.8-beta.1`, issue #24; a Roborock owner off the LAN): the map name and status through the cloud when Home Assistant cannot reach the vacuum (#601, #381).
-- **Jonr P20 and Roidmi sdj60** (fork PR #28, `v1.0.8-beta.2`, issue #29; owners of each): the new XTL map format for `xtl.vacuum.xm2216` (#621) and the sdj60 map from upstream PR #768 (#572).
+- **Roborock map without the local network** (fork PR #22, issue #24; a Roborock owner off the LAN): the map name and status through the cloud when Home Assistant cannot reach the vacuum (#601, #381).
+- **Jonr P20 and Roidmi sdj60** (fork PR #28, issue #29; owners of each): the new XTL map format for `xtl.vacuum.xm2216` (#621) and the sdj60 map from upstream PR #768 (#572).
 
 Unverified: an unencrypted API answer with code 2 or 3, or the message `invalid signature`, is
 treated as an expired session (renewal, then password login). That mirrors other Xiaomi cloud
-clients, not a captured response; replace it with a scrubbed capture of what Xiaomi really sends for
-an expired `serviceToken` (#697 reports `{"code":0,"message":"SERVICETOKEN_EXPIRED"}`, which is
-handled).
+clients, not a captured response. The answer to a token Xiaomi revoked, HTTP 200 with
+`{"code":0,"message":"SERVICETOKEN_EXPIRED"}` (#697, #802), is captured and tested (fork PR #98).
 
 ## Next, in order
 
@@ -61,6 +60,19 @@ classes in [AGENTS.md](AGENTS.md#who-decides-what-ships).
   piid 1) reading 0 when map saving is off in Xiaomi Home; that comes from the miot-spec and #759,
   not a captured answer. Replace the fixture with a scrubbed `get_properties` answer from an owner,
   and record what the cloud's map endpoints return in that state.
+
+- **Roidmi EVE CC (`roidmi.vacuum.v62`) in the Ijai format** (#477, #790; an owner offered to
+  test). Its map is Ijai's (AES-ECB, not gzip), the serial in MIoT 1/5 has 15 characters, and the map
+  key is the hex variant. Needs: v62 detected as Ijai, with the format-upgrade repair for entries
+  stored as Roidmi, 15 accepted as a serial length for this model only, and the hex key for v62
+  (`vacuum-map-parser-ijai` picks it from its own model list). Changing the detected format of a
+  model is a default change, so it needs a council first. Then a pre-release for the owner to test,
+  since no captured map with its key inputs exists.
+- **Roborock parser loop on a corrupt map** (#800). `vacuum-map-parser-roborock` 0.1.5 moves to the
+  next block by the low byte of the header length, so a block whose header length is a multiple of
+  256 and whose data is empty repeats forever and holds one executor thread. No real map has done
+  so. Take the fix in a parser release (the package is Home Assistant core's dependency too), or
+  check the block chain before parsing, with a test map made to loop.
 
 - **Room names outside ASCII.** Every vendor draws room names with Pillow's default font (Aileron),
   which has no glyphs beyond ASCII, so "Salon" renders but "Oturma odası" or "Łazienka" show boxes
@@ -100,6 +112,7 @@ that already work on v3) are listed with their reason in [TRIAGE.md](TRIAGE.md).
 | Roborock-app-only vacuums (#100, #156, #388, #461, #489, #528) | Those devices are not in the Xiaomi cloud; Home Assistant's Roborock integration covers them. |
 | PR #770 (IJAI/Xiaomi retrieval rewrite) | Changes the encrypted request format for every vendor; the targeted Ijai PRs cover the same bugs. |
 | PR #793 (cloud region step) | Worked around regions that never answer; with fork PR #26 setup gives each region 20 s and lists the others, without an extra step for everyone. |
+| PR #804 (sessions for a request-counting integration) | A new runtime interface for a third-party integration that no user of this fork asked for. |
 | PRs #749, #527, #289 | Wrong base or superseded by the v3 code and fork PR #18. |
 | Cairo instead of Pillow (#102) | Drawing lives in the parser packages; it already runs off the event loop and only when the map changes. |
 | Echo Show stream (#112) | Needs an RTSP stream; the integration serves still images. |

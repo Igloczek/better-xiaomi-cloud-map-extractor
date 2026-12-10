@@ -2,19 +2,22 @@
 
 Every issue and pull request open on
 [upstream](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor)
-on **2026-11-25**: 141 issues and 26 pull requests, each read in full (body, comments, linked pull
-requests). They were classified against 1.0.0, [CHANGELOG.md](CHANGELOG.md) (0.1.0 to
-1.0.0; fork PR #26, login dead-ends, is in 1.0.0) and three fork pull requests out as
-pre-releases and waiting for owners to confirm: #18 (Xiaomi live data), #22 (Roborock map without the
-local network) and #28 (Jonr P20, Roidmi sdj60). Upstream numbers are links; "fork PR" means this
-repository. Planned work is ranked in [ROADMAP.md](ROADMAP.md#next-in-order).
+on **2026-12-10**: 145 issues and 28 pull requests. The first sweep (2026-11-25) read each item in full
+(body, comments, linked pull requests); the refresh on 2026-12-10 read every item opened or updated
+since, classified them against the fork's `master` (1.0.20) and [CHANGELOG.md](CHANGELOG.md), and moved
+the rows that fork PR #18 shipped in 1.0.2 to *fixed*. Items closed upstream are not listed (reviewed
+on 2026-12-10 and left out: #4, closed in 2020 with a new comment, and PRs #767, #797 and #798, closed
+on the day they were opened). Two fork pull requests are out as pre-releases and waiting for owners
+to confirm: #22 (Roborock map without the local network) and #28 (Jonr P20, Roidmi sdj60). Upstream
+numbers are links; "fork PR" means this repository. Planned work is ranked in
+[ROADMAP.md](ROADMAP.md#next-in-order).
 
 **Statuses.** *planned*: the north-star priority from [AGENTS.md](AGENTS.md#north-star) (P1 reliability,
 P2 actionable failures, P3 drop-in, P4 upstream backlog); "pre-release, awaiting owner" means the fix
 is built in that fork PR and counts as fixed only once an owner confirms it. *needs a capture*: what a
 reporter must send before it can be fixed with a test. *fixed*: the release (1.0.0 for fork PR #26).
 *v2-only / obsolete on v3*: the reason. *feature request kept*, *not planned* (with the reason) and
-*duplicate* follow.
+*duplicate* follow. *deferred*: worth doing, but not until what [ROADMAP.md](ROADMAP.md#later) names.
 **Users** is comments plus 👍 on the upstream item.
 
 **Refresh.** List what is open now and diff it against the numbers below:
@@ -33,46 +36,35 @@ whose fix shipped to *fixed*. Update this header's date and counts and the ROADM
 
 | Status | Count |
 | --- | ---: |
-| planned | 16 |
+| planned | 5 |
 | needs a capture | 20 |
 | feature request kept | 12 |
-| fixed | 50 |
+| deferred | 1 |
+| fixed | 65 |
 | duplicate | 14 |
-| not planned | 17 |
+| not planned | 18 |
 | v2-only / obsolete on v3 | 38 |
-| **Total** | **167** |
+| **Total** | **173** |
 
-Of the 50 fixed, 47 are released (0.1.0 to 0.1.4) and 3 come with fork PR #26 in 1.0.0. All 16
-planned items are built in fork PRs #18, #22 and #28 and wait for owners to confirm their
-pre-releases.
+All 65 fixed items are released (0.1.0 to 1.0.2). The 5 planned items are built in fork PRs #22 and
+#28 and wait for owners to confirm their pre-releases.
 
 ## All items
 
 | # | Title | Type | Status | Fork reference or reason | Users |
 | ---: | --- | --- | --- | --- | ---: |
-| [563](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/563) | Request for Xiaomi S20+ ( xiaomi.vacuum.b108gl ) | issue | planned | P1 reliability: fork PR #18, pre-release, awaiting owner (live position and path; the map works since v3). | 117 |
-| [588](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/588) | Add support Xiaomi X20 Max | issue | planned | P1 reliability: fork PR #18, pre-release, awaiting owner (status property; the map works since v3). | 76 |
 | [621](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/621) | Not working with Jonr P20 ( xtl.vacuum.xm2216 ) | issue | planned | P4 backlog: fork PR #28, pre-release, awaiting owner (new XTL map format for `xtl.vacuum.xm2216`, from a fork three owners confirm). | 37 |
-| [720](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/720) | Xiaomi S20+ (xiaomi.vacuum.b108gl) now working, but map index needs manual fix in code | issue | planned | P1 reliability: fork PR #18, pre-release, awaiting owner (map index). | 19 |
-| [704](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/704) | Xiaomi Robot Vacuum S40 | issue | planned | P4 backlog: fork PR #18, pre-release, awaiting owner (S40 map since v3; zones and walls). | 14 |
-| [702](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/702) | please support the new Xiaomi vacuum 5 pro (xiaomi.vacuum.ov21gl) | issue | planned | P4 backlog: fork PR #18, pre-release, awaiting owner (ov21gl rooms). | 11 |
-| [657](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/657) | Add device Xiaomi Mijia Robot Vacuum Mop 5 Pro OV21-CN / OV21-GL | issue | planned | P4 backlog: fork PR #18, pre-release, awaiting owner (ov21gl rooms). | 7 |
 | [572](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/572) | Not load map from roidmi.vacuum.sdj60 | issue | planned | P4 backlog: fork PR #28, pre-release, awaiting owner (port of PR #768). | 5 |
 | [381](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/381) | Cloud-Only Mode | issue | planned | P1 reliability: fork PRs #18 (Xiaomi) and #22 (Roborock), pre-release, awaiting owner (map without the local network). | 3 |
-| [739](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/739) | Support Xiaomi S40 virtual walls and no-go areas | issue | planned | P4 backlog: fork PR #18, pre-release, awaiting owner (parser 0.1.4). | 2 |
-| [750](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/750) | b108gl live map | PR | planned | P1 reliability: fork PR #18, pre-release, awaiting owner (S20+ live map, via #781). | 2 |
 | [601](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/601) | Map is not updating. ever. | issue | planned | P1 reliability: fork PR #22, pre-release, awaiting owner (Roborock map name and status through the cloud off the LAN). | 1 |
-| [762](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/762) | Add map support for Xiaomi Robot Vacuum H40 (xiaomi.vacuum.ov51gl) | issue | planned | P1 reliability: fork PR #18, pre-release, awaiting owner (map and trajectory downloaded from the object path the vacuum reports). | 1 |
-| [748](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/748) | Fix room detection and extract no-go zones, virtual walls and obstacles for xiaomi.vacuum.ov21gl | PR | planned | P4 backlog: fork PR #18, pre-release, awaiting owner (rooms with repeated ids, `fb_regions`, `fb_walls`). | 1 |
 | [768](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/768) | Fix map parsing for roidmi.vacuum.sdj60 (#572) | PR | planned | P4 backlog: fork PR #28, pre-release, awaiting owner (ported to `vacuum_roidmi.py`). | 0 |
-| [781](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/781) | b108gl (S20+): refresh map while cleaning + show path and robot | PR | planned | P1 reliability: fork PR #18, pre-release, awaiting owner (S20+ map refresh while cleaning, path and robot). | 0 |
 | [558](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/558) | Add suport for Xiaomi Robot Vacuum X20+ | issue | needs a capture | A debug log from the fork for xiaomi.vacuum.c102gl (d102gl and d109gl work on v3). | 23 |
 | [259](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/259) | Support for the 'mijia.vacuum.v2' cleaner. | issue | needs a capture | `mijia.vacuum.v2` has no vendor mapping: a raw map and diagnostics from the fork with each map API. | 21 |
 | [459](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/459) | Add support for Dreame vacuums with encrypted map | issue | needs a capture | A raw map from an encrypted Dreame model that fails on the fork. A model without a known IV now says so (see #450); one with a known IV that still fails is a different bug. | 16 |
 | [533](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/533) | Xiaomi Vacuum E5 | issue | needs a capture | A debug log from the fork for xiaomi.vacuum.c108 (0.1.0 fixed the map key for short models). | 16 |
 | [602](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/602) | Support for Mijia M40 (xiaomi.vacuum.d110ch) | issue | needs a capture | A debug log from the fork for xiaomi.vacuum.d110ch ("No supported devices found"). | 11 |
 | [403](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/403) | Request support for Smartmi A1 Vortex | issue | needs a capture | A debug log from the fork: v3 Roidmi-family code already falls back to `get_interim_file_url_pro`, the fix found in the thread. | 9 |
-| [477](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/477) | Request support for ROIDMI EVE CC | issue | needs a capture | A raw roidmi.vacuum.v62 map (not gzip; reporter offered one). | 8 |
+| [477](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/477) | Request support for ROIDMI EVE CC | issue | needs a capture | An owner to test a pre-release. A v62 owner found the cause (#790, 2026-11-26): the map is in the Ijai format (AES-ECB, not gzip), and the vacuum's serial (MIoT 1/5) has 15 characters, which Ijai's serial lookup rejects. The map key is the hex variant, which `vacuum-map-parser-ijai` uses only for its own model list. Changing the format v62 is detected as and the key choice cannot be tested without the vacuum. | 9 |
 | [522](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/522) | Xiaomi Rovot vaccum and mop 2 | issue | needs a capture | Protobuf map format documented in the thread; a raw xiaomi.vacuum.c101 map and an owner to test. | 7 |
 | [313](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/313) | Vacuum szkj.vacuum.mjfc01 | issue | needs a capture | `szkj.vacuum.*` map format is unknown: a raw map. | 6 |
 | [534](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/534) | Viomi Alpha 2 pro does not work either | issue | needs a capture | A raw viomi.vacuum.v40 map. | 4 |
@@ -98,6 +90,21 @@ pre-releases.
 | [350](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/350) | Trim lost when changing floor (multi-floor) | issue | feature request kept | Multi-floor maps: keep trim per floor (with #67). | 0 |
 | [633](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/633) | Request to Download Cleaning History Map (M30 pro) | issue | feature request kept | Cleaning history map. | 0 |
 | [765](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/765) | xiaomi.vacuum.d103cn (Xiaomi Mijia M30 S): FailedMapDownloadException — no map object on FDS; map served only as live frames | issue | feature request kept | d103cn has no map object in the cloud, only live frames: a new download path. | 0 |
+| [563](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/563) | Request for Xiaomi S20+ ( xiaomi.vacuum.b108gl ) | issue | fixed | 1.0.2 (fork PR #18: live position and path while cleaning; the map works since v3) | 117 |
+| [588](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/588) | Add support Xiaomi X20 Max | issue | fixed | 1.0.2 (fork PR #18: status read from 2/2, where 2/1 is the firmware version, as a d109gl owner found on 2026-11-24; the map works since v3) | 76 |
+| [720](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/720) | Xiaomi S20+ (xiaomi.vacuum.b108gl) now working, but map index needs manual fix in code | issue | fixed | 1.0.2 (fork PR #18: map index) | 19 |
+| [704](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/704) | Xiaomi Robot Vacuum S40 | issue | fixed | 1.0.2 (fork PR #18: S40 zones and walls; the map works since v3) | 14 |
+| [702](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/702) | please support the new Xiaomi vacuum 5 pro (xiaomi.vacuum.ov21gl) | issue | fixed | 1.0.2 (fork PR #18: ov21gl rooms) | 11 |
+| [657](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/657) | Add device Xiaomi Mijia Robot Vacuum Mop 5 Pro OV21-CN / OV21-GL | issue | fixed | 1.0.2 (fork PR #18: ov21gl rooms) | 7 |
+| [739](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/739) | Support Xiaomi S40 virtual walls and no-go areas | issue | fixed | 1.0.2 (fork PR #18, parser 0.1.4) | 2 |
+| [750](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/750) | b108gl live map | PR | fixed | 1.0.2 (fork PR #18: S20+ live map, via #781) | 2 |
+| [762](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/762) | Add map support for Xiaomi Robot Vacuum H40 (xiaomi.vacuum.ov51gl) | issue | fixed | 1.0.2 (fork PR #18: map and trajectory downloaded from the object path the vacuum reports) | 1 |
+| [748](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/748) | Fix room detection and extract no-go zones, virtual walls and obstacles for xiaomi.vacuum.ov21gl | PR | fixed | 1.0.2 (fork PR #18: rooms with repeated ids, `fb_regions`, `fb_walls`) | 1 |
+| [781](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/781) | b108gl (S20+): refresh map while cleaning + show path and robot | PR | fixed | 1.0.2 (fork PR #18: S20+ map refresh while cleaning, path and robot) | 0 |
+| [802](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/802) | SERVICETOKEN_EXPIRED is reported as 'Failed to retrieve model' and retried forever (no reauth) | issue | fixed | 0.1.0 (fork PR #2): the 200 `SERVICETOKEN_EXPIRED` answer is an expired session, renewed with the passToken, then a login the user can act on; tested with the captured answer since fork PR #98. The stale IP address: the `vacuum_unreachable` repair (0.1.4) offers the one Xiaomi lists. The session is not logged (0.1.0). | 0 |
+| [803](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/803) | Fix SERVICETOKEN_EXPIRED handling and stale vacuum LAN host | PR | fixed | Same as #802. Its silent switch to the cloud's `localip` is not taken: the IP address the user set stays until they accept the repair's offer. | 0 |
+| [801](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/801) | ijai vacuums fail with "Neither the class nor the parameter defines the mapping" / "Padding is incorrect" on HA 2026.12.0 | issue | fixed | 0.1.4 (`MiotDevice` gets `mapping={}`, #791); the serial is read through the cloud when the LAN can't give it, and a vacuum with no serial fails with that reason instead of "Padding is incorrect". | 0 |
+| [799](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/799) | Fix Xiaomi email 2FA login in the v3 config flow | PR | fixed | 1.0.0 (fork PR #26): email or SMS from the identity list, verify's location followed, the link shown in the flow, failures kept on the form. | 0 |
 | [200](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/200) | Support for Ijai vacuums | issue | fixed | 0.1.0 (Ijai maps) | 121 |
 | [422](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/422) | Failed to retrieve map from vacuum | issue | fixed | 0.1.4 (fork PR #15: a docked vacuum's map is not downloaded every 10 s) | 103 |
 | [585](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/585) | Xiaomi S20 support | issue | fixed | 0.1.0 (S20 uses the Ijai format) | 53 |
@@ -110,7 +117,7 @@ pre-releases.
 | [714](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/714) | No map: vacuums.vacuum_ijai for ijai.vacuum.v3 **Mi Robot Vacuum-Mop 2 Pro** | issue | fixed | 0.1.0 (Ijai map download) | 9 |
 | [491](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/491) | Support for xiaomi.vacuum.c103 (Xiaomi Mijia 3C Plus) enhancement new platform | issue | fixed | 0.1.0 (c103 uses the Ijai format; unconfirmed on this model) | 8 |
 | [523](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/523) | Request new Vacuum Mijia Robot Vacuum M30 Pro | issue | fixed | 0.1.0 (Xiaomi map key) | 7 |
-| [698](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/698) | _extractor.connector.vacuums.vacuum_ijai] Failed to get wifi_sn from vacuum - with new X20 Max d109gl | issue | fixed | 0.1.0 (Ijai WiFi serial) | 6 |
+| [698](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/698) | _extractor.connector.vacuums.vacuum_ijai] Failed to get wifi_sn from vacuum - with new X20 Max d109gl | issue | fixed | 0.1.0 (Ijai WiFi serial; the d109gl itself uses the Xiaomi format, which needs no serial) | 6 |
 | [703](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/703) | Failed Map Download | issue | fixed | 0.1.0 (Ijai map download) | 6 |
 | [725](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/725) | Ijai: Fixes for some models, parser version update | PR | fixed | 0.1.0 (Ijai) | 5 |
 | [712](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/712) | bad login retry asks for captcha instead of whole username/password | issue | fixed | 1.0.0 (fork PR #26): a wrong password behind a captcha returns to the credentials form. | 4 |
@@ -148,6 +155,7 @@ pre-releases.
 | [792](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/792) | Fix ijai map decryption with alternate key ids and missing mapInfo | PR | fixed | 0.1.0 (Ijai) | 0 |
 | [795](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/795) | Fix QR login: placeholders lost after the first progress call (MISSING_VALUE login_link) | PR | fixed | 0.1.2 | 0 |
 | [796](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/796) | Fix QR code login failures on recent Home Assistant versions | PR | fixed | 0.1.2 | 0 |
+| [800](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/800) | MapDataParserXiaomi.parse: infinite loop when block header length has low byte 0 and data length 0 | issue | deferred | Real: `vacuum-map-parser-roborock` 0.1.5 advances by the header length's low byte only, so a corrupt map can hang one parse. No vacuum's map has done so; the fix belongs in the parser, which Home Assistant core also uses. See ROADMAP *Later*. | 0 |
 | [707](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/707) | Xiaomi Robot Vacuum X20+ | issue | duplicate | Duplicate of #558 | 41 |
 | [279](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/279) | Map Extractor don't show map | issue | duplicate | Duplicate of #200 (Mop 2S is an Ijai vacuum) | 18 |
 | [364](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/364) | Failed to retrieve map from vacuum. | issue | duplicate | Duplicate of #422 | 9 |
@@ -161,7 +169,7 @@ pre-releases.
 | [738](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/738) | Support for DEERMA Robot Vacuum X70 | issue | duplicate | Duplicate of #687 | 0 |
 | [757](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/757) | Or when initializing | issue | duplicate | Duplicate of #450 (after the 0.1.1 repair moves it to the Dreame format) | 0 |
 | [772](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/772) | Xiaomi mijia 2c | issue | duplicate | Duplicate of #450 | 0 |
-| [790](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/790) | Support request: roidmi.vacuum.v62 (map decoding fails with all parsers) | issue | duplicate | Duplicate of #477 | 0 |
+| [790](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/790) | Support request: roidmi.vacuum.v62 (map decoding fails with all parsers) | issue | duplicate | Duplicate of #477 (its cause and proposed fix are on that row) | 0 |
 | [156](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/156) | Cannot get the map from roborock.vacuum.a01 | issue | not planned | Roborock-app vacuums are not in the Xiaomi cloud; use Home Assistant's Roborock integration. | 52 |
 | [100](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/100) | Roborock App Integration | issue | not planned | Roborock-app vacuums are not in the Xiaomi cloud; use Home Assistant's Roborock integration. | 14 |
 | [461](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/461) | Add support of roborock.vacuum.a75 | issue | not planned | Roborock-app vacuums are not in the Xiaomi cloud; use Home Assistant's Roborock integration. | 14 |
@@ -179,7 +187,8 @@ pre-releases.
 | [793](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/793) | Add cloud region selection and Danish translations | PR | not planned | Its region step worked around regions that never answer; fork PR #26 (1.0.0) gives each region 20 s, so automatic discovery covers it without an extra step. The Danish translation is not taken (the fork ships English only). | 0 |
 | [574](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/574) | Integrate 3d Map Extraction | issue | not planned | The 3D view is drawn by the app; the cloud has no 3D map. | 0 |
 | [770](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/770) | Improve IJAI Xiaomi map retrieval | PR | not planned | Changes the encrypted request format for every vendor; the targeted Ijai PRs fix the same bugs. | 0 |
-| [629](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/629) | Failed to login | issue | v2-only / obsolete on v3 | v2 YAML login; v3 logs in through the config flow (captcha, two-factor, QR) and 0.1.0 renews the session. | 118 |
+| [804](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/804) | Offer factory-owned sessions for optional request counters | PR | not planned | A new runtime interface for a third-party integration (Cloud Quota Guard) that no user of this fork asked for; it would be API to keep for years. | 0 |
+| [629](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/629) | Failed to login | issue | v2-only / obsolete on v3 | v2 YAML login; v3 logs in through the config flow (captcha, two-factor, QR) and 0.1.0 renews the session. The 2026-11-27 comment (QR step showing no `login_link`) is upstream #795, fixed in 0.1.2. | 320 |
 | [157](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/157) | Map Extractor quit working (Two factor authentication required) | issue | v2-only / obsolete on v3 | v2 YAML login; v3 logs in through the config flow (captcha, two-factor, QR) and 0.1.0 renews the session. | 105 |
 | [645](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/645) | New installation not working: Failed to login | issue | v2-only / obsolete on v3 | v2 YAML login; v3 logs in through the config flow (captcha, two-factor, QR) and 0.1.0 renews the session. | 80 |
 | [644](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/644) | Unable to log in, check credentials- | issue | v2-only / obsolete on v3 | v2 YAML login; v3 logs in through the config flow (captcha, two-factor, QR) and 0.1.0 renews the session. | 58 |
