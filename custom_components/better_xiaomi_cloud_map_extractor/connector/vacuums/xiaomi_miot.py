@@ -190,6 +190,49 @@ def _redact(text: str) -> str:
     return _LONG_NUMBER.sub(lambda m: f"<{len(m.group())} digits>", text)
 
 
+def describe_map_paths(payload: dict[str, Any]) -> str:
+    """The redacted shape of a map object's own path, for the debug log (#80).
+
+    On the service-10 models the live map object carries the path of the current clean
+    (`"paths": {"points": [{"x", "y", "type", "sweep_mop_mode", ...}]}`, upstream #704). Says which
+    keys and how many points of which kind it has; a coordinate or other value never appears.
+    """
+    if "paths" not in payload:
+        return f"no \"paths\" (map keys {_keys(payload, 20)})"
+    paths = payload["paths"]
+    if isinstance(paths, dict):
+        shape = f"\"paths\" with keys {_keys(paths, 6)}"
+        return f"{shape}; points: {_describe_value(paths['points'])}" if "points" in paths else shape
+    return f"\"paths\": {_describe_value(paths)}"
+
+
+def _keys(value: dict[str, Any], limit: int) -> str:
+    keys = ", ".join(f'"{_redact(str(k))[:20]}"' for k in list(value)[:limit])
+    return f"{keys}, ..." if len(value) > limit else keys or "none"
+
+
+def _describe_value(value: Any) -> str:
+    if isinstance(value, list):
+        if not value:
+            return "an empty list"
+        return f"a list of {len(value)} {_describe_item(value[0])}"
+    if isinstance(value, str):
+        return f"text of {len(value)} characters"
+    return type(value).__name__
+
+
+def _describe_item(item: Any) -> str:
+    if isinstance(item, dict):
+        return f"objects with keys {_keys(item, 6)}"
+    if isinstance(item, list):
+        kinds = {"numbers" if isinstance(v, int | float) and not isinstance(v, bool) else type(v).__name__
+                 for v in item}
+        return f"lists of {len(item)} {'/'.join(sorted(kinds)) or 'items'}"
+    if isinstance(item, int | float) and not isinstance(item, bool):
+        return "numbers"
+    return f"{type(item).__name__} items"
+
+
 # The parser's marker for a position the robot does not know.
 POSITION_UNKNOWN = 1100
 
