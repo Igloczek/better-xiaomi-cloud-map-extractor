@@ -54,7 +54,7 @@ maintainer.
   messages or chatter. A build thread you start does the same ("Every thread reports to
   `Chief of staff`" in `AGENTS.md`), so put that step in its brief.
 - **API shapes go through a council first:** before proposing a new or changed option, value,
-  attribute or service on GitHub or starting a build on it, convene the adversarial council (Gemini 4 Neon, thought level medium; never Fable)
+  attribute or service on GitHub or starting a build on it, convene the adversarial council (Claude Opus 5.5, high effort; never Fable)
   described in "API changes go through a council" in `AGENTS.md`.
 - **Lead the communication:** every comment states what shipped (version and link), the exact
   settings or steps to try (worked out for that user where possible), how to test, and what to send
