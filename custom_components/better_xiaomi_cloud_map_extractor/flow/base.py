@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 from asyncio import Task
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
 
 from ..connector.utils.exceptions import CaptchaRequiredException, TwoFactorAuthRequiredException
-from ..connector.xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudDeviceInfo
+from ..connector.xiaomi_cloud.client import XiaomiCloudClient, XiaomiCloudDeviceInfo
+from ..connector.vacuums.base.model import VacuumApi
 from ..coordinator import AuthIssue
+from ..types import XiaomiCloudMapExtractorConfigEntry
 
 
 class FlowBase(ConfigFlow):
@@ -19,7 +22,7 @@ class FlowBase(ConfigFlow):
         self._password: str | None = None
         self._cloud_vacuums: list[XiaomiCloudDeviceInfo] = []
         self._cloud_vacuum: XiaomiCloudDeviceInfo | None = None
-        self._connector: XiaomiCloudConnector | None = None
+        self._client: XiaomiCloudClient | None = None
         self._captcha_exception: CaptchaRequiredException | None = None
         self._two_factor_exception: TwoFactorAuthRequiredException | None = None
         self._wait_for_login_task: Task | None = None
@@ -31,3 +34,22 @@ class FlowBase(ConfigFlow):
         self._reauth_cloud_values: dict[str, str] = {}
         self._preselected_vacuum: XiaomiCloudDeviceInfo | None = None
         self._reconfigure_values: dict[str, str] | None = None
+
+    if TYPE_CHECKING:
+        # Steps one module calls in another; the handler in config_flow.py combines them all.
+        async def async_step_auth_method_selection(
+                self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult: ...
+
+        async def async_step_devices_failed(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult: ...
+
+        async def async_step_select_vacuum(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult: ...
+
+        async def _after_auth(self) -> ConfigFlowResult: ...
+
+        async def _after_reauth(self) -> ConfigFlowResult: ...
+
+        async def _reauth_vacuum_found(self, vacuum: XiaomiCloudDeviceInfo) -> ConfigFlowResult: ...
+
+        async def _validate_vacuum(self, host: str, token: str, used_map_api: VacuumApi) -> bool: ...
+
+        def _unique_id_for(self, entry: XiaomiCloudMapExtractorConfigEntry, unique_id: str) -> str | None: ...

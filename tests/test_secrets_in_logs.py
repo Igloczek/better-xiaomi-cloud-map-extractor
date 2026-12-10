@@ -39,7 +39,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_dreame import DreameCloudVacuum
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import call_lan
 from custom_components.better_xiaomi_cloud_map_extractor.coordinator import (
@@ -83,7 +83,7 @@ async def test_password_login_and_captcha(debug_log) -> None:
     cloud = FakeXiaomiCloud()
     cloud.password_login("captcha")
     cloud.pass_token_login(accepted=False)
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
     with pytest.raises(CaptchaRequiredException):
         await connector.login_with_credentials("user@example.com", PASSWORD)
 
@@ -99,7 +99,7 @@ async def test_email_verification(debug_log) -> None:
     cloud.pass_token_login(accepted=False)
     cloud.password_login("two_factor")
     cloud.email_verification("verified-service-token")
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
     with pytest.raises(TwoFactorAuthRequiredException) as verification:
         await connector.login_with_credentials("user@example.com", PASSWORD)
 
@@ -111,7 +111,7 @@ async def test_email_verification(debug_log) -> None:
 async def test_qr_login(debug_log) -> None:
     cloud = FakeXiaomiCloud()
     cloud.qr_login("qr-service-token")
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
 
     await connector.login_with_qr_get_code()
     await connector.login_with_qr_wait_for_completion()
@@ -138,7 +138,7 @@ async def test_renewal_from_restored_config(debug_log) -> None:
     cloud = FakeXiaomiCloud()
     cloud.pass_token_login()
     cloud.sts_issuing("renewed-service-token")
-    connector = await XiaomiCloudConnector.from_config(stored_config(), cloud.session_creator)
+    connector = await XiaomiCloudClient.from_config(stored_config(), cloud.session_creator)
 
     assert await connector.renew_session() is True
     assert_no_secrets(debug_log)
@@ -157,7 +157,7 @@ async def test_failed_qr_long_poll(debug_log, status: int, expected: type[Except
     cloud.qr_login("qr-service-token")
     cloud.on("GET", f"{ACCOUNT}/longPolling/poll",
              lambda r: FakeResponse(status=status, body=f'{{"code": 70016, "desc": "error for {r.url}"}}'))
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
     await connector.login_with_qr_get_code()
 
     with pytest.raises(expected):
@@ -201,7 +201,7 @@ async def test_failed_email_verification(debug_log) -> None:
     cloud.password_login("two_factor")
     cloud.on("POST", f"{ACCOUNT}/identity/auth/verifyEmail",
              lambda r: FakeResponse(status=500, body=f"error for {r.url}"))
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
     with pytest.raises(TwoFactorAuthRequiredException) as verification:
         await connector.login_with_credentials("user@example.com", PASSWORD)
 
@@ -296,7 +296,7 @@ async def test_qr_login_sts_timeout_message(debug_log) -> None:
     cloud = FakeXiaomiCloud()
     cloud.qr_login("qr-service-token")
     cloud.on("GET", STS, connection_timeout)
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
     await connector.login_with_qr_get_code()
 
     with pytest.raises(FailedConnectionException) as err:
@@ -391,7 +391,7 @@ def _password_login_cloud() -> FakeXiaomiCloud:
 
 
 async def _password_login_with_captcha(cloud: FakeXiaomiCloud) -> list[Exception]:
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
     try:
         await connector.login_with_credentials("user@example.com", PASSWORD)
     except CaptchaRequiredException:
@@ -416,7 +416,7 @@ def _email_verification_cloud() -> FakeXiaomiCloud:
 
 
 async def _email_verification(cloud: FakeXiaomiCloud) -> list[Exception]:
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
     try:
         await connector.login_with_credentials("user@example.com", PASSWORD)
     except TwoFactorAuthRequiredException as verification:
@@ -436,7 +436,7 @@ def _qr_login_cloud() -> FakeXiaomiCloud:
 
 
 async def _qr_login(cloud: FakeXiaomiCloud) -> list[Exception]:
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
     try:
         await connector.login_with_qr_get_code()
         await connector.login_with_qr_wait_for_completion()

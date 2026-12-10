@@ -27,7 +27,7 @@ from .utils.exceptions import (
     TwoFactorAuthRequiredException,
     UserActionRequiredException,
 )
-from .xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudConnectorConfig
+from .xiaomi_cloud.client import XiaomiCloudClient, XiaomiCloudClientConfig
 
 # Logged under the update loop's name, as before the split, so logger settings keep applying.
 _LOGGER = logging.getLogger(__package__)
@@ -40,7 +40,7 @@ PASSWORD_LOGIN_RETRY_INTERVAL = timedelta(minutes=15)
 # Login failures only the user can resolve: stored with the session, so a restart starts reauth.
 NEEDS_USER_REASONS = frozenset({"captcha_required", "verification_required", "invalid_credentials"})
 
-SessionSaver = Callable[[XiaomiCloudConnectorConfig], Awaitable[None]]
+SessionSaver = Callable[[XiaomiCloudClientConfig], Awaitable[None]]
 _T = TypeVar("_T")
 
 
@@ -65,21 +65,21 @@ class StoredSessionOnly:
 
 
 class CloudSession:
-    """Owns the cloud connector of one vacuum; callers serialize their calls (one update at a time)."""
+    """Owns the Xiaomi cloud client of one vacuum; callers serialize their calls (one update at a time)."""
 
-    cloud_connector: XiaomiCloudConnector | None
+    client: XiaomiCloudClient | None
 
     def __init__(
         self: Self,
         session_creator: Callable[[], ClientSession],
         config: CloudAccount,
-        connector_config: XiaomiCloudConnectorConfig | None,
+        session_config: XiaomiCloudClientConfig | None,
         on_session_changed: SessionSaver | None = None,
         health: HealthRecorder | None = None,
     ) -> None:
         self._config = config
         self._session_creator = session_creator
-        self._connector_config = connector_config
+        self._session_config = session_config
         self._on_session_changed = on_session_changed
         self._health = health
         self._last_renewal_attempt: datetime | None = None
@@ -90,18 +90,18 @@ class CloudSession:
         self._refused_pass_token: str | None = None
         # Why a background login needs the user, kept (and stored) until the user logs in again.
         self._needs_user: UserActionRequiredException | None = None
-        if connector_config is not None and connector_config.needs_user:
+        if session_config is not None and session_config.needs_user:
             self._needs_user = UserActionRequiredException(
-                connector_config.needs_user, connector_config.verification_url
+                session_config.needs_user, session_config.verification_url
             )
-        self.cloud_connector = None
+        self.client = None
 
     def _session_detail(self: Self, extra: dict | None = None) -> dict:
         detail: dict = {}
-        if self.cloud_connector is not None:
-            detail["has_service_token"] = bool(self.cloud_connector.has_service_token())
-            detail["has_pass_token"] = bool(self.cloud_connector.has_pass_token())
-            detail["session_expiring"] = bool(self.cloud_connector.is_session_expiring())
+        if self.client is not None:
+            detail["has_service_token"] = bool(self.client.has_service_token())
+            detail["has_pass_token"] = bool(self.client.has_pass_token())
+            detail["session_expiring"] = bool(self.client.is_session_expiring())
         if extra:
             detail.update(extra)
         return detail
@@ -110,37 +110,43 @@ class CloudSession:
         if self._health is not None:
             self._health.record("cloud_session", status, reason, self._session_detail(extra))  # type: ignore[arg-type]
 
-    async def connect(self: Self) -> XiaomiCloudConnector:
-        """The connector, created or restored from the stored session once, with a session to use."""
+    async def connect(self: Self) -> XiaomiCloudClient:
+        """The client, created or restored from the stored session once, with a session to use."""
         if self._needs_user is not None:
             # Only the user can resolve it (reauth); asking Xiaomi again would only repeat the refusal.
             self._record("failed", "needs_user", {"needs_user": self._needs_user.reason})
             raise self._needs_user
-        if self.cloud_connector is None:
-            if self._connector_config is None:
-                _LOGGER.debug("Creating a new connector...")
-                self.cloud_connector = XiaomiCloudConnector(self._session_creator, server=self._config.server)
+        if self.client is None:
+            if self._session_config is None:
+                _LOGGER.debug("Creating a new cloud client...")
+                self.client = XiaomiCloudClient(self._session_creator, server=self._config.server)
                 self._record("ok", "new")
             else:
-                _LOGGER.debug("Restoring connector configuration...")
-                self.cloud_connector = await XiaomiCloudConnector.from_config(
-                    self._connector_config, self._session_creator
+                _LOGGER.debug("Restoring the cloud client from the stored session...")
+                self.client = await XiaomiCloudClient.from_config(
+                    self._session_config, self._session_creator
                 )
                 self._record("ok", "restored")
 
         await self._ensure_session()
-        return self.cloud_connector
+        return self.client
 
-    async def call(self: Self, call: Callable[[XiaomiCloudConnector], Awaitable[_T]]) -> _T:
+    async def call(self: Self, call: Callable[[XiaomiCloudClient], Awaitable[_T]]) -> _T:
         """Runs `call` with a working session; one Xiaomi rejects is recovered and the call made once more."""
-        connector = await self.connect()
+        client = await self.connect()
         try:
-            return await call(connector)
+            return await call(client)
         except SessionExpiredException:
             # The serviceToken can stop working before its stored expiration.
             _LOGGER.info("Xiaomi Cloud rejected the session, renewing it")
             await self.recover()
-            return await call(connector)
+            return await call(client)
+
+    @property
+    def _connected(self: Self) -> XiaomiCloudClient:
+        """The client `connect` created; everything below runs after it."""
+        assert self.client is not None
+        return self.client
 
     async def _ensure_session(self: Self) -> None:
         """Makes sure there is a session to use, renewing it ahead of its expiration when possible.
@@ -148,10 +154,10 @@ class CloudSession:
         Like the Mi Home app, a session that is about to expire keeps being used when renewal is not
         possible right now; only Xiaomi rejecting it (SessionExpiredException) forces a new login.
         """
-        if not self.cloud_connector.has_service_token():
+        if not self._connected.has_service_token():
             await self.recover()
             return
-        if (not self.cloud_connector.is_session_expiring() or not self._renewal_allowed()
+        if (not self._connected.is_session_expiring() or not self._renewal_allowed()
                 or self._pass_token_refused()):
             return
         try:
@@ -165,8 +171,8 @@ class CloudSession:
         """Gets a working session: passToken renewal first, password login only when that is refused."""
         # Checked first: while waiting after a failed password login, the passToken was refused already.
         self._raise_if_password_login_throttled()
-        if self.cloud_connector.has_pass_token() and not self._pass_token_refused():
-            pass_token = self.cloud_connector.current_pass_token()
+        if self._connected.has_pass_token() and not self._pass_token_refused():
+            pass_token = self._connected.current_pass_token()
             if await self._renew_session():
                 return
             self._refused_pass_token = pass_token
@@ -175,7 +181,7 @@ class CloudSession:
 
     def _pass_token_refused(self: Self) -> bool:
         return (self._refused_pass_token is not None
-                and self.cloud_connector.current_pass_token() == self._refused_pass_token)
+                and self._connected.current_pass_token() == self._refused_pass_token)
 
     def _raise_if_password_login_throttled(self: Self) -> None:
         if self._last_failed_password_login is None:
@@ -191,7 +197,7 @@ class CloudSession:
 
     async def _renew_session(self: Self) -> bool:
         self._last_renewal_attempt = datetime.now()
-        if not await self.cloud_connector.renew_session():
+        if not await self._connected.renew_session():
             return False
         self._record("ok", "renewed")
         await self._save_session()
@@ -204,7 +210,7 @@ class CloudSession:
         self._raise_if_password_login_throttled()
         _LOGGER.info("Logging in to Xiaomi Cloud with the stored credentials")
         try:
-            await self.cloud_connector.login_with_credentials(
+            await self._connected.login_with_credentials(
                 self._config.username, self._config.password, send_verification_code=False
             )
         except Exception as err:
@@ -220,7 +226,7 @@ class CloudSession:
             raise
         self._last_failed_password_login = None
         self._last_login_failure_reason = None
-        if not self.cloud_connector.has_service_token():
+        if not self._connected.has_service_token():
             _LOGGER.error("Not authenticated!")
             self._record("failed", "session_expired")
             raise FailedLoginException()
@@ -232,7 +238,7 @@ class CloudSession:
         if self._on_session_changed is None:
             return
         try:
-            config = self.cloud_connector.to_config()
+            config = self._connected.to_config()
             if self._needs_user is not None:
                 config.needs_user = self._needs_user.reason
                 config.verification_url = self._needs_user.verification_url

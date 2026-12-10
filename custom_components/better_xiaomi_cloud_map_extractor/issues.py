@@ -132,7 +132,7 @@ def issue_ids(entry_id: str) -> list[str]:
     ]
 
 
-def persistent_failure(outcome: Exception | Status) -> str | None:
+def persistent_failure(outcome: Exception | Status | None) -> str | None:
     """Which persistent failure an update outcome counts towards, if any."""
     if isinstance(outcome, DeviceNotFoundException):
         return DEVICE_NOT_FOUND
@@ -156,6 +156,8 @@ def async_report_update(
     counters = hass.data.setdefault(DATA_FAILURES, {})
     previous = counters.get(entry.entry_id, {})
     counts: dict[str, int] = {}
+    # What this update counts towards: the error, the map status, or None for nothing new.
+    counted: Exception | Status | None = outcome if isinstance(outcome, Exception) else None
     if isinstance(outcome, XiaomiCloudMapExtractorData):
         if outcome.lan_reachable is None and VACUUM_UNREACHABLE in previous:
             counts[VACUUM_UNREACHABLE] = previous[VACUUM_UNREACHABLE]  # not asked: nothing new
@@ -171,15 +173,14 @@ def async_report_update(
             # The cached map and its last status, shown again without trying: no new failure. Counting
             # it raised "map download failing" within 30 s of one failed download of a docked vacuum.
             counts.update({key: previous[key] for key in MAP_FAILURES if key in previous})
-            outcome = None
         else:
-            outcome = outcome.status
-        if lan_down and outcome is Status.FAILED_MAP_DOWNLOAD:
+            counted = outcome.status
+        if lan_down and counted is Status.FAILED_MAP_DOWNLOAD:
             # A Roborock names its map only on the LAN: the LAN repair has the fix (IP address, token).
-            outcome = None
+            counted = None
     elif VACUUM_UNREACHABLE in previous:
         counts[VACUUM_UNREACHABLE] = previous[VACUUM_UNREACHABLE]  # the cloud failed: nothing new
-    if (failure := persistent_failure(outcome)) is not None:
+    if (failure := persistent_failure(counted)) is not None:
         counts[failure] = previous.get(failure, 0) + 1
     counters[entry.entry_id] = counts
     for failure, count in counts.items():
@@ -370,7 +371,7 @@ def async_check_unsupported(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if not (model := entry.data.get(CONF_MODEL)):
         return  # not looked up in the cloud yet (an imported YAML entry): reauth fills it in and reloads
     cause = unsupported_cause(entry.data.get(CONF_USED_MAP_API), model)
-    raised = {
+    raised = None if cause is None else {
         UnsupportedCause.UNSUPPORTED_MODEL: UNSUPPORTED_MODEL,
         UnsupportedCause.UNKNOWN_MAP_FORMAT: UNKNOWN_MAP_FORMAT,
     }.get(cause)

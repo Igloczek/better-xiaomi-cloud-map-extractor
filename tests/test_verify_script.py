@@ -108,3 +108,26 @@ def test_changed_files_is_unknown_without_the_base(tmp_path: Path, monkeypatch) 
     monkeypatch.setattr(verify, "BASE_REF", "origin/master")
 
     assert verify.changed_files() is None
+
+
+def test_verify_type_checks_the_integration_before_the_tests(monkeypatch) -> None:
+    """CI runs scripts/verify; mypy (pyproject.toml [tool.mypy]) is part of it, like ruff."""
+    ran: list[str] = []
+    monkeypatch.setattr(verify, "run", lambda cmd, env=None: ran.append(Path(cmd[0]).name) or 0)
+    monkeypatch.setattr(verify, "pytest", lambda tests, extra: ran.append("pytest") or 0)
+    monkeypatch.setattr("sys.argv", ["verify", "--full"])
+
+    assert verify.main() == 0
+    assert ran == ["ruff", "mypy", "pytest"]
+
+
+def test_a_type_error_fails_verify_without_running_the_tests(monkeypatch) -> None:
+    ran: list[str] = []
+    monkeypatch.setattr(
+        verify, "run", lambda cmd, env=None: ran.append(Path(cmd[0]).name) or (1 if ran[-1] == "mypy" else 0)
+    )
+    monkeypatch.setattr(verify, "pytest", lambda tests, extra: ran.append("pytest") or 0)
+    monkeypatch.setattr("sys.argv", ["verify", "--full"])
+
+    assert verify.main() == 1
+    assert "pytest" not in ran

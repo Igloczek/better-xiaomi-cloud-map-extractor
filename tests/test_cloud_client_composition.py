@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import FailedConnectionException
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.utils import passport_json
 
 from .cloud import stored_config
@@ -29,7 +29,7 @@ def _bug(_request):
 async def test_a_bug_while_calling_the_api_is_not_an_outage() -> None:
     cloud = FakeXiaomiCloud()
     cloud.on("POST", FILE_URL, _bug)
-    connector = await XiaomiCloudConnector.from_config(stored_config(), cloud.session_creator)
+    connector = await XiaomiCloudClient.from_config(stored_config(), cloud.session_creator)
 
     with pytest.raises(KeyError):
         await connector.execute_api_call_encrypted(FILE_URL, {"data": "{}"})
@@ -38,7 +38,7 @@ async def test_a_bug_while_calling_the_api_is_not_an_outage() -> None:
 async def test_a_bug_while_downloading_the_map_is_not_a_failed_download() -> None:
     cloud = FakeXiaomiCloud()
     cloud.on("GET", MAP_URL, _bug)
-    connector = await XiaomiCloudConnector.from_config(stored_config(), cloud.session_creator)
+    connector = await XiaomiCloudClient.from_config(stored_config(), cloud.session_creator)
 
     with pytest.raises(KeyError):
         await connector.download_file(MAP_URL)
@@ -47,7 +47,7 @@ async def test_a_bug_while_downloading_the_map_is_not_a_failed_download() -> Non
 async def test_a_failed_download_is_returned_with_its_reason() -> None:
     cloud = FakeXiaomiCloud()
     cloud.on("GET", MAP_URL, lambda r: FakeResponse(status=404, body=b""))
-    connector = await XiaomiCloudConnector.from_config(stored_config(), cloud.session_creator)
+    connector = await XiaomiCloudClient.from_config(stored_config(), cloud.session_creator)
 
     download = await connector.download_file(MAP_URL)
 
@@ -58,7 +58,7 @@ async def test_a_failed_download_is_returned_with_its_reason() -> None:
 async def test_an_api_error_is_returned_with_its_code() -> None:
     cloud = FakeXiaomiCloud()
     cloud.on("POST", FILE_URL, lambda r: FakeResponse(body='{"code":-8,"message":"not found"}'))
-    connector = await XiaomiCloudConnector.from_config(stored_config(), cloud.session_creator)
+    connector = await XiaomiCloudClient.from_config(stored_config(), cloud.session_creator)
 
     reply = await connector.call_api(FILE_URL, {"data": "{}"})
 
@@ -71,7 +71,7 @@ async def test_renewal_answer_that_is_no_json_object_is_an_outage(body: str) -> 
     """Only Xiaomi's JSON object can refuse the passToken; anything else must not cost a password login."""
     cloud = FakeXiaomiCloud()
     cloud.on("GET", SERVICE_LOGIN, lambda r: FakeResponse(body=body))
-    connector = await XiaomiCloudConnector.from_config(stored_config(), cloud.session_creator)
+    connector = await XiaomiCloudClient.from_config(stored_config(), cloud.session_creator)
 
     with pytest.raises(FailedConnectionException):
         await connector.renew_session()
@@ -83,7 +83,7 @@ async def test_password_answer_that_is_no_json_object_is_an_outage(body: str) ->
     cloud = FakeXiaomiCloud()
     cloud.pass_token_login(accepted=False)
     cloud.on("POST", SERVICE_LOGIN_AUTH2, lambda r: FakeResponse(body=body))
-    connector = XiaomiCloudConnector(cloud.session_creator, server="de")
+    connector = XiaomiCloudClient(cloud.session_creator, server="de")
 
     with pytest.raises(FailedConnectionException):
         await connector.login_with_credentials("user@example.com", "made-up-password")

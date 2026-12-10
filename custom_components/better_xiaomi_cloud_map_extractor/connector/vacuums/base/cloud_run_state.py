@@ -13,7 +13,7 @@ from typing import Any, Self
 
 from ...health import HealthRecorder, StageStatus
 from ...utils.dict_operations import path_extractor
-from ...xiaomi_cloud.connector import XiaomiCloudConnector
+from ...xiaomi_cloud.client import XiaomiCloudClient
 
 _LOGGER = logging.getLogger(__name__)
 # Downloads after the vacuum stops, so the map shows where it ended (as the LAN vendors do).
@@ -85,9 +85,9 @@ class CloudRunState:
     """Whether the vacuum moves, from its run state read through the cloud."""
 
     def __init__(
-            self: Self, connector: XiaomiCloudConnector, server: str, device_id: str,
+            self: Self, client: XiaomiCloudClient, server: str | None, device_id: str,
             prop: CloudRunStateProperty | None, health: HealthRecorder | None = None) -> None:
-        self._connector = connector
+        self._client = client
         self._server = server
         self._device_id = str(device_id)
         self._prop = prop
@@ -107,7 +107,7 @@ class CloudRunState:
                 {"source": "none", "moving": None, "status_code": None, "lan_reachable": None},
             )
             return None
-        value = await self._read()
+        value = await self._read(self._prop)
         if not isinstance(value, int) or isinstance(value, bool):
             return None
         if value in self._prop.idle_at:
@@ -130,11 +130,11 @@ class CloudRunState:
         )
         return True
 
-    async def _read(self: Self) -> Any:
-        url = self._connector.get_api_url(self._server) + "/v2/home/rpc/" + self._device_id
-        params = {"data": json.dumps(self._prop.request(self._device_id), separators=(",", ":"))}
+    async def _read(self: Self, prop: CloudRunStateProperty) -> Any:
+        url = self._client.get_api_url(self._server) + "/v2/home/rpc/" + self._device_id
+        params = {"data": json.dumps(prop.request(self._device_id), separators=(",", ":"))}
         try:
-            response = await self._connector.execute_api_call_encrypted(url, params)
+            response = await self._client.execute_api_call_encrypted(url, params)
         except Exception as ex:
             # The map download that may follow handles the session and reports failures.
             self._record(
@@ -144,7 +144,7 @@ class CloudRunState:
             )
             _LOGGER.debug("Could not read the run state from the cloud (%s)", type(ex).__name__)
             return None
-        value = self._prop.value(response)
+        value = prop.value(response)
         if not isinstance(value, int) or isinstance(value, bool):
             code = response.get("code") if isinstance(response, dict) else None
             self._record(

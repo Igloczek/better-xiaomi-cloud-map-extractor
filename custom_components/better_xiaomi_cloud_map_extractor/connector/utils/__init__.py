@@ -5,5 +5,6 @@ from vacuum_map_parser_base.map_data import MapData
 
 def to_image(map_data: MapData) -> bytes:
     img_byte_arr = io.BytesIO()
+    assert map_data.image is not None  # a parsed map always has its image
     map_data.image.data.save(img_byte_arr, format='PNG')
     return img_byte_arr.getvalue()

@@ -62,8 +62,6 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
 
 **Structure and Home Assistant hygiene**
 
-- **Types and naming.** Optional-in-practice fields typed as required, keyword arguments for the
-  15-argument constructors, a type checker in CI; three different things called "connector".
 
 ## Since 1.0.0
 

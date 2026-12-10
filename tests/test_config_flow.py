@@ -19,7 +19,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_options
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     CaptchaRequiredException,
@@ -87,7 +87,7 @@ async def test_credentials_login_creates_entry(
     assert (str(session.user_id), session.c_user_id, session.pass_token) == (USER_ID, C_USER_ID, PASS_TOKEN)
     assert (session.service_token, session.server) == ("flow-service-token", "de")
     # The stored session finds the vacuum again after a restart, without another password login.
-    restored = await XiaomiCloudConnector.from_config(session, flow_cloud.session_creator)
+    restored = await XiaomiCloudClient.from_config(session, flow_cloud.session_creator)
     assert [device.device_id for device in await restored.get_devices("de")] == [VACUUM_DEVICE["device_id"]]
     assert flow_cloud.password_login_count() == 1
 

@@ -112,7 +112,7 @@ class XiaomiCloudMapExtractorOptionsFlowHandler(OptionsFlow):
             return await self._update_entry()
 
         supported_colors = [v.value for v in SupportedColor]
-        field_schemas = {}
+        field_schemas: dict[vol.Required, Any] = {}
 
         for color in supported_colors:
             field_schemas[vol.Required(color)] = ColorRGBSelector()
@@ -126,7 +126,7 @@ class XiaomiCloudMapExtractorOptionsFlowHandler(OptionsFlow):
         return self.async_show_form(step_id="colors", data_schema=data_schema, last_step=True)
 
     def _default_values_colors(self: Self) -> dict[str, Any]:
-        defaults = {}
+        defaults: dict[str, Any] = {}
         for k, v in ColorsPalette.COLORS.items():
             defaults[k] = v[0:3]
             defaults[k + "_alpha"] = 255 if len(v) == 3 else v[3]

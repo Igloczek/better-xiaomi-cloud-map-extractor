@@ -26,7 +26,7 @@ from ...utils.exceptions import (
     VacuumUnreachableException,
     redact_device_id,
 )
-from ...xiaomi_cloud.connector import FileDownload, XiaomiCloudConnector
+from ...xiaomi_cloud.client import FileDownload, XiaomiCloudClient
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,8 +58,8 @@ class MapDownload:
 
 class BaseXiaomiCloudVacuum(ABC):
     model: str
-    _connector: XiaomiCloudConnector
-    _server: str
+    _client: XiaomiCloudClient
+    _server: str | None
     _user_id: int
     _device_id: str
     _palette: ColorsPalette
@@ -78,7 +78,7 @@ class BaseXiaomiCloudVacuum(ABC):
 
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
         self.model = vacuum_config.model
-        self._connector = vacuum_config.connector
+        self._client = vacuum_config.client
         self._server = vacuum_config.server
         self._user_id = vacuum_config.device_info.user_id
         self._device_id = vacuum_config.device_id
@@ -137,13 +137,13 @@ class BaseXiaomiCloudVacuum(ABC):
 
     async def _download(self: Self, url: str | None) -> bytes | None:
         """Downloads a file the cloud handed out; why it failed is kept for `_download_failure`."""
-        download = await self._connector.download_file(url)
+        download = await self._client.download_file(url)
         self._last_download = download
         return download.data
 
     async def _call_api(self: Self, url: str, params: dict[str, str]) -> Any:
         """An encrypted API call; the error code Xiaomi answered with is kept for `_api_error_code`."""
-        reply = await self._connector.call_api(url, params)
+        reply = await self._client.call_api(url, params)
         self._last_api_code = reply.api_code
         return reply.result
 

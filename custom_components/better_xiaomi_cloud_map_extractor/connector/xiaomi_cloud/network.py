@@ -1,4 +1,4 @@
-"""How the cloud connector tells "Xiaomi could not be reached" from "Xiaomi said no"."""
+"""How the cloud client tells "Xiaomi could not be reached" from "Xiaomi said no"."""
 from __future__ import annotations
 import asyncio
 

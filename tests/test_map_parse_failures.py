@@ -44,7 +44,7 @@ BROKEN_MAPS = {
 def _vacuum(api: VacuumApi):
     model = MODELS[api]
     config = VacuumConfig(
-        connector=MagicMock(),
+        client=MagicMock(),
         device_info=make_device(model=model),
         server="de",
         device_id="123456789",

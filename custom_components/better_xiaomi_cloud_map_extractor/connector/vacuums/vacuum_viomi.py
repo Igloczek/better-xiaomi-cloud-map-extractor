@@ -3,16 +3,16 @@ from typing import Self
 from vacuum_map_parser_viomi.map_data_parser import ViomiMapDataParser
 from .base.model import VacuumConfig, VacuumApi
 from .base.cloud_run_state import VIOMI_RUN_STATES, CloudRunState
-from .base.vacuum_v2 import BaseXiaomiCloudVacuumV2
+from .base.interim_file import BaseInterimFileVacuum
 
 
-class ViomiCloudVacuum(BaseXiaomiCloudVacuumV2):
+class ViomiCloudVacuum(BaseInterimFileVacuum):
     _viomi_map_data_parser: ViomiMapDataParser
 
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
         super().__init__(vacuum_config)
         self._run_state = CloudRunState(
-            self._connector, self._server, self._device_id, VIOMI_RUN_STATES.get(self.model), self._health)
+            self._client, self._server, self._device_id, VIOMI_RUN_STATES.get(self.model), self._health)
         self._viomi_map_data_parser = ViomiMapDataParser(
             vacuum_config.palette,
             vacuum_config.sizes,

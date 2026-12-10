@@ -12,7 +12,7 @@ from ..utils.exceptions import (
     CaptchaRequiredException,
 )
 
-# One logger for the whole cloud connector, named as before the split, so logger settings keep applying.
+# One logger for the whole cloud client, named after its old module (`connector.py`), so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.connector")
 
 
@@ -66,9 +66,10 @@ class CredentialsLogin:
         _LOGGER.debug("Xiaomi cloud login - step 1 sign missing")
         return ""
 
-    async def _step_2(self: Self, sign: str, captcha_code: str | None = None) -> str:
+    async def _step_2(self: Self, sign: str | None, captcha_code: str | None = None) -> str:
         _LOGGER.debug("Xiaomi cloud login - step 2")
         session = self._session
+        assert session.password is not None  # set by `login` before any step
         params = {
             "sid": "xiaomiio",
             "hash": hashlib.md5(str.encode(session.password)).hexdigest().upper(),
@@ -121,7 +122,7 @@ class CredentialsLogin:
         )
         try:
             if response.status == 200 and "serviceToken" in response.cookies:
-                session.data.serviceToken = response.cookies.get("serviceToken").value
+                session.data.serviceToken = response.cookies["serviceToken"].value
                 session.pass_token = session.pass_token or session.cookie("passToken")
             elif response.status == 200 or _is_outage(response.status):
                 # The password was already accepted in step 2; STS not issuing the token is Xiaomi's problem.

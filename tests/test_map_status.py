@@ -24,7 +24,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     MapSavingDisabledException,
     TwoFactorAuthRequiredException,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 
 TWO_FACTOR = TwoFactorAuthRequiredException("https://account.xiaomi.com/verify", "context")
 
@@ -43,11 +43,11 @@ FAILURES = {
 
 def _extractor(error: Exception) -> XiaomiCloudMapExtractorConnector:
     extractor = XiaomiCloudMapExtractorConnector(MagicMock(), MagicMock(), None)
-    extractor._cloud.cloud_connector = MagicMock(spec=XiaomiCloudConnector)
-    extractor._cloud.cloud_connector.has_service_token.return_value = True
-    extractor._cloud.cloud_connector.is_session_expiring.return_value = False
-    extractor._vacuum_connector = MagicMock()
-    extractor._vacuum_connector.get_map = AsyncMock(side_effect=error)
+    extractor._cloud.client = MagicMock(spec=XiaomiCloudClient)
+    extractor._cloud.client.has_service_token.return_value = True
+    extractor._cloud.client.is_session_expiring.return_value = False
+    extractor._vacuum = MagicMock()
+    extractor._vacuum.get_map = AsyncMock(side_effect=error)
     return extractor
 
 

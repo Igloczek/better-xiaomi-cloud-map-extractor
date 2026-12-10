@@ -55,3 +55,25 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "scripts/*" = ["T201"]
 "tests/*" = ["S107"]
+
+[tool.mypy]
+# The integration only (tests use mocks freely); scripts/verify runs it, so CI does too.
+# Every function body is checked, annotated or not; tighten further per module as it gets typed.
+python_version = "3.13"
+files = ["custom_components/better_xiaomi_cloud_map_extractor"]
+check_untyped_defs = true
+strict_equality = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# Libraries without type information.
+module = ["miio", "miio.*", "Crypto", "Crypto.*", "vacuum_map_parser_xiaomi.*", "yaml"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Home Assistant types form schemas as its own validation library's, which accepts voluptuous ones at
+# runtime; reading voluptuous as untyped keeps every config flow form from needing an ignore.
+module = ["voluptuous", "voluptuous.*"]
+follow_imports = "skip"
+follow_imports_for_stubs = true

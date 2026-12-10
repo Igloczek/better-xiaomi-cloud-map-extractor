@@ -40,7 +40,7 @@ OPTIONS = {
     "sizes": {"charger_radius": 6},
     "texts": [],
 }
-# Shape written by store.save_connector_config (XiaomiCloudConnectorConfig); values are made up.
+# Shape written by store.save_connector_config (XiaomiCloudClientConfig); values are made up.
 SESSION = {
     "connector_config": {
         "username": "user@example.com",

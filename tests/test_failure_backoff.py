@@ -59,10 +59,10 @@ async def _attempts_over(
     """The update numbers (one every DEFAULT_UPDATE_INTERVAL, the first at 0) that tried a download."""
     attempts = []
     for update in range(int(span / DEFAULT_UPDATE_INTERVAL)):
-        before = extractor._vacuum_connector.get_map.await_count
+        before = extractor._vacuum.get_map.await_count
         with contextlib.suppress(Exception):  # raised failures are what some tests drive
             await extractor.get_data()
-        if extractor._vacuum_connector.get_map.await_count > before:
+        if extractor._vacuum.get_map.await_count > before:
             attempts.append(update)
         freezer.tick(DEFAULT_UPDATE_INTERVAL)
     return attempts
@@ -106,26 +106,26 @@ async def test_working_download_ends_the_backoff(freezer: FrozenDateTimeFactory)
     extractor = failing_extractor(moving=True)
     await _attempts_over(extractor, freezer, timedelta(minutes=2))  # backing off: 3 fast failures, one at 1 min
 
-    extractor._vacuum_connector.get_map = AsyncMock(return_value=MAP)
+    extractor._vacuum.get_map = AsyncMock(return_value=MAP)
     extractor._map_cache.map_image = b"image"  # skip drawing the mock map
     freezer.tick(timedelta(minutes=5))
     await extractor.get_data()
     assert extractor._map_cache.status is Status.OK
 
-    extractor._vacuum_connector.get_map = AsyncMock(side_effect=FailedMapDownloadException())
+    extractor._vacuum.get_map = AsyncMock(side_effect=FailedMapDownloadException())
     assert await _attempts_over(extractor, freezer, timedelta(minutes=2)) == [0, 1, 2, 8]  # from the start again
 
 
 async def test_force_map_update_downloads_at_once_while_backing_off(freezer: FrozenDateTimeFactory) -> None:
     extractor = failing_extractor(moving=True)
     await _attempts_over(extractor, freezer, timedelta(minutes=2))
-    calls = extractor._vacuum_connector.get_map.await_count
+    calls = extractor._vacuum.get_map.await_count
     assert extractor.retry_after() is not None
 
     extractor.force_refresh()
     await extractor.get_data()
 
-    assert extractor._vacuum_connector.get_map.await_count == calls + 1
+    assert extractor._vacuum.get_map.await_count == calls + 1
     # The forced attempt starts a new count: the next updates try again before backing off.
     assert extractor.retry_after() is None
     assert await _attempts_over(extractor, freezer, timedelta(seconds=30)) == [0, 1]
@@ -136,7 +136,7 @@ async def test_raised_failure_is_raised_again_while_backing_off(freezer: FrozenD
     without asking the cloud; Home Assistant is told when to try again."""
     extractor = failing_extractor(moving=True)
     outage = FailedConnectionException(TimeoutError())
-    extractor._vacuum_connector.get_map = AsyncMock(side_effect=outage)
+    extractor._vacuum.get_map = AsyncMock(side_effect=outage)
 
     attempts = await _attempts_over(extractor, freezer, timedelta(minutes=2))
 
@@ -146,12 +146,12 @@ async def test_raised_failure_is_raised_again_while_backing_off(freezer: FrozenD
     )
     with pytest.raises(FailedConnectionException):
         await extractor.get_data()
-    assert extractor._vacuum_connector.get_map.await_count == 4
+    assert extractor._vacuum.get_map.await_count == 4
 
 
 async def test_password_login_throttle_says_when_to_retry(freezer: FrozenDateTimeFactory) -> None:
     extractor = failing_extractor(moving=True)
-    connector = extractor._cloud.cloud_connector
+    connector = extractor._cloud.client
     connector.has_service_token.return_value = False
     connector.has_pass_token.return_value = False
     connector.login_with_credentials = AsyncMock(side_effect=FailedLoginException())
@@ -181,7 +181,7 @@ async def test_first_failure_and_recovery_are_logged_once(
     assert "viomi.vacuum.x1" in loud[0].getMessage()
 
     caplog.clear()
-    extractor._vacuum_connector.get_map = AsyncMock(return_value=MAP)
+    extractor._vacuum.get_map = AsyncMock(return_value=MAP)
     extractor._map_cache.map_image = b"image"
     extractor.force_refresh()
     await extractor.get_data()
@@ -225,7 +225,7 @@ async def test_vacuum_off_the_lan_is_asked_at_every_update(
     repair counts updates, so these failures do not back off. They are still logged once."""
     caplog.set_level(logging.DEBUG)
     extractor = failing_extractor(moving=True)
-    vacuum = extractor._vacuum_connector
+    vacuum = extractor._vacuum
 
     async def off_the_lan():
         vacuum.lan_reachable = False

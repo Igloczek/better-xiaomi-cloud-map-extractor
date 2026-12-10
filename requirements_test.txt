@@ -3,6 +3,7 @@
 pytest-homeassistant-custom-component==0.13.375
 pytest-xdist  # scripts/verify runs pytest -n auto; the harness pins its version
 ruff==0.17.6
+mypy==2.4.1  # scripts/verify type-checks the integration
 Pillow  # provided by Home Assistant itself; hassfest forbids it in the manifest
 python-miio>=0.5.12  # Home Assistant pins 0.5.12; hassfest wants a minimum
 pycryptodome>=3.6.6

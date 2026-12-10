@@ -55,9 +55,10 @@ from .update_policy import (
 )
 from .vacuums.base.vacuum_base import BaseXiaomiCloudVacuum, MapDownload
 from .vacuums.vacuum_unsupported import UnsupportedCloudVacuum, placeholder_map
-from .xiaomi_cloud.connector import (
+from .xiaomi_cloud.client import (
+    XiaomiCloudClient,
+    XiaomiCloudClientConfig,
     XiaomiCloudDeviceInfo,
-    XiaomiCloudConnectorConfig,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -118,7 +119,7 @@ class XiaomiCloudMapExtractorConnector:
     _used_api: VacuumApi
     _config: XiaomiCloudMapExtractorConnectorConfiguration
     _cloud: CloudSession
-    _vacuum_connector: BaseXiaomiCloudVacuum | None
+    _vacuum: BaseXiaomiCloudVacuum | None
     _map_cache: XiaomiCloudMapExtractorData
     _server: str | None
     _auto_update: bool
@@ -128,15 +129,15 @@ class XiaomiCloudMapExtractorConnector:
         self: Self,
         session_creator: Callable[[], ClientSession],
         config: XiaomiCloudMapExtractorConnectorConfiguration,
-        connector_config: XiaomiCloudConnectorConfig | None,
+        session_config: XiaomiCloudClientConfig | None,
         on_session_changed: SessionSaver | None = None,
     ) -> None:
         self._config = config
         self._health = HealthRecorder()
         # The scheduled update and the refresh button can overlap; one session recovery at a time.
         self._lock = asyncio.Lock()
-        self._cloud = CloudSession(session_creator, config, connector_config, on_session_changed, self._health)
-        self._vacuum_connector: BaseXiaomiCloudVacuum | None = None
+        self._cloud = CloudSession(session_creator, config, session_config, on_session_changed, self._health)
+        self._vacuum: BaseXiaomiCloudVacuum | None = None
         self._map_cache = XiaomiCloudMapExtractorData()
         self._server = self._config.server
         self._used_api = self._config.used_api
@@ -157,8 +158,8 @@ class XiaomiCloudMapExtractorConnector:
             # Whether the vacuum answered on the LAN during this update; None when it was not asked.
             self._map_cache.lan_reachable = None
             self._map_cache.map_requested = False
-            if self._vacuum_connector is not None:
-                self._vacuum_connector.lan_reachable = None
+            if self._vacuum is not None:
+                self._vacuum.lan_reachable = None
             if self._used_api is VacuumApi.UNSUPPORTED:
                 await self._show_placeholder()
                 return dataclasses.replace(self._map_cache)
@@ -173,6 +174,7 @@ class XiaomiCloudMapExtractorConnector:
                 await self._get_map()
             else:
                 _LOGGER.debug("Using cached map.")
+                assert decision.skipped is not None  # a decision not to download names why
                 self._health.record_update(decision.skipped, decision.skipped)
                 if decision.skipped == "skipped_failure_backoff" and self._failure is not None:
                     # Nothing new to show: the update keeps failing the way the last attempt did.
@@ -210,17 +212,17 @@ class XiaomiCloudMapExtractorConnector:
         self._map_cache.last_real_update_timestamp = now
 
     async def _update(self: Self) -> MapDownload:
-        return await self._cloud.call(lambda _connector: self._download_map())
+        return await self._cloud.call(self._download_map)
 
-    async def _download_map(self: Self) -> MapDownload:
-        if self._vacuum_connector is None:
+    async def _download_map(self: Self, client: XiaomiCloudClient) -> MapDownload:
+        if self._vacuum is None:
             _LOGGER.debug("Initializing...")
-            self._vacuum_connector = await self._initialize()
+            self._vacuum = await self._initialize(client)
             _LOGGER.debug("Initialized.")
 
         total_start = time.perf_counter()
         _LOGGER.debug("Downloading map...")
-        download = await self._vacuum_connector.get_map()
+        download = await self._vacuum.get_map()
         _LOGGER.debug("Downloaded map.")
         map_data = download.map_data
         timings = download.timings
@@ -239,6 +241,7 @@ class XiaomiCloudMapExtractorConnector:
                 self._health.record("map_render", "failed", "render_error", {"error_type": type(err).__name__})
                 raise
             timings.render_ms = (time.perf_counter() - render_start) * 1000
+            assert map_data.image is not None  # a parsed map always has its image
             dims = map_data.image.dimensions
             self._health.record(
                 "map_render",
@@ -274,10 +277,10 @@ class XiaomiCloudMapExtractorConnector:
         )
         return download
 
-    async def _initialize(self: Self) -> BaseXiaomiCloudVacuum:
+    async def _initialize(self: Self, client: XiaomiCloudClient) -> BaseXiaomiCloudVacuum:
         _LOGGER.debug("Retrieving device info, server: %s", self._config.server)
         try:
-            device_details = await self._cloud.cloud_connector.get_device_details(
+            device_details = await client.get_device_details(
                 self._config.device_id, self._config.server
             )
         except SessionExpiredException:
@@ -298,7 +301,7 @@ class XiaomiCloudMapExtractorConnector:
             raise DeviceNotFoundException()
         self._server = device_details.server
         _LOGGER.debug("Retrieved device model: %s", device_details.model)
-        vacuum = self._create_device(device_details)
+        vacuum = self._create_device(client, device_details)
         _LOGGER.debug("Created device, used api: %s", self._used_api)
         self._health.record(
             "device_lookup",
@@ -314,13 +317,14 @@ class XiaomiCloudMapExtractorConnector:
 
     async def _decide(self: Self) -> UpdateDecision:
         """Whether this update downloads the map (`MapUpdatePolicy`), asking the vacuum what it needs."""
-        vacuum = self._vacuum_connector
+        vacuum = self._vacuum
         decision = self._policy.decide_before_status(
             has_map=vacuum is not None and self._map_cache.map_data is not None,
             auto_update=self._auto_update,
         )
         if decision is not None:
             return decision
+        assert vacuum is not None  # without a vacuum the policy decides on its own
         moving = await vacuum.should_update_map()
         self._map_cache.lan_reachable = vacuum.lan_reachable
         if moving is False and self._policy.start_signal_check():
@@ -416,6 +420,7 @@ class XiaomiCloudMapExtractorConnector:
             self._map_cache.two_factor_url = None
             # The image too: Xiaomi vacuums draw the robot and path from MIoT properties, so the map
             # moves while the cloud map object stays the same.
+            assert self._map_cache.map_data_raw is not None  # a download that succeeded stored it
             new_hash = hashlib.sha256(self._map_cache.map_data_raw + (self._map_cache.map_image or b"")).hexdigest()
             changed = self._last_hash != new_hash
             if changed:
@@ -443,30 +448,32 @@ class XiaomiCloudMapExtractorConnector:
                 failure_outcome or self._map_cache.status.name.lower(),
                 download.timings if download is not None else None,
             )
-            if self._vacuum_connector:
-                self._map_cache.additional_vacuum_data = self._vacuum_connector.additional_data()
+            if self._vacuum:
+                self._map_cache.additional_vacuum_data = self._vacuum.additional_data()
                 # The download asks the LAN too (Roborock map name, Xiaomi state): a vacuum without a map
                 # is never asked whether it moves, and a failed download is then the LAN repair's to explain.
-                if self._vacuum_connector.lan_reachable is not None:
-                    self._map_cache.lan_reachable = self._vacuum_connector.lan_reachable
+                if self._vacuum.lan_reachable is not None:
+                    self._map_cache.lan_reachable = self._vacuum.lan_reachable
         return changed
 
-    def _create_device(self: Self, device_details: XiaomiCloudDeviceInfo) -> BaseXiaomiCloudVacuum:
+    def _create_device(
+            self: Self, client: XiaomiCloudClient, device_details: XiaomiCloudDeviceInfo
+    ) -> BaseXiaomiCloudVacuum:
         vacuum_config = VacuumConfig(
-            self._cloud.cloud_connector,
-            device_details,
-            self._config.server,
-            self._config.device_id,
-            self._config.host,
-            self._config.token,
-            self._config.model,
-            self._config.colors,
-            self._config.drawables,
-            self._config.image_config,
-            self._config.sizes,
-            self._config.texts,
-            self._config.fit_to_explored,
-            self._health,
+            client=client,
+            device_info=device_details,
+            server=self._config.server,
+            device_id=self._config.device_id,
+            host=self._config.host,
+            token=self._config.token,
+            model=self._config.model,
+            palette=self._config.colors,
+            drawables=self._config.drawables,
+            image_config=self._config.image_config,
+            sizes=self._config.sizes,
+            texts=self._config.texts,
+            fit_to_explored=self._config.fit_to_explored,
+            health=self._health,
         )
         vacuum_class = AVAILABLE_VACUUM_PLATFORMS.get(self._used_api, UnsupportedCloudVacuum)
         return vacuum_class(vacuum_config)

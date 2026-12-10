@@ -35,10 +35,10 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import OFF_UPDATES
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import (
     ApiReply,
     FileDownload,
-    XiaomiCloudConnector,
+    XiaomiCloudClient,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import (
     XiaomiCloudVacuum,
@@ -96,11 +96,11 @@ class Cloud:
         # The real cloud signs a URL for any name too (#80): only the download answers 404.
         self.signs_missing_objects = False
         # Shaped like the real connector: what it does not stub, a vendor class cannot read either.
-        self.connector = MagicMock(spec=XiaomiCloudConnector)
+        self.connector = MagicMock(spec=XiaomiCloudClient)
         self.connector.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
         self.connector.call_api = AsyncMock(side_effect=self._file_url)
         self.connector.download_file = AsyncMock(side_effect=self._download)
-        self.connector.get_other_info = AsyncMock(side_effect=self._rpc)
+        self.connector.call_device_rpc = AsyncMock(side_effect=self._rpc)
 
     async def _file_url(self, _url: str, params: dict[str, str]) -> ApiReply:
         path = json.loads(params["data"])["obj_name"]
@@ -133,7 +133,7 @@ class Cloud:
 
 def make_vacuum(model: str, cloud: Cloud, health: HealthRecorder | None = None) -> XiaomiCloudVacuum:
     config = VacuumConfig(
-        connector=cloud.connector,
+        client=cloud.connector,
         device_info=make_device(model=model, device_id=DEVICE_ID, user_id=USER_ID),
         server="de",
         device_id=DEVICE_ID,

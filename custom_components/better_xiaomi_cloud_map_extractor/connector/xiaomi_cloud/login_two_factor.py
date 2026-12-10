@@ -22,7 +22,7 @@ from ..utils.exceptions import (
     VerificationIncompleteException,
 )
 
-# One logger for the whole cloud connector, named as before the split, so logger settings keep applying.
+# One logger for the whole cloud client, named after its old module (`connector.py`), so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.connector")
 
 ACCOUNT_URL = "https://account.xiaomi.com"
@@ -72,7 +72,7 @@ class TwoFactorLogin:
         )
         identity = passport_json(text) or {}
         options = [o for o in (identity.get("options") or [identity.get("flag")]) if o in (FLAG_PHONE, FLAG_EMAIL)]
-        flag = identity.get("flag") if identity.get("flag") in options else (options[0] if options else FLAG_EMAIL)
+        flag: int = identity["flag"] if identity.get("flag") in options else (options[0] if options else FLAG_EMAIL)
         channel = "Phone" if flag == FLAG_PHONE else "Email"
         # Selects the method inside the identity session before the code is sent.
         await self._passport_get(

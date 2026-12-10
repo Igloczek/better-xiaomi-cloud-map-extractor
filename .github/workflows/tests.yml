@@ -39,7 +39,7 @@ jobs:
           pip install -r "$RUNNER_TEMP/requirements.txt"
           python -c 'from homeassistant.const import __version__; print("Home Assistant", __version__)'
 
-      # The same entrypoint agents run locally: ruff check . and the full pytest suite on
+      # The same entrypoint agents run locally: ruff check ., mypy and the full pytest suite on
       # xdist workers, with a coverage summary of the integration in the job log.
       - name: Lint and test
         run: >-

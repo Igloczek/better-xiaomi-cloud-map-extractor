@@ -28,7 +28,7 @@ from homeassistant.helpers.device_registry import format_mac
 from .base import FlowBase
 from .errors import device_list_error
 from .match import listings_of, same_value
-from ..connector.xiaomi_cloud.connector import XiaomiCloudDeviceInfo, pick_listing
+from ..connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo, pick_listing
 from ..const import CONF_SERVER
 from ..coordinator import AuthIssue
 from ..store import restore_connector_config, save_connector_config
@@ -43,11 +43,11 @@ class ReauthSteps(FlowBase):
             self, entry_data: Mapping[str, Any]
     ) -> ConfigFlowResult:
         """Perform reauth upon an authentication error or missing cloud credentials."""
-        self._reauth_issue = self._background_auth_issue()
-        reason = self._reauth_issue.reason if self._reauth_issue else None
+        issue = self._reauth_issue = self._background_auth_issue()
+        reason = issue.reason if issue else None
         if reason == "captcha_required":
             return await self.async_step_reauth_captcha()
-        if reason == "verification_required" and self._reauth_issue.verification_url:
+        if reason == "verification_required" and issue and issue.verification_url:
             return await self.async_step_reauth_verification()
         return await self.async_step_reauth_confirm()
 
@@ -79,11 +79,13 @@ class ReauthSteps(FlowBase):
         """Xiaomi asked to verify the account (email/SMS) when the map update tried to log in again."""
         if user_input is not None:
             return await self.async_step_auth_method_selection()
+        issue = self._reauth_issue
+        assert issue is not None and issue.verification_url is not None  # async_step_reauth comes here only then
         return self.async_show_form(
             step_id="reauth_verification",
             description_placeholders={
                 **self._entry_placeholders(),
-                "verification_url": self._reauth_issue.verification_url,
+                "verification_url": issue.verification_url,
             },
         )
 
@@ -94,8 +96,9 @@ class ReauthSteps(FlowBase):
 
     async def _after_reauth(self) -> ConfigFlowResult:
         """Find the entry's vacuum in the account that just logged in."""
+        assert self._client is not None  # set by every login step
         try:
-            devices = await self._connector.get_devices()
+            devices = await self._client.get_devices()
         except Exception as e:  # every error becomes a message on the retry form
             self._devices_error = device_list_error(e)
             return await self.async_step_devices_failed()
@@ -181,8 +184,9 @@ class ReauthSteps(FlowBase):
         """Store the session under the vacuum's MAC, then update the entry with what the login proved."""
         entry = self._get_reauth_entry()
         vacuum = self._cloud_vacuum
+        assert vacuum is not None and self._client is not None  # found after a login
         mac = format_mac(vacuum.mac or entry.unique_id or entry.data[CONF_MAC])
-        self._connector.server = vacuum.server
+        self._client.server = vacuum.server
         updates: dict[str, Any] = {
             **vacuum_values,
             CONF_SERVER: vacuum.server,
@@ -199,7 +203,7 @@ class ReauthSteps(FlowBase):
             updates[CONF_USERNAME] = None
             updates[CONF_PASSWORD] = None
         try:
-            await save_connector_config(self.hass, mac, self._connector.to_config())
+            await save_connector_config(self.hass, mac, self._client.to_config())
         except Exception:  # without the session the entry could not log in
             _LOGGER.exception("Could not save the Xiaomi Cloud session")
             self._devices_error = "session_not_saved"
@@ -211,5 +215,6 @@ class ReauthSteps(FlowBase):
     async def _same_account_as_stored(self, mac: str) -> bool:
         """Whether the new session belongs to the account of the session stored for this vacuum."""
         stored = await restore_connector_config(self.hass, mac)
-        new = self._connector.to_config()
+        assert self._client is not None  # called after a login
+        new = self._client.to_config()
         return bool(stored and new and stored.user_id and str(stored.user_id) == str(new.user_id))

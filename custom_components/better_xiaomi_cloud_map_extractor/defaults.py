@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
-from vacuum_map_parser_base.config.color import ColorsPalette
+from vacuum_map_parser_base.config.color import Color, ColorsPalette, SupportedColor
 from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
@@ -46,7 +47,7 @@ def default_image_config() -> dict[str, float]:
 
 
 def rgba_colors(
-    data: dict[str, tuple[int, int, int] | tuple[int, int, int, int]],
+    data: Mapping[str, Color] | Mapping[SupportedColor, Color],
 ) -> dict[str, list[int]]:
     """Colors with the alpha channel filled in (opaque) where it is missing, as stored and as the options flow saves them."""
     return {k: [*v] if len(v) == 4 else [*v, 255] for k, v in data.items()}

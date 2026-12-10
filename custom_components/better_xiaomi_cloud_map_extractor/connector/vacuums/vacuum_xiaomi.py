@@ -16,7 +16,7 @@ from vacuum_map_parser_xiaomi.map_data_parser import XiaomiMapDataParser
 
 from .base.model import VacuumConfig, VacuumApi
 from .base.lan import LAN_FAILURES
-from .base.vacuum_v2 import BaseXiaomiCloudVacuumV2
+from .base.interim_file import BaseInterimFileVacuum
 from .xiaomi_miot import (
     POSITION_UNKNOWN,
     Property,
@@ -46,7 +46,7 @@ _LOGGER = logging.getLogger(__name__)
 MODEL_KEY_LENGTH = 16
 
 
-class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
+class XiaomiCloudVacuum(BaseInterimFileVacuum):
     has_map_signal = True
 
     def __init__(self, vacuum_config: VacuumConfig) -> None:
@@ -151,7 +151,7 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
     def _on_map_cache_hit(self: Self) -> None:
         self._log_room_key_rule(self._last_room_key_rule)
 
-    async def get_map_name(self: Self) -> str:
+    async def get_map_name(self: Self) -> str | None:
         state = self._state if self._state is not None else await self._read_state()
         layout = self._layout
         raw_obj = state.get(layout.map_obj_name) if layout.map_obj_name else None
@@ -223,13 +223,13 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         return self._property_values(response)
 
     async def _read_cloud(self: Self, properties: list[Property]) -> dict[Property, Any]:
-        response = await self._connector.get_other_info(
+        response = await self._client.call_device_rpc(
             str(self._device_id), "get_properties",
             parameters=[{"did": str(self._device_id), "siid": siid, "piid": piid} for siid, piid in properties])
         return self._property_values(path_extractor(response, "result"))
 
     @staticmethod
-    def _property_values(response: Any) -> dict[Property, Any]:
+    def _property_values(response: Any) -> dict[Any, Any]:
         if not isinstance(response, list):
             return {}
         return {

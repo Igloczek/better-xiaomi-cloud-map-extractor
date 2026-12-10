@@ -17,7 +17,7 @@ from vacuum_map_parser_ijai.status_mapping import get_status_mapping
 from vacuum_map_parser_ijai.RobotMap_pb2 import RobotMap
 
 from .base.lan import LAN_FAILURES
-from .base.vacuum_v2 import BaseXiaomiCloudVacuumV2
+from .base.interim_file import BaseInterimFileVacuum
 from .ijai_render import fitted_parser
 from .base.model import VacuumConfig, VacuumApi
 from .base.vacuum_base import MapDownload
@@ -65,7 +65,7 @@ REALTIME_UPLOAD_ACTION: dict[str, tuple[int, int]] = {
 }
 
 
-class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
+class IjaiCloudVacuum(BaseInterimFileVacuum):
     WIFI_INFO_SN_POSSIBLE_LEN = (18, 19, 20)
 
     def __init__(self, vacuum_config: VacuumConfig) -> None:
@@ -73,7 +73,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         self._token = vacuum_config.token
         self._host = vacuum_config.host
         self._mac = vacuum_config.device_info.mac
-        self._wifi_info_sn = None
+        self._wifi_info_sn: str | None = None
         # (owner id, device id, hex key) the last map was encrypted with; tried first next time.
         self._map_key_ids: tuple[str, str, bool] | None = None
         self._realtime_upload: str | None = None
@@ -127,7 +127,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         # Asked only once the map failed; any doubt keeps the original failure.
         siid, piid = MAP_SAVING_PROPERTY
         try:
-            response = await self._connector.get_other_info(
+            response = await self._client.call_device_rpc(
                 str(self._device_id), "get_properties",
                 parameters=[{"did": str(self._device_id), "siid": siid, "piid": piid}])
         except Exception as ex:
@@ -165,8 +165,8 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         # previous one. Sent over the LAN this action times out ("user ack timeout").
         params = {"did": str(self._device_id), "siid": siid, "aiid": aiid, "in": [0]}
         try:
-            await self._connector.execute_api_call_encrypted(
-                self._connector.get_api_url(self._server) + "/v2/miotspec/action",
+            await self._client.execute_api_call_encrypted(
+                self._client.get_api_url(self._server) + "/v2/miotspec/action",
                 {"data": json.dumps({"params": params})})
             return True
         except Exception as ex:  # the last uploaded map is still usable
@@ -217,11 +217,11 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         return wifi_info_sn
 
     async def _get_wifi_info_sn_from_cloud(self) -> str | None:
-        response = await self._connector.get_other_info(
+        response = await self._client.call_device_rpc(
             str(self._device_id), "get_properties",
             parameters=[{"did": str(self._device_id), "siid": siid, "piid": piid}
                         for siid, piid in WIFI_SN_PROPERTIES])
-        values = {
+        values: dict[Any, Any] = {
             (item.get("siid"), item.get("piid")): item.get("value")
             for item in path_extractor(response, "result") or []
             if isinstance(item, dict)
@@ -248,9 +248,9 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         multi_value = values.get((7, 45))
         if not isinstance(multi_value, str):
             return None
-        wifi_info_sn = None
-        for prop in multi_value.split(','):
-            cleaned_prop = prop.replace('"', '')
+        wifi_info_sn: str | None = None
+        for entry in multi_value.split(','):
+            cleaned_prop = entry.replace('"', '')
             if str(self._user_id) in cleaned_prop:
                 cleaned_prop = cleaned_prop.split(';')[0]
             if (
@@ -276,8 +276,8 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         if not isinstance(multi_value, str):
             return None
         wifi_info_sn = None
-        for prop in multi_value.split(','):
-            cleaned_prop = prop.replace('"', '').strip("[] ")
+        for entry in multi_value.split(','):
+            cleaned_prop = entry.replace('"', '').strip("[] ")
             owner_entry = str(self._user_id) in cleaned_prop
             if owner_entry:
                 # "<serial>;<owner id>...": some serials contain a slash (S20, S10).
@@ -292,7 +292,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
 
     def _logged_in_user_id(self) -> str | None:
         try:
-            user_id = self._connector.to_config().user_id
+            user_id = self._client.to_config().user_id
         except Exception:
             return None
         return str(user_id) if user_id else None
@@ -398,9 +398,11 @@ def _aes_decrypt(data: bytes, key: str, hex_key: bool) -> bytes:
     return bytes.fromhex(decrypted.decode("utf-8"))
 
 
-def map_key(wifi_sn: str, owner_id: str, device_id: str, model: str, mac: str, hex_key: bool) -> str:
+def map_key(wifi_sn: str | None, owner_id: str, device_id: str, model: str, mac: str | None, hex_key: bool) -> str:
     # vacuum_map_parser_ijai.aes_decryptor.gen_md5_key with the key type as a parameter instead of
     # taken from the parser's model list.
+    if wifi_sn is None or mac is None:
+        raise TypeError("The map key needs the WiFi serial number and the MAC address")
     model_suffix = model.split(".")[-1]
     if len(model_suffix) > 4:
         model_suffix = model_suffix[-4:]

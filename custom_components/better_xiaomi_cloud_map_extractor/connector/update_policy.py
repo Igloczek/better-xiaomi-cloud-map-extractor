@@ -99,7 +99,7 @@ class MapUpdatePolicy:
         if self._failed_downloads < FAILURE_BACKOFF_AFTER or self._last_download is None:
             return None
         wait = FAILURE_BACKOFF[min(self._failed_downloads - FAILURE_BACKOFF_AFTER, len(FAILURE_BACKOFF) - 1)]
-        remaining = (wait - self._since(self._last_download)).total_seconds()
+        remaining = (wait - timedelta(seconds=self._clock() - self._last_download)).total_seconds()
         return remaining if remaining > 0 else None
 
     def decide_before_status(self: Self, *, has_map: bool, auto_update: bool) -> UpdateDecision | None:

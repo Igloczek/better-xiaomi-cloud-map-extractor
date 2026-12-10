@@ -16,7 +16,7 @@ from ..connector.utils.exceptions import (
 # Logged under the config flow's name, as before the split, so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__.rpartition('.')[0]}.config_flow")
 
-# Errors that mean Xiaomi could not be reached, whether or not the connector wrapped them.
+# Errors that mean Xiaomi could not be reached, whether or not the cloud client wrapped them.
 CONNECTION_ERRORS = (FailedConnectionException, RetryLaterException, ClientError, TimeoutError)
 
 def valid_token(value: object) -> str | None:

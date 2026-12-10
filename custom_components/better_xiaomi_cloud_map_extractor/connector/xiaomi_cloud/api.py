@@ -17,7 +17,7 @@ from .session import XiaomiCloudSession
 from .utils import generate_nonce, generate_enc_params, decrypt_rc4
 from ..utils.exceptions import FailedConnectionException, SessionExpiredException, redact_urls
 
-# One logger for the whole cloud connector, named as before the split, so logger settings keep applying.
+# One logger for the whole cloud client, named after its old module (`connector.py`), so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.connector")
 # A map file is larger than an API answer; aiohttp alone would wait five minutes.
 MAP_DOWNLOAD_TIMEOUT = ClientTimeout(total=60, sock_connect=10)
@@ -97,6 +97,7 @@ class EncryptedApi:
         millis = round(time.time() * 1000)
         nonce = generate_nonce(millis)
         signed_nonce = self._signed_nonce(nonce)
+        assert data.ssecurity is not None  # _signed_nonce above needs it too
         fields = generate_enc_params(url, "POST", signed_nonce, nonce, params, data.ssecurity)
 
         _LOGGER.debug("Request URL: %s", redact_urls(url))
@@ -135,8 +136,10 @@ class EncryptedApi:
     def api_url(self: Self, server: str | None = None) -> str:
         if server is None:
             server = self._session.server
-        return "https://" + ("" if server == SERVER_CN else (server + ".")) + "api.io.mi.com/app"
+        return "https://" + ("" if server == SERVER_CN else (f"{server}.")) + "api.io.mi.com/app"
 
     def _signed_nonce(self: Self, nonce: str) -> str:
-        hash_object = hashlib.sha256(base64.b64decode(self._session.data.ssecurity) + base64.b64decode(nonce))
+        ssecurity = self._session.data.ssecurity
+        assert ssecurity is not None  # only a logged-in session makes API calls
+        hash_object = hashlib.sha256(base64.b64decode(ssecurity) + base64.b64decode(nonce))
         return base64.b64encode(hash_object.digest()).decode()

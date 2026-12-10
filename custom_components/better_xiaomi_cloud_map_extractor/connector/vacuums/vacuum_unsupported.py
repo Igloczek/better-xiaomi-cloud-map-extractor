@@ -14,10 +14,10 @@ from vacuum_map_parser_base.map_data import MapData
 from vacuum_map_parser_base.map_data_parser import MapDataParser
 
 from .base.model import UnsupportedCause, VacuumConfig, VacuumApi
-from .base.vacuum_v2 import BaseXiaomiCloudVacuumV2
+from .base.interim_file import BaseInterimFileVacuum
 
 
-class UnsupportedCloudVacuum(BaseXiaomiCloudVacuumV2):
+class UnsupportedCloudVacuum(BaseInterimFileVacuum):
     _unsupported_map_data_parser: MapDataParser
 
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
@@ -44,7 +44,7 @@ class UnsupportedCloudVacuum(BaseXiaomiCloudVacuumV2):
     def _parse_health_detail(self: Self) -> dict[str, Any]:
         return {"unsupported_model": True}
 
-    def decode_and_parse(self: Self, raw_map: bytes) -> MapData | None:
+    def decode_and_parse(self: Self, raw_map: bytes) -> MapData:
         return self._unsupported_map_data_parser.create_empty(
             placeholder_text(self.model, UnsupportedCause.UNSUPPORTED_MODEL)
         )

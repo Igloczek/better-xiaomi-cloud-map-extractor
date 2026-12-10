@@ -35,11 +35,12 @@ from vacuum_map_parser_base.config.color import ColorsPalette, SupportedColor
 from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.config.image_config import ImageConfig, TrimConfig
 from vacuum_map_parser_base.config.size import Sizes, Size
+from vacuum_map_parser_base.config.text import Text
 
 from .button import FORCE_UPDATE_KEY
 from .connector import XiaomiCloudMapExtractorConnector
 from .connector.model import XiaomiCloudMapExtractorConnectorConfiguration
-from .connector.xiaomi_cloud.connector import XiaomiCloudConnectorConfig
+from .connector.xiaomi_cloud.client import XiaomiCloudClientConfig
 from .connector.vacuums.base.model import VacuumApi, unsupported_cause
 from .const import (
     ORIGINAL_DOMAIN,
@@ -142,20 +143,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     async_check_format_upgrade(hass, entry)
     async_check_unsupported(hass, entry)
     xcme_configuration = to_configuration(entry)
+    # Only a YAML import the cloud lookup failed for lacks the MAC, and to_configuration starts reauth for it.
+    mac = xcme_configuration.mac
+    assert mac is not None
 
     def session_creator() -> ClientSession:
         return async_create_clientsession(hass)
 
     unreadable_session: list[str] = []
-    connector_config = await restore_connector_config(hass, xcme_configuration.mac, unreadable_session.append)
+    session_config = await restore_connector_config(hass, mac, unreadable_session.append)
 
-    async def session_saver(config: XiaomiCloudConnectorConfig) -> None:
+    async def session_saver(config: XiaomiCloudClientConfig) -> None:
         # Renewed sessions and background logins must survive a restart, otherwise every restart
         # after the stored session expires means another password login (and another captcha).
-        await save_connector_config(hass, xcme_configuration.mac, config)
+        await save_connector_config(hass, mac, config)
 
     xcme_connector = XiaomiCloudMapExtractorConnector(
-        session_creator, xcme_configuration, connector_config, session_saver
+        session_creator, xcme_configuration, session_config, session_saver
     )
     for error_type in unreadable_session:
         xcme_connector.health.record(
@@ -238,27 +242,26 @@ def to_configuration(entry: XiaomiCloudMapExtractorConfigEntry) -> XiaomiCloudMa
             "Skipping map options this version doesn't know (%s); open the options to save them again",
             ", ".join(sorted(unknown)),
         )
-    texts = []
+    texts: list[Text] = []
 
-    config = XiaomiCloudMapExtractorConnectorConfiguration(
-        host,
-        token,
-        username,
-        password,
-        server,
-        used_api,
-        device_id,
-        mac,
-        model,
-        image_config,
-        colors,
-        drawables,
-        sizes,
-        texts,
-        fit_to_explored,
-        unsupported_cause(entry.data[CONF_USED_MAP_API], model),
+    return XiaomiCloudMapExtractorConnectorConfiguration(
+        host=host,
+        token=token,
+        username=username,
+        password=password,
+        server=server,
+        used_api=used_api,
+        device_id=device_id,
+        mac=mac,
+        model=model,
+        image_config=image_config,
+        colors=colors,
+        drawables=drawables,
+        sizes=sizes,
+        texts=texts,
+        fit_to_explored=fit_to_explored,
+        unsupported_cause=unsupported_cause(entry.data[CONF_USED_MAP_API], model),
     )
-    return config
 
 
 def _known[E: Enum](kind: type[E], value: Any, unknown: list[str]) -> E | None:
