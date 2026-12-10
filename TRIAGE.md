@@ -20,12 +20,6 @@ reporter must send before it can be fixed with a test. *fixed*: the release (1.0
 *duplicate* follow. *deferred*: worth doing, but not until what [ROADMAP.md](ROADMAP.md#later) names.
 **Users** is comments plus 👍 on the upstream item.
 
-**Fork-fix comments upstream.** On 2026-12-10 one marked "fixed in the fork" comment was posted on #450,
-#563, #588, #702, #704, #719, #720, #739, #748, #750, #757, #759, #762, #764, #769, #772, #775, #778,
-#779, #781, #791, #794, #801, #802 and #803. Within minutes all of them were deleted upstream. Post no
-further upstream comments and do not repost these, even though the items now show no comment from us,
-until the maintainer decides again.
-
 **Refresh.** List what is open now and diff it against the numbers below:
 
 ```sh
