@@ -62,6 +62,8 @@ class CloudSession:
         self._health = health
         self._last_renewal_attempt: datetime | None = None
         self._last_failed_password_login: datetime | None = None
+        # Why it failed (`_login_failure_reason`), told to the update while the next login waits.
+        self._last_login_failure_reason: str | None = None
         # The passToken value Xiaomi last refused: asking again with it would only be refused again.
         self._refused_pass_token: str | None = None
         # Why a background login needs the user, kept (and stored) until the user logs in again.
@@ -148,7 +150,7 @@ class CloudSession:
         wait = self._last_failed_password_login + PASSWORD_LOGIN_RETRY_INTERVAL - datetime.now()
         if wait > timedelta(0):
             self._record("failed", "password_login_throttled")
-            raise RetryLaterException(wait.total_seconds())
+            raise RetryLaterException(wait.total_seconds(), self._last_login_failure_reason)
 
     def _renewal_allowed(self: Self) -> bool:
         return (self._last_renewal_attempt is None
@@ -175,6 +177,7 @@ class CloudSession:
         except Exception as err:
             self._last_failed_password_login = datetime.now()
             reason = _login_failure_reason(err)
+            self._last_login_failure_reason = reason
             self._record("failed", reason, {"error_type": type(err).__name__})
             if reason in NEEDS_USER_REASONS:
                 self._needs_user = UserActionRequiredException(
@@ -183,6 +186,7 @@ class CloudSession:
                 await self._save_session()
             raise
         self._last_failed_password_login = None
+        self._last_login_failure_reason = None
         if not self.cloud_connector.has_service_token():
             _LOGGER.error("Not authenticated!")
             self._record("failed", "session_expired")

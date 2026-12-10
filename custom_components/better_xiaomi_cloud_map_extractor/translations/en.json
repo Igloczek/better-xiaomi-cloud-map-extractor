@@ -946,6 +946,14 @@
         }
       }
     },
+    "cloud_unavailable": {
+      "title": "Xiaomi Cloud isn't answering for {name}",
+      "description": "For over 30 minutes, Home Assistant hasn't been able to get a new map of {name}: Xiaomi Cloud isn't answering. Either Home Assistant's internet connection or DNS isn't working, or Xiaomi Cloud itself is down.\n\nThe map shown is the last one, from {last_map}. Check that Home Assistant can reach the internet. Nothing in this integration needs changing; this warning goes away by itself once Xiaomi Cloud answers again."
+    },
+    "cloud_unavailable_no_map": {
+      "title": "Xiaomi Cloud isn't answering for {name}",
+      "description": "For over 30 minutes, Home Assistant hasn't been able to get the map of {name}: Xiaomi Cloud isn't answering. Either Home Assistant's internet connection or DNS isn't working, or Xiaomi Cloud itself is down.\n\nThere is no map to show until it answers. Check that Home Assistant can reach the internet. Nothing in this integration needs changing; this warning goes away by itself once Xiaomi Cloud answers again."
+    },
     "map_encrypted": {
       "title": "The map of {name} can't be decrypted yet",
       "description": "Xiaomi Cloud sends the map of {name} ({model}) encrypted, and this integration doesn't know yet how to decrypt maps of this model, so Home Assistant can't show it. Nothing in Home Assistant or the Xiaomi Home app changes this, and your configuration is fine.\n\nSupport for the model needs an update of the integration. To help, open [the integration's issue tracker]({issues_url}) and look for {model}, or open an issue with the model name. This issue goes away by itself with the first map that can be read."

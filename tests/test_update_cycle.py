@@ -10,6 +10,7 @@ vacuum causes (upstream #764, #719).
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
 import logging
@@ -1520,11 +1521,12 @@ async def test_force_map_update_ends_the_backoff(
     assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
 
 
-async def test_raised_failure_waits_in_home_assistant_scheduler(
+async def test_cloud_outage_backs_off_in_home_assistant_scheduler(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
-    """A failure that makes the update fail (the cloud API times out) tells Home Assistant when to try
-    again (`UpdateFailed.retry_after`), so its own scheduler, not the connector, holds the next update.
+    """A cloud API that keeps timing out is asked FAILURE_BACKOFF_AFTER times, then after FAILURE_BACKOFF,
+    on Home Assistant's own timer. With a map shown, no update fails meanwhile: the map stays. (A failure
+    that does fail the update tells the scheduler when to retry, `test_update_failure_tells_home_assistant_when_to_retry`.)
     A vendor read only through the cloud: no LAN call runs in a thread the clock would not wait for."""
     vendor = next(v for v in VENDORS if v.model == "viomi.vacuum.v8")
     vacuum = setup_vacuum(vendor)
@@ -1537,7 +1539,6 @@ async def test_raised_failure_waits_in_home_assistant_scheduler(
         return sum(len(vacuum.home.cloud.calls(f"{API}{endpoint}")) for endpoint in MAP_URL_ENDPOINTS)
 
     attempts: list[int] = []
-    retry_after = []
     with lan_vacuum(vacuum.home.lan):
         for second in range(1, 11 * 60 + 1):  # Home Assistant's own timer, one second at a time
             before = url_calls()
@@ -1546,7 +1547,7 @@ async def test_raised_failure_waits_in_home_assistant_scheduler(
             await hass.async_block_till_done()
             if url_calls() > before:
                 attempts.append(second)
-                retry_after.append(coordinator.last_exception.retry_after)
+            assert coordinator.last_update_success, coordinator.last_exception
 
     gaps = [later - earlier for earlier, later in zip(attempts, attempts[1:], strict=False)]
     interval = int(DEFAULT_UPDATE_INTERVAL.total_seconds())
@@ -1554,7 +1555,93 @@ async def test_raised_failure_waits_in_home_assistant_scheduler(
     assert len(gaps) == len(expected), attempts
     for gap, want in zip(gaps, expected, strict=True):
         assert want <= gap <= want + 1, attempts  # the scheduler's sub-second jitter
-    assert not coordinator.last_update_success
-    assert retry_after[:2] == [None, None]
-    assert retry_after[2] == pytest.approx(FAILURE_BACKOFF[0].total_seconds(), abs=1)
-    assert retry_after[3] == pytest.approx(FAILURE_BACKOFF[-1].total_seconds(), abs=1)
+    assert hass.states.get(IMAGE).attributes.get("entity_picture")
+
+
+# --- a Xiaomi Cloud outage keeps the last map ------------------------------------------------------
+# One 502 or timeout on the cloud API made every entity unavailable although a map was cached; an
+# unavailable image has no `entity_picture`, so the map card drew nothing. A map file the cloud refused
+# kept the map all along: the suite never drove an outage after a map was shown.
+
+CLOUD_OUTAGES = {"502": bad_gateway, "timeout": connection_timeout}
+
+
+def _cloud_api_fails(home: VacuumHome, answer: Callable) -> None:
+    for endpoint in MAP_URL_ENDPOINTS:
+        home.cloud.on("POST", f"{API}{endpoint}", answer)
+
+
+def _cloud_api_answers(home: VacuumHome) -> None:
+    url = {"result": {"url": f"{MAP_URL}?{MAP_URL_QUERY}"}}
+    for endpoint in ("/v2/home/get_interim_file_url", "/v2/home/get_interim_file_url_pro"):
+        home.cloud.encrypted_api(endpoint, url)
+    home.cloud.encrypted_rpc(
+        "/home/getmapfileurl", lambda data: url if data.get("obj_name") != "retry" else {"result": {}}
+    )
+
+
+def _entry_states(hass: HomeAssistant, entry_id: str) -> dict[str, str]:
+    return {
+        entity.entity_id: hass.states.get(entity.entity_id).state
+        for entity in er.async_entries_for_config_entry(er.async_get(hass), entry_id)
+        if hass.states.get(entity.entity_id) is not None
+    }
+
+
+@pytest.mark.parametrize("outage", CLOUD_OUTAGES)
+@pytest.mark.parametrize("vendor", VENDORS, ids=str)
+async def test_cloud_outage_keeps_the_last_map(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor, outage: str
+) -> None:
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    vacuum.home.start_cleaning()  # every cycle downloads
+    await vacuum.cycles(freezer, 1)
+    shown = hass.states.get(IMAGE)
+    last_map = vacuum.entry.runtime_data.coordinator.data.last_successful_update_timestamp
+
+    _cloud_api_fails(vacuum.home, CLOUD_OUTAGES[outage])
+    vacuum.home.map_version += 1
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD + 1, failing=False)
+
+    image = hass.states.get(IMAGE)
+    assert image.state == shown.state, "the last map stays on screen"
+    assert image.attributes.get("entity_picture"), "the card draws the image from entity_picture"
+    # What the card's refresh button reads as a failed refresh: the attempt moved, the success did not.
+    assert image.attributes["last_successful_update_timestamp"] == last_map
+    assert image.attributes["last_update_timestamp"] > last_map
+    unavailable = [e for e, s in _entry_states(hass, vacuum.entry.entry_id).items() if s == "unavailable"]
+    assert not unavailable
+    # Xiaomi being down is not the map download failing: the region and token fix would be wrong advice.
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, f"map_download_failing_{vacuum.entry.entry_id}") is None
+    with lan_vacuum(vacuum.home.lan), pytest.raises(HomeAssistantError) as err:
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+    assert err.value.translation_key == "cloud_unavailable"
+
+    _cloud_api_answers(vacuum.home)
+    await vacuum.cycles(freezer, 1)
+    assert hass.states.get(IMAGE).state != shown.state
+
+
+@pytest.mark.parametrize("vendor", REPORTS_STATE, ids=str)
+async def test_cloud_outage_of_a_docked_vacuum_is_retried_within_a_minute(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """A docked vacuum's failed download was forgotten: the map status stayed "ok" and the next try
+    waited for the hourly check."""
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    _cloud_api_fails(vacuum.home, bad_gateway)
+    vacuum.home.map_version += 1  # edited while the cloud was down
+    with lan_vacuum(vacuum.home.lan), contextlib.suppress(HomeAssistantError):
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+
+    _cloud_api_answers(vacuum.home)
+    shown = hass.states.get(IMAGE).state
+    before = vacuum.home.downloads
+    await vacuum.cycles(freezer, CYCLES_PER_MINUTE + 1)
+
+    assert vacuum.home.downloads - before == 1
+    assert hass.states.get(IMAGE).state != shown

@@ -14,6 +14,7 @@ from typing import Self
 
 from aiohttp import ClientError, ClientSession
 from homeassistant.util import dt as dt_util
+from miio import DeviceException
 
 from .cloud_session import CloudSession, SessionSaver
 from .health import HealthRecorder, StageStatus
@@ -97,14 +98,20 @@ _DOWNLOAD_FAILURES: tuple[tuple[type[Exception], Status | None, str | None, _OnF
     (EncryptedMapUnsupportedException, Status.MAP_ENCRYPTED, None, _OnFailure.KEEP_SHOWN_MAP),
     (CaptchaRequiredException, None, "captcha_required", _OnFailure.RAISE),
     (RetryLaterException, None, "login_retry_later", _OnFailure.RAISE),
-    (FailedConnectionException, None, "cloud_unavailable", _OnFailure.RAISE),
-    (ClientError, None, "cloud_unavailable", _OnFailure.RAISE),
-    (TimeoutError, None, "cloud_unavailable", _OnFailure.RAISE),
+    (FailedConnectionException, Status.CLOUD_UNAVAILABLE, "cloud_unavailable", _OnFailure.KEEP_SHOWN_MAP),
+    (ClientError, Status.CLOUD_UNAVAILABLE, "cloud_unavailable", _OnFailure.KEEP_SHOWN_MAP),
+    (TimeoutError, Status.CLOUD_UNAVAILABLE, "cloud_unavailable", _OnFailure.KEEP_SHOWN_MAP),
 )
 
 
 def _download_failure(err: Exception) -> tuple[Status | None, str, _OnFailure]:
     """The status, health outcome and handling of a failed download (`_DOWNLOAD_FAILURES`)."""
+    if isinstance(err, FailedConnectionException) and isinstance(err.base_exception, DeviceException):
+        # The vacuum refused its token on the LAN, not a cloud outage: the vacuum_token repair counts it.
+        return None, "cloud_unavailable", _OnFailure.RAISE
+    if isinstance(err, RetryLaterException) and err.cause == "cloud_unavailable":
+        # The password login waits because Xiaomi Cloud did not answer it: an outage like any other.
+        return Status.CLOUD_UNAVAILABLE, "login_retry_later", _OnFailure.KEEP_SHOWN_MAP
     for kind, status, outcome, on_failure in _DOWNLOAD_FAILURES:
         if isinstance(err, kind):
             return status, outcome or (status.name.lower() if status else type(err).__name__), on_failure
@@ -300,7 +307,10 @@ class XiaomiCloudMapExtractorConnector:
         return self._policy.decide(
             moving,
             lan_reachable=self._map_cache.lan_reachable,
-            last_failed=self._map_cache.status is XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD,
+            last_failed=self._map_cache.status in (
+                XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD,
+                XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE,
+            ),
         )
 
     async def _read_map_signal(self: Self, vacuum: BaseXiaomiCloudVacuum) -> None:
@@ -338,8 +348,11 @@ class XiaomiCloudMapExtractorConnector:
             self._download_worked(changed)
         else:
             # A vacuum that did not answer on the LAN (a Roborock names its map only there) is asked again
-            # at every update, which the LAN repair counts.
-            self._policy.download_failed(counted=self._map_cache.lan_reachable is not False)
+            # at every update, which the LAN repair counts. A cloud outage asked the cloud: it backs off.
+            self._policy.download_failed(
+                counted=self._map_cache.status is XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE
+                or self._map_cache.lan_reachable is not False
+            )
             self._download_failed(None)
 
     def _download_failed(self: Self, err: Exception | None) -> None:

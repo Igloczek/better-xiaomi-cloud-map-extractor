@@ -48,9 +48,6 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
 
 **Actionable failures (P2)**
 
-- **Keep the last map on transient cloud errors** (*council*: entity availability). One 502 on
-  the map URL call turns the image `unavailable` although a map is cached; fail only without a map
-  or after several failures.
 - **Unsupported models get their own repair** (*council*: a placeholder image appears). Skip the
   cloud, draw the placeholder, and raise a non-fixable `unsupported_model` issue linking the tracker
   instead of `map_download_failing`.
