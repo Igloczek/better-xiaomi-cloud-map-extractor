@@ -230,7 +230,10 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         except Exception as ex:
             if isinstance(ex, DeviceException) and "token" not in repr(ex):
                 self.lan_reachable = False  # the first download asks the LAN before any status read
-            _LOGGER.debug("Reading the WiFi serial number locally failed (%r), asking the cloud", ex)
+            # python-miio names the vacuum's address in its errors: log only the kind of failure
+            _LOGGER.debug(
+                "Reading the WiFi serial number locally failed (%s), asking the cloud", type(ex).__name__
+            )
         try:
             wifi_info_sn = await self._get_wifi_info_sn_from_cloud()
         except XiaomiCloudMapExtractorException:

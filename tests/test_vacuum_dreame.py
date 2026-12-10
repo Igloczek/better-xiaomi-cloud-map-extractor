@@ -18,6 +18,7 @@ from unittest.mock import MagicMock
 from unittest.mock import AsyncMock
 
 import pytest
+from miio.exceptions import DeviceException
 from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
@@ -206,3 +207,17 @@ async def test_map_name_request_after_an_answer_without_a_time_stays_json() -> N
 
     sent = vacuum._connector.get_other_info.call_args.kwargs["parameters"]["in"][0]["value"]
     json.loads(sent)
+
+
+async def test_map_view_model_off_the_lan_logs_no_address(caplog: pytest.LogCaptureFixture) -> None:
+    """python-miio names the vacuum's address in its errors; users paste debug logs into public issues."""
+    caplog.set_level(logging.DEBUG)
+    vacuum = dreame("dreame.vacuum.p2008")
+    vacuum._dreame_vacuum = MagicMock()
+    vacuum._dreame_vacuum.call_action.side_effect = DeviceException("Unable to discover the device 192.0.2.10")
+    vacuum._connector.get_other_info = AsyncMock(return_value=None)
+
+    await vacuum.get_map_name()
+
+    assert "Error while calling map_view (DeviceException)" in caplog.text
+    assert "192.0.2.10" not in caplog.text
