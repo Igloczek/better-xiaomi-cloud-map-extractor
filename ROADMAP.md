@@ -59,7 +59,8 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
 
 **API refinements (*council*)**
 
-- **Restore the `auto_update` switch** after a restart or reload instead of resetting it to on.
+- **Update map switch usable during an outage.** It is a coordinator entity, so it is unavailable
+  while updates fail and can't be turned off then; keeping it available changes its visible state.
 
 **Tests and CI (P5)**
 

@@ -22,18 +22,21 @@ import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_STATE_CHANGED
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.json import json_dumps
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_capture_events,
     async_fire_time_changed,
+    mock_restore_cache,
+    mock_restore_cache_with_extra_data,
 )
 from pytest_homeassistant_custom_component.components.diagnostics import get_diagnostics_for_config_entry
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
@@ -1202,6 +1205,142 @@ async def test_auto_update_switch_shows_its_state(
         await hass.async_block_till_done()
 
     assert hass.states.get(switch).state == "off"
+
+
+SWITCH = "switch.living_room_vacuum_update_map"
+
+
+def _enable_switch(hass: HomeAssistant) -> None:
+    """The switch is disabled by default; a user who uses it has enabled it before the restart."""
+    er.async_get(hass).async_get_or_create(
+        "switch", DOMAIN, f"{DEVICE_ID}_switch_auto_update", suggested_object_id="living_room_vacuum_update_map"
+    )
+
+
+async def _moves_without_download(vacuum: "AsyncVacuum", freezer: FrozenDateTimeFactory) -> bool:
+    downloads = vacuum.home.downloads
+    vacuum.home.start_cleaning()
+    vacuum.home.map_version += 1
+    await vacuum.cycles(freezer, 3)
+    return vacuum.home.downloads == downloads
+
+
+async def test_auto_update_switch_off_survives_reload(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """A reload (options change, repair, reauth) turned map updates back on without telling the user."""
+    _enable_switch(hass)
+    vacuum = setup_vacuum(VENDORS[0])
+    await vacuum.setup()
+    with lan_vacuum(vacuum.home.lan):
+        await hass.services.async_call("switch", "turn_off", {"entity_id": SWITCH}, blocking=True)
+        await hass.config_entries.async_reload(vacuum.entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert hass.states.get(SWITCH).state == "off"
+    assert vacuum.entry.runtime_data.coordinator.is_auto_updating() is False
+    assert await _moves_without_download(vacuum, freezer)
+
+
+async def test_auto_update_switch_off_survives_reload_during_an_outage(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """The switch is unavailable while updates fail; a reload or restart then must not lose the "off"."""
+    _enable_switch(hass)
+    vacuum = setup_vacuum(VENDORS[0])
+    await vacuum.setup()
+    with lan_vacuum(vacuum.home.lan):
+        await hass.services.async_call("switch", "turn_off", {"entity_id": SWITCH}, blocking=True)
+        vacuum.entry.runtime_data.coordinator.async_set_update_error(UpdateFailed("cloud outage"))
+        assert hass.states.get(SWITCH).state == "unavailable"
+        await hass.config_entries.async_reload(vacuum.entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert hass.states.get(SWITCH).state == "off"
+    assert await _moves_without_download(vacuum, freezer)
+
+
+@pytest.mark.parametrize(
+    ("state", "extra", "off"),
+    [
+        ("off", {"auto_update": False}, True),
+        ("unavailable", {"auto_update": False}, True),  # stopped during an outage
+        ("on", {"auto_update": True}, False),
+        ("off", None, True),  # no extra data: the last state, when it is on or off
+        ("on", None, False),
+        ("unavailable", None, False),
+        ("unknown", None, False),
+        ("unavailable", {"auto_update": "off"}, False),  # anything but a bool is unreadable
+        ("off", {"auto_update": "off"}, True),  # then the last state decides
+        ("unavailable", {}, False),
+    ],
+)
+async def test_auto_update_switch_restores_after_restart(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, state: str, extra: dict | None, off: bool
+) -> None:
+    """Only a switch the user left off stays off; anything unreadable updates the map as before."""
+    _enable_switch(hass)
+    if extra is None:
+        mock_restore_cache(hass, [State(SWITCH, state)])
+    else:
+        mock_restore_cache_with_extra_data(hass, [(State(SWITCH, state), extra)])
+    vacuum = setup_vacuum(VENDORS[0])
+    await vacuum.setup()
+
+    assert hass.states.get(SWITCH).state == ("off" if off else "on")
+    # The map is still downloaded once at start, so the card shows it while updates are off.
+    assert vacuum.home.downloads == 1
+    assert vacuum.entry.runtime_data.coordinator.is_auto_updating() is not off
+    assert await _moves_without_download(vacuum, freezer) is off
+    if off:
+        assert vacuum.entry.runtime_data.coordinator.connector.health.as_dict()["updates"]["last_outcome"] == "skipped_auto_update_off"
+
+
+async def test_force_map_update_downloads_while_restored_off(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    _enable_switch(hass)
+    mock_restore_cache(hass, [State(SWITCH, "off")])
+    vacuum = setup_vacuum(VENDORS[0])
+    await vacuum.setup()
+    downloads = vacuum.home.downloads
+    vacuum.home.map_version += 1
+
+    with lan_vacuum(vacuum.home.lan):
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+        await hass.async_block_till_done()
+
+    assert vacuum.home.downloads == downloads + 1
+    assert hass.states.get(SWITCH).state == "off"
+
+
+async def test_disabled_auto_update_switch_keeps_updating(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """A switch left disabled (the default) has no say: a stale restored state must not stop updates."""
+    mock_restore_cache(hass, [State(SWITCH, "off")])
+    vacuum = setup_vacuum(VENDORS[0])
+    await vacuum.setup()
+
+    assert hass.states.get(SWITCH) is None
+    assert not await _moves_without_download(vacuum, freezer)
+
+
+async def test_disabling_the_switch_while_off_resumes_updates(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """A disabled control means the default: no hidden "off" that nothing in the UI shows."""
+    _enable_switch(hass)
+    vacuum = setup_vacuum(VENDORS[0])
+    await vacuum.setup()
+    with lan_vacuum(vacuum.home.lan):
+        await hass.services.async_call("switch", "turn_off", {"entity_id": SWITCH}, blocking=True)
+        er.async_get(hass).async_update_entity(SWITCH, disabled_by=er.RegistryEntryDisabler.USER)
+        await hass.config_entries.async_reload(vacuum.entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert hass.states.get(SWITCH) is None
+    assert not await _moves_without_download(vacuum, freezer)
 
 
 # --- a stored map format this version doesn't know ------------------------------------------------
