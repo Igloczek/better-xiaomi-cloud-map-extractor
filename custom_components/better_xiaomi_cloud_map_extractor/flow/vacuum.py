@@ -63,6 +63,8 @@ class VacuumSteps(FlowBase):
         return await self._after_auth()
 
     async def _after_auth(self: Self) -> ConfigFlowResult:
+        if self.source == SOURCE_REAUTH:
+            return await self._after_reauth()  # reauth.py: only logs in, never asks for the vacuum's settings
         try:
             devices_raw = await self._connector.get_devices()
         except Exception as e:  # every error becomes a message on the retry form
@@ -85,17 +87,13 @@ class VacuumSteps(FlowBase):
     def _one_listing_each(self: Self, vacuums: list[XiaomiCloudDeviceInfo]) -> list[XiaomiCloudDeviceInfo]:
         """One entry per vacuum Xiaomi lists in several regions, unless the cloud can't tell (#75).
 
-        `pick_listing` decides: the listing marked online, else the region of the entry being
-        reauthenticated. When it can't, every region stays in the list for the user to pick.
+        `pick_listing` decides by the listing marked online. When it can't, every region stays in the
+        list for the user to pick.
         """
-        configured_server = None
-        if self.source == SOURCE_REAUTH:
-            entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
-            configured_server = entry.data.get(CONF_SERVER) if entry else None
         result: list[XiaomiCloudDeviceInfo] = []
         for device_id in dict.fromkeys(vacuum.device_id for vacuum in vacuums):
             listings = [vacuum for vacuum in vacuums if vacuum.device_id == device_id]
-            picked = pick_listing(listings, configured_server)
+            picked = pick_listing(listings)
             result.extend([picked] if picked else listings)
         return result
 
@@ -117,6 +115,8 @@ class VacuumSteps(FlowBase):
         if user_input is not None:
             self._cloud_vacuum = next(filter(
                 lambda v: f"{v.server}_{v.device_id}" == user_input["select_vacuum"], self._cloud_vacuums))
+            if self.source == SOURCE_REAUTH:
+                return await self._reauth_vacuum_found(self._cloud_vacuum)
             return await self.async_step_confirm_data()
 
         options: list[SelectOptionDict] = [
@@ -125,8 +125,10 @@ class VacuumSteps(FlowBase):
             for cloud_vacuum in self._cloud_vacuums
         ]
 
+        preselected = self._preselected_vacuum
+        default = f"{preselected.server}_{preselected.device_id}" if preselected else vol.UNDEFINED
         select_schema = vol.Schema(
-            {vol.Required("select_vacuum"): SelectSelector(
+            {vol.Required("select_vacuum", default=default): SelectSelector(
                 SelectSelectorConfig(
                     options=options,
                     custom_value=False,
@@ -158,23 +160,16 @@ class VacuumSteps(FlowBase):
             else:
                 unique_id = format_mac(self._cloud_vacuum.mac)
 
-                if self.source == SOURCE_REAUTH:
-                    existing_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
-                    # Entries imported from YAML have no unique_id, but usually know the MAC.
-                    configured_mac = existing_entry.unique_id or existing_entry.data.get(CONF_MAC)
-                    if configured_mac and format_mac(configured_mac) != unique_id:
-                        return self.async_abort(reason="reauth_wrong_vacuum")
-                else:
-                    await self.async_set_unique_id(unique_id, raise_on_progress=False)
-                    self._abort_if_unique_id_configured()
-                    # Entries imported from YAML have no unique_id; adopt the one with the same host.
-                    existing_entry = next(
-                        filter(
-                            lambda entry: entry.unique_id is None and entry.data.get(CONF_HOST) == host,
-                            self._async_current_entries(include_ignore=False),
-                        ),
-                        None,
-                    )
+                await self.async_set_unique_id(unique_id, raise_on_progress=False)
+                self._abort_if_unique_id_configured()
+                # Entries imported from YAML have no unique_id; adopt the one with the same host.
+                existing_entry = next(
+                    filter(
+                        lambda entry: entry.unique_id is None and entry.data.get(CONF_HOST) == host,
+                        self._async_current_entries(include_ignore=False),
+                    ),
+                    None,
+                )
                 self._connector.server = self._cloud_vacuum.server
                 try:
                     await save_connector_config(self.hass, self._cloud_vacuum.mac, self._connector.to_config())

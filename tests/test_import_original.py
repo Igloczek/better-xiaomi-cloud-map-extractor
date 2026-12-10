@@ -155,14 +155,12 @@ async def test_import_without_mac_asks_to_log_in_once(
         reauth["flow_id"], {"next_step_id": "auth_saved_credentials"}
     )
     cloud_connector.login_with_credentials.assert_awaited_once_with(USERNAME, PASSWORD)
-    result = await hass.config_entries.flow.async_configure(
-        reauth["flow_id"], {"host": HOST, "token": TOKEN, "used_map_api": "VIOMI"}
-    )
     await hass.async_block_till_done()
 
+    # Reauth only logs in: the vacuum is found by its token, nothing else is asked.
     assert result["reason"] == "reauth_successful"
     assert entry.unique_id == MAC
-    assert entry.data == {**ENTRY_DATA, "used_map_api": "VIOMI"}
+    assert entry.data == {**ENTRY_DATA, "used_map_api": YAML_WITHOUT_MAC.data["used_map_api"]}
     assert entry.state is ConfigEntryState.LOADED
     assert await _menu_options(hass) == ["auth_credentials", "auth_qr"]
     assert hass.config_entries.async_get_entry(original.entry_id).data == YAML_WITHOUT_MAC.data

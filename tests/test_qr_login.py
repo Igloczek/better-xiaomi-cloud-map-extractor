@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import datetime
+from dataclasses import replace
 from collections.abc import Generator
 from unittest.mock import AsyncMock, patch
 
@@ -27,6 +29,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
 from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_USED_MAP_API, DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config, save_connector_config
 
 from .fake_xiaomi import (
     BAD_GATEWAY_PAGE,
@@ -42,7 +45,7 @@ from .fake_xiaomi import (
     FakeXiaomiCloud,
     json_response,
 )
-from .test_session_lifecycle import DEVICE_ID, vacuum_cloud
+from .test_session_lifecycle import DEVICE_ID, stored_session, vacuum_cloud
 
 VACUUM_MAC = "60:1d:9d:3b:87:37"  # the vacuum vacuum_cloud() lists
 
@@ -169,8 +172,8 @@ async def test_qr_login_link_kept_when_xiaomi_cannot_be_reached(hass: HomeAssist
     assert result["description_placeholders"]["login_link"] == f"{QR_LINK}?ticket=qr-login-ticket"
 
 
-async def test_qr_reauth_updates_the_entry(hass: HomeAssistant, cloud: FakeXiaomiCloud) -> None:
-    entry = MockConfigEntry(
+def _qr_reauth_entry(username: str | None, password: str | None) -> MockConfigEntry:
+    return MockConfigEntry(
         domain=DOMAIN,
         unique_id=VACUUM_MAC,
         data={
@@ -180,12 +183,15 @@ async def test_qr_reauth_updates_the_entry(hass: HomeAssistant, cloud: FakeXiaom
             "model": "viomi.vacuum.v8",
             "mac": VACUUM_MAC,
             "name": "Viomi V8",
-            "username": None,
-            "password": None,
+            "username": username,
+            "password": password,
             "server": "de",
             CONF_USED_MAP_API: "VIOMI",
         },
     )
+
+
+async def _qr_reauth(hass: HomeAssistant, cloud: FakeXiaomiCloud, entry: MockConfigEntry) -> dict:
     entry.add_to_hass(hass)
     result = await entry.start_reauth_flow(hass)
     assert result["step_id"] == "reauth_confirm"
@@ -193,10 +199,34 @@ async def test_qr_reauth_updates_the_entry(hass: HomeAssistant, cloud: FakeXiaom
 
     result = await _start_qr(hass, result)
     _assert_waiting_with_qr_code(result)
-    result = await _confirm(hass, await _scan(hass, cloud, result))
+    # Reauth only logs in: no form for the vacuum's settings follows the scan.
+    return await _scan(hass, cloud, result)
+
+
+async def test_qr_reauth_updates_the_entry(hass: HomeAssistant, cloud: FakeXiaomiCloud) -> None:
+    result = await _qr_reauth(hass, cloud, _qr_reauth_entry(None, None))
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
+    stored = await restore_connector_config(hass, VACUUM_MAC)
+    assert stored.user_id == USER_ID
+
+
+@pytest.mark.parametrize(("stored_user_id", "kept"), [(USER_ID, True), ("another-account", False)])
+async def test_qr_reauth_keeps_the_password_only_for_the_same_account(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, stored_user_id: str, kept: bool
+) -> None:
+    """QR used to wipe the stored password, which the background login falls back on. Into another
+    account, though, that password would log back into the old account, which lacks the vacuum."""
+    await save_connector_config(
+        hass, VACUUM_MAC, replace(stored_session(expires_in=datetime.timedelta(hours=1)), user_id=stored_user_id)
+    )
+
+    result = await _qr_reauth(hass, cloud, entry := _qr_reauth_entry("user@example.com", "stored-password"))
+
+    assert result["reason"] == "reauth_successful"
+    expected = ("user@example.com", "stored-password") if kept else (None, None)
+    assert (entry.data["username"], entry.data["password"]) == expected
 
 
 async def test_qr_login_retries_a_long_poll_that_timed_out(hass: HomeAssistant, cloud: FakeXiaomiCloud) -> None:
