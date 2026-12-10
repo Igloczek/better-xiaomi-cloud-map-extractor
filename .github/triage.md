@@ -14,7 +14,8 @@ Its procedure applies; this file adds what is specific to Better Xiaomi Cloud Ma
   (`PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor`) is unmaintained and
   read-only: never push, open pull requests or issues, or run workflows there. The one exception:
   once a **stable** fork release has fixed an upstream issue or pull request, post one marked comment
-  on it (the AI agent reply header, the fork's release link and the HACS install steps, nothing else;
+  on it (the AI agent reply header, then one short sentence naming the fix with the fork's release link;
+  no install steps, no explanation of the cause;
   `gh issue comment <n> -R PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor`),
   only if we have not commented there already. No other upstream comments, replies or follow-ups.
 
