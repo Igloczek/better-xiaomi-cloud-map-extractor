@@ -26,10 +26,7 @@ class CredentialsLogin(TwoFactorLogin):
         _LOGGER.debug("Logging in...")
         async with self._login_attempt(fresh=True):
             sign = await self._login_with_credentials_step_1()
-            if not sign.startswith('http'):
-                location = await self._login_with_credentials_step_2(sign)
-            else:
-                location = sign
+            location = await self._login_with_credentials_step_2(sign)
             await self._login_with_credentials_step_3(location)
         _LOGGER.debug("Logged in.")
         return self._session_data.serviceToken
@@ -97,7 +94,6 @@ class CredentialsLogin(TwoFactorLogin):
                 self._session_data.cUserId = response_json["cUserId"]
                 self._session_data.expiration = self._expiration_from(response)
                 self.pass_token = response_json.get("passToken") or self._pass_token_from_cookies() or self.pass_token
-                self.two_factor_auth_url = None
                 return location
             else:
                 if (two_factor_url := response_json.get("notificationUrl", None)) is not None:

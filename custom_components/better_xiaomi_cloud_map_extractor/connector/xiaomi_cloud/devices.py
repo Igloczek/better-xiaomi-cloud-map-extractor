@@ -56,20 +56,14 @@ def pick_listing(
 
 class DeviceDiscovery(EncryptedApi):
 
-    async def _get_homes(self: Self, server: str, strict: bool = False) -> list[XiaomiCloudHome]:
+    async def _get_homes(self: Self, server: str) -> list[XiaomiCloudHome]:
         url = self.get_api_url(server) + "/v2/homeroom/gethome"
         params = {
             "data": '{"fg": true, "fetch_share": true, "fetch_share_dev": true, "limit": 300, "app_ver": 7}'
         }
 
         homes = []
-        try:
-            homes_response = await self.execute_api_call_encrypted(url, params)
-        except Exception as e:
-            if strict:
-                raise
-            _LOGGER.debug("Error when retrieving homes from server %s: %s", server, e)
-            homes_response = None
+        homes_response = await self.execute_api_call_encrypted(url, params)
         if homes_response is None:
             return homes
         if homes_list := path_extractor(homes_response, "result.homelist"):
@@ -79,7 +73,7 @@ class DeviceDiscovery(EncryptedApi):
         return homes
 
     async def _get_devices_from_home(
-        self: Self, server: str, home_id: int, owner_id: int, strict: bool = False
+        self: Self, server: str, home_id: int, owner_id: int
     ) -> list[XiaomiCloudDeviceInfo]:
         url = self.get_api_url(server) + "/v2/home/home_device_list"
         params = {
@@ -93,13 +87,7 @@ class DeviceDiscovery(EncryptedApi):
                 }
             )
         }
-        try:
-            if (response := await self.execute_api_call_encrypted(url, params)) is None:
-                return []
-        except (FailedConnectionException, TimeoutError) as e:
-            if strict:
-                raise
-            _LOGGER.warning("Failed to get devices from home: %s", e)
+        if (response := await self.execute_api_call_encrypted(url, params)) is None:
             return []
 
         result = response.get("result") if isinstance(response, dict) else None
@@ -134,9 +122,9 @@ class DeviceDiscovery(EncryptedApi):
         regions would read as "no vacuums in this account".
         """
         if server is not None:
-            return await self._get_devices_from_server(server, strict=True)
+            return await self._get_devices_from_server(server)
         results = await asyncio.gather(
-            *(self._get_devices_from_server(country, strict=True) for country in AVAILABLE_SERVERS),
+            *(self._get_devices_from_server(country) for country in AVAILABLE_SERVERS),
             return_exceptions=True,
         )
         devices = [device for result in results if isinstance(result, list) for device in result]
@@ -153,9 +141,9 @@ class DeviceDiscovery(EncryptedApi):
             raise connection_error
         raise FailedConnectionException(failures[0])
 
-    async def _get_devices_from_server(self: Self, server: str, strict: bool = False) -> list[XiaomiCloudDeviceInfo]:
-        homes = await self._get_homes(server, strict)
-        device_coro_list = [self._get_devices_from_home(server, home.home_id, home.owner, strict) for home in homes]
+    async def _get_devices_from_server(self: Self, server: str) -> list[XiaomiCloudDeviceInfo]:
+        homes = await self._get_homes(server)
+        device_coro_list = [self._get_devices_from_home(server, home.home_id, home.owner) for home in homes]
         device_lists = await asyncio.gather(*device_coro_list)
         return [device for device_list in device_lists for device in device_list]
 

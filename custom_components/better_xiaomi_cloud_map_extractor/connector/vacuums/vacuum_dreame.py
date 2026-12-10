@@ -124,12 +124,6 @@ class DreameCloudVacuum(BaseXiaomiCloudVacuumV2):
         return VacuumApi.DREAME
 
     @property
-    def map_archive_extension(self: Self) -> str:
-        if has_known_iv(self.model):
-            return "enc.b64"
-        return "b64"
-
-    @property
     def map_data_parser(self: Self) -> DreameMapDataParser:
         return self._dreame_map_data_parser
 

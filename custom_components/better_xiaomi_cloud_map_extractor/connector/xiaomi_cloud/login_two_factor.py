@@ -81,7 +81,6 @@ class TwoFactorLogin(XiaomiCloudSession):
         does not send the code (it wants a captcha first, or refuses), the exception says so: the user
         then verifies through the link instead of waiting for a code that never comes.
         """
-        headers = {"Content-Type": "application/x-www-form-urlencoded"}
         context = parse_qs(urlparse(notification_url).query).get("context", [""])[0]
         await self._passport_get(notification_url, "authStart")
         _, text = await self._passport_get(
@@ -107,7 +106,6 @@ class TwoFactorLogin(XiaomiCloudSession):
         )
         raise TwoFactorAuthRequiredException(
             url=notification_url,
-            headers=headers,
             context=context,
             flag=flag,
             code_sent=sent.get("code") == 0,

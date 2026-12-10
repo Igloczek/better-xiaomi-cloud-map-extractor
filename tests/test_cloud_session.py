@@ -213,7 +213,6 @@ async def test_debug_log_does_not_contain_session_secrets(caplog) -> None:
     connector = await XiaomiCloudConnector.from_config(stored_config(), cloud.session_creator)
 
     with caplog.at_level(logging.DEBUG):
-        connector.is_authenticated()
         await connector.renew_session()
 
     assert "renewed-service-token" not in caplog.text

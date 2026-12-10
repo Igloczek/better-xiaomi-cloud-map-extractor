@@ -49,11 +49,5 @@ CONF_DRAWABLES: Final = "drawables"
 CONF_SIZES: Final = "sizes"
 
 CONF_TEXTS: Final = "texts"
-CONF_TEXT_VALUE: Final = "text"
-CONF_TEXT_X: Final = "x"
-CONF_TEXT_Y: Final = "y"
-CONF_TEXT_COLOR: Final = "color"
-CONF_TEXT_FONT: Final = "font"
-CONF_TEXT_FONT_SIZE: Final = "font_size"
 
 STORAGE_VERSION: Final = 1

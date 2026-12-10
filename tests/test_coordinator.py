@@ -62,7 +62,7 @@ async def test_setup_and_unload(hass: HomeAssistant, map_connector: MagicMock) -
     [
         FailedLoginException(),
         InvalidCredentialsException(),
-        TwoFactorAuthRequiredException("https://2fa", {}, "context"),
+        TwoFactorAuthRequiredException("https://2fa", "context"),
         CaptchaRequiredException("https://captcha", b"png"),
         # A missing vacuum or a refused vacuum token is not a login problem: they become a Repairs
         # issue after a few updates (tests/test_persistent_failure_repairs.py).

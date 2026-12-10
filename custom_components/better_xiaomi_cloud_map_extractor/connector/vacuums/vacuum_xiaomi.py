@@ -151,10 +151,6 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         return VacuumApi.XIAOMI
 
     @property
-    def map_archive_extension(self) -> str:
-        return "zlib.enc"
-
-    @property
     def map_data_parser(self) -> XiaomiMapDataParser:
         return self._xiaomi_map_data_parser
 

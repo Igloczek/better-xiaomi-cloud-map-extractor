@@ -119,10 +119,6 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         return VacuumApi.ROBOROCK
 
     @property
-    def map_archive_extension(self: Self) -> str:
-        return "gz"
-
-    @property
     def map_data_parser(self: Self) -> RoborockMapDataParser:
         return self._roborock_map_data_parser
 

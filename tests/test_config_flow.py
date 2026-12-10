@@ -140,7 +140,7 @@ async def test_wrong_captcha_shows_new_captcha(hass: HomeAssistant, cloud_connec
 
 
 async def test_two_factor_then_login(hass: HomeAssistant, cloud_connector: MagicMock) -> None:
-    two_factor = TwoFactorAuthRequiredException("https://2fa", {}, "context")
+    two_factor = TwoFactorAuthRequiredException("https://2fa", "context")
     cloud_connector.login_with_credentials.side_effect = two_factor
     cloud_connector.continue_login_with_two_factor = AsyncMock(return_value=True)
     result = await _submit_credentials(hass, await _start_credentials_login(hass))

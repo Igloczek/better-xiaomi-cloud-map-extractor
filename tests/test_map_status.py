@@ -26,7 +26,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
 
-TWO_FACTOR = TwoFactorAuthRequiredException("https://account.xiaomi.com/verify", {}, "context")
+TWO_FACTOR = TwoFactorAuthRequiredException("https://account.xiaomi.com/verify", "context")
 
 FAILURES = {
     "device not found": (DeviceNotFoundException(), Status.DEVICE_NOT_FOUND, True),

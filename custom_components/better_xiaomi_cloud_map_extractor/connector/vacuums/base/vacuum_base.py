@@ -130,11 +130,6 @@ class BaseXiaomiCloudVacuum(ABC):
     def vacuum_platform() -> VacuumApi:
         pass
 
-    @property
-    @abstractmethod
-    def map_archive_extension(self: Self) -> str:
-        pass
-
     async def should_update_map(self: Self) -> bool | None:
         """Whether the vacuum may have a new map: True while it moves, False while it is idle.
 

@@ -112,7 +112,7 @@ async def _to_captcha(hass: HomeAssistant, connector: MagicMock) -> dict:
 
 
 async def _to_two_factor(hass: HomeAssistant, connector: MagicMock) -> dict:
-    connector.login_with_credentials.side_effect = TwoFactorAuthRequiredException("https://2fa", {}, "context")
+    connector.login_with_credentials.side_effect = TwoFactorAuthRequiredException("https://2fa", "context")
     result = await _submit_credentials(hass, await _start(hass))
     assert result["step_id"] == "auth_two_factor"
     return result

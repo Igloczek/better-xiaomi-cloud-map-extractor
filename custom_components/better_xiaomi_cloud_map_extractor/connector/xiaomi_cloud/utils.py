@@ -1,6 +1,5 @@
 import base64
 import hashlib
-import hmac
 import json
 import os
 import random
@@ -22,15 +21,6 @@ def generate_agent() -> str:
 
 def generate_device_id() -> str:
     return random_text(97, 122, 6)
-
-
-def generate_signature(url, signed_nonce: str, nonce: str, params: dict[str, str]) -> str:
-    signature_params = [url.split("com")[1], signed_nonce, nonce]
-    for k, v in params.items():
-        signature_params.append(f"{k}={v}")
-    signature_string = "&".join(signature_params)
-    signature = hmac.new(base64.b64decode(signed_nonce), msg=signature_string.encode(), digestmod=hashlib.sha256)
-    return base64.b64encode(signature.digest()).decode()
 
 
 def generate_enc_signature(url, method: str, signed_nonce: str, params: dict[str, str]) -> str:
