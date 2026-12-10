@@ -629,3 +629,22 @@ def test_fit_report_drops_health_events_before_exceeding_body_limit() -> None:
     assert len(core._render_issue_body_unfitted(fitted)) <= limit
     assert fitted["diagnostics"]["health"]["context"]["status"] == "failed_map_download"
     assert fitted["diagnostics"]["health"]["stages"] == stages
+
+
+def test_health_summary_counts_every_kind_of_skipped_update() -> None:
+    """A skip kind the integration added later (an unsupported model's placeholder) still counts."""
+    lines = core._render_health_section({
+        "context": {},
+        "updates": {
+            "total": 12,
+            "downloaded": 1,
+            "skipped_idle": 2,
+            "skipped_failure_backoff": 3,
+            "skipped_unsupported_model": 6,
+            "failed": 0,
+        },
+        "stages": {},
+        "recent_events": [],
+    })
+
+    assert any("1 downloaded, 11 skipped, 0 failed" in line for line in lines), lines

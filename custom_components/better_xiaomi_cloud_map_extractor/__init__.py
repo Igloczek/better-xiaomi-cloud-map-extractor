@@ -40,7 +40,7 @@ from .button import FORCE_UPDATE_KEY
 from .connector import XiaomiCloudMapExtractorConnector
 from .connector.model import XiaomiCloudMapExtractorConnectorConfiguration
 from .connector.xiaomi_cloud.connector import XiaomiCloudConnectorConfig
-from .connector.vacuums.base.model import VacuumApi
+from .connector.vacuums.base.model import VacuumApi, unsupported_cause
 from .const import (
     ORIGINAL_DOMAIN,
     CONF_SERVER,
@@ -70,7 +70,13 @@ from .migration import (
     unknown_map_format,
 )
 from .original_yaml import async_check_original_yaml, async_find_original_yaml, original_yaml_issue_id
-from .issues import async_check_format_upgrade, async_clear_entry_state, async_warn_unknown_format, issue_ids
+from .issues import (
+    async_check_format_upgrade,
+    async_check_unsupported,
+    async_clear_entry_state,
+    async_warn_unknown_format,
+    issue_ids,
+)
 from .store import remove_connector_config, restore_connector_config, save_connector_config
 from .types import XiaomiCloudMapExtractorConfigEntry, XiaomiCloudMapExtractorRuntimeData
 
@@ -134,6 +140,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     _async_enable_force_update_button(hass, entry)
     async_warn_unknown_format(hass, entry)
     async_check_format_upgrade(hass, entry)
+    async_check_unsupported(hass, entry)
     xcme_configuration = to_configuration(entry)
 
     def session_creator() -> ClientSession:
@@ -248,6 +255,7 @@ def to_configuration(entry: XiaomiCloudMapExtractorConfigEntry) -> XiaomiCloudMa
         sizes,
         texts,
         fit_to_explored,
+        unsupported_cause(entry.data[CONF_USED_MAP_API], model),
     )
     return config
 

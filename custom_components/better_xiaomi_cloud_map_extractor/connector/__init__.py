@@ -41,7 +41,7 @@ from .utils.exceptions import (
     MapSavingDisabledException,
     EncryptedMapUnsupportedException,
 )
-from .vacuums.base.model import VacuumConfig, VacuumApi
+from .vacuums.base.model import UnsupportedCause, VacuumConfig, VacuumApi
 from .update_policy import (
     FAILED_MAP_RETRY_INTERVAL,
     FAILURE_BACKOFF,
@@ -55,7 +55,7 @@ from .update_policy import (
     UpdateDecision,
 )
 from .vacuums.base.vacuum_base import BaseXiaomiCloudVacuum, MapDownload
-from .vacuums.vacuum_unsupported import UnsupportedCloudVacuum
+from .vacuums.vacuum_unsupported import UnsupportedCloudVacuum, placeholder_map
 from .xiaomi_cloud.connector import (
     XiaomiCloudDeviceInfo,
     XiaomiCloudConnectorConfig,
@@ -163,6 +163,9 @@ class XiaomiCloudMapExtractorConnector:
             self._map_cache.map_requested = False
             if self._vacuum_connector is not None:
                 self._vacuum_connector.lan_reachable = None
+            if self._used_api is VacuumApi.UNSUPPORTED:
+                await self._show_placeholder()
+                return dataclasses.replace(self._map_cache)
             try:
                 decision = await self._decide()
             except Exception as err:
@@ -180,6 +183,35 @@ class XiaomiCloudMapExtractorConnector:
                     raise self._failure.with_traceback(None)
             # A copy: the coordinator compares it with the previous one to skip unchanged updates.
             return dataclasses.replace(self._map_cache)
+
+    async def _show_placeholder(self: Self) -> None:
+        """No release reads the configured format: draw the placeholder once and never ask the cloud.
+
+        Not a login, a device lookup or a map: nothing it could answer would show a map. Every later update
+        returns the same data, so Home Assistant writes no new state; Repairs explains the cause."""
+        cause = self._config.unsupported_cause or UnsupportedCause.UNSUPPORTED_MODEL
+        self._health.record_update("skipped_unsupported_model", str(cause))
+        if self._map_cache.map_data is not None:
+            return
+        detail = {"configured_map_api": str(VacuumApi.UNSUPPORTED).lower()}
+        for stage in ("cloud_session", "device_lookup", "map_download"):
+            self._health.record(stage, "skipped", str(cause), detail)
+        map_data = placeholder_map(
+            self._config.model,
+            cause,
+            self._config.colors,
+            self._config.sizes,
+            self._config.drawables,
+            self._config.image_config,
+            self._config.texts,
+        )
+        self._map_cache.map_image = await asyncio.to_thread(to_image, map_data)
+        self._map_cache.map_data = map_data
+        self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.UNSUPPORTED_MODEL
+        now = dt_util.utcnow()
+        self._map_cache.last_update_timestamp = now
+        self._map_cache.last_successful_update_timestamp = now
+        self._map_cache.last_real_update_timestamp = now
 
     async def _update(self: Self) -> MapDownload:
         await self._cloud.connect()

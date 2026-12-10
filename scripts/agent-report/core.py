@@ -792,11 +792,10 @@ def _render_health_section(health: dict[str, Any]) -> list[str]:
     stages = _as_dict(health.get("stages"))
     events = _as_list(health.get("recent_events"))
 
-    skipped_total = (
-        int(updates.get("skipped_idle") or 0)
-        + int(updates.get("skipped_unchanged_throttle") or 0)
-        + int(updates.get("skipped_auto_update_off") or 0)
-        + int(updates.get("skipped_failure_backoff") or 0)
+    # Every skip kind, including ones a newer integration adds (skipped_unsupported_model).
+    skipped_total = sum(
+        value for key, value in updates.items()
+        if key.startswith("skipped_") and isinstance(value, int) and not isinstance(value, bool)
     )
     summary_bits: list[str] = []
     if health.get("started_at"):

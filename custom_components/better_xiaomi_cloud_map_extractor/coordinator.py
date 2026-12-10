@@ -93,6 +93,7 @@ _STATUS_FAILURE_KEYS: dict[XiaomiCloudMapExtractorConnectorStatus, str] = {
     XiaomiCloudMapExtractorConnectorStatus.MAP_SAVING_DISABLED: "map_saving_disabled",
     XiaomiCloudMapExtractorConnectorStatus.MAP_ENCRYPTED: "map_encrypted",
     XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE: "cloud_unavailable",
+    XiaomiCloudMapExtractorConnectorStatus.UNSUPPORTED_MODEL: "unsupported_model",
 }
 
 
