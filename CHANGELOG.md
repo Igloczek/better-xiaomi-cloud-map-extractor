@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Ijai vacuums (`ijai.vacuum.*`, `xiaomi.vacuum.b106eu`, `c103`, `d106gl`): carpets, patched floor
+  and obstacles are drawn in their own map colours instead of black, and the log no longer warns
+  about "unknown pixel types" on every map update. This comes from the Ijai map parser
+  `vacuum-map-parser-ijai` 0.1.2 by maksp86, which also checks incomplete maps more strictly and
+  keeps two Ijai vacuums from sharing parser state (#90).
+
 ## 1.0.19 - 2026-12-07
 
 ### Fixed
