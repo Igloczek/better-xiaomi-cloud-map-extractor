@@ -49,6 +49,8 @@ MODEL_KEY_LENGTH = 16
 
 
 class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
+    has_map_signal = True
+
     def __init__(self, vacuum_config: VacuumConfig) -> None:
         super().__init__(vacuum_config)
         self._token = vacuum_config.token

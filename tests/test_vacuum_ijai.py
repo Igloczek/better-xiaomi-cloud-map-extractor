@@ -191,7 +191,7 @@ def _properties(p13: Any = None, p15: Any = None, p745: Any = None) -> dict[str,
 async def test_alpha_24_vacuum_makes_the_same_requests_and_key(ijai, model: str) -> None:
     vacuum, cloud = ijai(model, encrypt_map(model, hex_key=True))
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
     assert [url for url in cloud.calls if url != ACTION_URL] == [PRO_URL]
@@ -232,7 +232,7 @@ async def test_alpha_24_serial_is_still_chosen(
     model = "ijai.vacuum.v3"
     vacuum, cloud = ijai(model, encrypt_map(model, wifi_sn=serial, hex_key=True), local=properties)
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
     assert vacuum._wifi_info_sn == serial
@@ -286,7 +286,7 @@ async def test_side_by_side_with_parser_0_1_0_decrypts_maps(
 
     vacuum, _ = ijai(model)
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
 
@@ -333,7 +333,7 @@ async def test_v1_falls_back_to_the_standard_endpoint(ijai) -> None:
         urls={STANDARD_URL: CLOUD["interim_file_url"], PRO_URL: CLOUD["interim_file_url_pro_no_storage"]},
     )
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
     assert cloud.calls == [PRO_URL, STANDARD_URL]
@@ -346,7 +346,7 @@ async def test_k3_model_falls_back_to_the_standard_endpoint(ijai) -> None:
         urls={STANDARD_URL: CLOUD["interim_file_url"], PRO_URL: CLOUD["interim_file_url_pro_no_storage"]},
     )
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
     assert cloud.calls == [PRO_URL, STANDARD_URL]
@@ -379,7 +379,7 @@ async def test_failed_realtime_upload_request_still_downloads_the_map(ijai) -> N
         CLOUD["interim_file_url"]
     ] * 2
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
 
@@ -409,7 +409,7 @@ async def test_v1_serial_with_19_characters(ijai) -> None:
     serial = "ABCDE12345FGHIJ6789"
     vacuum, _ = ijai("ijai.vacuum.v1", encrypt_map("ijai.vacuum.v1", wifi_sn=serial), local="v1")
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
     assert vacuum._wifi_info_sn == serial
@@ -419,7 +419,7 @@ async def test_null_serial_property_is_skipped(ijai) -> None:
     """ijai.vacuum.v3 answers property 1/3 with `value: null` (upstream PR #787)."""
     vacuum, _ = ijai("ijai.vacuum.v3", local="v3_null")
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
     assert vacuum._wifi_info_sn == WIFI_SN
@@ -435,7 +435,7 @@ async def test_serial_with_a_slash(ijai, model: str) -> None:
     serial = "12345/A1BC2D3E456789"
     vacuum, _ = ijai(model, encrypt_map(model, wifi_sn=serial), local="s20")
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
     assert vacuum._wifi_info_sn == serial
@@ -451,7 +451,7 @@ async def test_serial_from_the_cloud_when_the_vacuum_is_not_reachable(ijai) -> N
         cloud_properties=CLOUD["get_properties_v1"],
     )
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
     assert vacuum._wifi_info_sn == serial
@@ -500,7 +500,7 @@ async def test_models_without_a_hex_key(ijai, model: str) -> None:
     """Only some models use the MD5 digest itself as the key (upstream PR #725, "isEncryptKeyTypeHex")."""
     vacuum, _ = ijai(model)
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
 
@@ -515,7 +515,7 @@ async def test_map_encrypted_with_a_small_device_id(ijai, model: str, key_device
     """
     vacuum, _ = ijai(model, encrypt_map(model, device_id=key_device_id))
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
     assert vacuum.additional_data()["enc_key"] == map_key(model, WIFI_SN, OWNER_ID, key_device_id).hex()
@@ -528,7 +528,7 @@ async def test_key_switches_between_maps(ijai) -> None:
     await vacuum.get_map()
 
     cloud.raw_map = encrypt_map(model)
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
     assert vacuum.additional_data()["enc_key"] == map_key(model, WIFI_SN, OWNER_ID, DEVICE_ID).hex()
@@ -539,7 +539,7 @@ async def test_shared_vacuum_map_encrypted_with_the_logged_in_account(ijai) -> N
     model = "xiaomi.vacuum.b106eu"
     vacuum, _ = ijai(model, encrypt_map(model, owner_id=LOGGED_IN_ID), logged_in_id=LOGGED_IN_ID)
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.image is not None
     assert vacuum.additional_data()["enc_key"] == map_key(model, WIFI_SN, LOGGED_IN_ID, DEVICE_ID).hex()
@@ -567,7 +567,6 @@ async def test_undecryptable_map_keeps_the_last_map(ijai) -> None:
     extractor._cloud.cloud_connector.has_service_token.return_value = True
     extractor._cloud.cloud_connector.is_session_expiring.return_value = False
     extractor._vacuum_connector = vacuum
-    extractor._status = XiaomiCloudMapExtractorConnectorStatus.OK
 
     extractor.force_refresh()
     first = await extractor.get_data()
@@ -649,7 +648,6 @@ def _extractor(vacuum: IjaiCloudVacuum) -> XiaomiCloudMapExtractorConnector:
     extractor._cloud.cloud_connector.has_service_token.return_value = True
     extractor._cloud.cloud_connector.is_session_expiring.return_value = False
     extractor._vacuum_connector = vacuum
-    extractor._status = XiaomiCloudMapExtractorConnectorStatus.OK
     return extractor
 
 
@@ -696,7 +694,7 @@ async def test_current_map_missing_from_the_map_list(ijai) -> None:
     model = "ijai.vacuum.v3"
     vacuum, _ = ijai(model, encrypt_map(model, robot_map=build_map(map_id=7, listed_maps=[1])))
 
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
 
     assert map_data.rooms[ROOM + 1].name == "Kitchen"
 
@@ -704,7 +702,7 @@ async def test_current_map_missing_from_the_map_list(ijai) -> None:
 async def test_cleaned_rooms_sensor_attributes(ijai) -> None:
     """The Ijai parser returns cleaned rooms as ids; the sensor attribute failed with AttributeError (upstream PR #786)."""
     vacuum, _ = ijai("ijai.vacuum.v3")
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
     description = next(sensor for sensor in SENSOR_TYPES if sensor.key == "cleaned_rooms_ids")
 
     assert description.attributes_fn(map_data) == {"rooms_ids": [ROOM + 1]}
@@ -751,7 +749,7 @@ async def _render(ijai, robot_map: bytes | None = None, **render: Any):
     model = "ijai.vacuum.v3"
     render = {"palette": PALETTE, "drawables": DRAWN, **render}
     vacuum, _ = ijai(model, encrypt_map(model, robot_map=build_island_map() if robot_map is None else robot_map), **render)
-    map_data, _ = await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
     return map_data
 
 
@@ -870,7 +868,7 @@ async def test_patches_carpets_and_obstacles_are_drawn_in_their_colors(
     vacuum, _ = ijai(model, encrypt_map(model, robot_map=robot_map.SerializeToString()), palette=FLOOR_TYPE_PALETTE)
 
     with caplog.at_level(logging.WARNING):
-        map_data, _ = await vacuum.get_map()
+        map_data = (await vacuum.get_map()).map_data
 
     image = map_data.image.data.convert("RGB")
     for offset, color in enumerate(FLOOR_TYPE_PIXELS.values()):

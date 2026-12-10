@@ -37,6 +37,10 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     FailedLoginException,
     RetryLaterException,
 )
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base import (
+    MapDownload,
+    MapUpdateTimings,
+)
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import XiaomiCloudConnector
 from custom_components.better_xiaomi_cloud_map_extractor.const import DEFAULT_UPDATE_INTERVAL
 from custom_components.better_xiaomi_cloud_map_extractor.coordinator import (
@@ -44,7 +48,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.coordinator import (
 )
 
 LOGGER = "custom_components.better_xiaomi_cloud_map_extractor"
-MAP = (MagicMock(name="map_data"), b"raw map")
+MAP = MapDownload(MagicMock(name="map_data"), b"raw map", MapUpdateTimings())
 
 
 def _extractor(*, moving: bool | None = None) -> XiaomiCloudMapExtractorConnector:
@@ -57,7 +61,6 @@ def _extractor(*, moving: bool | None = None) -> XiaomiCloudMapExtractorConnecto
     vacuum.should_update_map = AsyncMock(return_value=moving)
     vacuum.lan_reachable = None
     extractor._vacuum_connector = vacuum
-    extractor._status = Status.OK
     return extractor
 
 
@@ -98,7 +101,7 @@ def test_backoff_is_one_then_five_minutes_after_three_failures() -> None:
 async def test_failing_download_backs_off(freezer: FrozenDateTimeFactory, moving: bool | None, has_map: bool) -> None:
     extractor = _extractor(moving=moving)
     if has_map:
-        extractor._map_cache.map_data = MAP[0]
+        extractor._map_cache.map_data = MAP.map_data
     span = timedelta(minutes=20)
 
     attempts = await _attempts_over(extractor, freezer, span)

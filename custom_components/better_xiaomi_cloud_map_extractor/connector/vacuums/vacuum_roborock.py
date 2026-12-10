@@ -8,7 +8,6 @@ from miio import RoborockVacuum, DeviceException
 from vacuum_map_parser_roborock.map_data_parser import RoborockMapDataParser
 from .base.model import VacuumConfig, VacuumApi
 from .base.vacuum_base import BaseXiaomiCloudVacuum
-from ..utils.backoff import Backoff
 from ..utils.exceptions import InvalidDeviceTokenException
 from ..utils.dict_operations import path_extractor
 
@@ -19,10 +18,10 @@ OFF_UPDATES = 3
 
 
 class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
+    has_map_signal = True
     missing_map_names = frozenset({MISSING_MAP_VALUE})
     _roborock_map_data_parser: RoborockMapDataParser
     _vacuum: RoborockVacuum
-    _backoff: Backoff
     _off_counter: int
 
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
@@ -35,7 +34,6 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
             vacuum_config.texts
         )
         self._vacuum = RoborockVacuum(vacuum_config.host, vacuum_config.token)
-        self._backoff = Backoff(0.2, 15)
         self._off_counter = 0
         self._map_status: int | None = None
 
@@ -123,40 +121,27 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         return self._roborock_map_data_parser
 
     async def get_map_name(self: Self) -> str:
-        """The map's object name, asked again only while the vacuum answers "retry" (map not uploaded yet).
+        """The map's object name, asked once per update over the LAN.
 
-        A vacuum that does not answer is not asked again: python-miio already waited its timeout and
-        retried, and ten more tries with backoff held Home Assistant's start-up for minutes (#75).
+        "retry" means the vacuum has not uploaded its map yet: the download fails as not uploaded and
+        the update policy tries again at a later update (`MapUpdatePolicy`), instead of this update
+        waiting for it. A vacuum that does not answer is not asked again either: python-miio already
+        waited its timeout and retried (#75).
         """
-        map_name = MISSING_MAP_VALUE
-        self._backoff.reset()
-        remaining_attempts = 10
-        attempts = 0
-        while map_name == MISSING_MAP_VALUE and remaining_attempts > 0:
-            attempts += 1
-            _LOGGER.debug("Retrieving map name from device, remaining_attempts: %d", remaining_attempts)
-            try:
-                map_name = (await asyncio.to_thread(self._vacuum.map))[0]
-            except (OSError, DeviceException) as exc:
-                if "token" in repr(exc):
-                    self._record_health("map_name", "failed", "invalid_token", {"attempts": attempts})
-                    raise InvalidDeviceTokenException() from exc
-                # python-miio names the vacuum's address in its errors: log only the kind of failure
-                _LOGGER.debug(
-                    "The vacuum did not give the map name over the local network (%s)", type(exc).__name__
-                )
-                self.lan_reachable = False
-                self._record_health(
-                    "map_name", "failed", "lan_unreachable", {"attempts": attempts, "error_type": type(exc).__name__}
-                )
-                return MISSING_MAP_VALUE
-            self.lan_reachable = True
-            _LOGGER.debug("Map name %s", self._loggable(map_name))
-            if map_name != MISSING_MAP_VALUE:
-                self._record_health("map_name", "ok", "ok", {"attempts": attempts})
-                return map_name
-            remaining_attempts = remaining_attempts - 1
-            if remaining_attempts > 0:
-                await self._backoff.sleep()
-        self._record_health("map_name", "failed", "retry_exhausted", {"attempts": attempts})
+        _LOGGER.debug("Retrieving map name from device")
+        try:
+            map_name = (await asyncio.to_thread(self._vacuum.map))[0]
+        except (OSError, DeviceException) as exc:
+            if "token" in repr(exc):
+                self._record_health("map_name", "failed", "invalid_token")
+                raise InvalidDeviceTokenException() from exc
+            # python-miio names the vacuum's address in its errors: log only the kind of failure
+            _LOGGER.debug("The vacuum did not give the map name over the local network (%s)", type(exc).__name__)
+            self.lan_reachable = False
+            self._record_health("map_name", "failed", "lan_unreachable", {"error_type": type(exc).__name__})
+            return MISSING_MAP_VALUE
+        self.lan_reachable = True
+        _LOGGER.debug("Map name %s", self._loggable(map_name))
+        if map_name != MISSING_MAP_VALUE:
+            self._record_health("map_name", "ok", "ok")
         return map_name

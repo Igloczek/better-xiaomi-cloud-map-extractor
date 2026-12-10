@@ -283,15 +283,13 @@ async def test_force_update_succeeds_and_updates_map(
 
 
 async def test_failed_force_refresh_clears_connector_flag() -> None:
-    """A failed forced refresh must not leave _forced_refresh stuck True on the connector."""
+    """A failed forced refresh is used once: it does not repeat at every later update."""
     from custom_components.better_xiaomi_cloud_map_extractor.connector import (
         XiaomiCloudMapExtractorConnector,
     )
 
-    connector = object.__new__(XiaomiCloudMapExtractorConnector)
-    connector._lock = asyncio.Lock()
-    connector._forced_refresh = False
-    connector._auto_update = False
+    connector = XiaomiCloudMapExtractorConnector(MagicMock(), MagicMock(), None)
+    connector.set_auto_updating(False)
     connector._vacuum_connector = MagicMock()
     connector._map_cache = XiaomiCloudMapExtractorData(
         map_data=MagicMock(),
@@ -303,5 +301,6 @@ async def test_failed_force_refresh_clears_connector_flag() -> None:
     with pytest.raises(FailedConnectionException):
         await connector.get_data()
 
-    assert connector._forced_refresh is False
-    assert await connector._should_get_map() is False
+    assert connector._get_map.await_count == 1
+    await connector.get_data()  # auto update is off: the forced download is not repeated
+    assert connector._get_map.await_count == 1

@@ -1,0 +1,203 @@
+"""When to download the map: a pure policy on a monotonic clock.
+
+The connector asks the vacuum whether it moves and reads its map signal (`BaseXiaomiCloudVacuum`), and
+tells the policy what came of each download; the policy only decides. It keeps time with an injected
+monotonic clock, so a wall-clock change (the autumn clock change, an NTP correction) never stretches or
+shortens a throttle.
+"""
+import time
+from collections.abc import Callable, Hashable
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Self
+
+from .health import UpdateKind
+
+# A vacuum that cannot report whether it moves (no status over the local network) gets its map
+# downloaded every update only while the map changes. After this many identical downloads it is
+# checked once per UNCHANGED_MAP_CHECK_INTERVAL until it changes again (upstream #764, #719).
+UNCHANGED_MAP_DOWNLOADS = 3
+UNCHANGED_MAP_CHECK_INTERVAL = timedelta(minutes=1)
+# A vacuum that reports it is idle or docked is not downloaded every minute: a download costs cloud
+# calls and parsing, and makes a Roborock upload its map. A map edited in the Xiaomi Home app meanwhile
+# (another map, rooms, no-go zones) is noticed from the vendor's map signal, a few properties read
+# without downloading (`BaseXiaomiCloudVacuum.map_signal`) once per MAP_SIGNAL_CHECK_INTERVAL. A changed
+# signal is followed by up to UNCHANGED_MAP_DOWNLOADS downloads until the map changes (the vacuum
+# uploads the edited map after the property changes). A signal that changes NOISY_SIGNAL_CHANGES times
+# without the map changing is ignored until restart. Every idle vacuum is still downloaded once per
+# IDLE_MAP_CHECK_INTERVAL, for what no signal shows; "Force map update" downloads at once.
+MAP_SIGNAL_CHECK_INTERVAL = timedelta(minutes=1)
+NOISY_SIGNAL_CHANGES = 3
+IDLE_MAP_CHECK_INTERVAL = timedelta(hours=1)
+# A download that failed while the vacuum is idle (a short Xiaomi Cloud outage) is tried again after
+# this long, not at the next hourly check: the map and its status come back, and a failure that keeps
+# happening reaches the repair from real attempts.
+FAILED_MAP_RETRY_INTERVAL = timedelta(minutes=1)
+# A download that keeps failing (no map uploaded, a map file the cloud refuses, a vacuum without a
+# state whose map fails) is not tried at every update: after FAILURE_BACKOFF_AFTER failures in a row the
+# next attempt waits FAILURE_BACKOFF[0], every later one FAILURE_BACKOFF[1]. A working download or
+# "Force map update" ends the wait. A failure because the vacuum does not answer on the LAN is not
+# counted: the LAN repair counts updates.
+FAILURE_BACKOFF_AFTER = 3
+FAILURE_BACKOFF = (timedelta(minutes=1), timedelta(minutes=5))
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateDecision:
+    """Whether this update downloads the map, and if not, why (the health record's update kind)."""
+
+    download: bool
+    skipped: UpdateKind | None = None
+
+
+DOWNLOAD = UpdateDecision(True)
+
+
+def _skip(kind: UpdateKind) -> UpdateDecision:
+    return UpdateDecision(False, kind)
+
+
+class MapUpdatePolicy:
+    """Decides when to download the map, from what the vacuum and the last downloads said."""
+
+    def __init__(self: Self, clock: Callable[[], float] | None = None) -> None:
+        self._clock = clock if clock is not None else time.monotonic
+        self._forced = False
+        self._last_download: float | None = None
+        self._unchanged_downloads = 0
+        self._failed_downloads = 0
+        # The map signal the shown map matches, a changed one being followed, and when it was last read.
+        self._map_signal: Hashable | None = None
+        self._new_map_signal: Hashable | None = None
+        self._signal_downloads = 0
+        self._signal_misses = 0
+        self._last_signal_check: float | None = None
+
+    @property
+    def failed_downloads(self: Self) -> int:
+        """Downloads that failed in a row (those counted towards the backoff)."""
+        return self._failed_downloads
+
+    @property
+    def signal_misses(self: Self) -> int:
+        return self._signal_misses
+
+    @property
+    def signal_ignored(self: Self) -> bool:
+        """The map signal changed too often without the map changing; it is ignored until restart."""
+        return self._signal_misses >= NOISY_SIGNAL_CHANGES
+
+    def _since(self: Self, moment: float | None) -> timedelta | None:
+        return None if moment is None else timedelta(seconds=self._clock() - moment)
+
+    def force(self: Self) -> None:
+        """"Force map update": the next update downloads, whatever the backoff."""
+        self._forced = True
+
+    def retry_after(self: Self) -> float | None:
+        """Seconds until a download that keeps failing is tried again; None when the next update tries."""
+        if self._failed_downloads < FAILURE_BACKOFF_AFTER or self._last_download is None:
+            return None
+        wait = FAILURE_BACKOFF[min(self._failed_downloads - FAILURE_BACKOFF_AFTER, len(FAILURE_BACKOFF) - 1)]
+        remaining = (wait - self._since(self._last_download)).total_seconds()
+        return remaining if remaining > 0 else None
+
+    def decide_before_status(self: Self, *, has_map: bool, auto_update: bool) -> UpdateDecision | None:
+        """The decision that needs nothing from the vacuum; None when it depends on whether it moves."""
+        if self._forced:
+            self._forced = False
+            self._failed_downloads = 0
+            return DOWNLOAD
+        if self.retry_after() is not None:
+            return _skip("skipped_failure_backoff")
+        if not has_map:
+            return DOWNLOAD
+        if not auto_update:
+            return _skip("skipped_auto_update_off")
+        return None
+
+    def start_signal_check(self: Self) -> bool:
+        """Whether to read the idle vacuum's map signal now; True counts as the read."""
+        if self._signal_downloads or self.signal_ignored:
+            return False
+        since = self._since(self._last_signal_check)
+        if since is not None and since < MAP_SIGNAL_CHECK_INTERVAL:
+            return False
+        self._last_signal_check = self._clock()
+        return True
+
+    def map_signal_read(self: Self, signal: Hashable) -> bool:
+        """Whether the signal read (not None) shows the map changed; a change is then followed."""
+        if self._map_signal is None:
+            # The first idle read after setup, which downloaded the map. Later downloads do not move it,
+            # so an edit made while the vacuum moved is not missed: a changed signal is followed instead.
+            self._map_signal = signal
+            return False
+        if signal == self._map_signal:
+            return False
+        self._new_map_signal = signal
+        self._signal_downloads = UNCHANGED_MAP_DOWNLOADS
+        return True
+
+    def decide(self: Self, moving: bool | None, *, lan_reachable: bool | None, last_failed: bool) -> UpdateDecision:
+        """The decision once the vacuum said whether it moves (None: it cannot tell).
+
+        `last_failed`: the last download failed (the map status says so), so an idle vacuum is tried
+        again after FAILED_MAP_RETRY_INTERVAL instead of the hourly check.
+        """
+        if moving:
+            return DOWNLOAD
+        since = self._since(self._last_download)
+        if moving is None:
+            if (
+                self._unchanged_downloads < UNCHANGED_MAP_DOWNLOADS
+                or since is None
+                or since >= UNCHANGED_MAP_CHECK_INTERVAL
+            ):
+                return DOWNLOAD
+            return _skip("skipped_unchanged_throttle")
+        if self._signal_downloads:
+            return DOWNLOAD  # a changed signal is followed until the map changes
+        if lan_reachable is False:
+            # Not moving because the vacuum did not answer on the LAN (Roborock), where it names its
+            # current map: a download would fail. The LAN repair tells the user.
+            return _skip("skipped_idle")
+        if since is None:
+            return DOWNLOAD
+        if since >= (FAILED_MAP_RETRY_INTERVAL if last_failed else IDLE_MAP_CHECK_INTERVAL):
+            return DOWNLOAD
+        return _skip("skipped_idle")
+
+    def download_started(self: Self) -> None:
+        self._last_download = self._clock()
+
+    def download_worked(self: Self, *, changed: bool) -> bool:
+        """A download worked; `changed`: the map differs from the last one.
+
+        Returns True when this made the map signal count as noisy (it is ignored from now on).
+        """
+        self._failed_downloads = 0
+        if changed:
+            self._unchanged_downloads = 0
+        else:
+            self._unchanged_downloads += 1
+        if not self._signal_downloads:
+            return False
+        if changed:
+            self._signal_downloads = 0
+            self._signal_misses = 0
+            self._map_signal = self._new_map_signal
+            return False
+        self._signal_downloads -= 1
+        if self._signal_downloads:
+            return False
+        self._map_signal = self._new_map_signal
+        self._signal_misses += 1
+        return self.signal_ignored
+
+    def download_failed(self: Self, *, counted: bool = True) -> None:
+        """A download failed; `counted` towards the backoff unless the vacuum was off the LAN."""
+        if counted:
+            self._failed_downloads += 1
+        # The signal stays changed, so it is read and followed again a minute later.
+        self._signal_downloads = 0

@@ -45,12 +45,6 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
 
 **Reliability (P1)**
 
-- **Map update policy on a monotonic clock.** Move when-to-download out of `connector/__init__.py`
-  into a pure `MapUpdatePolicy` with an injected monotonic clock, and return one result object from
-  `get_map`. Interval math uses naive local time today, so every throttle stretches by an hour at the
-  autumn clock change. Behaviour-preserving; table-driven unit tests replace most Home Assistant setups.
-- **Roborock retry loop.** `vacuum_roborock.py` sleeps up to about 1.5 minutes inside one update;
-  drop it once failures back off in the update policy.
 
 **Actionable failures (P2)**
 
