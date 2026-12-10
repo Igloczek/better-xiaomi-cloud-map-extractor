@@ -12,7 +12,11 @@ Its procedure applies; this file adds what is specific to Better Xiaomi Cloud Ma
   workflow runs) passes `-R Igloczek/better-xiaomi-cloud-map-extractor`, and `gh api` writes name
   `repos/Igloczek/better-xiaomi-cloud-map-extractor/...`. Upstream
   (`PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor`) is unmaintained and
-  read-only: never push, open pull requests or issues, comment or run workflows there.
+  read-only: never push, open pull requests or issues, or run workflows there. The one exception:
+  once a **stable** fork release has fixed an upstream issue or pull request, post one marked comment
+  on it (the AI agent reply header, the fork's release link and the HACS install steps, nothing else;
+  `gh issue comment <n> -R PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor`),
+  only if we have not commented there already. No other upstream comments, replies or follow-ups.
 
 ## Reproducing
 

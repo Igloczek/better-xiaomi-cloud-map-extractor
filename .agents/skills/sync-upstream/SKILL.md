@@ -91,7 +91,10 @@ In the same change: add a `CHANGELOG.md` entry crediting the upstream author and
 **Upstream snapshot** in `FORK.md` for branch imports, add a row for any new intentional difference,
 and update the triage table in `ROADMAP.md`. Then follow "Who decides what ships" in `AGENTS.md`.
 Upstream is unmaintained and read-only: never push a branch or tag to it, open or edit a pull request
-or issue, comment, react, or run any workflow there; each one notifies the maintainer. Only fetch.
+or issue, react, or run any workflow there; each one notifies the maintainer. Only fetch. The one
+exception: once a **stable** fork release ships the fix, one marked comment on the upstream issue or
+pull request it fixes, with the fork's release link and HACS install steps, and nothing else
+(`AGENTS.md`, "Fork relationship"). Never comment for a pre-release, and never reply or discuss there.
 Open the import's pull request on the fork with
 `gh pr create -R Igloczek/better-xiaomi-cloud-map-extractor` (every writing `gh` command passes that
 `-R`) and check the URL it prints is on the fork.
