@@ -20,6 +20,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.const import (
     DOMAIN,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi
+from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_options
 from custom_components.better_xiaomi_cloud_map_extractor.legacy import create_config_entry_data_from_yaml
 from custom_components.better_xiaomi_cloud_map_extractor.legacy_schema import LEGACY_PLATFORM_SCHEMA
 
@@ -78,9 +79,18 @@ async def test_vacuum_found_in_the_cloud_fills_the_entry() -> None:
     assert options[CONF_IMAGE_CONFIG] == {
         "scale": 2.0, "rotate": 90, "trim_left": 5.0, "trim_right": 0.0, "trim_top": 10.0, "trim_bottom": 0.0,
     }
-    assert options[CONF_COLORS]["color_map_wall"] == (23, 23, 23, 255)
+    assert options[CONF_COLORS]["color_map_wall"] == [23, 23, 23, 255]
     assert len(options[CONF_COLORS]) == len(ColorsPalette.COLORS)
     assert options[CONF_SIZES][Size.VACUUM_RADIUS.value] == 8
+
+
+async def test_yaml_without_map_settings_starts_with_the_config_flow_defaults() -> None:
+    """A vacuum imported from YAML looks like one added in the UI unless the YAML says otherwise."""
+    _, options = await create_config_entry_data_from_yaml(_yaml(country="de"), _cloud([DEVICE]).session_creator)
+
+    expected = default_options()
+    expected[CONF_SIZES][Size.MOP_PATH_WIDTH.value] = 6  # v2 YAML's own default; the parser's is 16
+    assert options == expected
 
 
 async def test_vacuum_missing_from_the_cloud_still_gives_an_entry() -> None:

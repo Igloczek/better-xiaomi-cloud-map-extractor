@@ -199,7 +199,8 @@ def to_configuration(entry: XiaomiCloudMapExtractorConfigEntry) -> XiaomiCloudMa
     token = entry.data[CONF_TOKEN]
     device_id = entry.data[CONF_DEVICE_ID]
     if device_id is None:
-        raise ConfigEntryAuthFailed()
+        # Imported from YAML while the cloud lookup failed: logging in once fills in the device.
+        raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="vacuum_not_looked_up")
     model = entry.data[CONF_MODEL]
     mac = entry.data[CONF_MAC]
     username = entry.data[CONF_USERNAME]

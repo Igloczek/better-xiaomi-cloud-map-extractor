@@ -23,20 +23,14 @@ from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.issue_registry import IssueSeverity, async_create_issue
 from homeassistant.helpers.typing import ConfigType
 
-from vacuum_map_parser_base.config.color import ColorsPalette
-from vacuum_map_parser_base.config.drawable import Drawable
-from vacuum_map_parser_base.config.image_config import ImageConfig
-from vacuum_map_parser_base.config.size import Sizes, Size
+from vacuum_map_parser_base.config.size import Size
 
 from .const import (
     CONF_USED_MAP_API,
     CONF_SERVER,
     CONF_COLORS,
     CONF_IMAGE_CONFIG,
-    CONF_ROOM_COLORS,
-    CONF_DRAWABLES,
     CONF_SIZES,
-    CONF_TEXTS,
     CONF_IMAGE_CONFIG_SCALE,
     CONF_IMAGE_CONFIG_ROTATE,
     CONF_IMAGE_CONFIG_TRIM_LEFT,
@@ -47,6 +41,7 @@ from .const import (
     NAME,
 )
 from .connector.vacuums.base.model import VacuumApi
+from .defaults import default_options, rgba_colors
 from .connector.xiaomi_cloud.connector import XiaomiCloudConnector, pick_listing
 from .legacy_schema import (
     LEGACY_CONF_BOTTOM,
@@ -145,67 +140,27 @@ async def create_config_entry_data_from_yaml(
         CONF_SERVER: server,
         CONF_USED_MAP_API: _map_api(import_info.get(LEGACY_CONF_FORCE_API)),
     }
-    options = {
-        CONF_IMAGE_CONFIG: {
-            **default_image_config(),
-            CONF_IMAGE_CONFIG_SCALE: import_info[LEGACY_CONF_MAP_TRANSFORM][LEGACY_CONF_SCALE],
-            CONF_IMAGE_CONFIG_ROTATE: import_info[LEGACY_CONF_MAP_TRANSFORM][LEGACY_CONF_ROTATE],
-            CONF_IMAGE_CONFIG_TRIM_LEFT: import_info[LEGACY_CONF_MAP_TRANSFORM][LEGACY_CONF_TRIM][LEGACY_CONF_LEFT],
-            CONF_IMAGE_CONFIG_TRIM_RIGHT: import_info[LEGACY_CONF_MAP_TRANSFORM][LEGACY_CONF_TRIM][LEGACY_CONF_RIGHT],
-            CONF_IMAGE_CONFIG_TRIM_TOP: import_info[LEGACY_CONF_MAP_TRANSFORM][LEGACY_CONF_TRIM][LEGACY_CONF_TOP],
-            CONF_IMAGE_CONFIG_TRIM_BOTTOM: import_info[LEGACY_CONF_MAP_TRANSFORM][LEGACY_CONF_TRIM][LEGACY_CONF_BOTTOM],
-        },
-        CONF_COLORS: {
-            **map_colors_map(ColorsPalette.COLORS),
-            **map_colors_map(import_info[LEGACY_CONF_COLORS]),
-        },
-        CONF_ROOM_COLORS: {},
-        CONF_DRAWABLES: [
-            e.value
-            for e in Drawable
-            if e not in [
-                Drawable.ROOM_NAMES,
-                Drawable.NO_CARPET_AREAS,
-                Drawable.IGNORED_OBSTACLES,
-                Drawable.IGNORED_OBSTACLES_WITH_PHOTO,
-            ]
-        ],
-        CONF_SIZES: {
-            **{k.value: v for k, v in Sizes.SIZES.items()},
-            Size.VACUUM_RADIUS.value: import_info[LEGACY_CONF_SIZES][LEGACY_CONF_SIZE_VACUUM_RADIUS],
-            Size.PATH_WIDTH.value: import_info[LEGACY_CONF_SIZES][LEGACY_CONF_SIZE_PATH_WIDTH],
-            Size.IGNORED_OBSTACLE_RADIUS.value: import_info[LEGACY_CONF_SIZES][LEGACY_CONF_SIZE_IGNORED_OBSTACLE_RADIUS],
-            Size.IGNORED_OBSTACLE_WITH_PHOTO_RADIUS.value: import_info[LEGACY_CONF_SIZES][LEGACY_CONF_SIZE_IGNORED_OBSTACLE_WITH_PHOTO_RADIUS],
-            Size.MOP_PATH_WIDTH.value: import_info[LEGACY_CONF_SIZES][LEGACY_CONF_SIZE_MOP_PATH_WIDTH],
-            Size.OBSTACLE_RADIUS.value: import_info[LEGACY_CONF_SIZES][LEGACY_CONF_SIZE_OBSTACLE_RADIUS],
-            Size.OBSTACLE_WITH_PHOTO_RADIUS.value: import_info[LEGACY_CONF_SIZES][LEGACY_CONF_SIZE_OBSTACLE_WITH_PHOTO_RADIUS],
-            Size.CHARGER_RADIUS.value: import_info[LEGACY_CONF_SIZES][LEGACY_CONF_SIZE_CHARGER_RADIUS],
-        },
-        CONF_TEXTS: [],
+    options = default_options()
+    transform = import_info[LEGACY_CONF_MAP_TRANSFORM]
+    options[CONF_IMAGE_CONFIG] |= {
+        CONF_IMAGE_CONFIG_SCALE: transform[LEGACY_CONF_SCALE],
+        CONF_IMAGE_CONFIG_ROTATE: transform[LEGACY_CONF_ROTATE],
+        CONF_IMAGE_CONFIG_TRIM_LEFT: transform[LEGACY_CONF_TRIM][LEGACY_CONF_LEFT],
+        CONF_IMAGE_CONFIG_TRIM_RIGHT: transform[LEGACY_CONF_TRIM][LEGACY_CONF_RIGHT],
+        CONF_IMAGE_CONFIG_TRIM_TOP: transform[LEGACY_CONF_TRIM][LEGACY_CONF_TOP],
+        CONF_IMAGE_CONFIG_TRIM_BOTTOM: transform[LEGACY_CONF_TRIM][LEGACY_CONF_BOTTOM],
+    }
+    options[CONF_COLORS] |= rgba_colors(import_info[LEGACY_CONF_COLORS])
+    sizes = import_info[LEGACY_CONF_SIZES]
+    options[CONF_SIZES] |= {
+        Size.VACUUM_RADIUS.value: sizes[LEGACY_CONF_SIZE_VACUUM_RADIUS],
+        Size.PATH_WIDTH.value: sizes[LEGACY_CONF_SIZE_PATH_WIDTH],
+        Size.IGNORED_OBSTACLE_RADIUS.value: sizes[LEGACY_CONF_SIZE_IGNORED_OBSTACLE_RADIUS],
+        Size.IGNORED_OBSTACLE_WITH_PHOTO_RADIUS.value: sizes[LEGACY_CONF_SIZE_IGNORED_OBSTACLE_WITH_PHOTO_RADIUS],
+        Size.MOP_PATH_WIDTH.value: sizes[LEGACY_CONF_SIZE_MOP_PATH_WIDTH],
+        Size.OBSTACLE_RADIUS.value: sizes[LEGACY_CONF_SIZE_OBSTACLE_RADIUS],
+        Size.OBSTACLE_WITH_PHOTO_RADIUS.value: sizes[LEGACY_CONF_SIZE_OBSTACLE_WITH_PHOTO_RADIUS],
+        Size.CHARGER_RADIUS.value: sizes[LEGACY_CONF_SIZE_CHARGER_RADIUS],
     }
     return data, options
 
-
-def default_image_config() -> dict[str, float]:
-    image_config = ImageConfig()
-    return {
-        CONF_IMAGE_CONFIG_SCALE: image_config.scale,
-        CONF_IMAGE_CONFIG_ROTATE: image_config.rotate,
-        CONF_IMAGE_CONFIG_TRIM_LEFT: image_config.trim.left,
-        CONF_IMAGE_CONFIG_TRIM_RIGHT: image_config.trim.right,
-        CONF_IMAGE_CONFIG_TRIM_TOP: image_config.trim.top,
-        CONF_IMAGE_CONFIG_TRIM_BOTTOM: image_config.trim.bottom,
-    }
-
-
-def default_colors() -> dict[str, tuple[int, int, int, int]]:
-    return map_colors_map(ColorsPalette.COLORS)
-
-
-def map_colors_map(
-    data: dict[str, tuple[int, int, int] | tuple[int, int, int, int]],
-) -> dict[str, tuple[int, int, int, int]]:
-    return {
-        k: ((v[0], v[1], v[2], v[3]) if len(v) == 4 else (v[0], v[1], v[2], 255))
-        for k, v in data.items()
-    }

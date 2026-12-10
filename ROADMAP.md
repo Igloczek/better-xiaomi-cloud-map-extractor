@@ -71,10 +71,6 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
   six times; a bare `except Exception` in `api.py` reads bugs as outages.
 - **One LAN helper for the vendors.** Token-refusal detection and the idle debounce are copied per
   vendor, and Ijai and Xiaomi report a refused token differently from Roborock.
-- **Duplication.** Default options in `legacy.py` and `flow/vacuum.py`; camera and image attributes;
-  fix-flow texts copied four times in `en.json` (add an equality test).
-- **Home Assistant nits.** `PARALLEL_UPDATES`, a translated `ConfigEntryAuthFailed`,
-  `integration_type`, and pins for `python-miio`, `pycryptodome` and `protobuf`.
 - **Types and naming.** Optional-in-practice fields typed as required, keyword arguments for the
   15-argument constructors, a type checker in CI; three different things called "connector".
 

@@ -4,15 +4,15 @@ pytest-homeassistant-custom-component==0.13.375
 pytest-xdist  # scripts/verify runs pytest -n auto; the harness pins its version
 ruff==0.17.6
 Pillow  # provided by Home Assistant itself; hassfest forbids it in the manifest
-python-miio
-pycryptodome
+python-miio>=0.5.12  # Home Assistant pins 0.5.12; hassfest wants a minimum
+pycryptodome>=3.6.6
 vacuum-map-parser-base==0.1.5
 vacuum-map-parser-roborock==0.1.5  # manifest: >=0.1.5, follows Home Assistant core
 vacuum-map-parser-viomi==0.1.3
 vacuum-map-parser-roidmi==0.1.3
 vacuum-map-parser-dreame==0.1.3
 vacuum-map-parser-ijai==0.1.2
-protobuf  # vacuum-map-parser-ijai imports it without declaring it
+protobuf>=5.26.1  # vacuum-map-parser-ijai imports it without declaring it; its generated code needs 5.26.1
 vacuum-map-parser-xiaomi==0.1.4
 # requirements of the Home Assistant camera component, which the integration imports
 PyTurboJPEG==1.8.3

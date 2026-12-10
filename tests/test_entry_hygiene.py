@@ -17,6 +17,7 @@ from homeassistant.const import CONF_DEVICE_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from vacuum_map_parser_base.map_data import MapData, Room
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.components.diagnostics import get_diagnostics_for_config_entry
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
@@ -76,6 +77,47 @@ async def test_recorder_skips_tokens_and_map_geometry(hass: HomeAssistant, map_c
         assert {"access_token", "entity_picture"} <= unrecorded, domain
         assert {"rooms", "calibration_points", "path"} <= unrecorded, domain
         assert {"last_update_timestamp", "last_successful_update_timestamp"} <= unrecorded, domain
+
+
+async def test_image_and_camera_give_the_card_the_same_map_attributes(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    """The map card reads either entity; both describe the same map in the same shape."""
+    calibration = [{"vacuum": {"x": 25500, "y": 25500}, "map": {"x": 10, "y": 20}}]
+    map_data = MapData()
+    map_data.rooms = {16: Room(1, 2, 3, 4, 16, "Kitchen")}
+    map_data.calibration = lambda: calibration
+    map_connector.get_data.return_value = XiaomiCloudMapExtractorData(
+        status=XiaomiCloudMapExtractorConnectorStatus.OK,
+        map_image=b"png",
+        map_data=map_data,
+        last_update_timestamp=datetime(2026, 1, 1, 12, 0, tzinfo=UTC),
+        last_successful_update_timestamp=datetime(2026, 1, 1, 12, 0, tzinfo=UTC),
+    )
+    entry = _entry(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    camera = next(e for e in er.async_entries_for_config_entry(registry, entry.entry_id) if e.domain == "camera")
+    registry.async_update_entity(camera.entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    attributes = {}
+    for registry_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if registry_entry.domain in {"image", "camera"}:
+            state = hass.states.get(registry_entry.entity_id)
+            assert state is not None, registry_entry.domain
+            attributes[registry_entry.domain] = {
+                k: v for k, v in state.attributes.items()
+                if k in {"calibration_points", "rooms", "last_update_timestamp", "last_successful_update_timestamp"}
+            }
+    assert attributes["image"] == attributes["camera"]
+    assert attributes["image"]["calibration_points"] == calibration
+    assert attributes["image"]["rooms"] == {16: {"x0": 1, "y0": 2, "x1": 3, "y1": 4, "number": 16, "name": "Kitchen"}}
+    assert set(attributes["image"]) == {
+        "calibration_points", "rooms", "last_update_timestamp", "last_successful_update_timestamp"
+    }
 
 
 async def test_diagnostics_after_setup_failed_before_the_coordinator(

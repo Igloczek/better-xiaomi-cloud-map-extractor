@@ -76,3 +76,20 @@ class XiaomiCloudMapExtractorEntity(CoordinatorEntity[XiaomiCloudMapExtractorDat
         if data.last_successful_update_timestamp:
             attributes["last_successful_update_timestamp"] = dt_util.as_local(data.last_successful_update_timestamp)
         return attributes
+
+
+class XiaomiCloudMapExtractorMapEntity(XiaomiCloudMapExtractorEntity):
+    """The image and the camera: the map picture, with what the map card needs to draw over it."""
+
+    def _map_image(self: Self) -> bytes | None:
+        if (data := self._data()) is None:
+            return None
+        return data.map_image
+
+    @property
+    def extra_state_attributes(self: Self) -> dict[str, Any]:
+        attrs = super().extra_state_attributes
+        if (map_data := self._map_data()) is not None:
+            attrs["calibration_points"] = map_data.calibration()
+            attrs["rooms"] = {k: v.as_dict() for k, v in (map_data.rooms or {}).items()}
+        return attrs

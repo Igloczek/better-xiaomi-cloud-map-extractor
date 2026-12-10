@@ -19,6 +19,10 @@ from .entity import XiaomiCloudMapExtractorEntity
 from .types import XiaomiCloudMapExtractorConfigEntry
 
 
+# Entities only read the coordinator's data, so updates and actions are not serialised.
+PARALLEL_UPDATES = 0
+
+
 @dataclass(frozen=True, kw_only=True)
 class XiaomiCloudMapExtractorSwitchEntityDescription(SwitchEntityDescription):
     set_fn: Callable[[XiaomiCloudMapExtractorDataUpdateCoordinator, bool], Coroutine[Any, Any, None]]

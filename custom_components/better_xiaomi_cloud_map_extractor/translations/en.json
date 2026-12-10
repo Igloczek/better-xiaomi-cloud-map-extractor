@@ -1021,6 +1021,9 @@
     "device_not_found": {
       "message": "The vacuum was not found in the Xiaomi Cloud account. Open the re-authentication in Settings to log in again."
     },
+    "vacuum_not_looked_up": {
+      "message": "The vacuum, set up from YAML, has not been found in Xiaomi Cloud yet. Open the re-authentication in Settings to log in once; Home Assistant then looks it up."
+    },
     "cloud_unavailable": {
       "message": "Xiaomi Cloud could not be reached. The map updates again on its own once it answers."
     },

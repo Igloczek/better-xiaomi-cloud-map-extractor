@@ -19,6 +19,9 @@ from .entity import XiaomiCloudMapExtractorEntity
 from .types import XiaomiCloudMapExtractorConfigEntry
 
 
+# Entities only read the coordinator's data, so updates and actions are not serialised.
+PARALLEL_UPDATES = 0
+
 FORCE_UPDATE_KEY = "force_update"
 
 
