@@ -147,3 +147,47 @@ def test_logs_under_the_update_loop() -> None:
     from custom_components.better_xiaomi_cloud_map_extractor.connector import cloud_session
 
     assert cloud_session._LOGGER.name == "custom_components.better_xiaomi_cloud_map_extractor.connector"
+
+
+async def test_refused_pass_token_is_tried_again_once_it_changes() -> None:
+    session, connector, _ = _session(has_token=False)
+    connector.current_pass_token.return_value = "refused-pass-token"
+    connector.renew_session = AsyncMock(return_value=False)
+    connector.login_with_credentials = AsyncMock(side_effect=FailedConnectionException(TimeoutError()))
+
+    with pytest.raises(FailedConnectionException):
+        await session.recover()
+    session._last_failed_password_login = None  # the wait after the failed login is not under test
+    with pytest.raises(FailedConnectionException):
+        await session.recover()
+    assert connector.renew_session.await_count == 1
+
+    session._last_failed_password_login = None
+    connector.current_pass_token.return_value = "new-pass-token"
+    connector.renew_session = AsyncMock(return_value=True)
+    await session.recover()
+    connector.renew_session.assert_awaited_once()
+
+
+async def test_waiting_password_login_is_checked_before_any_renewal() -> None:
+    session, connector, _ = _session(has_token=False, pass_token=False)
+    connector.login_with_credentials = AsyncMock(side_effect=FailedConnectionException(TimeoutError()))
+    with pytest.raises(FailedConnectionException):
+        await session.recover()
+
+    connector.has_pass_token.return_value = True
+    connector.renew_session = AsyncMock(return_value=True)
+    with pytest.raises(RetryLaterException):
+        await session.recover()
+    connector.renew_session.assert_not_called()
+
+
+async def test_background_password_login_asks_xiaomi_to_send_no_code() -> None:
+    session, connector, _ = _session(pass_token=False)
+    connector.login_with_credentials = AsyncMock(return_value="service-token")
+
+    await session.recover()
+
+    connector.login_with_credentials.assert_awaited_once_with(
+        "user@example.com", "made-up-password", send_verification_code=False
+    )

@@ -56,6 +56,10 @@ class XiaomiCloudConnectorConfig:
     ssecurity: str
     device_id: str
     pass_token: str | None = None
+    # Set when a background login ran into something only the user can resolve (a captcha, identity
+    # verification, a wrong password): setup then starts reauth without asking Xiaomi again.
+    needs_user: str | None = None
+    verification_url: str | None = None
 
     @classmethod
     def from_dict(
@@ -154,6 +158,8 @@ class XiaomiCloudSession:
         self.pass_token: str | None = None
         # A captcha or identity verification continues on the session the login started on.
         self._pending_login: XiaomiCloudSessionData | None = None
+        # Only the config flow asks Xiaomi to send a verification code; a background login must not email the user.
+        self._send_verification_code = True
 
     async def create_session(self: Self) -> None:
         if self._session_data is not None and self._session_data.session is not None:
@@ -205,7 +211,10 @@ class XiaomiCloudSession:
         return self._session_data is None or self._session_data.is_expiring()
 
     def has_pass_token(self: Self) -> bool:
-        return (self._pass_token_from_cookies() or self.pass_token) is not None
+        return self.current_pass_token() is not None
+
+    def current_pass_token(self: Self) -> str | None:
+        return self._pass_token_from_cookies() or self.pass_token
 
     def _pass_token_from_cookies(self: Self) -> str | None:
         if self._session_data is None:

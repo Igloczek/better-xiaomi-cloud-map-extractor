@@ -30,6 +30,7 @@ from .connector.utils.exceptions import (
     MapSavingDisabledException,
     EncryptedMapUnsupportedException,
     RetryLaterException,
+    UserActionRequiredException,
 )
 from .const import DOMAIN, DEFAULT_UPDATE_INTERVAL
 from .issues import async_check_map_format, async_report_update
@@ -45,6 +46,8 @@ class AuthIssue:
 
 
 def auth_issue_for(err: XiaomiCloudMapExtractorException) -> AuthIssue:
+    if isinstance(err, UserActionRequiredException):
+        return AuthIssue(err.reason, err.verification_url)
     if isinstance(err, CaptchaRequiredException):
         return AuthIssue("captcha_required")
     if isinstance(err, TwoFactorAuthRequiredException):

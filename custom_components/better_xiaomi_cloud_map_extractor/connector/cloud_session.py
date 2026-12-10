@@ -3,7 +3,10 @@
 A session about to expire is renewed ahead of time with the passToken, and kept in use while that is
 not possible. When Xiaomi rejects it, the passToken is tried first; a password login is the last
 resort, and one that failed is not repeated on every update, since that is what makes Xiaomi ask
-for a captcha. Every new session is handed to `on_session_changed` to be stored.
+for a captcha. A passToken Xiaomi refused is not tried again until it changes. A background login that
+needs the user (captcha, identity verification, wrong password) is stored with the session, so after a
+restart reauth starts without asking Xiaomi again; it never makes Xiaomi send a verification code.
+Every new session is handed to `on_session_changed` to be stored.
 """
 import logging
 from collections.abc import Awaitable, Callable
@@ -21,6 +24,7 @@ from .utils.exceptions import (
     InvalidCredentialsException,
     RetryLaterException,
     TwoFactorAuthRequiredException,
+    UserActionRequiredException,
 )
 from .xiaomi_cloud.connector import XiaomiCloudConnector, XiaomiCloudConnectorConfig
 
@@ -31,6 +35,9 @@ _LOGGER = logging.getLogger(__package__)
 RENEWAL_RETRY_INTERVAL = timedelta(hours=1)
 # Nor is a password login that failed: repeating it every 10 s is what makes Xiaomi ask for a captcha.
 PASSWORD_LOGIN_RETRY_INTERVAL = timedelta(minutes=15)
+
+# Login failures only the user can resolve: stored with the session, so a restart starts reauth.
+NEEDS_USER_REASONS = frozenset({"captcha_required", "verification_required", "invalid_credentials"})
 
 SessionSaver = Callable[[XiaomiCloudConnectorConfig], Awaitable[None]]
 
@@ -55,6 +62,14 @@ class CloudSession:
         self._health = health
         self._last_renewal_attempt: datetime | None = None
         self._last_failed_password_login: datetime | None = None
+        # The passToken value Xiaomi last refused: asking again with it would only be refused again.
+        self._refused_pass_token: str | None = None
+        # Why a background login needs the user, kept (and stored) until the user logs in again.
+        self._needs_user: UserActionRequiredException | None = None
+        if connector_config is not None and connector_config.needs_user:
+            self._needs_user = UserActionRequiredException(
+                connector_config.needs_user, connector_config.verification_url
+            )
         self.cloud_connector = None
 
     def _session_detail(self: Self, extra: dict | None = None) -> dict:
@@ -73,6 +88,10 @@ class CloudSession:
 
     async def connect(self: Self) -> XiaomiCloudConnector:
         """The connector, created or restored from the stored session once, with a session to use."""
+        if self._needs_user is not None:
+            # Only the user can resolve it (reauth); asking Xiaomi again would only repeat the refusal.
+            self._record("failed", "needs_user", {"needs_user": self._needs_user.reason})
+            raise self._needs_user
         if self.cloud_connector is None:
             if self._connector_config is None:
                 _LOGGER.debug("Creating a new connector...")
@@ -97,7 +116,8 @@ class CloudSession:
         if not self.cloud_connector.has_service_token():
             await self.recover()
             return
-        if not self.cloud_connector.is_session_expiring() or not self._renewal_allowed():
+        if (not self.cloud_connector.is_session_expiring() or not self._renewal_allowed()
+                or self._pass_token_refused()):
             return
         try:
             if not await self._renew_session():
@@ -108,11 +128,25 @@ class CloudSession:
 
     async def recover(self: Self) -> None:
         """Gets a working session: passToken renewal first, password login only when that is refused."""
-        if self.cloud_connector.has_pass_token():
+        # Checked first: while waiting after a failed password login, the passToken was refused already.
+        self._raise_if_password_login_throttled()
+        if self.cloud_connector.has_pass_token() and not self._pass_token_refused():
+            pass_token = self.cloud_connector.current_pass_token()
             if await self._renew_session():
                 return
+            self._refused_pass_token = pass_token
             self._record("degraded", "renewal_refused")
         await self._login_with_password()
+
+    def _pass_token_refused(self: Self) -> bool:
+        return (self._refused_pass_token is not None
+                and self.cloud_connector.current_pass_token() == self._refused_pass_token)
+
+    def _raise_if_password_login_throttled(self: Self) -> None:
+        if (self._last_failed_password_login is not None
+                and datetime.now() - self._last_failed_password_login < PASSWORD_LOGIN_RETRY_INTERVAL):
+            self._record("failed", "password_login_throttled")
+            raise RetryLaterException()
 
     def _renewal_allowed(self: Self) -> bool:
         return (self._last_renewal_attempt is None
@@ -130,16 +164,21 @@ class CloudSession:
         if self._config.username is None or self._config.password is None:
             self._record("failed", "no_credentials")
             raise FailedLoginException()
-        if (self._last_failed_password_login is not None
-                and datetime.now() - self._last_failed_password_login < PASSWORD_LOGIN_RETRY_INTERVAL):
-            self._record("failed", "password_login_throttled")
-            raise RetryLaterException()
+        self._raise_if_password_login_throttled()
         _LOGGER.info("Logging in to Xiaomi Cloud with the stored credentials")
         try:
-            await self.cloud_connector.login_with_credentials(self._config.username, self._config.password)
+            await self.cloud_connector.login_with_credentials(
+                self._config.username, self._config.password, send_verification_code=False
+            )
         except Exception as err:
             self._last_failed_password_login = datetime.now()
-            self._record("failed", _login_failure_reason(err), {"error_type": type(err).__name__})
+            reason = _login_failure_reason(err)
+            self._record("failed", reason, {"error_type": type(err).__name__})
+            if reason in NEEDS_USER_REASONS:
+                self._needs_user = UserActionRequiredException(
+                    reason, err.url if isinstance(err, TwoFactorAuthRequiredException) else None
+                )
+                await self._save_session()
             raise
         self._last_failed_password_login = None
         if not self.cloud_connector.has_service_token():
@@ -154,7 +193,11 @@ class CloudSession:
         if self._on_session_changed is None:
             return
         try:
-            await self._on_session_changed(self.cloud_connector.to_config())
+            config = self.cloud_connector.to_config()
+            if self._needs_user is not None:
+                config.needs_user = self._needs_user.reason
+                config.verification_url = self._needs_user.verification_url
+            await self._on_session_changed(config)
         except Exception as e:
             self._record("degraded", "session_save_failed", {"error_type": type(e).__name__})
             _LOGGER.warning("Failed to store the Xiaomi Cloud session: %s", e)

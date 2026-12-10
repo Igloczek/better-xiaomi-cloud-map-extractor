@@ -20,9 +20,14 @@ _LOGGER = logging.getLogger(f"{__package__}.connector")
 class CredentialsLogin(TwoFactorLogin):
     """Logs in with the username and password; a captcha continues with `continue_login_with_captcha`."""
 
-    async def login_with_credentials(self: Self, username: str, password: str) -> str | None:
+    async def login_with_credentials(
+            self: Self, username: str, password: str, *, send_verification_code: bool = True
+    ) -> str | None:
+        """Logs in with the password. `send_verification_code=False` (background logins) only reports
+        that Xiaomi wants identity verification, without making it email or text the user a code."""
         self._username = username
         self._password = password
+        self._send_verification_code = send_verification_code
         _LOGGER.debug("Logging in...")
         async with self._login_attempt(fresh=True):
             sign = await self._login_with_credentials_step_1()
@@ -137,6 +142,7 @@ class CredentialsLogin(TwoFactorLogin):
 
     async def continue_login_with_captcha(self: Self, captcha_code: str) -> str | None:
         _LOGGER.debug("Continuing login with captcha entered.")
+        self._send_verification_code = True
 
         async with self._login_attempt(fresh=False):
             location = await self._login_with_credentials_step_2(self._sign, captcha_code)
