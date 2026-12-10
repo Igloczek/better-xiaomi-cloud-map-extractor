@@ -476,123 +476,165 @@ def build_report(raw: dict[str, Any], opts: dict[str, Any] | None = None) -> dic
     return redact_report(report)
 
 
-def redact_report(report: dict[str, Any]) -> dict[str, Any]:
-    """Deterministically redact secrets, personal data, and identifiers from a report."""
-    tally: dict[str, int] = {}
-    entity_aliases: dict[str, str] = {}
-    device_aliases: dict[str, str] = {}
-    entry_aliases: dict[str, str] = {}
-    id_aliases: dict[str, str] = {}
-    used_entity_aliases: set[str] = set()
+MAP_DATA_NOTE = "map image not collected; room names and map coordinates kept"
 
-    def _alias_entity(entity_id: str | None, hint: str | None = None) -> None:
-        if not entity_id or entity_id in entity_aliases or "." not in entity_id:
+
+class _Aliases:
+    """Stable aliases for entity, device and config entry ids found in a report."""
+
+    def __init__(self) -> None:
+        self.entities: dict[str, str] = {}
+        self.devices: dict[str, str] = {}
+        self.entries: dict[str, str] = {}
+        self.unique_id_chunks: dict[str, str] = {}
+        self._used_entity_aliases: set[str] = set()
+        self._entity_re: re.Pattern[str] | None = None
+        self._entry_re: re.Pattern[str] | None = None
+
+    @classmethod
+    def collect(cls, report: dict[str, Any]) -> _Aliases:
+        aliases = cls()
+        aliases._collect_registry(_as_list(report.get("registry")))
+        for entity_id in _as_dict(report.get("states")):
+            aliases._add_entity(entity_id, None)
+        aliases._collect_devices(_as_list(report.get("devices")))
+        aliases._add_entry(_as_dict(_as_dict(report.get("integration")).get("entry")).get("entry_id"))
+        aliases._add_entry(
+            _as_dict(_as_dict(report.get("diagnostics")).get("config_entry_data")).get("entry_id")
+        )
+        aliases._compile()
+        return aliases
+
+    def _collect_registry(self, registry: list[Any]) -> None:
+        for reg in registry:
+            if isinstance(reg, dict):
+                self._add_entity(reg.get("entity_id"), reg.get("translation_key"))
+                self._add_entry(reg.get("config_entry_id"))
+
+    def _collect_devices(self, devices: list[Any]) -> None:
+        for device in devices:
+            if isinstance(device, dict):
+                did = device.get("id")
+                if isinstance(did, str) and did and did not in self.devices:
+                    self.devices[did] = f"device_{len(self.devices) + 1}"
+
+    def _add_entity(self, entity_id: str | None, hint: str | None) -> None:
+        if not entity_id or entity_id in self.entities or "." not in entity_id:
             return
         domain = entity_id.split(".", 1)[0]
         slug = re.sub(r"[^a-z0-9_]", "_", (hint or "entity").lower()).strip("_") or "entity"
         base = f"{domain}.{slug}"
         alias = base
         counter = 2
-        while alias in used_entity_aliases:
+        while alias in self._used_entity_aliases:
             alias = f"{base}_{counter}"
             counter += 1
-        used_entity_aliases.add(alias)
-        entity_aliases[entity_id] = alias
+        self._used_entity_aliases.add(alias)
+        self.entities[entity_id] = alias
 
-    for reg in _as_list(report.get("registry")):
-        if isinstance(reg, dict):
-            _alias_entity(reg.get("entity_id"), reg.get("translation_key"))
-            eid = reg.get("config_entry_id")
-            if isinstance(eid, str) and eid and eid not in entry_aliases:
-                entry_aliases[eid] = f"entry_{len(entry_aliases) + 1}"
-    for entity_id in _as_dict(report.get("states")):
-        _alias_entity(entity_id, None)
+    def _add_entry(self, entry_id: Any) -> None:
+        if isinstance(entry_id, str) and entry_id and entry_id not in self.entries:
+            self.entries[entry_id] = f"entry_{len(self.entries) + 1}"
 
-    for device in _as_list(report.get("devices")):
-        if isinstance(device, dict):
-            did = device.get("id")
-            if isinstance(did, str) and did and did not in device_aliases:
-                device_aliases[did] = f"device_{len(device_aliases) + 1}"
+    def _compile(self) -> None:
+        if self.entities:
+            ids = sorted(self.entities, key=len, reverse=True)
+            self._entity_re = re.compile(
+                r"(?<![a-z0-9_.])(" + "|".join(re.escape(eid) for eid in ids) + r")(?![a-z0-9_])"
+            )
+        if self.entries:
+            ids = sorted(self.entries, key=len, reverse=True)
+            self._entry_re = re.compile("|".join(re.escape(eid) for eid in ids))
 
-    entry_obj = _as_dict(_as_dict(report.get("integration")).get("entry"))
-    if isinstance(entry_obj.get("entry_id"), str) and entry_obj["entry_id"]:
-        eid = entry_obj["entry_id"]
-        if eid not in entry_aliases:
-            entry_aliases[eid] = f"entry_{len(entry_aliases) + 1}"
-    diag_entry = _as_dict(_as_dict(report.get("diagnostics")).get("config_entry_data"))
-    if isinstance(diag_entry.get("entry_id"), str) and diag_entry["entry_id"]:
-        eid = diag_entry["entry_id"]
-        if eid not in entry_aliases:
-            entry_aliases[eid] = f"entry_{len(entry_aliases) + 1}"
+    def text(self, text: str) -> str:
+        """Replace every known entity and config entry id inside free text."""
+        if self._entity_re:
+            text = self._entity_re.sub(lambda m: self.entities[m.group(0)], text)
+        if self._entry_re:
+            text = self._entry_re.sub(lambda m: self.entries[m.group(0)], text)
+        return text
 
-    sorted_entities = sorted(entity_aliases.keys(), key=len, reverse=True)
-    entity_re = (
-        re.compile(
-            r"(?<![a-z0-9_.])("
-            + "|".join(re.escape(eid) for eid in sorted_entities)
-            + r")(?![a-z0-9_])"
-        )
-        if sorted_entities
-        else None
-    )
+    def id_value(self, key: str | None, value: Any) -> str | None:
+        """Alias for a device or config entry id stored under its own key, if known."""
+        if not isinstance(value, str):
+            return None
+        if key in ("device_id", "id"):
+            return self.devices.get(value)
+        if key in ("entry_id", "config_entry_id"):
+            return self.entries.get(value)
+        return None
 
-    sorted_entries = sorted(entry_aliases.keys(), key=len, reverse=True)
-    entry_re = (
-        re.compile("|".join(re.escape(eid) for eid in sorted_entries))
-        if sorted_entries
-        else None
-    )
+    def summary(self) -> list[str]:
+        lines = []
+        if self.entities:
+            lines.append(f"entity ids aliased ×{len(self.entities)}")
+        if self.unique_id_chunks:
+            lines.append(f"device-specific unique_id chunks aliased ×{len(self.unique_id_chunks)}")
+        if self.devices:
+            lines.append(f"device ids aliased ×{len(self.devices)}")
+        if self.entries:
+            lines.append(f"config entry ids aliased ×{len(self.entries)}")
+        return lines
 
-    def _alias_text(text: str) -> str:
-        out = text
-        if entity_re:
-            out = entity_re.sub(lambda m: entity_aliases[m.group(0)], out)
-        if entry_re:
-            out = entry_re.sub(lambda m: entry_aliases[m.group(0)], out)
-        return out
 
-    def _walk(value: Any, key: str | None = None) -> Any:
-        if key == "device_id" and isinstance(value, str) and value in device_aliases:
-            return device_aliases[value]
-        if key == "id" and isinstance(value, str) and value in device_aliases:
-            return device_aliases[value]
-        if key in ("entry_id", "config_entry_id") and isinstance(value, str) and value in entry_aliases:
-            return entry_aliases[value]
-        if key and DROP_KEYS_RE.match(key) and value not in (None, "", [], {}):
-            tally[f"field:{key}"] = tally.get(f"field:{key}", 0) + 1
-            return "<redacted>"
-        if key == "entity_picture" and isinstance(value, str):
-            tally["entity_picture"] = tally.get("entity_picture", 0) + 1
-            base = _alias_text(value.split("?", 1)[0])
-            return f"{base}?<redacted>"
-        if key == "friendly_name" and isinstance(value, str):
-            tally["friendly_name"] = tally.get("friendly_name", 0) + 1
-            return "<friendly name>"
-        if key == "unique_id" and isinstance(value, str):
-            return _scrub_unique_id(value, id_aliases)
+class _Redactor:
+    """Walks a report and redacts each value by the key it is stored under."""
+
+    def __init__(self, aliases: _Aliases) -> None:
+        self.aliases = aliases
+        self.tally: dict[str, int] = {}
+
+    def _count(self, what: str) -> None:
+        self.tally[what] = self.tally.get(what, 0) + 1
+
+    def walk(self, value: Any, key: str | None = None) -> Any:
+        if key is not None:
+            handled, result = self._by_key(key, value)
+            if handled:
+                return result
         if isinstance(value, str):
-            return _scrub_string(_alias_text(value), tally)
+            return _scrub_string(self.aliases.text(value), self.tally)
         if isinstance(value, list):
-            return [_walk(item) for item in value]
+            return [self.walk(item) for item in value]
         if isinstance(value, dict):
-            result: dict[str, Any] = {}
-            for k, v in value.items():
-                new_key = _alias_text(k) if "." in k else k
-                result[new_key] = _walk(v, k)
-            return result
+            return self._walk_dict(value)
         return value
 
-    out = _walk(copy.deepcopy(report))
-    redactions = [f"{what} ×{count}" for what, count in tally.items()]
-    if entity_aliases:
-        redactions.append(f"entity ids aliased ×{len(entity_aliases)}")
-    if id_aliases:
-        redactions.append(f"device-specific unique_id chunks aliased ×{len(id_aliases)}")
-    if device_aliases:
-        redactions.append(f"device ids aliased ×{len(device_aliases)}")
-    if entry_aliases:
-        redactions.append(f"config entry ids aliased ×{len(entry_aliases)}")
-    redactions.extend(["cloud session store not collected", "map image not collected"])
+    def _walk_dict(self, value: dict[str, Any]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for k, v in value.items():
+            new_key = self.aliases.text(k) if "." in k else k
+            result[new_key] = self.walk(v, k)
+        return result
+
+    def _by_key(self, key: str, value: Any) -> tuple[bool, Any]:
+        alias = self.aliases.id_value(key, value)
+        if alias is not None:
+            return True, alias
+        if DROP_KEYS_RE.match(key) and value not in (None, "", [], {}):
+            self._count(f"field:{key}")
+            return True, "<redacted>"
+        if not isinstance(value, str):
+            return False, None
+        if key == "entity_picture":
+            self._count("entity_picture")
+            return True, f"{self.aliases.text(value.split('?', 1)[0])}?<redacted>"
+        if key == "friendly_name":
+            self._count("friendly_name")
+            return True, "<friendly name>"
+        if key == "unique_id":
+            return True, _scrub_unique_id(value, self.aliases.unique_id_chunks)
+        return False, None
+
+
+def redact_report(report: dict[str, Any]) -> dict[str, Any]:
+    """Deterministically redact secrets, personal data, and identifiers from a report."""
+    aliases = _Aliases.collect(report)
+    redactor = _Redactor(aliases)
+    out = redactor.walk(copy.deepcopy(report))
+    redactions = [f"{what} ×{count}" for what, count in redactor.tally.items()]
+    redactions.extend(aliases.summary())
+    redactions.extend(["cloud session store not collected", MAP_DATA_NOTE])
     out["redactions"] = redactions
     return out
 
@@ -848,7 +890,8 @@ def _render_issue_body_unfitted(report: dict[str, Any]) -> str:
         (
             f"> 🤖 **Agent report.** Collected and filed by {agent_label} with the "
             f"[report-problem skill](https://github.com/{REPO}/blob/master/.agents/skills/report-problem/SKILL.md). "
-            "Data was redacted automatically; credentials, the Xiaomi cloud session, and the map image were not collected."
+            "Data was redacted automatically; credentials, the Xiaomi cloud session, and the map image were not collected. "
+            "Room names and map coordinates (rooms, calibration points, paths, zones) are kept."
         ),
         "",
         "## Summary",

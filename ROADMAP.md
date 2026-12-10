@@ -93,8 +93,6 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
   `integration_type`, and pins for `python-miio`, `pycryptodome` and `protobuf`.
 - **Types and naming.** Optional-in-practice fields typed as required, keyword arguments for the
   15-argument constructors, a type checker in CI; three different things called "connector".
-- **Agent report.** Split `redact_report`, and say that room names and geometry stay when the map
-  image is not collected.
 
 ## Since 1.0.0
 
