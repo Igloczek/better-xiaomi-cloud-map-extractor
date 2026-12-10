@@ -143,10 +143,12 @@ class CloudSession:
                 and self.cloud_connector.current_pass_token() == self._refused_pass_token)
 
     def _raise_if_password_login_throttled(self: Self) -> None:
-        if (self._last_failed_password_login is not None
-                and datetime.now() - self._last_failed_password_login < PASSWORD_LOGIN_RETRY_INTERVAL):
+        if self._last_failed_password_login is None:
+            return
+        wait = self._last_failed_password_login + PASSWORD_LOGIN_RETRY_INTERVAL - datetime.now()
+        if wait > timedelta(0):
             self._record("failed", "password_login_throttled")
-            raise RetryLaterException()
+            raise RetryLaterException(wait.total_seconds())
 
     def _renewal_allowed(self: Self) -> bool:
         return (self._last_renewal_attempt is None

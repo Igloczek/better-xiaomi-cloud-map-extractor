@@ -729,6 +729,7 @@ def _render_health_section(health: dict[str, Any]) -> list[str]:
         int(updates.get("skipped_idle") or 0)
         + int(updates.get("skipped_unchanged_throttle") or 0)
         + int(updates.get("skipped_auto_update_off") or 0)
+        + int(updates.get("skipped_failure_backoff") or 0)
     )
     summary_bits: list[str] = []
     if health.get("started_at"):

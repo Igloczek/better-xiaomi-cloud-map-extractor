@@ -25,6 +25,7 @@ from .platforms import AVAILABLE_VACUUM_PLATFORMS
 from .utils import to_image
 from .utils.exceptions import (
     DeviceNotFoundException,
+    RetryLaterException,
     InvalidCredentialsException,
     SessionExpiredException,
     InvalidDeviceTokenException,
@@ -66,6 +67,13 @@ IDLE_MAP_CHECK_INTERVAL = timedelta(hours=1)
 # this long, not at the next hourly check: the map and its status come back, and a failure that keeps
 # happening reaches the repair from real attempts.
 FAILED_MAP_RETRY_INTERVAL = timedelta(minutes=1)
+# A download that keeps failing (no map uploaded, a map file the cloud refuses, a vacuum without a
+# state whose map fails) is not tried at every update: after FAILURE_BACKOFF_AFTER failures in a row the
+# next attempt waits FAILURE_BACKOFF[0], every later one FAILURE_BACKOFF[1]. A working download or
+# "Force map update" ends the wait. Only the first failure and the recovery are logged above DEBUG. A
+# failure because the vacuum does not answer on the LAN is not counted: the LAN repair counts updates.
+FAILURE_BACKOFF_AFTER = 3
+FAILURE_BACKOFF = (timedelta(minutes=1), timedelta(minutes=5))
 
 
 class XiaomiCloudMapExtractorConnector:
@@ -109,6 +117,11 @@ class XiaomiCloudMapExtractorConnector:
         self._signal_downloads = 0
         self._signal_misses = 0
         self._last_signal_check: datetime | None = None
+        # Downloads that failed in a row, the failure to raise again while waiting (None when the last
+        # one only set a status), and whether that run of failures was logged.
+        self._failed_downloads = 0
+        self._failure: Exception | None = None
+        self._failure_logged = False
 
     @property
     def health(self: Self) -> HealthRecorder:
@@ -135,6 +148,9 @@ class XiaomiCloudMapExtractorConnector:
                 _LOGGER.debug("Using cached map.")
                 skip_kind: UpdateKind = self._last_skip_reason or "skipped_idle"
                 self._health.record_update(skip_kind, skip_kind)
+                if skip_kind == "skipped_failure_backoff" and self._failure is not None:
+                    # Nothing new to show: the update keeps failing the way the last attempt did.
+                    raise self._failure.with_traceback(None)
             # A copy: the coordinator compares it with the previous one to skip unchanged updates.
             return dataclasses.replace(self._map_cache)
 
@@ -251,10 +267,22 @@ class XiaomiCloudMapExtractorConnector:
             self._health.record("device_lookup", "failed", "device_not_found", {"server": self._config.server})
             raise DeviceNotFoundException()
 
+    def retry_after(self: Self) -> float | None:
+        """Seconds until a download that keeps failing is tried again; None when the next update tries."""
+        if self._failed_downloads < FAILURE_BACKOFF_AFTER or self._last_download is None:
+            return None
+        wait = FAILURE_BACKOFF[min(self._failed_downloads - FAILURE_BACKOFF_AFTER, len(FAILURE_BACKOFF) - 1)]
+        remaining = (self._last_download + wait - datetime.now()).total_seconds()
+        return remaining if remaining > 0 else None
+
     async def _should_get_map(self: Self) -> bool:
         if self._forced_refresh:
             self._forced_refresh = False
+            self._failed_downloads = 0
             return True
+        if self.retry_after() is not None:
+            self._last_skip_reason = "skipped_failure_backoff"
+            return False
         if self._vacuum_connector is None or self._map_cache.map_data is None:
             return True
         if not self._auto_update:
@@ -354,6 +382,46 @@ class XiaomiCloudMapExtractorConnector:
                           self._signal_misses)
 
     async def _get_map(self: Self) -> None:
+        try:
+            await self._try_download()
+        except RetryLaterException:
+            raise  # no download was tried; the exception says when the login may be tried again
+        except Exception as err:
+            self._download_failed(err)
+            raise
+        if self._map_cache.status is XiaomiCloudMapExtractorConnectorStatus.OK:
+            self._download_worked()
+        else:
+            # A vacuum that did not answer on the LAN (a Roborock names its map only there) is asked again
+            # at every update, which the LAN repair counts.
+            self._download_failed(None, counted=self._map_cache.lan_reachable is not False)
+
+    def _download_failed(self: Self, err: Exception | None, counted: bool = True) -> None:
+        if counted:
+            self._failed_downloads += 1
+        self._failure = err
+        if err is not None or self._failure_logged:
+            # A raised failure is logged by Home Assistant's coordinator, once until it recovers.
+            _LOGGER.debug("Map download failed %d time(s) in a row (%s)", self._failed_downloads,
+                          type(err).__name__ if err is not None else self._map_cache.status.name.lower())
+            return
+        self._failure_logged = True
+        _LOGGER.warning(
+            "The %s map could not be updated (%s)%s; retrying in the background, less often while it "
+            "keeps failing, and logging further failures at debug level",
+            self._config.model,
+            self._map_cache.status.name.lower(),
+            ", the vacuum does not answer on the local network" if self._map_cache.lan_reachable is False else "",
+        )
+
+    def _download_worked(self: Self) -> None:
+        if self._failure_logged:
+            _LOGGER.info("The %s map updates again", self._config.model)
+        self._failed_downloads = 0
+        self._failure = None
+        self._failure_logged = False
+
+    async def _try_download(self: Self) -> None:
         self._last_download = datetime.now()
         downloaded = False
         self._map_cache.map_not_uploaded = False

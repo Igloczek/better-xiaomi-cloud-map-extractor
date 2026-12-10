@@ -151,7 +151,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
         except (FailedMapDownloadException, FailedMapParseException) as err:
             if await self._map_saving_off():
                 self._record_health("map_parse", "failed", "map_saving_disabled", {"map_saving_checked": True})
-                _LOGGER.warning("%s: %s", self.model, MapSavingDisabledException())
+                _LOGGER.debug("%s: %s", self.model, MapSavingDisabledException())
                 raise MapSavingDisabledException() from err
             raise
 
@@ -375,7 +375,7 @@ class IjaiCloudVacuum(BaseXiaomiCloudVacuumV2):
             "decrypt_failed",
             {"error_type": type(last_error).__name__ if last_error is not None else None},
         )
-        _LOGGER.warning("Failed to decrypt the %s map with any known key: %r", self.model, last_error)
+        _LOGGER.debug("Failed to decrypt the %s map with any known key: %r", self.model, last_error)
         raise FailedMapParseException() from last_error
 
     def _parse_health_detail(self: Self) -> dict[str, Any]:

@@ -196,6 +196,7 @@ def map_connector() -> Generator[MagicMock]:
             return_value=XiaomiCloudMapExtractorData(status=XiaomiCloudMapExtractorConnectorStatus.OK)
         )
         connector.is_auto_updating = MagicMock(return_value=True)
+        connector.retry_after = MagicMock(return_value=None)
         from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
 
         connector.health = HealthRecorder()
