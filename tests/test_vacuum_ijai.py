@@ -20,6 +20,7 @@ from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.config.image_config import ImageConfig, TrimConfig
 from vacuum_map_parser_base.config.size import Sizes
 from vacuum_map_parser_base.map_data import Point
+from vacuum_map_parser_ijai.RobotMap_pb2 import RobotMap
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector import XiaomiCloudMapExtractorConnector
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
@@ -829,3 +830,52 @@ async def test_fit_edge_cases(ijai, island) -> None:
     height = min(CANVAS - 1, top + 15) - max(0, bottom - 15) + 1
     scale = max(1, 960 / max(width, height))
     assert map_data.image.data.size == (int(width * scale), int(height * scale))
+
+
+# Patches, carpets and obstacles ---------------------------------------------------------------
+#
+# The Mi Home plugin stores these as negative pixel values (-2 patch, -3 carpet, -4 patched carpet,
+# -9 obstacle, -30 ignored obstacle), which arrive as bytes 0xFE, 0xFD, 0xFC, 0xF7 and 0xE2.
+# vacuum-map-parser-ijai 0.1.1 drew them in the "unknown" colour and logged a warning on every map.
+
+FLOOR_TYPE_PIXELS = {
+    0xFE: SupportedColor.MAP_INSIDE,
+    0xFD: SupportedColor.CARPETS,
+    0xFC: SupportedColor.CARPETS,
+    0xF7: SupportedColor.OBSTACLE,
+    0xE2: SupportedColor.IGNORED_OBSTACLE,
+}
+FLOOR_TYPE_PALETTE = ColorsPalette(
+    {
+        SupportedColor.MAP_INSIDE: (1, 2, 3),
+        SupportedColor.CARPETS: (4, 5, 6),
+        SupportedColor.OBSTACLE: (7, 8, 9),
+        SupportedColor.IGNORED_OBSTACLE: (10, 11, 12),
+        SupportedColor.UNKNOWN: (250, 0, 250),
+    }
+)
+
+
+async def test_patches_carpets_and_obstacles_are_drawn_in_their_colors(
+    ijai, caplog: pytest.LogCaptureFixture
+) -> None:
+    robot_map = RobotMap()
+    robot_map.ParseFromString(build_island_map())
+    pixels = bytearray(robot_map.mapData.mapData)
+    row = 105
+    for offset, value in enumerate(FLOOR_TYPE_PIXELS):
+        pixels[row * CANVAS + 65 + offset] = value
+    robot_map.mapData.mapData = bytes(pixels)
+    model = "ijai.vacuum.v3"
+    vacuum, _ = ijai(model, encrypt_map(model, robot_map=robot_map.SerializeToString()), palette=FLOOR_TYPE_PALETTE)
+
+    with caplog.at_level(logging.WARNING):
+        map_data, _ = await vacuum.get_map()
+
+    image = map_data.image.data.convert("RGB")
+    for offset, color in enumerate(FLOOR_TYPE_PIXELS.values()):
+        # The parser draws map row 0 at the bottom of the image.
+        assert image.getpixel((65 + offset, CANVAS - 1 - row)) == FLOOR_TYPE_PALETTE.get_color(color)[:3], hex(
+            list(FLOOR_TYPE_PIXELS)[offset]
+        )
+    assert "unknown pixel" not in caplog.text
