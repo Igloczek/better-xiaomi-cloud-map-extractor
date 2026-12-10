@@ -11,7 +11,7 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues",
   "requirements": [
-    "python-miio==0.5.12",
+    "python-miio>=0.5.12",
     "pycryptodome>=3.6.6",
     "protobuf>=5.26.1",
     "vacuum-map-parser-base==0.1.5",

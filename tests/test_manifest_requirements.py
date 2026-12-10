@@ -133,5 +133,11 @@ def test_shared_requirements_are_bounded_and_fit_home_assistant() -> None:
         if exact and not requirement.specifier.contains(exact[0], prereleases=True):
             conflicts[name] = (str(requirement.specifier), str(pin.specifier))
     assert conflicts == {}, "manifest excludes the version Home Assistant pins"
+    # hassfest refuses an exact pin on a package Home Assistant itself depends on.
+    exact_shared = sorted(
+        name for name, requirement in requirements.items()
+        if name in pins and any(s.operator == "==" for s in requirement.specifier)
+    )
+    assert exact_shared == [], "use a minimum version (>=) for packages Home Assistant pins"
     for name in ("python-miio", "pycryptodome", "protobuf"):
         assert name in pins, f"Home Assistant no longer pins {name}; recheck the manifest's range"
