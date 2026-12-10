@@ -22,6 +22,7 @@ from .xiaomi_miot import (
     Property,
     as_int,
     decode_trajectory,
+    describe_map_paths,
     describe_object_name,
     layout_for,
     mostly_on_map,
@@ -76,6 +77,9 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         self._logged_room_key_rules: set[str] = set()
         self._last_room_key_rule: str | None = None
         self._logged_trajectory: set[tuple[str, str]] = set()
+        self._logged_map_paths: set[str] = set()
+        # Whether the last state read found the vacuum moving (a status outside `idle_at`).
+        self._moving = False
         self._state_source: str = "lan"
         self._last_encoding: str | None = None
 
@@ -292,7 +296,9 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         """The robot position and path of the current clean (upstream PR #781, every model that has them)."""
         layout = self._layout
         traj_prop = "/".join(map(str, layout.trajectory_obj_name)) if layout.trajectory_obj_name else None
-        if as_int(state.get(layout.status)) in layout.docked_at:
+        status = as_int(state.get(layout.status))
+        self._moving = status is not None and status not in layout.idle_at
+        if status in layout.docked_at:
             if layout.vacuum_position:
                 self._record_health("live_position", "skipped", "docked")
             if traj_prop:
@@ -397,6 +403,22 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
         else:
             _LOGGER.debug("The vacuum reported no trajectory object for the current clean, so no path is drawn "
                           "(%s, property %s)", self.model, prop)
+
+    def _log_map_paths(self: Self, payload: dict[str, Any]) -> None:
+        """Why the map of a cleaning vacuum draws no path (#80): once per shape of its `paths`, per vacuum.
+
+        The trajectory object was not usable either (its own line says why). Digits do not count
+        towards the shape, so a point count that grows at every update is logged once.
+        """
+        if not self._moving or not _LOGGER.isEnabledFor(logging.DEBUG):
+            return
+        shape = describe_map_paths(payload)
+        key = re.sub(r"\d+", "#", shape)
+        if key in self._logged_map_paths:
+            return
+        self._logged_map_paths.add(key)
+        _LOGGER.debug("The map object of the current clean has no path points the parser reads, so no path is "
+                      "drawn (%s, map paths: %s)", self.model, shape)
 
     def _map_key(self: Self) -> bytes | None:
         try:
@@ -524,7 +546,10 @@ class XiaomiCloudVacuum(BaseXiaomiCloudVacuumV2):
                         {"points_count": len(self._live_path)},
                     )
                 payload = with_live_data(payload, self._live_path, self._live_position)
-            return self.map_data_parser.parse(payload)
+            map_data = self.map_data_parser.parse(payload)
+            if isinstance(payload, dict) and map_data.path is None:
+                self._log_map_paths(payload)
+            return map_data
         except Exception as err:
             # A map in another vendor's format fails here with whatever the cipher, zlib or JSON
             # step raises; report it as a parse failure so the coordinator can offer the right format.

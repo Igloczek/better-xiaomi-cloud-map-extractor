@@ -355,6 +355,76 @@ async def test_trajectory_under_another_uid_is_named_without_it(caplog: pytest.L
     assert_no_ids(lines)
 
 
+def map_path_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if "map object of the current clean" in r.getMessage()]
+
+
+# Coordinates no line may carry: they place the user's home.
+X, Y = 31337, -27182
+
+
+@pytest.mark.parametrize(
+    ("paths", "shape"),
+    [
+        (None, 'no "paths" (map keys "map_id", "width", "height", "resolution", "origin_x"'),
+        ({"points": [[X, Y, 1], [Y, X, 1]]}, '"paths" with keys "points"; points: a list of 2 lists of 3 numbers'),
+        ({"points": []}, '"paths" with keys "points"; points: an empty list'),
+        ([X, Y, Y, X], '"paths": a list of 4 numbers'),
+        ("eJzLSM3JyVcozy/KSQEAGgQEXQ==", '"paths": text of 28 characters'),
+    ],
+    ids=["no-paths", "list-points", "empty", "flat-numbers", "text"],
+)
+async def test_cleaning_map_without_a_drawable_path_says_what_it_has(
+    paths: Any, shape: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#80: on service-10 models the live map object carries the path (`paths.points`, upstream #704);
+    the S40 Pro's trajectory object answered 404 and its map drew no path, with nothing saying why.
+
+    The line names the redacted shape of the map's `paths` (key names, counts, kinds; never a value),
+    once per shape rather than at every update.
+    """
+    model = "xiaomi.vacuum.ov71gl"
+    payload = json.loads(fixture_map("map_without_live_data.json"))
+    if paths is not None:
+        payload["paths"] = paths
+    cloud = Cloud({"3": encrypt_xiaomi_map(json.dumps(payload), model, DEVICE_ID)})
+    cloud.signs_missing_objects = True
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING["xiaomi.vacuum.ov81gl"]))):
+        vacuum = make_vacuum(model, cloud)
+        for _ in range(3):
+            map_data, _ = await vacuum.get_map()
+
+    assert map_data.path is None
+    lines = map_path_lines(caplog)
+    assert len(lines) == 1, lines
+    assert "no path is drawn" in lines[0]
+    assert model in lines[0]
+    assert shape in lines[0]
+    assert_no_ids(lines, str(X), str(Y), str(abs(Y)))
+
+
+async def test_map_path_is_not_described_when_a_path_is_drawn(caplog: pytest.LogCaptureFixture) -> None:
+    model = "xiaomi.vacuum.ov71gl"
+    payload = json.loads(fixture_map("map.json"))
+    payload["paths"] = {"points": [{"x": 10, "y": 20, "type": 1}, {"x": 30, "y": 40, "type": 1}]}
+    cloud = Cloud({"3": encrypt_xiaomi_map(json.dumps(payload), model, DEVICE_ID)})
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING["xiaomi.vacuum.ov81gl"]))):
+        map_data, _ = await make_vacuum(model, cloud).get_map()
+
+    assert [(p.x, p.y) for p in map_data.path.path[0]] == [(10, 20), (30, 40)]
+    assert map_path_lines(caplog) == []
+
+
+async def test_docked_map_without_a_path_says_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    model = "xiaomi.vacuum.ov81gl"
+    status, docked = DOCKED_STATUS[model]
+    with lan_vacuum(FakeLanVacuum(model, properties={**CLEANING[model], status: docked})):
+        map_data, _ = await make_vacuum(model, cleaning_cloud(model)).get_map()
+
+    assert map_data.path is None
+    assert map_path_lines(caplog) == []
+
+
 # --- the status that says whether the map moves --------------------------------------------------
 
 
