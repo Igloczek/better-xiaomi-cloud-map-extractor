@@ -28,7 +28,11 @@ from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
 
-from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import VacuumUnreachableException
+from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
+from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
+    InvalidDeviceTokenException,
+    VacuumUnreachableException,
+)
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import OFF_UPDATES
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.connector import (
@@ -127,7 +131,7 @@ class Cloud:
         return [path.split("/")[-1] for path in self.requested()]
 
 
-def make_vacuum(model: str, cloud: Cloud) -> XiaomiCloudVacuum:
+def make_vacuum(model: str, cloud: Cloud, health: HealthRecorder | None = None) -> XiaomiCloudVacuum:
     config = VacuumConfig(
         connector=cloud.connector,
         device_info=make_device(model=model, device_id=DEVICE_ID, user_id=USER_ID),
@@ -141,6 +145,7 @@ def make_vacuum(model: str, cloud: Cloud) -> XiaomiCloudVacuum:
         image_config=ImageConfig(),
         sizes=Sizes(),
         texts=[],
+        health=health,
     )
     return XiaomiCloudVacuum(config)
 
@@ -394,6 +399,21 @@ async def test_vacuum_unreachable_on_the_lan_cannot_tell_whether_it_moves() -> N
     with lan_vacuum(lan):
         vacuum = make_vacuum(model, Cloud({}))
         assert await vacuum.should_update_map() is None
+
+
+async def test_status_refused_for_the_token_says_so_instead_of_unreachable() -> None:
+    """A wrong token is not "busy or on another network": the update reports the token, and the
+    health record says why."""
+    model = "xiaomi.vacuum.ov81gl"
+    health = HealthRecorder()
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING[model]), token_refused=True)):
+        vacuum = make_vacuum(model, Cloud({}), health)
+        with pytest.raises(InvalidDeviceTokenException):
+            await vacuum.should_update_map()
+
+    run_state = health.as_dict()["stages"]["run_state"]
+    assert (run_state["status"], run_state["reason"]) == ("failed", "invalid_token")
+    assert run_state["detail"]["lan_reachable"] is False
 
 
 # --- which map ------------------------------------------------------------------------------------

@@ -25,13 +25,15 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuu
     RoborockCloudVacuum,
 )
 
+from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
+
 from .fake_miio import ROBOROCK_MAP_NAME, FakeLanVacuum, lan_vacuum
 from .entries import make_device
 
 MODEL = "rockrobo.vacuum.v1"
 
 
-def _vacuum() -> RoborockCloudVacuum:
+def _vacuum(health: HealthRecorder | None = None) -> RoborockCloudVacuum:
     return RoborockCloudVacuum(
         VacuumConfig(
             connector=MagicMock(),
@@ -46,6 +48,7 @@ def _vacuum() -> RoborockCloudVacuum:
             image_config=ImageConfig(),
             sizes=Sizes(),
             texts=[],
+            health=health,
         )
     )
 
@@ -110,3 +113,26 @@ async def test_refused_token_is_reported_instead_of_retried() -> None:
         await _vacuum().get_map_name()
 
     assert len(lan.calls) == 1
+
+
+async def test_status_refused_for_the_token_says_so_instead_of_unreachable() -> None:
+    """A wrong token is not "on another network": the update reports the token, and the record says why."""
+    health = HealthRecorder()
+    vacuum = _vacuum(health)
+
+    with lan_vacuum(FakeLanVacuum(model=MODEL, token_refused=True)), pytest.raises(InvalidDeviceTokenException):
+        await vacuum.should_update_map()
+
+    run_state = health.as_dict()["stages"]["run_state"]
+    assert (run_state["status"], run_state["reason"]) == ("failed", "invalid_token")
+    assert run_state["detail"] == {"source": "lan", "moving": False, "status_code": None, "lan_reachable": False}
+
+
+async def test_map_name_refused_for_the_token_is_recorded() -> None:
+    health = HealthRecorder()
+
+    with lan_vacuum(FakeLanVacuum(model=MODEL, token_refused=True)), pytest.raises(InvalidDeviceTokenException):
+        await _vacuum(health).get_map_name()
+
+    map_name = health.as_dict()["stages"]["map_name"]
+    assert (map_name["status"], map_name["reason"]) == ("failed", "invalid_token")

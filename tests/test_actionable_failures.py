@@ -213,8 +213,6 @@ async def test_roborock_validation_library_error(hass: HomeAssistant, cloud_conn
 # The device list across every region: a region that fails must not read as "no vacuums".
 
 
-
-
 async def _logged_in(cloud) -> XiaomiCloudConnector:
     import datetime
 
