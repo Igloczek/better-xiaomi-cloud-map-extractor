@@ -1,0 +1,228 @@
+"""A Xiaomi Cloud outage keeps the last map on screen, backs off, and is told in Repairs after a while.
+
+One 502 or timeout on the cloud API used to fail the whole update, so every entity went unavailable
+although a map was cached (an unavailable image has no picture: the map card drew nothing). The update
+cycle through Home Assistant for every vendor is in `test_update_cycle.py`; these drive the connector
+and the repair bookkeeping directly.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
+from miio import DeviceException
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.better_xiaomi_cloud_map_extractor.connector import FAILURE_BACKOFF_AFTER
+from custom_components.better_xiaomi_cloud_map_extractor.connector.cloud_session import (
+    PASSWORD_LOGIN_RETRY_INTERVAL,
+)
+from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
+    XiaomiCloudMapExtractorConnectorStatus as Status,
+    XiaomiCloudMapExtractorData,
+)
+from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
+    FailedConnectionException,
+    FailedLoginException,
+    FailedMapDownloadException,
+    RetryLaterException,
+)
+from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.issues import (
+    CLOUD_OUTAGE_REPAIR_AFTER,
+    async_report_update,
+)
+
+from .const import ENTRY_DATA
+from .test_failure_backoff import _extractor
+
+OUTAGE = FailedConnectionException(TimeoutError())
+LAST_MAP = datetime(2026, 12, 10, 9, 41, 7, tzinfo=UTC)
+
+
+def _with_map(moving: bool | None = True):
+    extractor = _extractor(moving=moving)
+    extractor._map_cache.map_data = MagicMock(name="map_data")
+    extractor._map_cache.map_image = b"image"
+    return extractor
+
+
+@pytest.mark.parametrize(
+    "outage",
+    [OUTAGE, RetryLaterException(840.0, "cloud_unavailable")],
+    ids=["cloud API", "password login waiting after the cloud did not answer"],
+)
+async def test_outage_keeps_the_shown_map(outage: Exception) -> None:
+    extractor = _with_map()
+    extractor._vacuum_connector.get_map = AsyncMock(side_effect=outage)
+
+    data = await extractor.get_data()
+
+    assert data.status is Status.CLOUD_UNAVAILABLE
+    assert data.map_data is extractor._map_cache.map_data
+    assert data.map_requested
+
+
+async def test_outage_without_a_map_still_fails_the_update() -> None:
+    extractor = _extractor(moving=True)
+    extractor._vacuum_connector.get_map = AsyncMock(side_effect=OUTAGE)
+
+    with pytest.raises(FailedConnectionException):
+        await extractor.get_data()
+
+
+async def test_vacuum_refusing_its_token_on_the_lan_still_fails_the_update() -> None:
+    """python-miio's refusal arrives as a FailedConnectionException too; the vacuum_token repair counts it."""
+    extractor = _with_map()
+    extractor._vacuum_connector.get_map = AsyncMock(side_effect=FailedConnectionException(DeviceException("refused")))
+
+    with pytest.raises(FailedConnectionException):
+        await extractor.get_data()
+
+
+async def test_password_login_refused_still_fails_the_update() -> None:
+    """A login that failed for another reason already asked for reauth: keeping the map would hide it."""
+    extractor = _with_map()
+    extractor._vacuum_connector.get_map = AsyncMock(side_effect=RetryLaterException(840.0, "failed_login"))
+
+    with pytest.raises(RetryLaterException):
+        await extractor.get_data()
+    assert extractor.retry_after() is None  # not counted: the exception says when to retry
+
+
+async def test_outage_of_a_vacuum_off_the_lan_backs_off(freezer: FrozenDateTimeFactory) -> None:
+    """A vacuum off the LAN is asked at every update because the cloud is not asked for its map; an outage
+    did ask the cloud, so it backs off like any failing download."""
+    extractor = _with_map(moving=None)
+    vacuum = extractor._vacuum_connector
+
+    async def outage_off_the_lan():
+        vacuum.lan_reachable = False
+        raise OUTAGE
+
+    vacuum.get_map = AsyncMock(side_effect=outage_off_the_lan)
+    for _ in range(FAILURE_BACKOFF_AFTER):
+        await extractor.get_data()
+        freezer.tick(timedelta(seconds=10))
+
+    assert extractor.retry_after() is not None
+    await extractor.get_data()
+    assert vacuum.get_map.await_count == FAILURE_BACKOFF_AFTER
+
+
+async def test_password_login_the_cloud_did_not_answer_waits_with_its_cause(freezer: FrozenDateTimeFactory) -> None:
+    extractor = _extractor(moving=True)
+    connector = extractor._cloud.cloud_connector
+    connector.has_service_token.return_value = False
+    connector.has_pass_token.return_value = False
+    connector.login_with_credentials = AsyncMock(side_effect=OUTAGE)
+    extractor._cloud._config = MagicMock(username="user@example.com", password="made-up-password")
+
+    with pytest.raises(FailedConnectionException):
+        await extractor._cloud.recover()
+    freezer.tick(timedelta(minutes=1))
+    with pytest.raises(RetryLaterException) as err:
+        await extractor._cloud.recover()
+    assert err.value.cause == "cloud_unavailable"
+
+    connector.login_with_credentials = AsyncMock(side_effect=FailedLoginException())
+    freezer.tick(PASSWORD_LOGIN_RETRY_INTERVAL)
+    with pytest.raises(FailedLoginException):
+        await extractor._cloud.recover()
+    with pytest.raises(RetryLaterException) as err:
+        await extractor._cloud.recover()
+    assert err.value.cause == "failed_login"
+
+
+# --- the repair --------------------------------------------------------------------------------------
+
+
+def _entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, title="Living room vacuum", data=ENTRY_DATA)
+    entry.add_to_hass(hass)
+    return entry
+
+
+def _kept(status: Status = Status.CLOUD_UNAVAILABLE, *, requested: bool = True) -> XiaomiCloudMapExtractorData:
+    return XiaomiCloudMapExtractorData(
+        map_data=MagicMock(name="map_data"),
+        last_successful_update_timestamp=LAST_MAP,
+        status=status,
+        map_requested=requested,
+    )
+
+
+def _issue(hass: HomeAssistant, entry: MockConfigEntry) -> ir.IssueEntry | None:
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"cloud_unavailable_{entry.entry_id}")
+
+
+async def test_long_outage_raises_a_warning_that_clears_itself(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = _entry(hass)
+    elapsed = timedelta(0)
+    while elapsed < CLOUD_OUTAGE_REPAIR_AFTER:
+        async_report_update(hass, entry, _kept())
+        # The backoff's skips show the cached map without asking: they neither start nor end the outage.
+        async_report_update(hass, entry, _kept(requested=False))
+        assert _issue(hass, entry) is None, f"raised after {elapsed}"
+        freezer.tick(timedelta(minutes=5))
+        elapsed += timedelta(minutes=5)
+    async_report_update(hass, entry, _kept())
+
+    issue = _issue(hass, entry)
+    assert issue is not None
+    assert issue.severity is ir.IssueSeverity.WARNING
+    assert not issue.is_fixable
+    assert issue.translation_key == "cloud_unavailable"
+    assert issue.translation_placeholders == {
+        "name": "Living room vacuum",
+        "last_map": dt_util.as_local(LAST_MAP).strftime("%Y-%m-%d %H:%M"),
+    }
+    # Many more updates do not raise a second issue or a map_download_failing one.
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"map_download_failing_{entry.entry_id}") is None
+
+    # Any answer from the cloud ends it, even one that is not a map.
+    async_report_update(hass, entry, _kept(Status.FAILED_MAP_DOWNLOAD))
+    assert _issue(hass, entry) is None
+    async_report_update(hass, entry, _kept())
+    assert _issue(hass, entry) is None, "a new outage starts a new 30 minutes"
+
+
+async def test_outage_since_startup_raises_the_warning_without_a_map(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Home Assistant restarted during an outage: no map to keep, every update fails, entities are unavailable."""
+    entry = _entry(hass)
+    async_report_update(hass, entry, OUTAGE)
+    freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
+    async_report_update(hass, entry, OUTAGE)
+
+    issue = _issue(hass, entry)
+    assert issue is not None
+    assert issue.translation_key == "cloud_unavailable_no_map"
+    assert issue.translation_placeholders == {"name": "Living room vacuum"}
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [FailedMapDownloadException(), FailedConnectionException(DeviceException("refused")),
+     RetryLaterException(600.0, "failed_login")],
+    ids=["map refused", "vacuum token refused", "password login refused"],
+)
+async def test_other_failures_are_not_an_outage(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, answer: Exception
+) -> None:
+    entry = _entry(hass)
+    async_report_update(hass, entry, OUTAGE)
+    freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
+    async_report_update(hass, entry, answer)
+    async_report_update(hass, entry, OUTAGE)
+
+    assert _issue(hass, entry) is None

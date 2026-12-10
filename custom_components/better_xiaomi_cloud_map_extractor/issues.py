@@ -13,6 +13,10 @@
 - `map_encrypted`: the cloud serves the map of this model encrypted with a scheme the integration does
   not know (a Dreame model whose IV is in no table, upstream #450). Nothing the user changes fixes it, so the issue names the
   model and where support for it is tracked; the next good map clears it.
+- `cloud_unavailable`: Xiaomi Cloud has not answered map updates for CLOUD_OUTAGE_REPAIR_AFTER. The update
+  keeps showing the last map during an outage, so the entities stay available; this warning is what
+  tells the user. Nothing to fix in the integration: it asks to check Home Assistant's internet
+  connection and goes away with the first answer from the cloud.
 - `vacuum_unreachable`: the vacuum has not answered on the local network for LAN_UNREACHABLE_UPDATES
   updates. Same fix as a refused token (IP address and token); it goes away once the vacuum answers,
   since cloud maps can keep working without it. A map download that fails while the vacuum does not
@@ -24,11 +28,15 @@ The fix flows for these issues are in `repairs.py`.
 from __future__ import annotations
 
 import logging
+import time
+from datetime import timedelta
 
+from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_MODEL, CONF_NAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 from miio import DeviceException
 
@@ -40,6 +48,7 @@ from .connector.utils.exceptions import (
     InvalidDeviceTokenException,
     EncryptedMapUnsupportedException,
     MapSavingDisabledException,
+    RetryLaterException,
 )
 from .connector.vacuums.base.model import VacuumApi
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN, NAME
@@ -69,6 +78,12 @@ FAILURE_THRESHOLD = 3
 # default interval, so a Wi-Fi drop or a restart of the vacuum raises nothing.
 LAN_UNREACHABLE_UPDATES = 30
 DATA_FAILURES: HassKey[dict[str, dict[str, int]]] = HassKey(f"{DOMAIN}_failures")
+CLOUD_UNAVAILABLE = "cloud_unavailable"
+# How long Xiaomi Cloud may not answer before the warning: a short outage heals itself unnoticed, and
+# the backoff stretches attempts to one every 5 minutes, so it is timed, not counted.
+CLOUD_OUTAGE_REPAIR_AFTER = timedelta(minutes=30)
+# When the current run of updates Xiaomi Cloud did not answer started (time.monotonic()), per entry.
+DATA_CLOUD_OUTAGE: HassKey[dict[str, float]] = HassKey(f"{DOMAIN}_cloud_outage")
 
 
 DATA_UNKNOWN_FORMAT_WARNED: HassKey[set[tuple[str, str]]] = HassKey(f"{DOMAIN}_unknown_format_warned")
@@ -91,6 +106,8 @@ def async_clear_entry_state(hass: HomeAssistant, entry_id: str) -> None:
     """Drop per-entry failure counters when an entry is removed."""
     if (counters := hass.data.get(DATA_FAILURES)) is not None:
         counters.pop(entry_id, None)
+    if (outages := hass.data.get(DATA_CLOUD_OUTAGE)) is not None:
+        outages.pop(entry_id, None)
 
 
 def wrong_map_format_issue_id(entry_id: str) -> str:
@@ -99,7 +116,10 @@ def wrong_map_format_issue_id(entry_id: str) -> str:
 
 def issue_ids(entry_id: str) -> list[str]:
     """Every issue this integration may raise for an entry."""
-    return [f"{key}_{entry_id}" for key in (WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, *PERSISTENT_FAILURES)]
+    return [
+        f"{key}_{entry_id}"
+        for key in (WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE)
+    ]
 
 
 def persistent_failure(outcome: Exception | Status) -> str | None:
@@ -124,6 +144,7 @@ def async_report_update(
     hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
 ) -> None:
     """Counts failures in a row and raises an issue once they keep happening; clears it once fixed."""
+    _async_track_cloud_outage(hass, entry, outcome)
     counters = hass.data.setdefault(DATA_FAILURES, {})
     previous = counters.get(entry.entry_id, {})
     counts: dict[str, int] = {}
@@ -157,6 +178,57 @@ def async_report_update(
         threshold = LAN_UNREACHABLE_UPDATES if failure == VACUUM_UNREACHABLE else FAILURE_THRESHOLD
         if count >= threshold:
             _async_raise(hass, entry, failure, count)
+
+
+def _is_cloud_outage(err: Exception) -> bool:
+    """A raised update failure because Xiaomi Cloud did not answer (no map to keep showing)."""
+    if isinstance(err, RetryLaterException):
+        return err.cause == CLOUD_UNAVAILABLE
+    if isinstance(err, FailedConnectionException):
+        return not isinstance(err.base_exception, DeviceException)
+    return isinstance(err, (ClientError, TimeoutError))
+
+
+@callback
+def _async_track_cloud_outage(
+    hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
+) -> None:
+    """Raises `cloud_unavailable` once Xiaomi Cloud has not answered for CLOUD_OUTAGE_REPAIR_AFTER."""
+    last_map = None
+    if isinstance(outcome, XiaomiCloudMapExtractorData):
+        if not outcome.map_requested:
+            return  # the cached map shown again without asking the cloud: nothing new
+        outage = outcome.status is Status.CLOUD_UNAVAILABLE
+        if outcome.map_data is not None:
+            last_map = outcome.last_successful_update_timestamp
+    else:
+        outage = _is_cloud_outage(outcome)
+    outages = hass.data.setdefault(DATA_CLOUD_OUTAGE, {})
+    issue_id = f"{CLOUD_UNAVAILABLE}_{entry.entry_id}"
+    if not outage:
+        # The cloud answered, whatever it said.
+        outages.pop(entry.entry_id, None)
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    now = time.monotonic()
+    since = outages.setdefault(entry.entry_id, now)
+    if now - since < CLOUD_OUTAGE_REPAIR_AFTER.total_seconds():
+        return
+    if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
+        _LOGGER.warning("%s: Xiaomi Cloud has not answered map updates for %d minutes, see Settings → Repairs",
+                        vacuum_name(entry), (now - since) // 60)
+    placeholders = {"name": vacuum_name(entry)}
+    if last_map is not None:
+        placeholders["last_map"] = dt_util.as_local(last_map).strftime("%Y-%m-%d %H:%M")
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=CLOUD_UNAVAILABLE if last_map is not None else f"{CLOUD_UNAVAILABLE}_no_map",
+        translation_placeholders=placeholders,
+    )
 
 
 def _async_raise(hass: HomeAssistant, entry: ConfigEntry, failure: str, count: int) -> None:

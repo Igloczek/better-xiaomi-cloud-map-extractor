@@ -30,6 +30,8 @@ class XiaomiCloudMapExtractorConnectorStatus(IntEnum):
     FAILED_MAP_PARSING = enum.auto()
     MAP_SAVING_DISABLED = enum.auto()
     MAP_ENCRYPTED = enum.auto()
+    # Xiaomi Cloud did not answer (an outage, a 5xx, a timeout); the last map is kept.
+    CLOUD_UNAVAILABLE = enum.auto()
 
 
 @dataclass
