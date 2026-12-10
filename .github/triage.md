@@ -30,7 +30,7 @@ maintainer.
   hands it to `Chief of staff` for review, merge and batched release — without waiting for
   maintainer approval.
 - **Hardware, regions or accounts we do not own:** if the change genuinely cannot be verified
-  without the reporter's vacuum, region or account, the build thread ships a `vX.Y.Z-beta.N`
+  without the reporter's vacuum, region or account, the build thread ships a `vX.Y+1.0-beta.N`
   pre-release on the pull request head ("GitHub releases" in `AGENTS.md`) and posts or edits the
   issue's agent status comment asking the reporter's AI agent to install, test and report back.
 - **Follow-ups and beta replies:** when a user replies to confirm a pre-release, report a problem
