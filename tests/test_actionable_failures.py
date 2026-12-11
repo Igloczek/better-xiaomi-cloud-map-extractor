@@ -22,6 +22,7 @@ from miio.exceptions import DeviceException
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     CaptchaRequiredException,
+    CloudRefusedException,
     DeviceNotFoundException,
     FailedConnectionException,
     FailedLoginException,
@@ -35,6 +36,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     QrLoginTimeoutException,
     RetryLaterException,
     SessionExpiredException,
+    SessionRefusedException,
     TwoFactorAuthRequiredException,
     UnexpectedResponseError,
     VacuumUnreachableException,
@@ -70,6 +72,7 @@ LOGIN_ERRORS = {
     "raw connection error": (ClientConnectionError(), "cannot_connect"),
     "unexpected answer": (KeyError("ssecurity"), "unexpected_response"),
     "other connector error": (FailedMapDownloadException(), "cloud_login_error"),
+    "Xiaomi answers and refuses": (CloudRefusedException(426, "account"), "cloud_refused"),
 }
 
 # A wrong password found out at the captcha step can only be fixed on the credentials form (#712).
@@ -91,6 +94,8 @@ DEVICE_LIST_ERRORS = {
     "login refused": (FailedLoginException(), "session_rejected"),
     "unexpected answer": (KeyError("result"), "unexpected_response"),
     "other connector error": (DeviceNotFoundException(), "unexpected_response"),
+    "fresh session refused (HTTP 426)": (SessionRefusedException(426), "cloud_refused"),
+    "Xiaomi answers and refuses": (CloudRefusedException(426), "cloud_refused"),
 }
 
 

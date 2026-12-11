@@ -75,6 +75,9 @@ VERIFY_FINISH = {
     "auth2_end": f"{ACCOUNT}/pass/serviceLoginAuth2/end?context={VERIFY_CONTEXT}&t=end-ticket",
     "tips_page_first": f"{ACCOUNT}/identity/result/check?sid=xiaomiio&context={VERIFY_CONTEXT}&_locale=en_US",
 }
+# How Mi Home refuses a request although it answers: HTTP 426 to `gethome` on the cn host, straight away, for a
+# session imported from the original integration (#130). Only the status was logged; the body is unknown.
+REFUSED_ANSWER = (426, "")
 # What a load balancer in front of Xiaomi answers when the backend is down: not JSON, not 200.
 BAD_GATEWAY_PAGE = "<html><head><title>502 Bad Gateway</title></head><body>nginx</body></html>"
 
@@ -189,6 +192,8 @@ class FakeXiaomiCloud:
         # the request ends only when its timeout runs out; without one, aiohttp's default is 5 minutes,
         # which the fake treats as forever.
         self.hanging_hosts: set[str] = set()
+        # Encrypted API endpoints (full URL) that refuse instead of answering (`refuse`).
+        self.refusals: dict[str, tuple[tuple[int, str], set[str] | None]] = {}
 
     # --- session factory -------------------------------------------------------------
     def session_creator(self) -> "FakeSession":
@@ -217,6 +222,11 @@ class FakeXiaomiCloud:
         """Register an RC4-encrypted Mi Home API endpoint of one region that checks the serviceToken."""
 
         def handler(request: Request) -> FakeResponse:
+            if (refusal := self.refusals.get(request.endpoint)) is not None:
+                answer, refused_tokens = refusal
+                if refused_tokens is None or request.cookies.get("serviceToken") in refused_tokens:
+                    status, body = answer
+                    return FakeResponse(status=status, body=body)
             if request.headers.get("MIOT-ENCRYPT-ALGORITHM") != "ENCRYPT-RC4":
                 self.violations.append(f"POST {request.endpoint} without MIOT-ENCRYPT-ALGORITHM: ENCRYPT-RC4")
                 return FakeResponse(body='{"code":-1,"message":"unsupported encrypt algorithm"}')
@@ -235,6 +245,12 @@ class FakeXiaomiCloud:
             return FakeResponse(body=encrypt_rc4(signed_nonce, json.dumps(payload)))
 
         self.on("POST", f"{api_host(server)}{endpoint}", handler)
+
+    def refuse(
+        self, url: str, answer: tuple[int, str] = REFUSED_ANSWER, *, service_tokens: set[str] | None = None
+    ) -> None:
+        """The encrypted API at `url` answers with a refusal, for every session or only these serviceTokens."""
+        self.refusals[url] = (answer, service_tokens)
 
     def encrypted_rpc(self, endpoint: str, answer: Callable[[dict[str, Any]], Any]) -> None:
         """An encrypted endpoint whose answer depends on the request's decrypted `data` JSON."""

@@ -9,7 +9,12 @@ from typing import Self
 from .api import EncryptedApi
 from .const import AVAILABLE_SERVERS
 from ..utils.dict_operations import path_extractor
-from ..utils.exceptions import FailedConnectionException, SessionExpiredException, UnexpectedResponseError
+from ..utils.exceptions import (
+    CloudRefusedException,
+    FailedConnectionException,
+    SessionExpiredException,
+    UnexpectedResponseError,
+)
 
 # One logger for the whole cloud client, named after its old module (`connector.py`), so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.connector")
@@ -145,6 +150,8 @@ class DeviceDiscovery:
             return devices
         if session_error := next((f for f in failures if isinstance(f, SessionExpiredException)), None):
             raise session_error
+        if refusal := next((f for f in failures if isinstance(f, CloudRefusedException)), None):
+            raise refusal  # Xiaomi answered: never "could not be reached"
         if connection_error := next((f for f in failures if isinstance(f, FailedConnectionException)), None):
             raise connection_error
         raise FailedConnectionException(failures[0])

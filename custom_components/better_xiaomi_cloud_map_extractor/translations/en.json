@@ -29,7 +29,8 @@
       "two_factor_code_not_sent": "Xiaomi did not send a code this time. Open the verification page linked above, finish the verification there, then submit this form with the field left empty.",
       "verification_incomplete": "Xiaomi accepted the code but did not finish the login. Submit this form with the field left empty to log in again, or log in with the QR code instead.",
       "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it.",
-      "unknown_map_format": "{name} is stored with the map format {map_format}, which this version can't read. A supported format is preselected below; nothing changes until you submit."
+      "unknown_map_format": "{name} is stored with the map format {map_format}, which this version can't read. A supported format is preselected below; nothing changes until you submit.",
+      "cloud_refused": "Xiaomi accepted the login but refused to list your vacuums (an error answer, not a connection problem). Open the Xiaomi Home app with this account, accept any agreement or update it asks for, then submit to try again."
     },
     "flow_title": "{name}",
     "step": {
@@ -826,7 +827,8 @@
         },
         "error": {
           "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
-          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it."
+          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it.",
+          "cloud_refused": "Xiaomi Cloud answered, but refused the request (an error answer, not a connection problem). Open the Xiaomi Home app with this account, accept any agreement or update it asks for, then submit to try again."
         }
       }
     },
@@ -876,7 +878,8 @@
         },
         "error": {
           "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
-          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it."
+          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it.",
+          "cloud_refused": "Xiaomi Cloud answered, but refused the request (an error answer, not a connection problem). Open the Xiaomi Home app with this account, accept any agreement or update it asks for, then submit to try again."
         }
       }
     },
@@ -926,7 +929,8 @@
         },
         "error": {
           "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
-          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it."
+          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it.",
+          "cloud_refused": "Xiaomi Cloud answered, but refused the request (an error answer, not a connection problem). Open the Xiaomi Home app with this account, accept any agreement or update it asks for, then submit to try again."
         }
       }
     },
@@ -976,7 +980,8 @@
         },
         "error": {
           "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
-          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it."
+          "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it.",
+          "cloud_refused": "Xiaomi Cloud answered, but refused the request (an error answer, not a connection problem). Open the Xiaomi Home app with this account, accept any agreement or update it asks for, then submit to try again."
         }
       }
     },
@@ -1003,6 +1008,18 @@
     "map_saving_disabled": {
       "title": "Map saving is turned off on {name}",
       "description": "{name} reports that map saving is turned off, so Xiaomi Cloud has no map for Home Assistant to download.\n\nTurn on map saving in the Xiaomi Home app: open {name} there and switch on map saving in its settings. This issue goes away by itself with the next map."
+    },
+    "cloud_refused": {
+      "title": "Xiaomi Cloud refuses map updates for {name}",
+      "description": "Xiaomi Cloud answers, but refuses the map requests of {name} with HTTP {status}, also after Home Assistant renewed its login or logged in again. This is not an internet problem, and waiting is unlikely to help, so Home Assistant has stopped logging in again for it.\n\n1. Open the Xiaomi Home app with the same Xiaomi account and region (**{server}**), accept any agreement or update it asks for, and check that {name} is listed there.\n2. Update this integration in HACS if a newer version is available.\n3. Select **Fix** to log in to Xiaomi Cloud again, for example with another login method.\n\nIf the map still doesn't come back, report it on [the issue tracker]({issues_url}) with the integration's diagnostics. This issue goes away by itself with the first map that comes through.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Log in to Xiaomi Cloud again",
+            "description": "Xiaomi Cloud refused the map requests of {name} with HTTP {status}. Submit to log in again; once Xiaomi accepts the new login, the map comes back after the reload."
+          }
+        }
+      }
     }
   },
   "exceptions": {
@@ -1018,6 +1035,9 @@
     "session_expired": {
       "message": "The Xiaomi Cloud session expired and could not be renewed. Open the re-authentication in Settings to log in again."
     },
+    "session_refused": {
+      "message": "Xiaomi Cloud refused requests with the renewed session. Open the re-authentication in Settings to log in again."
+    },
     "device_not_found": {
       "message": "The vacuum was not found in the Xiaomi Cloud account. Open the re-authentication in Settings to log in again."
     },
@@ -1026,6 +1046,9 @@
     },
     "cloud_unavailable": {
       "message": "Xiaomi Cloud could not be reached. The map updates again on its own once it answers."
+    },
+    "cloud_refused": {
+      "message": "Xiaomi Cloud answers but refuses the map requests, even after logging in again. Settings → Repairs says what to do."
     },
     "login_retry_later": {
       "message": "Logging in to Xiaomi Cloud failed a moment ago; Home Assistant waits before trying again so Xiaomi does not ask for a captcha."

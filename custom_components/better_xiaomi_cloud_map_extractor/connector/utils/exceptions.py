@@ -105,6 +105,40 @@ class SessionExpiredException(FailedLoginException):
         return "Xiaomi Cloud session expired"
 
 
+class SessionRefusedException(SessionExpiredException):
+    """Xiaomi answered the encrypted API with a refusal that is no outage (a 4xx such as HTTP 426).
+
+    Not "could not be reached": waiting would not help. The session is recovered once like a rejected
+    one; when even a fresh session is refused, the update ends in CloudRefusedException.
+    """
+
+    def __init__(self, status: int) -> None:
+        super().__init__(status)
+        self.status = status
+
+    def __str__(self) -> str:
+        return f"Xiaomi Cloud refused the request (HTTP {self.status})"
+
+
+class CloudRefusedException(XiaomiCloudMapExtractorException):
+    """Xiaomi keeps refusing requests although it answers, also with a renewed or fresh session.
+
+    Neither an outage (waiting does not help) nor a reason to log in again on every update: Repairs
+    explains it (`cloud_refused`). `where` is the part of Xiaomi Cloud that refused: "api" (the Mi Home
+    API) or "account" (the account server that logs in and renews sessions).
+    """
+
+    def __init__(self, status: int, where: str = "api", after: str | None = None) -> None:
+        super().__init__(status, where)
+        self.status = status
+        self.where = where
+        # What was tried before giving up, for diagnostics: "renewal", "password_login" or "earlier_login".
+        self.after = after
+
+    def __str__(self) -> str:
+        return f"Xiaomi Cloud refused the request (HTTP {self.status})"
+
+
 class InvalidDeviceTokenException(XiaomiCloudMapExtractorException):
     """The vacuum refused the configured token on the local network (it changes after a reset or re-pairing).
 
