@@ -82,7 +82,7 @@ async def test_vacuum_not_answering_is_asked_for_the_map_name_once(
     assert "The vacuum did not give the map name over the local network" in caplog.text
     assert "192.168.1.50" not in caplog.text
 
-    assert name == "retry"
+    assert name is None  # no answer, not the vacuum saying "not uploaded" (#135)
     assert len(lan.calls) == 1  # python-miio's model lookup, which already got no answer
     assert vacuum.lan_reachable is False
 

@@ -842,6 +842,9 @@ def _render_health_section(health: dict[str, Any]) -> list[str]:
     if ok_names:
         lines.extend(["Healthy stages: " + ", ".join(f"`{n}`" for n in ok_names), ""])
 
+    if line := _render_map_name_requests(_as_dict(health.get("map_name_requests"))):
+        lines.extend([line, ""])
+
     if events:
         lines.append("Recent events:")
         for ev in events[-10:]:
@@ -858,6 +861,30 @@ def _render_health_section(health: dict[str, Any]) -> list[str]:
         lines.append("")
 
     return lines
+
+
+_MAP_NAME_ANSWER_LABELS = (
+    ("named", "named"),
+    ("not_uploaded", "not uploaded"),
+    ("not_uploaded_idle", "not uploaded (idle)"),
+    ("no_answer", "no answer"),
+)
+
+
+def _render_map_name_requests(requests: dict[str, Any]) -> str | None:
+    """One line: map-name lookups per window by answer, and the current "not uploaded" run (#135)."""
+    if not requests:
+        return None
+    bits: list[str] = []
+    for key, label in (("last_1h", "last 1 h"), ("last_24h", "last 24 h")):
+        counts = _as_dict(requests.get(key))
+        if counts:
+            bits.append(f"{label}: " + ", ".join(f"{counts.get(k, 0)} {name}" for k, name in _MAP_NAME_ANSWER_LABELS))
+    if requests.get("not_uploaded_since"):
+        bits.append(f"not uploaded {requests.get('not_uploaded_in_a_row', 0)} in a row since `{requests['not_uploaded_since']}`")
+    if requests.get("last_named_at"):
+        bits.append(f"last named `{requests['last_named_at']}`")
+    return "Map-name requests (this entry since start): " + " · ".join(bits) if bits else None
 
 
 def render_issue_body(report: dict[str, Any]) -> str:

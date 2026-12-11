@@ -88,6 +88,10 @@ class XiaomiCloudMapExtractorData:
     lan_reachable: bool | None = field(default=None, compare=False)
     # The last download failed because the vacuum named no map: it has not uploaded one (coordinator.py).
     map_not_uploaded: bool = field(default=False, compare=False)
+    # This update asked for the map and the vacuum itself answered that it has not uploaded one (a
+    # Roborock's "retry", not a missing answer), and the shown map was not kept: counted towards the
+    # `map_not_uploaded` repair instead of `map_download_failing` (issues.py).
+    map_not_uploaded_answer: bool = field(default=False, compare=False)
     # Whether this update tried to download the map. An update that showed the cached map (a docked
     # vacuum) repeats the last status without trying again, so it is no new failure (issues.py).
     map_requested: bool = field(default=False, compare=False)

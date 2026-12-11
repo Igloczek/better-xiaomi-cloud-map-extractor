@@ -12,7 +12,7 @@ from vacuum_map_parser_base.map_data_parser import MapDataParser
 
 from .lan import IdleDebounce, call_lan
 from .model import VacuumConfig, VacuumApi
-from ...health import HealthRecorder, StageStatus, http_failure_reason
+from ...health import HealthRecorder, MapNameAnswer, StageStatus, http_failure_reason
 from ...utils.exceptions import (
     FailedMapDownloadException,
     FailedMapParseException,
@@ -84,6 +84,8 @@ class BaseXiaomiCloudVacuum(ABC):
         self._last_download: FileDownload | None = None
         self._last_api_code: int | None = None
         self._idle = IdleDebounce()
+        # Whether the vendor recorded the map name's outcome during the current `get_map`.
+        self._map_name_recorded = False
 
     def _loggable(self: Self, text: Any) -> str:
         """`text` for a log line: users paste debug logs into public issues, so without the device id."""
@@ -96,8 +98,19 @@ class BaseXiaomiCloudVacuum(ABC):
         reason: str,
         detail: dict[str, Any] | None = None,
     ) -> None:
+        if stage == "map_name":
+            self._map_name_recorded = True
         if self._health is not None:
             self._health.record(stage, status, reason, detail)
+
+    def _map_name_answer(self: Self, map_name: str | None) -> MapNameAnswer:
+        """What a `get_map_name` answer says: a map to download, the vacuum saying it has not uploaded
+        one (a value in `missing_map_names`), or no usable answer."""
+        if self.has_map_name(map_name):
+            return "named"
+        if map_name is not None and map_name in self.missing_map_names:
+            return "not_uploaded"
+        return "no_answer"
 
     def _record_lan_run_state(
         self: Self,
@@ -282,7 +295,17 @@ class BaseXiaomiCloudVacuum(ABC):
             name_start = time.perf_counter()
             await self._prepare_get_map()
             _LOGGER.debug("Getting map name...")
-            map_name = await self.get_map_name()
+            self._map_name_recorded = False
+            try:
+                map_name = await self.get_map_name()
+            except Exception:
+                if self._health is not None:
+                    self._health.record_map_name_request("no_answer")
+                raise
+            answer = self._map_name_answer(map_name)
+            if self._health is not None and answer != "not_uploaded":
+                # "Not uploaded" is counted by the connector, which knows whether the shown map stays.
+                self._health.record_map_name_request(answer)
             timings.name_ms = max(
                 0.0,
                 (time.perf_counter() - name_start) * 1000 - timings.url_ms - timings.download_ms,
@@ -306,11 +329,12 @@ class BaseXiaomiCloudVacuum(ABC):
                 self._record_health("map_parse", "skipped", "cache_hit")
                 return MapDownload(self._last_map_data, self._last_raw_map_data, timings)
 
-            if not self.has_map_name(map_name):
-                # No object to ask the cloud a URL for: the URL call could only fail.
-                self._record_health("map_name", "failed", "map_not_uploaded")
+            if answer != "named":
+                # No object to ask the cloud a URL for: the URL call could only fail. The connector
+                # records it once, knowing whether the shown map stays; a vendor that recorded why it
+                # has no answer (off the LAN, no response) keeps that record.
                 _LOGGER.debug("No map name from the %s, skipping the download", self.model)
-                raise MapNotUploadedException()
+                raise MapNotUploadedException(explicit=answer == "not_uploaded", recorded=self._map_name_recorded)
             _LOGGER.debug("Downloading map...")
             self._last_download_had_url = True
             raw_map_data = await self.get_raw_map_data(map_name)

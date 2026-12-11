@@ -1,8 +1,9 @@
 """Always-on, bounded, redacted per-entry health record for diagnostics.
 
 Tracks the outcome of each stage of a map update (cloud session, device lookup, run state,
-map signal, map name, map URL, map download, parse, render, and vendor-specific stages) plus
-a bounded ring buffer of notable events. All values are primitive and redacted by construction
+map signal, map name, map URL, map download, parse, render, and vendor-specific stages), the
+answers to the vacuum's map-name lookups over the last day, plus a bounded ring buffer of notable
+events. All values are primitive and redacted by construction
 so diagnostics can be attached to public issues without debug logging or reproduction.
 """
 
@@ -28,9 +29,19 @@ UpdateKind = Literal[
     "failed",
 ]
 
+# What a vacuum's map-name lookup answered: a map to download (`named`); the vacuum saying it has not
+# uploaded one (a Roborock's "retry") when a map was needed (`not_uploaded`: moving, no map shown, or
+# "Force map update"), or while idle with its shown map kept (`not_uploaded_idle`, a healthy docked
+# vacuum's usual answer); or no usable answer (`no_answer`: off the LAN, none, empty).
+MapNameAnswer = Literal["named", "not_uploaded", "not_uploaded_idle", "no_answer"]
+MAP_NAME_ANSWERS: tuple[MapNameAnswer, ...] = ("named", "not_uploaded", "not_uploaded_idle", "no_answer")
+
 HEALTH_SCHEMA_VERSION = 1
 MAX_RECENT_EVENTS = 40
 MAX_DETAIL_STR_LEN = 120
+# Map-name lookups are counted per minute for the last day: fixed memory at any update rate.
+MAP_NAME_BUCKET_SECONDS = 60
+MAP_NAME_BUCKETS = 24 * 60
 
 # Rare lifecycle milestones worth keeping in recent_events even when their status is "ok".
 MILESTONE_EVENTS: frozenset[tuple[str, str]] = frozenset({
@@ -40,8 +51,12 @@ MILESTONE_EVENTS: frozenset[tuple[str, str]] = frozenset({
 })
 
 
+def _iso(moment: dt.datetime) -> str:
+    return moment.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
 def _now_iso() -> str:
-    return dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return _iso(dt.datetime.now(dt.UTC))
 
 
 def _sanitize_detail(detail: dict[str, Any] | None) -> dict[str, int | float | bool | str | None]:
@@ -127,6 +142,12 @@ class HealthRecorder:
             "last_outcome_at": None,
             "last_timings_ms": None,
         }
+        # Map-name lookups: (minute, counts by answer) for the last MAP_NAME_BUCKETS minutes, the last
+        # named map, and the current run of "not uploaded" answers since it.
+        self._map_name_buckets: deque[tuple[int, dict[str, int]]] = deque(maxlen=MAP_NAME_BUCKETS)
+        self._last_named_at: str | None = None
+        self._not_uploaded_since: str | None = None
+        self._not_uploaded_in_a_row = 0
 
     def record(
         self: Self,
@@ -202,6 +223,43 @@ class HealthRecorder:
             if timings_dict is not None:
                 self._updates["last_timings_ms"] = timings_dict
 
+    def record_map_name_request(self: Self, answer: MapNameAnswer) -> None:
+        """Count one map-name lookup (on a Roborock, one `get_map_v1` request to the vacuum) by its answer.
+
+        `named` ends a run of `not_uploaded` answers; the other answers leave it as it is. The counts cover
+        this config entry since `started_at` only: requests from the Xiaomi Home app are not seen.
+        """
+        now = dt.datetime.now(dt.UTC)
+        minute = int(now.timestamp()) // MAP_NAME_BUCKET_SECONDS
+        with self._lock:
+            if not self._map_name_buckets or self._map_name_buckets[-1][0] != minute:
+                self._map_name_buckets.append((minute, dict.fromkeys(MAP_NAME_ANSWERS, 0)))
+            self._map_name_buckets[-1][1][answer] += 1
+            if answer == "named":
+                self._last_named_at = _iso(now)
+                self._not_uploaded_since = None
+                self._not_uploaded_in_a_row = 0
+            elif answer == "not_uploaded":
+                if self._not_uploaded_since is None:
+                    self._not_uploaded_since = _iso(now)
+                self._not_uploaded_in_a_row += 1
+
+    def _map_name_requests(self: Self) -> dict[str, Any]:
+        minute = int(dt.datetime.now(dt.UTC).timestamp()) // MAP_NAME_BUCKET_SECONDS
+        windows = {"last_1h": 60, "last_24h": MAP_NAME_BUCKETS}
+        totals: dict[str, dict[str, int]] = {name: dict.fromkeys(MAP_NAME_ANSWERS, 0) for name in windows}
+        for bucket_minute, counts in self._map_name_buckets:
+            for name, minutes in windows.items():
+                if minute - bucket_minute < minutes:
+                    for answer, count in counts.items():
+                        totals[name][answer] += count
+        return {
+            **totals,
+            "last_named_at": self._last_named_at,
+            "not_uploaded_since": self._not_uploaded_since,
+            "not_uploaded_in_a_row": self._not_uploaded_in_a_row,
+        }
+
     def _append_event(
         self: Self,
         now: str,
@@ -239,6 +297,7 @@ class HealthRecorder:
                 "collected_at": _now_iso(),
                 "updates": updates,
                 "stages": {name: rec.as_dict() for name, rec in self._stages.items()},
+                "map_name_requests": self._map_name_requests(),
                 "recent_events": [
                     {**event, "detail": dict(event["detail"])}
                     for event in self._recent_events
