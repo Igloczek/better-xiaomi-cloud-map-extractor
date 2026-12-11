@@ -152,3 +152,5 @@ cython_debug/
 .idea/
 # Local virtualenv for tests
 .venv/
+# Local virtualenv for the minimum Home Assistant (scripts/verify --ci)
+.venv-ha-min/

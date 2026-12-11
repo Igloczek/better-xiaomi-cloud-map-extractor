@@ -7,9 +7,15 @@
                               against origin/master (committed, staged, unstaged and
                               untracked); any change to the integration, the test
                               helpers or the tooling runs the full suite
+    scripts/verify --ci       everything CI checks on a push, before pushing: --full on the
+                              latest Home Assistant (.venv) and on the minimum one
+                              (.venv-ha-min), hassfest and the HACS checks (in their Docker
+                              images). Both venvs are created and kept in step with the
+                              requirements as CI installs them (needs uv). A leg whose tool is
+                              missing is SKIPPED and the run is INCOMPLETE (exit 2), never green.
 
-Tools come from .venv/bin when it exists (see AGENTS.md "Local checks"), else from PATH
-(CI). Extra arguments after "--" go to pytest. VERIFY_WORKERS overrides the xdist worker
+Tools come from VERIFY_VENV, else .venv/bin when it exists (see AGENTS.md "Local checks"),
+else from PATH (CI). Extra arguments after "--" go to pytest. VERIFY_WORKERS overrides the xdist worker
 count ("0" runs serially); VERIFY_BASE overrides the base ref (for a stacked branch). On
 Linux, pytest's temporary files go to a private directory under /dev/shm that is removed
 afterwards, also on SIGINT/SIGTERM/SIGHUP (VERIFY_SHM=0 keeps the caller's TMPDIR).
@@ -18,6 +24,7 @@ afterwards, also on SIGINT/SIGTERM/SIGHUP (VERIFY_SHM=0 keeps the caller's TMPDI
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 import os
 import re
 import shutil
@@ -43,6 +50,19 @@ CORE_FILES = {
     "scripts/verify",
     ".github/workflows/tests.yml",
 }
+# --ci: the local leg for each workflow that checks a push (tests/test_verify_script.py keeps
+# this in step with .github/workflows), in the order they run.
+CI_WORKFLOWS = {
+    "hassfest.yaml": ["hassfest"],
+    "hacs.yaml": ["HACS"],
+    "tests.yml": ["Home Assistant latest", "Home Assistant minimum"],
+}
+VENVS = {"latest": ".venv", "minimum": ".venv-ha-min"}
+HASSFEST_IMAGE = "ghcr.io/home-assistant/hassfest"  # what home-assistant/actions/hassfest runs
+HACS_IMAGE = "ghcr.io/hacs/action:main"  # what hacs/action@main runs
+INCOMPLETE = 2  # exit status of a --ci run with a skipped leg
+PHCC_PIN = "pytest-homeassistant-custom-component=="
+
 # Selections smaller than this (bytes of test source) run serially: starting xdist
 # workers costs more than it saves for one or two small files.
 PARALLEL_MIN_BYTES = 40_000
@@ -95,7 +115,7 @@ def in_terminal_foreground() -> bool:
 
 
 def tool(name: str) -> str:
-    venv = ROOT / ".venv" / "bin" / name
+    venv = Path(os.environ.get("VERIFY_VENV") or ROOT / ".venv") / "bin" / name
     if venv.exists():
         return str(venv)
     found = shutil.which(name)
@@ -202,13 +222,144 @@ def pytest(tests: list[str] | None, extra: list[str]) -> int:
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+def requirements(homeassistant: str) -> str:
+    """The test requirements as CI's "Install dependencies" step puts them together."""
+    latest = (ROOT / "requirements_test.txt").read_text(encoding="utf-8")
+    if homeassistant == "latest":
+        return latest
+    kept = "".join(line for line in latest.splitlines(keepends=True) if not line.startswith(PHCC_PIN))
+    return kept + (ROOT / "requirements_test_min.txt").read_text(encoding="utf-8")
+
+
+def ensure_venv(homeassistant: str) -> Path | str:
+    """The venv for one test leg, (re)built when the requirements changed; a str is a skip reason."""
+    venv = ROOT / VENVS[homeassistant]
+    python = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+    wanted = requirements(homeassistant)
+    stamp = venv / "verify-requirements.txt"
+    marker = f"# python {python}\n{wanted}"
+    if stamp.is_file() and stamp.read_text(encoding="utf-8") == marker and (venv / "bin" / "pytest").exists():
+        return venv
+    uv = shutil.which("uv")
+    if uv is None:
+        return f"uv is not installed, so {VENVS[homeassistant]} cannot match requirements_test*.txt"
+    print(f"verify: building {VENVS[homeassistant]} for Home Assistant {homeassistant}", flush=True)
+    status = run([uv, "venv", "-q", "--clear", "-p", python, "--managed-python", str(venv)])
+    if status == 0:
+        # A pip-style -r file, so CI's "grep -v | cat" composition installs the same set.
+        requested = venv / "requirements.txt"
+        requested.write_text(wanted, encoding="utf-8")
+        status = run([uv, "pip", "install", "-q", "-p", str(venv), "-r", str(requested)])
+    if status != 0:
+        return f"installing the requirements into {VENVS[homeassistant]} failed (exit {status})"
+    stamp.write_text(marker, encoding="utf-8")
+    return venv
+
+
+def test_leg(homeassistant: str) -> Callable[[list[str]], int | str]:
+    def leg(extra: list[str]) -> int | str:
+        venv = ensure_venv(homeassistant)
+        if isinstance(venv, str):
+            return venv
+        env = {**os.environ, "VERIFY_VENV": str(venv)}
+        return run([sys.executable, str(ROOT / "scripts" / "verify"), "--full", "--", *extra], env=env)
+
+    return leg
+
+
+def docker_image(image: str) -> str | None:
+    """Docker, with the current image pulled; None when it cannot run, after saying why."""
+    docker = shutil.which("docker")
+    if docker is None:
+        return None
+    try:
+        probe = subprocess.run([docker, "version", "-f", "{{.Server.Version}}"], capture_output=True, timeout=30)
+        if probe.returncode != 0:
+            print("verify: the Docker daemon is not reachable", flush=True)
+            return None
+        # CI always runs the image's current tag; an unchanged image pulls in a second or two.
+        pulled = subprocess.run([docker, "pull", "-q", image], capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        pulled = None
+    if pulled is None or pulled.returncode != 0:
+        cached = subprocess.run([docker, "image", "inspect", image], capture_output=True, check=False)
+        if cached.returncode != 0:
+            print(f"verify: cannot pull {image}", flush=True)
+            return None
+        print(f"verify: cannot pull {image}; using the cached copy, which CI may have moved past", flush=True)
+    return docker
+
+
+def hassfest_leg(_extra: list[str]) -> int | str:
+    docker = docker_image(HASSFEST_IMAGE)
+    if docker is None:
+        return f"Docker cannot run {HASSFEST_IMAGE}"
+    return run([docker, "run", "--rm", "-v", f"{ROOT}:/github/workspace:ro", HASSFEST_IMAGE])
+
+
+def hacs_leg(_extra: list[str]) -> int | str:
+    docker = docker_image(HACS_IMAGE)
+    if docker is None:
+        return f"Docker cannot run {HACS_IMAGE}"
+    script = ROOT / "scripts" / "hacs_check.py"
+    mounts = ["-v", f"{ROOT}:/repo:ro", "-v", f"{script}:/check.py:ro", "-e", "PYTHONPATH=/hacs"]
+    return run([docker, "run", "--rm", *mounts, "--entrypoint", "python3", "-w", "/hacs", HACS_IMAGE, "/check.py", "/repo"])
+
+
+def ci_legs() -> dict[str, Callable[[list[str]], int | str]]:
+    return {
+        "hassfest": hassfest_leg,
+        "HACS": hacs_leg,
+        "Home Assistant latest": test_leg("latest"),
+        "Home Assistant minimum": test_leg("minimum"),
+    }
+
+
+def all_ci_legs() -> list[str]:
+    return [leg for legs in CI_WORKFLOWS.values() for leg in legs]
+
+
+def dirty_worktree() -> bool:
+    try:
+        return bool(git("status", "--porcelain", "--untracked-files=normal").strip())
+    except subprocess.CalledProcessError:
+        return False
+
+
+def run_ci(extra: list[str]) -> int:
+    """Every leg, even after a failure, so one run shows all CI would report."""
+    started = time.monotonic()
+    if dirty_worktree():
+        print("verify: uncommitted changes; CI checks the committed head, so commit before the final run", flush=True)
+    legs = ci_legs()
+    results: dict[str, int | str] = {}
+    for name in all_ci_legs():
+        print(f"verify: === {name} ===", flush=True)
+        results[name] = legs[name](extra)
+    print(f"verify: --ci summary ({time.monotonic() - started:.1f}s)")
+    for name, result in results.items():
+        verdict = "passed" if result == 0 else f"SKIPPED ({result})" if isinstance(result, str) else "FAILED"
+        print(f"  {name}: {verdict}")
+    if any(isinstance(result, int) and result != 0 for result in results.values()):
+        print("verify: --ci FAILED: CI would be red; do not push")
+        return 1
+    if any(isinstance(result, str) for result in results.values()):
+        print("verify: --ci INCOMPLETE: a skipped leg is not green; do not push until it runs")
+        return INCOMPLETE
+    print("verify: --ci passed: everything CI checks is green on this head")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--full", action="store_true", help="lint and the full test suite (default, matches CI)")
     mode.add_argument("--changed", action="store_true", help=f"lint and tests related to changes vs {BASE_REF}")
+    mode.add_argument("--ci", action="store_true", help="every check CI runs on a push (run before every push)")
     parser.add_argument("pytest_args", nargs="*", help="extra pytest arguments, after --")
     args = parser.parse_args()
+    if args.ci:
+        return run_ci(args.pytest_args)
 
     started = time.monotonic()
     tests: list[str] | None = None
@@ -228,7 +379,7 @@ def main() -> int:
     scope = f"changed ({len(tests)} test files)" if partial else "full"
     print(f"verify: {scope} {verdict} in {time.monotonic() - started:.1f}s")
     if partial and status == 0:
-        print("verify: a partial run; run scripts/verify (full) before pushing")
+        print("verify: a partial run; run scripts/verify --ci before pushing")
     return status
 
 
