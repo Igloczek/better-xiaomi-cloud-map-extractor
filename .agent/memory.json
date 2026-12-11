@@ -1,0 +1,6 @@
+{
+  "project": "better-xiaomi-cloud-map-extractor",
+  "embedding": {
+    "model": "qwen/qwen3-embedding-8b"
+  }
+}
