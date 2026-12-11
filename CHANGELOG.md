@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.2 - 2026-12-11
+
+### Fixed
+
+- **No false "map download failing" repair for a docked vacuum.** When a docked vacuum has
+  uploaded nothing new since the map you see (a Roborock answering "retry"), the map now stays as
+  it is and is checked again an hour later. Before, this raised the repair and made the
+  integration wait before retrying, though the map shown was still correct.
+- **The live map starts as soon as cleaning starts.** If map downloads were paused after failing
+  while the vacuum was docked, they now resume at once when it starts cleaning, instead of up to
+  5 minutes later. A vacuum whose map keeps failing while it cleans is still retried less often, as
+  before ([#135](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135)).
+
 ## 1.1.1 - 2026-12-11
 
 ### Fixed
