@@ -36,6 +36,8 @@ maintainer.
 - **Locally proven changes ship autonomously:** a build thread follows `AGENTS.md`, proves the
   change with red-first tests and local checks (`ruff check .`, `pytest`), opens a pull request, and
   hands it to `Chief of staff` for review and merge — without waiting for maintainer approval.
+  Pull requests and commits reference the issue with `Refs #N`, never `Fixes`, `Closes` or
+  `Resolves`: the issue closes only after the fix ships in a stable release, with the marked comment.
 - **After a fix merges:** it goes out as a `vX.Y+1.0-beta.N` pre-release from `master`, and the
   issue gets a new short marked comment with that beta (link, HACS install steps, what to send
   back) and the date of the Friday on which it ships as stable. Never promise or cut an immediate stable release
