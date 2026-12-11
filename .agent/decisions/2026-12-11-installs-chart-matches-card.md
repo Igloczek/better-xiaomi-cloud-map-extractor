@@ -1,0 +1,5 @@
+# README installs chart matches the map card's chart
+
+The README installs chart (`scripts/update_installs_chart.py`, `docs/media/installs-{light,dark}.svg`) is deliberately the same chart as the map card's (`Igloczek/lovelace-better-xiaomi-vacuum-map-card`, `scripts/update-installs-chart.mjs`): only stable releases that stayed the latest release for at least 24 hours, subtitle "Stable releases live ≥ 24h · updated daily", the installs value above each point and the version with its MM-DD date under it, same layout and colours in light and dark. Only the repository name and the counted asset differ; for the same releases the Python script writes byte-identical SVGs to the card's script.
+
+#74 ("plot all stable releases when fewer than 5 were live 24h") added a fallback that plotted every stable release with an "All stable releases" subtitle. The maintainer asked to go back to the card's style, so the fallback was removed on 2026-12-11. Port card changes to the chart (and its tests in `tests/test_installs_chart.py`) instead of diverging again.

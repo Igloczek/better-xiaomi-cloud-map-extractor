@@ -1,4 +1,7 @@
-"""Tests for scripts/update_installs_chart.py."""
+"""Tests for scripts/update_installs_chart.py.
+
+Ported from the map card's ``test/installs-chart.test.ts``: both projects draw the same chart.
+"""
 
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ def _load_module():
 
 CHART = _load_module()
 NOW = datetime(2026, 12, 2, 12, 0, 0, tzinfo=UTC)
+ASSET = "better_xiaomi_cloud_map_extractor.zip"
 
 
 def _release(
@@ -33,54 +37,45 @@ def _release(
         "published_at": published_at,
         "draft": False,
         "prerelease": False,
-        "assets": [
-            {
-                "name": "better_xiaomi_cloud_map_extractor.zip",
-                "download_count": downloads,
-            }
-        ],
+        "assets": [{"name": ASSET, "download_count": downloads}],
     }
     data.update(overrides)
     return data
 
 
-def test_select_chart_releases_keeps_only_stable_live_24h() -> None:
+def test_select_chart_releases_keeps_only_stable_releases_latest_for_24h() -> None:
     releases = [
-        _release("v1.0.10", "2026-12-01T16:00:00Z", 159),  # <24h old -> excluded
-        _release("v1.0.9", "2026-12-01T14:00:00Z", 12),  # superseded in 2h -> excluded
-        _release("v1.0.8", "2026-11-29T13:00:00Z", 199),  # live 49h -> included
-        _release("v1.0.8-beta.1", "2026-11-28T10:00:00Z", 50, prerelease=True),  # prerelease
-        _release("v1.0.7", "2026-11-27T20:30:00Z", 137),  # live 40.5h -> included
-        _release("v1.0.6", "2026-11-27T20:00:00Z", 5),  # superseded in 30m -> excluded
-        _release("v1.0.5-draft", "2026-11-26T00:00:00Z", 99, draft=True),  # draft
-        _release("v1.0.4", "2026-11-25T10:00:00Z", 74),  # live 58h -> included
-        _release("v1.0.3", "2026-11-23T10:00:00Z", 61),  # live 48h -> included
-        _release("v1.0.2", "2026-11-21T10:00:00Z", 33),  # live 48h -> included
+        _release("v1.18.0", "2026-12-01T16:00:00Z", 159),  # <24h old -> excluded
+        _release("v1.17.1", "2026-12-01T14:00:00Z", 12),  # superseded in 2h -> excluded
+        _release("v1.17.0", "2026-11-29T13:00:00Z", 199),  # live 49h -> included
+        _release("v1.16.1-beta.1", "2026-11-28T10:00:00Z", 50, prerelease=True),  # prerelease
+        _release("v1.16.1", "2026-11-27T20:30:00Z", 137),  # live 40.5h -> included
+        _release("v1.16.0", "2026-11-27T20:00:00Z", 5),  # superseded in 30m -> excluded
+        _release("v1.15.0-draft", "2026-11-26T00:00:00Z", 99, draft=True),  # draft
+        _release("v1.14.0", "2026-11-25T10:00:00Z", 74),  # live 58h -> included
     ]
 
     result = CHART.select_chart_releases(releases, now=NOW)
 
-    # Five releases pass the 24h filter, so it applies (no fallback to all stable).
-    assert result["live_filter_applied"] is True
+    # Only three releases pass, and still only those three are plotted: no fallback to
+    # every stable release, exactly like the card's chart.
     assert result["points"] == [
-        {"tag": "v1.0.2", "date": "11-21", "downloads": 33},
-        {"tag": "v1.0.3", "date": "11-23", "downloads": 61},
-        {"tag": "v1.0.4", "date": "11-25", "downloads": 74},
-        {"tag": "v1.0.7", "date": "11-27", "downloads": 137},
-        {"tag": "v1.0.8", "date": "11-29", "downloads": 199},
+        {"tag": "v1.14.0", "date": "11-25", "downloads": 74},
+        {"tag": "v1.16.1", "date": "11-27", "downloads": 137},
+        {"tag": "v1.17.0", "date": "11-29", "downloads": 199},
     ]
     # Total includes every stable release (including <24h and superseded), excluding drafts/prereleases.
-    assert result["total_downloads"] == 159 + 12 + 199 + 137 + 5 + 74 + 61 + 33
+    assert result["total_downloads"] == 159 + 12 + 199 + 137 + 5 + 74
 
 
-def test_select_chart_releases_filters_asset_name() -> None:
+def test_select_chart_releases_ignores_unrelated_assets() -> None:
     releases = [
         _release(
             "v1.0.0",
             "2026-11-10T00:00:00Z",
             42,
             assets=[
-                {"name": "better_xiaomi_cloud_map_extractor.zip", "download_count": 42},
+                {"name": ASSET, "download_count": 42},
                 {"name": "source.zip", "download_count": 500},
             ],
         )
@@ -94,27 +89,29 @@ def test_select_chart_releases_filters_asset_name() -> None:
 
 def test_render_installs_svg_light_and_dark() -> None:
     points = [
-        {"tag": "v1.0.4", "date": "11-25", "downloads": 29},
-        {"tag": "v1.0.7", "date": "11-27", "downloads": 74},
-        {"tag": "v1.0.8", "date": "11-29", "downloads": 199},
+        {"tag": "v1.10.0", "date": "11-16", "downloads": 29},
+        {"tag": "v1.14.0", "date": "11-25", "downloads": 74},
+        {"tag": "v1.17.0", "date": "11-29", "downloads": 199},
     ]
 
     for theme in ("light", "dark"):
         svg = CHART.render_installs_svg(points=points, total_downloads=876, theme=theme)
         assert "<svg " in svg
-        assert f'id="installs-grad-{theme}"' in svg
         assert "876 total downloads" in svg
-        assert "v1.0.4" in svg
-        assert "v1.0.8" in svg
-        assert ">199<" in svg
+        assert "Stable releases live ≥ 24h · updated daily" in svg
+        assert "v1.10.0" in svg
+        assert "v1.17.0" in svg
+        # Every point carries its value above and its MM-DD date under the version.
+        for point in points:
+            assert f">{point['downloads']}<" in svg
+            assert f">{point['date']}<" in svg
         assert "NaN" not in svg
         assert "Infinity" not in svg
 
 
 def test_render_installs_svg_handles_zero_one_and_many_points() -> None:
     empty = CHART.render_installs_svg(points=[], total_downloads=0, theme="light")
-    assert "Waiting for the first release" in empty
-    assert "0 total downloads" in empty
+    assert "Waiting for the first release to reach 24 hours" in empty
     assert "NaN" not in empty
 
     single = CHART.render_installs_svg(
@@ -127,55 +124,31 @@ def test_render_installs_svg_handles_zero_one_and_many_points() -> None:
     assert "NaN" not in single
 
     many = [
-        {
-            "tag": f"v1.{i}.0",
-            "date": f"11-{(i % 28) + 1:02d}",
-            "downloads": (i + 1) * 15,
-        }
+        {"tag": f"v1.{i}.0", "date": f"11-{(i % 28) + 1:02d}", "downloads": (i + 1) * 15}
         for i in range(24)
     ]
     dense = CHART.render_installs_svg(points=many, total_downloads=4500, theme="light")
-    assert "4,500 total downloads" in dense
     assert "v1.0.0" in dense
     assert "v1.23.0" in dense
     assert "NaN" not in dense
 
 
-def test_select_chart_releases_falls_back_to_all_stable_below_min_points() -> None:
+def test_main_plots_only_releases_live_24h(tmp_path, monkeypatch, capsys) -> None:
     releases = [
-        _release("v1.0.13", "2026-12-02T08:00:00Z", 40),  # <24h old
-        _release("v1.0.12", "2026-12-01T20:00:00Z", 30),  # superseded in 12h
-        _release("v1.0.12-beta.1", "2026-12-01T10:00:00Z", 9, prerelease=True),
-        _release("v1.0.11", "2026-12-01T09:00:00Z", 20),  # superseded in 11h
-        _release("v1.0.10", "2026-11-28T09:00:00Z", 10),  # live 72h -> passes filter
-    ]
-
-    result = CHART.select_chart_releases(releases, now=NOW)
-
-    assert result["points"] == [
-        {"tag": "v1.0.10", "date": "11-28", "downloads": 10},
-        {"tag": "v1.0.11", "date": "12-01", "downloads": 20},
-        {"tag": "v1.0.12", "date": "12-01", "downloads": 30},
-        {"tag": "v1.0.13", "date": "12-02", "downloads": 40},
-    ]
-    assert result["live_filter_applied"] is False
-    assert result["total_downloads"] == 100
-
-
-def test_main_reports_fallback_truthfully(tmp_path, monkeypatch, capsys) -> None:
-    releases = [
-        _release("v1.0.1", "2026-11-01T00:00:00Z", 10),
-        _release("v1.0.0", "2026-10-01T00:00:00Z", 5),
+        _release("v1.0.2", "2026-11-01T12:00:00Z", 7),  # latest since -> included
+        _release("v1.0.1", "2026-11-01T11:00:00Z", 10),  # superseded in 1h -> excluded
+        _release("v1.0.0", "2026-10-01T00:00:00Z", 5),  # live a month -> included
     ]
     monkeypatch.setattr(CHART, "fetch_all_releases", lambda repo, token="": releases)
 
     assert CHART.main(["--output-dir", str(tmp_path)]) == 0
 
     out = capsys.readouterr().out
-    assert "release(s) live >= 24h" not in out
-    assert "2 stable release(s)" in out
-    assert "showing all" in out
-    light = (tmp_path / "installs-light.svg").read_text(encoding="utf-8")
-    assert "All stable releases" in light
-    assert "live ≥ 24h" not in light
-    assert light.count("<circle") == 2
+    assert "2 release(s) live >= 24h, 22 total downloads" in out
+    for theme in ("light", "dark"):
+        svg = (tmp_path / f"installs-{theme}.svg").read_text(encoding="utf-8")
+        assert "Stable releases live ≥ 24h · updated daily" in svg
+        assert svg.count("<circle") == 2
+        assert ">v1.0.0<" in svg
+        assert ">v1.0.2<" in svg
+        assert ">v1.0.1<" not in svg
