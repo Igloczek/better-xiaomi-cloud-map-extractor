@@ -5,6 +5,7 @@ from typing import Self
 from miio import RoborockVacuum
 
 from vacuum_map_parser_roborock.map_data_parser import RoborockMapDataParser
+from .base.lan import call_lan
 from .base.model import VacuumConfig, VacuumApi
 from .base.vacuum_base import BaseXiaomiCloudVacuum
 from ..utils.exceptions import InvalidDeviceTokenException, VacuumUnreachableException
@@ -27,6 +28,14 @@ MOVING_STATES = frozenset({
     18,  # Segment cleaning
     26,  # Going to wash the mop
 })
+
+
+async def roborock_answers(host: str, token: str) -> bool:
+    """Whether the Roborock at `host` answers a status read with `token`: the config flow's check.
+
+    Raises what `call_lan` raises when it doesn't.
+    """
+    return await call_lan(RoborockVacuum(host, token).status) is not None
 
 
 class RoborockCloudVacuum(BaseXiaomiCloudVacuum):

@@ -12,14 +12,8 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_MODEL, CONF_TOKEN
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.selector import (
-    SelectOptionDict,
-    SelectSelector,
-    SelectSelectorConfig,
-    SelectSelectorMode,
-)
 
-from .base import FlowBase
+from .base import FlowBase, map_format_selector
 from .errors import valid_token
 from ..connector.vacuums.base.model import VacuumApi
 from ..const import CONF_USED_MAP_API, DOMAIN
@@ -52,16 +46,11 @@ class ReconfigureSteps(FlowBase):
         if stored and stored_api is None and not errors:
             errors["base"] = "unknown_map_format"  # a warning: nothing changes until the form is submitted
         values = self._reconfigure_values or {}
-        api_options = [
-            SelectOptionDict(value=api, label=api.title() + (" *" if api == detected else "")) for api in VacuumApi
-        ]
         default_api = values.get(CONF_USED_MAP_API) or stored_api or detected
         schema = vol.Schema({
             vol.Required(CONF_HOST, default=values.get(CONF_HOST, data.get(CONF_HOST)) or vol.UNDEFINED): str,
             vol.Required(CONF_TOKEN, default=values.get(CONF_TOKEN, data.get(CONF_TOKEN)) or vol.UNDEFINED): str,
-            vol.Required(CONF_USED_MAP_API, default=default_api or vol.UNDEFINED): SelectSelector(
-                SelectSelectorConfig(options=api_options, custom_value=False, sort=False, mode=SelectSelectorMode.LIST)
-            ),
+            vol.Required(CONF_USED_MAP_API, default=default_api or vol.UNDEFINED): map_format_selector(detected),
         })
         return self.async_show_form(
             step_id="reconfigure", data_schema=schema, errors=errors, description_placeholders=placeholders

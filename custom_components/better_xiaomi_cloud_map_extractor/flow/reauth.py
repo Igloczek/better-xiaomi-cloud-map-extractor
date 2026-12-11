@@ -8,7 +8,6 @@ step offers them.
 """
 from __future__ import annotations
 
-import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -25,6 +24,7 @@ from homeassistant.const import (
 )
 from homeassistant.helpers.device_registry import format_mac
 
+from . import _LOGGER
 from .base import FlowBase
 from .errors import device_list_error
 from .match import listings_of, same_value
@@ -32,9 +32,6 @@ from ..connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo, pick_listing
 from ..const import CONF_SERVER
 from ..coordinator import AuthIssue
 from ..store import restore_connector_config, save_connector_config
-
-# Logged under the config flow's name, as before the split, so logger settings keep applying.
-_LOGGER = logging.getLogger(f"{__package__.rpartition('.')[0]}.config_flow")
 
 
 class ReauthSteps(FlowBase):

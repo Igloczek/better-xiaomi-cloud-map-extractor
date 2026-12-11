@@ -1,11 +1,11 @@
 """The form error a failed login or device list shows: what the user can do about it."""
 from __future__ import annotations
 
-import logging
 import string
 
 from aiohttp import ClientError
 
+from . import _LOGGER
 from ..connector.utils.exceptions import (
     XiaomiCloudMapExtractorException,
     FailedLoginException,
@@ -13,8 +13,6 @@ from ..connector.utils.exceptions import (
     RetryLaterException,
 )
 
-# Logged under the config flow's name, as before the split, so logger settings keep applying.
-_LOGGER = logging.getLogger(f"{__package__.rpartition('.')[0]}.config_flow")
 
 # Errors that mean Xiaomi could not be reached, whether or not the cloud client wrapped them.
 CONNECTION_ERRORS = (FailedConnectionException, RetryLaterException, ClientError, TimeoutError)

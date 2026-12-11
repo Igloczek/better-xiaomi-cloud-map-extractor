@@ -5,12 +5,30 @@ from asyncio import Task
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
 from ..connector.utils.exceptions import CaptchaRequiredException, TwoFactorAuthRequiredException
 from ..connector.xiaomi_cloud.client import XiaomiCloudClient, XiaomiCloudDeviceInfo
 from ..connector.vacuums.base.model import VacuumApi
 from ..coordinator import AuthIssue
 from ..types import XiaomiCloudMapExtractorConfigEntry
+
+
+def map_format_selector(detected: VacuumApi) -> SelectSelector:
+    """The map format choice of confirm_data and reconfigure; `*` marks the one the model suggests."""
+    return SelectSelector(SelectSelectorConfig(
+        options=[
+            SelectOptionDict(value=api, label=api.title() + (" *" if api == detected else "")) for api in VacuumApi
+        ],
+        custom_value=False,
+        sort=False,
+        mode=SelectSelectorMode.LIST,
+    ))
 
 
 class FlowBase(ConfigFlow):
