@@ -103,10 +103,11 @@ class XiaomiCloudSessionData:
     def is_expiring(self) -> bool:
         return self.expiration is None or self.expiration < datetime.datetime.now() + SESSION_RENEWAL_MARGIN
 
-    async def get(self: Self, url: StrOrURL, **kwargs: Any) -> ClientResponse:
+    async def get(self: Self, url: StrOrURL, *, session_headers: bool = True, **kwargs: Any) -> ClientResponse:
         passed_headers = kwargs.pop("headers", {})
         kwargs.setdefault("timeout", REQUEST_TIMEOUT)
-        return await self.session.get(url, headers={**passed_headers, **self.headers}, **kwargs)
+        headers = {**passed_headers, **self.headers} if session_headers else passed_headers
+        return await self.session.get(url, headers=headers, **kwargs)
 
     async def post(self: Self, url: StrOrURL, **kwargs: Any) -> ClientResponse:
         passed_headers = kwargs.pop("headers", {})
@@ -194,17 +195,23 @@ class XiaomiCloudSession:
         *,
         read: Literal["text", "bytes"] | None = "text",
         check_outage: bool = True,
+        session_headers: bool = True,
         **kwargs: Any,
     ) -> tuple[ClientResponse, Any]:
         """Sends one request on the session in use and reads its body (`read=None` leaves it unread).
+
+        `session_headers=False` sends a GET without the app's User-Agent and form Content-Type: a pre-signed
+        storage URL covers Content-Type in its signature and refuses one it was not signed with (403).
 
         Xiaomi out of reach, or (with `check_outage`) answering with an outage status, raises
         FailedConnectionException: retry later, never log in again. Any other error is a bug and is
         raised as it is.
         """
-        send = self.data.post if method == "POST" else self.data.get
         try:
-            response = await send(url, **kwargs)
+            if method == "POST":
+                response = await self.data.post(url, **kwargs)
+            else:
+                response = await self.data.get(url, session_headers=session_headers, **kwargs)
             if read == "text":
                 body: Any = await response.text()
             elif read == "bytes":

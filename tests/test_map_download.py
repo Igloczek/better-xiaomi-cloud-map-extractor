@@ -30,6 +30,22 @@ async def test_map_download_has_a_timeout() -> None:
     assert timeout is not None and timeout.total is not None and timeout.total <= 120
 
 
+async def test_map_download_sends_none_of_the_session_headers_to_the_signed_url() -> None:
+    """The map URL is pre-signed object storage: a Content-Type it was not signed with is a 403 (#135).
+
+    Xiaomi's own servers get the session's User-Agent and form Content-Type; the download gets neither, as
+    in v1.0.20, so every vendor's map download matches the signature the cloud handed out.
+    """
+    cloud = FakeXiaomiCloud()
+    cloud.on("GET", MAP_URL, lambda r: FakeResponse(body=b"map"))
+    connector = await _connector(cloud)
+
+    assert await connector.get_raw_map_data(MAP_URL) == b"map"
+    sent = cloud.calls(MAP_URL)[0].headers
+    assert "Content-Type" not in sent
+    assert "User-Agent" not in sent
+
+
 async def test_map_download_breaking_off_while_reading_is_a_failed_download() -> None:
     class BrokenOff(FakeResponse):
         async def read(self) -> bytes:

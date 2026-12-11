@@ -7,7 +7,9 @@ behave the way they do against the real servers, and it records every request so
 assert what was (and was not) sent, e.g. that no password login happened.
 
 It is as strict as aiohttp and Xiaomi: a detached session refuses requests, every request must
-carry a User-Agent to Xiaomi's servers, and the encrypted API wants its RC4 header. The connector reads most errors
+carry a User-Agent to Xiaomi's servers, the encrypted API wants its RC4 header, and the pre-signed map URL on
+object storage refuses (403) a request carrying a header its signature covers but the signer did not set (such as
+Content-Type), as S3/OSS do. The connector reads most errors
 as an outage, which would hide such a mistake, so each one is also kept in ``violations``; the
 autouse ``strict_fake_cloud`` fixture (conftest) fails the test on any of them.
 """
@@ -532,6 +534,10 @@ class FakeXiaomiCloud:
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 
 
+# Headers an S3/OSS-style signature covers: a pre-signed GET was signed with none of them, so sending one breaks it.
+SIGNED_STORAGE_HEADERS = ("Content-Type", "Content-MD5")
+
+
 def _is_xiaomi(host: str | None) -> bool:
     """Xiaomi's own servers want the app's User-Agent; the signed map URL on object storage does not."""
     return host is not None and any(host == d or host.endswith(f".{d}") for d in ("xiaomi.com", "mi.com"))
@@ -563,6 +569,13 @@ class FakeSession:
         if _is_xiaomi(URL(str(url)).host) and not headers.get("User-Agent"):
             self._cloud.violations.append(f"{endpoint} without a User-Agent")
         await asyncio.sleep(0)  # a real request yields to the event loop, so concurrent updates interleave
+        if not _is_xiaomi(URL(str(url)).host) and (signed := [h for h in SIGNED_STORAGE_HEADERS if h in headers]):
+            # Object storage checks the pre-signed URL against these headers: SignatureDoesNotMatch.
+            self._cloud.violations.append(f"{endpoint} with {', '.join(signed)} on a pre-signed storage URL")
+            self._cloud.requests.append(
+                Request(method, URL(str(url)), dict(URL(str(url)).query), {}, kwargs.get("data"), timeout, headers)
+            )
+            return FakeResponse(status=403, body=b"<Error><Code>SignatureDoesNotMatch</Code></Error>", url=URL(str(url)))
         if URL(str(url)).host in self._cloud.hanging_hosts:
             self._cloud.requests.append(
                 Request(method, URL(str(url)), {}, {}, kwargs.get("data"), timeout, headers)

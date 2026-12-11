@@ -84,3 +84,18 @@ async def test_signed_map_url_on_object_storage_needs_no_user_agent(cloud: FakeX
     await cloud.session_creator().get("https://maps.example.com/map/0")
 
     assert not cloud.violations
+
+
+async def test_signed_map_url_on_object_storage_refuses_a_content_type(cloud: FakeXiaomiCloud) -> None:
+    """Like S3/OSS: Content-Type is part of the string-to-sign, so an unexpected one fails the signature (#135)."""
+    cloud.on("GET", "https://maps.example.com/map/0", lambda _request: FakeResponse(body=b"map"))
+
+    response = await cloud.session_creator().get(
+        "https://maps.example.com/map/0", headers={"Content-Type": "application/x-www-form-urlencoded"}
+    )
+
+    assert response.status == 403
+    assert cloud.violations == [
+        "GET https://maps.example.com/map/0 with Content-Type on a pre-signed storage URL"
+    ]
+    cloud.violations.clear()
