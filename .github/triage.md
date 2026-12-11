@@ -37,13 +37,13 @@ maintainer.
   change with red-first tests and local checks (`ruff check .`, `pytest`), opens a pull request, and
   hands it to `Chief of staff` for review and merge — without waiting for maintainer approval.
 - **After a fix merges:** it goes out as a `vX.Y+1.0-beta.N` pre-release from `master`, and the
-  issue's agent status comment is edited to give that beta (link, HACS install steps) and the date
-  of the Friday on which it ships as stable. Never promise or cut an immediate stable release
+  issue gets a new short marked comment with that beta (link, HACS install steps, what to send
+  back) and the date of the Friday on which it ships as stable. Never promise or cut an immediate stable release
   unless it is a hotfix ("Releases" in `AGENTS.md`): urgent, breaking or critical for users.
 - **Hardware, regions or accounts we do not own:** if the change genuinely cannot be verified
   without the reporter's vacuum, region or account, the build thread ships a `vX.Y+1.0-beta.N`
-  pre-release on the pull request head ("GitHub releases" in `AGENTS.md`) and posts or edits the
-  issue's agent status comment asking the reporter's AI agent to install, test and report back.
+  pre-release on the pull request head ("GitHub releases" in `AGENTS.md`) and posts a new short
+  marked comment asking the reporter's AI agent to install, test and report back.
 - **Follow-ups and beta replies:** when a user replies to confirm a pre-release, report a problem
   with a beta, ask for a fresh beta build (the pull request rebased onto the latest stable and
   published as the next minor's `-beta.N` above that stable; betas are not rebuilt otherwise), provide requested data, or ask
@@ -65,10 +65,12 @@ maintainer.
 - **Always mark agent comments:** every GitHub comment posted autonomously by any agent (triage,
   build, or `Chief of staff`) must start with `<!-- triage-agent -->` followed by
   `> 🤖 **AI agent reply.** ...` so it is never mistaken for the maintainer.
-- **One agent status comment per issue or pull request:** later updates (a new beta, a stable
-  release, closing) edit that comment in place (`gh api -X PATCH .../issues/comments/<id>`) so it
-  shows only the current state, instead of a trail of superseded builds notifying everyone. Post a
-  new comment only to answer a user's new question.
+- **New news gets a new comment:** GitHub notifies only new comments, never edits. Post a new
+  short marked comment whenever someone other than an agent has commented after our latest agent
+  comment, or the update is news the reader must act on (a new beta, a stable release, a request
+  to test, closing). Never rewrite an earlier comment into a different message after someone
+  replied. Editing in place (`gh api -X PATCH .../issues/comments/<id>`) is only for tidying agent
+  progress comments nobody has replied to, so a later reader does not wade through superseded steps.
 - **Always settle finished threads:** escalate to the maintainer only when a change is breaking,
   drastically changes UX for everyone, or risks degrading overall quality/experience (~1%).
   Otherwise, both triage and build threads settle themselves (`t3_thread_organize` with
@@ -92,9 +94,8 @@ maintainer.
   belong to `Igloczek/lovelace-better-xiaomi-vacuum-map-card`. Redirect the user there.
 - **Testing & feedback issues:** issues opened to test unmerged pre-releases (currently #10, #24, #29)
   stay open only until their fix ships in a stable release; once shipped, close them as `completed`
-  after editing the one agent status comment to "Fixed in vX.Y.Z" with the release link, what was
-  verified, and that replying with a problem on that version will reopen it (never a new close
-  comment, never close an issue silently). When confirmation or
+  with a new short marked comment "Fixed in vX.Y.Z" with the release link, what was verified, and
+  that replying with a problem on that version will reopen it (never close an issue silently). When confirmation or
   captures arrive — even for a single model on a multi-model testing issue — route them immediately
   to `Chief of staff` so confirmed fixes are merged right away and ship on the next Friday. If a user later
   comments on a closed issue reporting a bug or regression, reopen it and act on it. Never post an
