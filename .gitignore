@@ -154,3 +154,5 @@ cython_debug/
 .venv/
 # Local virtualenv for the minimum Home Assistant (scripts/verify --ci)
 .venv-ha-min/
+# iglo.memory local search index (vectors in .agent/memory-vectors/ are committed)
+.agent/memory-index/
