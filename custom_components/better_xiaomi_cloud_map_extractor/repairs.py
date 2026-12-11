@@ -7,6 +7,7 @@
   doesn't have the vacuum. When Xiaomi lists the vacuum in several regions, `pick_listing` chooses
   one, and the user picks the region only when the cloud can't tell. When the settings already match
   but Xiaomi lists the vacuum offline, the fix is the vacuum's own connection, and the flow says so.
+- `cloud_refused`: one confirm starts reauth, the only thing left to try in Home Assistant.
 """
 
 from __future__ import annotations
@@ -27,13 +28,13 @@ from homeassistant.helpers.selector import (
 )
 
 from .connector.cloud_session import CloudSession, StoredSessionOnly
-from .connector.utils.exceptions import FailedConnectionException, FailedLoginException
+from .connector.utils.exceptions import CloudRefusedException, FailedConnectionException, FailedLoginException
 from .connector.vacuums.base.model import VacuumApi
 from .connector.xiaomi_cloud.client import XiaomiCloudClientConfig, XiaomiCloudDeviceInfo, pick_listing
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .flow.errors import valid_token
 from .flow.match import listings_of, same_value
-from .issues import LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
+from .issues import CLOUD_REFUSED, LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
 from .store import restore_connector_config, save_connector_config
 
 
@@ -93,13 +94,15 @@ class VacuumLookupRepairFlow(RepairsFlow):
     async def async_step_init(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         try:
             self._listings = await self._find_vacuum()
-        except (FailedLoginException, FailedConnectionException, ClientError, TimeoutError) as err:
+        except (
+            FailedLoginException, FailedConnectionException, CloudRefusedException, ClientError, TimeoutError
+        ) as err:
             if self._failure in LAN_FAILURES:
                 # The vacuum's own settings can be typed in without the cloud.
                 return await self.async_step_vacuum()
             if isinstance(err, FailedLoginException):
                 return await self.async_step_login_needed()
-            self._error = "cannot_connect"
+            self._error = "cloud_refused" if isinstance(err, CloudRefusedException) else "cannot_connect"
             return await self.async_step_lookup_failed()
         self._device = pick_listing(self._listings, self._entry.data.get(CONF_SERVER))
         if self._failure in LAN_FAILURES:
@@ -242,10 +245,33 @@ class VacuumLookupRepairFlow(RepairsFlow):
         return await self._reauth("login_needed", user_input)
 
 
+class CloudRefusedRepairFlow(RepairsFlow):
+    """One confirm starts reauth: logging in again (another account, or by QR code) is left to try."""
+
+    def __init__(self, entry_id: str) -> None:
+        self._entry_id = entry_id
+
+    async def async_step_init(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
+        if user_input is not None:
+            self.hass.config_entries.async_get_known_entry(self._entry_id).async_start_reauth(self.hass)
+            return self.async_create_entry(data={})
+        issue = ir.async_get(self.hass).async_get_issue(DOMAIN, self.issue_id)
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=vol.Schema({}),
+            description_placeholders=issue.translation_placeholders if issue else None,
+        )
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, str | int | float | None] | None
 ) -> RepairsFlow:
     assert data is not None
-    if (failure := data.get("failure")) in PERSISTENT_FAILURES:
+    if (failure := data.get("failure")) == CLOUD_REFUSED:
+        return CloudRefusedRepairFlow(str(data["entry_id"]))
+    if failure in PERSISTENT_FAILURES:
         return VacuumLookupRepairFlow(str(data["entry_id"]), str(failure))
     return WrongMapFormatRepairFlow(str(data["entry_id"]), str(data["detected_api"]))

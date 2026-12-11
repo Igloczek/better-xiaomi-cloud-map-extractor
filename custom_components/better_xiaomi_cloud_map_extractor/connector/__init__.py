@@ -26,11 +26,13 @@ from .platforms import AVAILABLE_VACUUM_PLATFORMS
 from .utils import to_image
 from .utils.exceptions import (
     CaptchaRequiredException,
+    CloudRefusedException,
     DeviceNotFoundException,
     FailedConnectionException,
     RetryLaterException,
     InvalidCredentialsException,
     SessionExpiredException,
+    SessionRefusedException,
     InvalidDeviceTokenException,
     TwoFactorAuthRequiredException,
     FailedLoginException,
@@ -98,6 +100,8 @@ _DOWNLOAD_FAILURES: tuple[tuple[type[Exception], Status | None, str | None, _OnF
     (EncryptedMapUnsupportedException, Status.MAP_ENCRYPTED, None, _OnFailure.KEEP_SHOWN_MAP),
     (CaptchaRequiredException, None, "captcha_required", _OnFailure.RAISE),
     (RetryLaterException, None, "login_retry_later", _OnFailure.RAISE),
+    # Xiaomi answers and refuses even a fresh session: Repairs explains it (issues.py, `cloud_refused`).
+    (CloudRefusedException, None, "cloud_refused", _OnFailure.RAISE),
     (FailedConnectionException, Status.CLOUD_UNAVAILABLE, "cloud_unavailable", _OnFailure.KEEP_SHOWN_MAP),
     (ClientError, Status.CLOUD_UNAVAILABLE, "cloud_unavailable", _OnFailure.KEEP_SHOWN_MAP),
     (TimeoutError, Status.CLOUD_UNAVAILABLE, "cloud_unavailable", _OnFailure.KEEP_SHOWN_MAP),
@@ -283,8 +287,18 @@ class XiaomiCloudMapExtractorConnector:
             device_details = await client.get_device_details(
                 self._config.device_id, self._config.server
             )
+        except SessionRefusedException as err:
+            self._health.record(
+                "device_lookup", "failed", "session_refused", {"server": self._config.server, "http_status": err.status}
+            )
+            raise
         except SessionExpiredException:
             self._health.record("device_lookup", "failed", "session_expired", {"server": self._config.server})
+            raise
+        except CloudRefusedException as err:
+            self._health.record(
+                "device_lookup", "failed", "cloud_refused", {"server": self._config.server, "http_status": err.status}
+            )
             raise
         except Exception as err:
             self._health.record(

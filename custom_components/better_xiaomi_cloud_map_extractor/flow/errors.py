@@ -7,6 +7,8 @@ from aiohttp import ClientError
 
 from . import _LOGGER
 from ..connector.utils.exceptions import (
+    CloudRefusedException,
+    SessionRefusedException,
     XiaomiCloudMapExtractorException,
     FailedLoginException,
     FailedConnectionException,
@@ -33,6 +35,8 @@ def valid_token(value: object) -> str | None:
 
 def login_error(error: Exception) -> str:
     """The form error for a failed login: what the user can do about it."""
+    if isinstance(error, CloudRefusedException):
+        return "cloud_refused"
     if isinstance(error, CONNECTION_ERRORS):
         return "cannot_connect"
     if isinstance(error, XiaomiCloudMapExtractorException):
@@ -43,6 +47,9 @@ def login_error(error: Exception) -> str:
 
 def device_list_error(error: Exception) -> str:
     """The form error for a device list that failed right after logging in."""
+    if isinstance(error, (CloudRefusedException, SessionRefusedException)):
+        # Xiaomi answered and refused the fresh session: logging in again would not change that.
+        return "cloud_refused"
     if isinstance(error, CONNECTION_ERRORS):
         return "cannot_connect"
     if isinstance(error, FailedLoginException):

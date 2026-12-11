@@ -64,3 +64,11 @@ def test_texts_meant_to_differ_still_exist() -> None:
 
     for failure, path in OWN_TEXTS:
         assert path in _flatten(issues[failure]["fix_flow"]), (failure, path)
+
+
+def test_fixable_repairs_have_their_text_in_the_fix_flow() -> None:
+    """hassfest rejects an issue with both a description and a fix flow (`cloud_refused` once had both):
+    a fixable issue's text is its fix flow's first step."""
+    issues = json.loads(TRANSLATIONS.read_text())["issues"]
+
+    assert [key for key, issue in issues.items() if "fix_flow" in issue and "description" in issue] == []

@@ -17,6 +17,10 @@
   keeps showing the last map during an outage, so the entities stay available; this warning is what
   tells the user. Nothing to fix in the integration: it asks to check Home Assistant's internet
   connection and goes away with the first answer from the cloud.
+- `cloud_refused`: Xiaomi Cloud answers but refuses the map update's requests (a 4xx such as HTTP 426),
+  even with a renewed session and right after logging in again (`CloudRefusedException`). Waiting or
+  another background login would not help, so it is raised at once, names the status and says what
+  to check in the Xiaomi Home app; its fix logs in again (reauth). The first map that works clears it.
 - `unsupported_model`, `unknown_map_format`: no release reads the configured format, so the connector
   shows a placeholder without asking the cloud. Checked at setup (every change to an entry reloads it):
   a model no release reads yet links the tracker and the support request; a stored format this version
@@ -48,6 +52,7 @@ from homeassistant.util.hass_dict import HassKey
 from .connector.model import XiaomiCloudMapExtractorConnectorStatus as Status
 from .connector.model import XiaomiCloudMapExtractorData
 from .connector.utils.exceptions import (
+    CloudRefusedException,
     DeviceNotFoundException,
     FailedConnectionException,
     InvalidDeviceTokenException,
@@ -94,6 +99,7 @@ CLOUD_UNAVAILABLE = "cloud_unavailable"
 CLOUD_OUTAGE_REPAIR_AFTER = timedelta(minutes=30)
 # When the current run of updates Xiaomi Cloud did not answer started (time.monotonic()), per entry.
 DATA_CLOUD_OUTAGE: HassKey[dict[str, float]] = HassKey(f"{DOMAIN}_cloud_outage")
+CLOUD_REFUSED = "cloud_refused"
 
 
 DATA_UNKNOWN_FORMAT_WARNED: HassKey[set[tuple[str, str]]] = HassKey(f"{DOMAIN}_unknown_format_warned")
@@ -128,7 +134,10 @@ def issue_ids(entry_id: str) -> list[str]:
     """Every issue this integration may raise for an entry."""
     return [
         f"{key}_{entry_id}"
-        for key in (WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, *UNSUPPORTED_ISSUES, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE)
+        for key in (
+            WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, *UNSUPPORTED_ISSUES, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE,
+            CLOUD_REFUSED,
+        )
     ]
 
 
@@ -153,6 +162,7 @@ def async_report_update(
 ) -> None:
     """Counts failures in a row and raises an issue once they keep happening; clears it once fixed."""
     _async_track_cloud_outage(hass, entry, outcome)
+    _async_track_cloud_refusal(hass, entry, outcome)
     counters = hass.data.setdefault(DATA_FAILURES, {})
     previous = counters.get(entry.entry_id, {})
     counts: dict[str, int] = {}
@@ -235,6 +245,41 @@ def _async_track_cloud_outage(
         severity=ir.IssueSeverity.WARNING,
         translation_key=CLOUD_UNAVAILABLE if last_map is not None else f"{CLOUD_UNAVAILABLE}_no_map",
         translation_placeholders=placeholders,
+    )
+
+
+@callback
+def _async_track_cloud_refusal(
+    hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
+) -> None:
+    """Raises `cloud_refused` when Xiaomi refuses even a fresh session; clears it once a map comes through."""
+    issue_id = f"{CLOUD_REFUSED}_{entry.entry_id}"
+    if isinstance(outcome, XiaomiCloudMapExtractorData):
+        if outcome.map_requested and outcome.status is not Status.CLOUD_UNAVAILABLE:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)  # Xiaomi answered the map update
+        return
+    if isinstance(outcome, RetryLaterException) and outcome.cause == CLOUD_REFUSED:
+        # The password login waits after the account server refused it; the issue raised then stays.
+        return
+    if not isinstance(outcome, CloudRefusedException):
+        return
+    if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
+        _LOGGER.warning("%s: Xiaomi Cloud refuses map updates (HTTP %d) even after logging in again, "
+                        "see Settings → Repairs", vacuum_name(entry), outcome.status)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=CLOUD_REFUSED,
+        translation_placeholders={
+            "name": vacuum_name(entry),
+            "status": str(outcome.status),
+            "server": str(entry.data.get(CONF_SERVER)),
+            "issues_url": ISSUES_URL,
+        },
+        data={"entry_id": entry.entry_id, "failure": CLOUD_REFUSED},
     )
 
 
@@ -382,7 +427,7 @@ def async_check_unsupported(hass: HomeAssistant, entry: ConfigEntry) -> None:
         return
     # Nothing is downloaded any more, so no good map would ever clear these (`map_format_upgrade`
     # included: the entry stays unsupported until the user confirms the switch).
-    for key in (WRONG_MAP_FORMAT, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE):
+    for key in (WRONG_MAP_FORMAT, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE, CLOUD_REFUSED):
         ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
     async_clear_entry_state(hass, entry.entry_id)
     if raised is None:

@@ -20,6 +20,7 @@ from .connector.utils.exceptions import (
     InvalidDeviceTokenException,
     InvalidCredentialsException,
     CaptchaRequiredException,
+    CloudRefusedException,
     DeviceNotFoundException,
     FailedConnectionException,
     FailedMapDownloadException,
@@ -28,6 +29,7 @@ from .connector.utils.exceptions import (
     MapSavingDisabledException,
     EncryptedMapUnsupportedException,
     RetryLaterException,
+    SessionRefusedException,
     UserActionRequiredException,
     VacuumUnreachableException,
 )
@@ -55,11 +57,17 @@ def auth_issue_for(err: XiaomiCloudMapExtractorException) -> AuthIssue:
         return AuthIssue("invalid_credentials")
     if isinstance(err, (DeviceNotFoundException, InvalidDeviceTokenException)):
         return AuthIssue("device_not_found")
+    if isinstance(err, SessionRefusedException):
+        return AuthIssue("session_refused")
     return AuthIssue("session_expired")
 
 
 def update_failure_key(err: Exception) -> str:
     """Why a map update failed, as a translated message (`exceptions` in translations/en.json)."""
+    if isinstance(err, CloudRefusedException) or (
+        isinstance(err, RetryLaterException) and err.cause == "cloud_refused"
+    ):
+        return "cloud_refused"
     if isinstance(err, RetryLaterException):
         return "login_retry_later"
     if isinstance(err, DeviceNotFoundException):

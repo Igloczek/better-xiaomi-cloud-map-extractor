@@ -12,10 +12,15 @@ from typing import Any, Self
 from aiohttp import ClientTimeout
 
 from .const import SERVER_CN
-from .network import _unavailable
+from .network import _is_refusal, _unavailable
 from .session import XiaomiCloudSession
 from .utils import generate_nonce, generate_enc_params, decrypt_rc4
-from ..utils.exceptions import FailedConnectionException, SessionExpiredException, redact_urls
+from ..utils.exceptions import (
+    FailedConnectionException,
+    SessionExpiredException,
+    SessionRefusedException,
+    redact_urls,
+)
 
 # One logger for the whole cloud client, named after its old module (`connector.py`), so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.connector")
@@ -111,6 +116,10 @@ class EncryptedApi:
         )
         if response.status in [401, 403]:
             raise SessionExpiredException()
+        if _is_refusal(response.status):
+            # Xiaomi answered and refused (e.g. HTTP 426 to gethome, #130): not an outage to wait out.
+            _LOGGER.debug("API request refused (status %d)", response.status)
+            raise SessionRefusedException(response.status)
         if response.status != 200:
             # Not "no such home or device": an empty answer here would end in DeviceNotFound and a reauth.
             raise _unavailable(response.status)

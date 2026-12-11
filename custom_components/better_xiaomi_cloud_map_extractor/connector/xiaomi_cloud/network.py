@@ -19,3 +19,9 @@ def _is_outage(status: int) -> bool:
 def _unavailable(status: int) -> FailedConnectionException:
     """Xiaomi answered, but not with its API: retry later like after a timeout, never log in again."""
     return FailedConnectionException(UnexpectedResponseError(status))
+
+
+def _is_refusal(status: int) -> bool:
+    """A 4xx that is neither an outage (408, 429) nor the session's own rejection (401, 403): Xiaomi
+    answered and said no (e.g. HTTP 426). Waiting does not help, so it is never read as an outage."""
+    return 400 <= status < 500 and status not in (401, 403) and not _is_outage(status)

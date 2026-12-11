@@ -20,9 +20,9 @@ from aiohttp.typedefs import StrOrURL
 from homeassistant.util import dt as dt_util
 from yarl import URL
 
-from .network import NETWORK_ERRORS, _is_outage, _unavailable
+from .network import NETWORK_ERRORS, _is_outage, _is_refusal, _unavailable
 from .utils import generate_agent, generate_device_id, passport_json
-from ..utils.exceptions import FailedConnectionException
+from ..utils.exceptions import CloudRefusedException, FailedConnectionException
 
 # One logger for the whole cloud client, named after its old module (`connector.py`), so logger settings keep applying.
 _LOGGER = logging.getLogger(f"{__package__}.connector")
@@ -64,6 +64,9 @@ class XiaomiCloudClientConfig:
     # verification, a wrong password): setup then starts reauth without asking Xiaomi again.
     needs_user: str | None = None
     verification_url: str | None = field(default=None, repr=False)
+    # The HTTP status Xiaomi refused even a fresh session with: until a request works again, the map
+    # update does not log in again for it, also not after a restart or a setup retry.
+    refused_status: int | None = None
 
     @classmethod
     def from_dict(
@@ -236,9 +239,16 @@ class XiaomiCloudSession:
     async def request_json(
         self: Self, method: Literal["GET", "POST"], url: StrOrURL, step: str, **kwargs: Any
     ) -> tuple[ClientResponse, dict[str, Any]]:
-        """`request` for an account answer: anything but Xiaomi's JSON object is an outage, never a refusal."""
+        """`request` for an account answer: anything but Xiaomi's JSON object is never a reason to log in.
+
+        Without Xiaomi's JSON, a 4xx refusal (`_is_refusal`, e.g. HTTP 426) raises CloudRefusedException,
+        and anything else is an outage (FailedConnectionException).
+        """
         response, text = await self.request(method, url, step, **kwargs)
         if (result := passport_json(text)) is None:
+            if _is_refusal(response.status):
+                _LOGGER.debug("%s: Xiaomi refused the request (status %s)", step, response.status)
+                raise CloudRefusedException(response.status, "account")
             _LOGGER.debug("%s: Xiaomi unavailable (status %s)", step, response.status)
             raise _unavailable(response.status)
         return response, result
