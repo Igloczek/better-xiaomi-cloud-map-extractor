@@ -49,13 +49,18 @@ class EncryptedApi:
         self._session = session
 
     async def download_file(self: Self, url: str | None) -> FileDownload:
-        """Downloads a file from an address the cloud handed out; a failed download is no error."""
+        """Downloads a file from an address the cloud handed out; a failed download is no error.
+
+        The address is a pre-signed object storage URL: it is fetched without the session's headers, since a
+        Content-Type it was not signed with makes storage refuse it (403).
+        """
         if url is None:
             return FileDownload(None)
         _LOGGER.debug("Downloading raw map...")
         try:
             response, data = await self._session.request(
-                "GET", url, "Map download", read=None, check_outage=False, timeout=MAP_DOWNLOAD_TIMEOUT
+                "GET", url, "Map download", read=None, check_outage=False, session_headers=False,
+                timeout=MAP_DOWNLOAD_TIMEOUT,
             )
             try:
                 if response.status != 200:
