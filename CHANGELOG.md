@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 - 2026-12-11
+
+### Fixed
+
+- **The map downloads again.** Since 1.1.0 Xiaomi's map storage refused every map download
+  (HTTP 403), so the map stopped updating for every vacuum. The map is downloaded the way 1.0.20
+  did it again ([#135](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135)).
+
 ## 1.1.0 - 2026-12-11
 
 ### Added
