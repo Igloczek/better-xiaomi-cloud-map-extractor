@@ -29,6 +29,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.update_policy
     IDLE_MAP_CHECK_INTERVAL,
     MAP_SIGNAL_CHECK_INTERVAL,
     NOISY_SIGNAL_CHANGES,
+    NOT_UPLOADED_RETRY,
     UNCHANGED_MAP_CHECK_INTERVAL,
     UNCHANGED_MAP_DOWNLOADS,
     MapUpdatePolicy,
@@ -410,3 +411,77 @@ async def test_autumn_clock_change_does_not_stretch_the_retry(monkeypatch: pytes
         await extractor.get_data()
 
     assert vacuum.get_map.await_count == 2
+
+
+# --- "Update map" off without a map, and a moving vacuum's "not uploaded" (#135) -------------------
+
+
+@pytest.mark.parametrize("failed", [1, FAILURE_BACKOFF_AFTER + 2], ids=["one failure", "past the backoff"])
+def test_auto_update_off_without_a_map_tries_once(failed: int) -> None:
+    """#135: with "Update map" off, a vacuum without a map was downloaded at every update (`not has_map`
+    came before the switch), then every 5 minutes for good once the backoff began: 6 map requests in 7
+    minutes after a Home Assistant restart. It now gets one try per setup; then only "Force map update"
+    asks, and switching updates back on resumes them."""
+    policy, clock = _policy()
+    assert policy.decide_before_status(has_map=False, auto_update=False) == DOWNLOAD
+    for _ in range(failed):
+        _failed(policy)
+    clock.tick(FAILURE_BACKOFF[-1])
+
+    assert policy.decide_before_status(has_map=False, auto_update=False) == skip("skipped_auto_update_off")
+    assert policy.decide_before_status(has_map=False, auto_update=False, can_ask=True) == skip(
+        "skipped_auto_update_off"
+    )
+    policy.force()
+    assert policy.decide_before_status(has_map=False, auto_update=False) == DOWNLOAD
+    _failed(policy)
+    assert policy.decide_before_status(has_map=False, auto_update=False) == skip("skipped_auto_update_off")
+    assert policy.decide_before_status(has_map=False, auto_update=True) == DOWNLOAD
+
+
+def _not_uploaded_while(policy: MapUpdatePolicy, moving: bool | None) -> None:
+    policy.download_started()
+    policy.download_failed(moving=moving, not_uploaded=True)
+
+
+def test_moving_vacuum_that_has_not_uploaded_is_asked_again_after_a_wait() -> None:
+    """#135: a moving Roborock that answers "retry" (not uploaded) was asked again at the next 10 s
+    update. The next map-name request now waits NOT_UPLOADED_RETRY; a working download and the success
+    path stay at every update."""
+    policy, clock = _policy()
+    _downloaded(policy)
+    _not_uploaded_while(policy, True)
+
+    assert policy.retry_after() == NOT_UPLOADED_RETRY.total_seconds()
+    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) == skip(
+        "skipped_failure_backoff"
+    )
+    clock.tick(NOT_UPLOADED_RETRY - SECOND)
+    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) == skip(
+        "skipped_failure_backoff"
+    )
+    clock.tick(SECOND)
+    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) is None
+    assert policy.decide(True, lan_reachable=True, last_failed=True) == DOWNLOAD
+
+    _downloaded(policy)
+    assert policy.retry_after() is None
+
+
+@pytest.mark.parametrize("moving", [False, None], ids=["idle", "not asked"])
+def test_not_uploaded_wait_is_only_for_a_moving_vacuum(moving: bool | None) -> None:
+    policy, _ = _policy()
+    _not_uploaded_while(policy, moving)
+
+    assert policy.retry_after() is None
+
+
+def test_not_uploaded_wait_never_shortens_the_backoff() -> None:
+    policy, _ = _policy()
+    for _ in range(FAILURE_BACKOFF_AFTER):
+        _not_uploaded_while(policy, True)
+
+    assert policy.retry_after() == max(FAILURE_BACKOFF[0], NOT_UPLOADED_RETRY).total_seconds()
+    policy.force()
+    assert policy.decide_before_status(has_map=True, auto_update=True) == DOWNLOAD
+    assert policy.retry_after() is None

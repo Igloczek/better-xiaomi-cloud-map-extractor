@@ -27,6 +27,14 @@
   doesn't know (a newer release before a downgrade, another fork) says to update. A vacuum stored as
   unsupported that this version reads gets `map_format_upgrade` instead. Map failure issues and counters
   from before are dropped: nothing downloads, so nothing would ever clear them.
+- `map_not_uploaded`: the vacuum itself keeps answering that it has not uploaded its map to Xiaomi Cloud
+  (a Roborock's "retry") while a map is needed: it moves, no map is shown, or "Force map update" asked.
+  Raised once NOT_UPLOADED_ANSWERS such answers fall within NOT_UPLOADED_WINDOW and the oldest of them is
+  NOT_UPLOADED_REPAIR_AFTER old, so a healthy vacuum's "retry" after a restart or at a clean's start, and
+  a few "Force map update" presses, raise nothing; an idle vacuum that keeps its map answers "retry"
+  without counting. These answers never count towards `map_download_failing`, which the issue replaces.
+  Nothing in Home Assistant fixes it, so the issue says what to check and try; the vacuum naming its map
+  clears it. With "Update map" off only the try at start and "Force map update" ask.
 - `vacuum_unreachable`: the vacuum has not answered on the local network for LAN_UNREACHABLE_UPDATES
   updates. Same fix as a refused token (IP address and token); it goes away once the vacuum answers,
   since cloud maps can keep working without it. A map download that fails while the vacuum does not
@@ -39,6 +47,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import deque
 from datetime import timedelta
 
 from aiohttp import ClientError
@@ -74,14 +83,17 @@ MAP_DOWNLOAD_FAILING = "map_download_failing"
 VACUUM_UNREACHABLE = "vacuum_unreachable"
 MAP_SAVING_DISABLED = "map_saving_disabled"
 MAP_ENCRYPTED = "map_encrypted"
+MAP_NOT_UPLOADED = "map_not_uploaded"
 UNSUPPORTED_MODEL = "unsupported_model"
 UNKNOWN_MAP_FORMAT = "unknown_map_format"
 # Raised at setup for the configured format, never counted from updates.
 UNSUPPORTED_ISSUES = (UNSUPPORTED_MODEL, UNKNOWN_MAP_FORMAT)
-MAP_FAILURES = (DEVICE_NOT_FOUND, VACUUM_TOKEN, MAP_DOWNLOAD_FAILING, MAP_SAVING_DISABLED, MAP_ENCRYPTED)
+MAP_FAILURES = (
+    DEVICE_NOT_FOUND, VACUUM_TOKEN, MAP_DOWNLOAD_FAILING, MAP_SAVING_DISABLED, MAP_ENCRYPTED, MAP_NOT_UPLOADED,
+)
 PERSISTENT_FAILURES = (*MAP_FAILURES, VACUUM_UNREACHABLE)
 # Fixed outside Home Assistant: the issue explains, it has no fix flow.
-UNFIXABLE_FAILURES = (MAP_SAVING_DISABLED, MAP_ENCRYPTED)
+UNFIXABLE_FAILURES = (MAP_SAVING_DISABLED, MAP_ENCRYPTED, MAP_NOT_UPLOADED)
 # Where support for a model is tracked, for the failures only a new release can fix.
 ISSUES_URL = "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues"
 REQUEST_SUPPORT_URL = f"{ISSUES_URL}/new?template=new_platform_request.yml"
@@ -100,6 +112,15 @@ CLOUD_OUTAGE_REPAIR_AFTER = timedelta(minutes=30)
 # When the current run of updates Xiaomi Cloud did not answer started (time.monotonic()), per entry.
 DATA_CLOUD_OUTAGE: HassKey[dict[str, float]] = HassKey(f"{DOMAIN}_cloud_outage")
 CLOUD_REFUSED = "cloud_refused"
+# The vacuum's own "not uploaded" answers (`map_not_uploaded`): how many, within what window, and how old
+# the oldest of them must be. Answers come at least every 5 minutes while one is needed (FAILURE_BACKOFF),
+# so a stuck upload gives about seven per window; answers older than the window drop out on their own.
+NOT_UPLOADED_ANSWERS = 5
+NOT_UPLOADED_REPAIR_AFTER = timedelta(minutes=30)
+NOT_UPLOADED_WINDOW = timedelta(minutes=35)
+# When each recent "not uploaded" answer came (time.monotonic()), per entry, since the vacuum last named
+# its map.
+DATA_NOT_UPLOADED: HassKey[dict[str, deque[float]]] = HassKey(f"{DOMAIN}_not_uploaded")
 
 
 DATA_UNKNOWN_FORMAT_WARNED: HassKey[set[tuple[str, str]]] = HassKey(f"{DOMAIN}_unknown_format_warned")
@@ -124,6 +145,8 @@ def async_clear_entry_state(hass: HomeAssistant, entry_id: str) -> None:
         counters.pop(entry_id, None)
     if (outages := hass.data.get(DATA_CLOUD_OUTAGE)) is not None:
         outages.pop(entry_id, None)
+    if (answers := hass.data.get(DATA_NOT_UPLOADED)) is not None:
+        answers.pop(entry_id, None)
 
 
 def wrong_map_format_issue_id(entry_id: str) -> str:
@@ -163,6 +186,7 @@ def async_report_update(
     """Counts failures in a row and raises an issue once they keep happening; clears it once fixed."""
     _async_track_cloud_outage(hass, entry, outcome)
     _async_track_cloud_refusal(hass, entry, outcome)
+    _async_track_not_uploaded(hass, entry, outcome)
     counters = hass.data.setdefault(DATA_FAILURES, {})
     previous = counters.get(entry.entry_id, {})
     counts: dict[str, int] = {}
@@ -188,6 +212,8 @@ def async_report_update(
         if lan_down and counted is Status.FAILED_MAP_DOWNLOAD:
             # A Roborock names its map only on the LAN: the LAN repair has the fix (IP address, token).
             counted = None
+        if outcome.map_requested and outcome.map_not_uploaded_answer:
+            counted = None  # the vacuum said it has not uploaded: `map_not_uploaded` explains it
     elif VACUUM_UNREACHABLE in previous:
         counts[VACUUM_UNREACHABLE] = previous[VACUUM_UNREACHABLE]  # the cloud failed: nothing new
     if (failure := persistent_failure(counted)) is not None:
@@ -197,6 +223,57 @@ def async_report_update(
         threshold = LAN_UNREACHABLE_UPDATES if failure == VACUUM_UNREACHABLE else FAILURE_THRESHOLD
         if count >= threshold:
             _async_raise(hass, entry, failure, count)
+
+
+@callback
+def _async_track_not_uploaded(
+    hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
+) -> None:
+    """Raises `map_not_uploaded` once the vacuum keeps saying it has not uploaded its map; clears it once
+    it names one."""
+    if not isinstance(outcome, XiaomiCloudMapExtractorData) or not outcome.map_requested:
+        return  # a failure before the vacuum was asked, or the cached map shown again: nothing new
+    all_answers = hass.data.setdefault(DATA_NOT_UPLOADED, {})
+    issue_id = f"{MAP_NOT_UPLOADED}_{entry.entry_id}"
+    if not outcome.map_not_uploaded_answer:
+        if outcome.status is Status.OK or not (
+            outcome.map_not_uploaded
+            or outcome.lan_reachable is False
+            or outcome.status is Status.CLOUD_UNAVAILABLE
+        ):
+            # The vacuum named its map (even if its download failed later): it uploads again.
+            all_answers.pop(entry.entry_id, None)
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    now = time.monotonic()
+    answers = all_answers.setdefault(entry.entry_id, deque())
+    answers.append(now)
+    while answers and now - answers[0] > NOT_UPLOADED_WINDOW.total_seconds():
+        answers.popleft()
+    if len(answers) < NOT_UPLOADED_ANSWERS or now - answers[0] < NOT_UPLOADED_REPAIR_AFTER.total_seconds():
+        return
+    if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
+        _LOGGER.warning("%s has not uploaded its map to Xiaomi Cloud for over %d minutes, see Settings → Repairs",
+                        vacuum_name(entry), (now - answers[0]) // 60)
+    ir.async_delete_issue(hass, DOMAIN, f"{MAP_DOWNLOAD_FAILING}_{entry.entry_id}")
+    placeholders = {"name": vacuum_name(entry), "model": str(entry.data.get(CONF_MODEL))}
+    has_map = outcome.map_data is not None and outcome.last_successful_update_timestamp is not None
+    if has_map:
+        assert outcome.last_successful_update_timestamp is not None
+        placeholders["last_map"] = dt_util.as_local(outcome.last_successful_update_timestamp).strftime(
+            "%Y-%m-%d %H:%M"
+        )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        # Nothing in Home Assistant is broken or can fix it: a warning, like `cloud_unavailable`.
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=MAP_NOT_UPLOADED if has_map else f"{MAP_NOT_UPLOADED}_no_map",
+        translation_placeholders=placeholders,
+        data={"entry_id": entry.entry_id, "failure": MAP_NOT_UPLOADED},
+    )
 
 
 def _is_cloud_outage(err: Exception) -> bool:

@@ -6,6 +6,7 @@ from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .connector import XiaomiCloudMapExtractorConnector
@@ -34,7 +35,7 @@ from .connector.utils.exceptions import (
     VacuumUnreachableException,
 )
 from .const import DOMAIN, DEFAULT_UPDATE_INTERVAL
-from .issues import async_check_map_format, async_report_update
+from .issues import MAP_NOT_UPLOADED, async_check_map_format, async_report_update
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -190,6 +191,12 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 translation_placeholders={"error": detail or "unknown error"},
             ) from err
         if self.data is not None and (status_key := status_failure_key(self.data)):
+            if (
+                status_key == "map_not_uploaded"
+                and self.config_entry is not None
+                and ir.async_get(self.hass).async_get_issue(DOMAIN, f"{MAP_NOT_UPLOADED}_{self.config_entry.entry_id}")
+            ):
+                status_key = "map_not_uploaded_ongoing"  # the repair says what to check and try
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key=status_key,

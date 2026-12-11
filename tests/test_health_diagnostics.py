@@ -442,3 +442,52 @@ async def test_failed_update_records_why_it_failed(error: Exception, outcome: st
     updates = connector.health.as_dict()["updates"]
     assert updates["failed"] == 1
     assert updates["last_outcome"] == outcome
+
+
+def test_map_name_requests_count_answers_per_window_and_the_not_uploaded_run(freezer) -> None:
+    """#135: a report could not tell how often the vacuum was asked for its map, nor since when it said
+    "not uploaded": the record now counts map-name lookups by answer for the last hour and day, and
+    the current run of "not uploaded" answers since the last named map."""
+    freezer.move_to("2026-12-11T12:00:00Z")
+    health = HealthRecorder()
+    assert health.as_dict()["map_name_requests"] == {
+        "last_1h": {"named": 0, "not_uploaded": 0, "not_uploaded_idle": 0, "no_answer": 0},
+        "last_24h": {"named": 0, "not_uploaded": 0, "not_uploaded_idle": 0, "no_answer": 0},
+        "last_named_at": None,
+        "not_uploaded_since": None,
+        "not_uploaded_in_a_row": 0,
+    }
+
+    health.record_map_name_request("named")
+    freezer.tick(datetime.timedelta(hours=2))
+    health.record_map_name_request("not_uploaded")
+    freezer.tick(datetime.timedelta(minutes=5))
+    health.record_map_name_request("no_answer")  # off the LAN: the run goes on
+    health.record_map_name_request("not_uploaded_idle")  # docked, map kept: neither counted nor ended
+    health.record_map_name_request("not_uploaded")
+
+    requests = health.as_dict()["map_name_requests"]
+    assert requests["last_1h"] == {"named": 0, "not_uploaded": 2, "not_uploaded_idle": 1, "no_answer": 1}
+    assert requests["last_24h"] == {"named": 1, "not_uploaded": 2, "not_uploaded_idle": 1, "no_answer": 1}
+    assert requests["last_named_at"] == "2026-12-11T12:00:00Z"
+    assert requests["not_uploaded_since"] == "2026-12-11T14:00:00Z"
+    assert requests["not_uploaded_in_a_row"] == 2
+
+    freezer.tick(datetime.timedelta(hours=23))
+    health.record_map_name_request("named")
+    requests = health.as_dict()["map_name_requests"]
+    assert requests["last_24h"] == {"named": 1, "not_uploaded": 2, "not_uploaded_idle": 1, "no_answer": 1}
+    assert (requests["not_uploaded_since"], requests["not_uploaded_in_a_row"]) == (None, 0)
+    assert requests["last_named_at"] == "2026-12-12T13:05:00Z"
+
+
+def test_map_name_requests_stay_bounded(freezer) -> None:
+    freezer.move_to("2026-12-11T12:00:00Z")
+    health = HealthRecorder()
+    for _ in range(3 * 24 * 60):
+        health.record_map_name_request("not_uploaded")
+        health.record_map_name_request("not_uploaded")
+        freezer.tick(datetime.timedelta(minutes=1))
+
+    assert len(health._map_name_buckets) == 24 * 60
+    assert health.as_dict()["map_name_requests"]["last_24h"]["not_uploaded"] == 2 * (24 * 60 - 1)

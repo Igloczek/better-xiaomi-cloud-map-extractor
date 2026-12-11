@@ -648,3 +648,34 @@ def test_health_summary_counts_every_kind_of_skipped_update() -> None:
     })
 
     assert any("1 downloaded, 11 skipped, 0 failed" in line for line in lines), lines
+
+
+def test_health_section_shows_map_name_requests() -> None:
+    """#135: the map-name lookup counts and the "not uploaded" run tell an upload quota from a firmware
+    lock; a reader of the issue body sees them without opening the JSON."""
+    lines = core._render_health_section({
+        "context": {},
+        "updates": {},
+        "stages": {},
+        "recent_events": [],
+        "map_name_requests": {
+            "last_1h": {"named": 0, "not_uploaded": 7, "not_uploaded_idle": 0, "no_answer": 1},
+            "last_24h": {"named": 310, "not_uploaded": 9, "not_uploaded_idle": 2, "no_answer": 1},
+            "last_named_at": "2026-12-11T14:40:02Z",
+            "not_uploaded_since": "2026-12-11T14:47:16Z",
+            "not_uploaded_in_a_row": 9,
+        },
+    })
+
+    line = next(line for line in lines if line.startswith("Map-name requests"))
+    assert "last 1 h: 0 named, 7 not uploaded, 0 not uploaded (idle), 1 no answer" in line
+    assert "last 24 h: 310 named, 9 not uploaded, 2 not uploaded (idle), 1 no answer" in line
+    assert "not uploaded 9 in a row since `2026-12-11T14:47:16Z`" in line
+    assert "last named `2026-12-11T14:40:02Z`" in line
+
+
+def test_health_section_without_map_name_requests_is_unchanged() -> None:
+    """Diagnostics from releases before the counts render as before."""
+    lines = core._render_health_section({"context": {}, "updates": {}, "stages": {}, "recent_events": []})
+
+    assert not any(line.startswith("Map-name requests") for line in lines)

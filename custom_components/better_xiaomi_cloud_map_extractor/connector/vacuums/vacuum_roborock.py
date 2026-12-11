@@ -97,13 +97,13 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
     def map_data_parser(self: Self) -> RoborockMapDataParser:
         return self._roborock_map_data_parser
 
-    async def get_map_name(self: Self) -> str:
+    async def get_map_name(self: Self) -> str | None:
         """The map's object name, asked once per update over the LAN.
 
         "retry" means the vacuum has not uploaded its map yet: the download fails as not uploaded and
         the update policy tries again at a later update (`MapUpdatePolicy`), instead of this update
-        waiting for it. A vacuum that does not answer is not asked again either: python-miio already
-        waited its timeout and retried (#75).
+        waiting for it. A vacuum that does not answer gives None (no answer, not "not uploaded") and is
+        not asked again either: python-miio already waited its timeout and retried (#75).
         """
         _LOGGER.debug("Retrieving map name from device")
         try:
@@ -114,7 +114,7 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         except VacuumUnreachableException as exc:
             _LOGGER.debug("The vacuum did not give the map name over the local network (%s)", exc.error_type)
             self._record_health("map_name", "failed", "lan_unreachable", {"error_type": exc.error_type})
-            return MISSING_MAP_VALUE
+            return None
         _LOGGER.debug("Map name %s", self._loggable(map_name))
         if map_name != MISSING_MAP_VALUE:
             self._record_health("map_name", "ok", "ok")

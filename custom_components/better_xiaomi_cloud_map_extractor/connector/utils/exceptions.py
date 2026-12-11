@@ -169,7 +169,17 @@ class FailedMapDownloadException(XiaomiCloudMapExtractorException):
 
 
 class MapNotUploadedException(FailedMapDownloadException):
-    """The vacuum names no map to download (a Roborock's "retry"): it has not uploaded one to Xiaomi Cloud."""
+    """The vacuum names no map to download (a Roborock's "retry"): it has not uploaded one to Xiaomi Cloud.
+
+    `explicit`: the vacuum said so itself (a value in the vendor's `missing_map_names`), rather than
+    giving no usable answer (none, empty, or not answering on the local network).
+    `recorded`: the vendor already recorded why in the health record (off the LAN, no response).
+    """
+
+    def __init__(self, explicit: bool = False, recorded: bool = False) -> None:
+        super().__init__()
+        self.explicit = explicit
+        self.recorded = recorded
 
     def __str__(self) -> str:
         return "The vacuum has not uploaded a map to Xiaomi Cloud"

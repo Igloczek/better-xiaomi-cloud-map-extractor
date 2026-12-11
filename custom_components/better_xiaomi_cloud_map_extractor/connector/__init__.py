@@ -403,6 +403,7 @@ class XiaomiCloudMapExtractorConnector:
                 counted=self._map_cache.status is XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE
                 or self._map_cache.lan_reachable is not False,
                 moving=self._moving,
+                not_uploaded=self._map_cache.map_not_uploaded,
             )
             self._download_failed(None)
 
@@ -441,6 +442,7 @@ class XiaomiCloudMapExtractorConnector:
         kept_idle_map = False
         was_not_uploaded = self._map_cache.map_not_uploaded
         self._map_cache.map_not_uploaded = False
+        self._map_cache.map_not_uploaded_answer = False
         try:
             download = await self._update()
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.OK
@@ -465,11 +467,15 @@ class XiaomiCloudMapExtractorConnector:
                 self._map_cache.map_not_uploaded = was_not_uploaded
                 self._map_cache.map_requested = False
                 self._health.record("map_name", "degraded", "idle_map_not_uploaded")
+                if isinstance(err, MapNotUploadedException) and err.explicit:
+                    self._health.record_map_name_request("not_uploaded_idle")
                 raise _IdleMapKept() from err
             status, failure_outcome, on_failure = _download_failure(err)
             if status is not None:
                 self._map_cache.status = status
             self._map_cache.map_not_uploaded = isinstance(err, MapNotUploadedException)
+            if isinstance(err, MapNotUploadedException):
+                self._record_not_uploaded(err)
             if isinstance(err, TwoFactorAuthRequiredException):
                 self._map_cache.two_factor_url = err.url
             if on_failure is _OnFailure.RAISE or (
@@ -493,6 +499,15 @@ class XiaomiCloudMapExtractorConnector:
                 if self._vacuum.lan_reachable is not None:
                     self._map_cache.lan_reachable = self._vacuum.lan_reachable
         return changed
+
+    def _record_not_uploaded(self: Self, err: MapNotUploadedException) -> None:
+        """The vacuum named no map and the shown one is not kept: recorded here, once."""
+        if err.explicit:
+            # The vacuum itself said it has no map uploaded: the `map_not_uploaded` repair counts it.
+            self._map_cache.map_not_uploaded_answer = True
+            self._health.record_map_name_request("not_uploaded")
+        if err.explicit or not err.recorded:
+            self._health.record("map_name", "failed", "map_not_uploaded")
 
     def _keeps_idle_map(self: Self, err: Exception) -> bool:
         """Whether a failed download leaves the shown map current: the vacuum said it is idle (and
