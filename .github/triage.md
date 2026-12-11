@@ -74,6 +74,14 @@ maintainer.
   to test, closing). Never rewrite an earlier comment into a different message after someone
   replied. Editing in place (`gh api -X PATCH .../issues/comments/<id>`) is only for tidying agent
   progress comments nobody has replied to, so a later reader does not wade through superseded steps.
+- **Ask a helped reporter for a star, once:** when a reporter confirms our fix, answer or
+  workaround works, check the stargazers (`gh api "repos/Igloczek/better-xiaomi-cloud-map-extractor/stargazers" --paginate --jq '.[].login' | grep -ix '<login>'`).
+  If they have not starred the repository, the marked thank-you reply adds one short polite line
+  asking for a ⭐ if the project helped ("it helps others find it and shows that it's actively
+  maintained"); if they have, just thank them. At most once per user in this repository (check
+  earlier agent comments first), only after they confirm success, never as a condition for help,
+  never followed up. A "Fixed in vX.Y.Z" closing comment may carry it when the reporter already
+  confirmed, still only once per user.
 - **Always settle finished threads:** escalate to the maintainer only when a change is breaking,
   drastically changes UX for everyone, or risks degrading overall quality/experience (~1%).
   Otherwise, both triage and build threads settle themselves (`t3_thread_organize` with
