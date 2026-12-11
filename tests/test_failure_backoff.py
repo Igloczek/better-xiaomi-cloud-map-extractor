@@ -35,6 +35,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     FailedConnectionException,
     FailedMapDownloadException,
     FailedLoginException,
+    MapNotUploadedException,
     RetryLaterException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base import (
@@ -147,6 +148,59 @@ async def test_raised_failure_is_raised_again_while_backing_off(freezer: FrozenD
     with pytest.raises(FailedConnectionException):
         await extractor.get_data()
     assert extractor._vacuum.get_map.await_count == 4
+
+
+@pytest.mark.parametrize(
+    ("moving", "has_map", "lan_reachable", "kept"),
+    [
+        (False, True, True, True),
+        (False, True, None, True),  # a vendor whose status comes from the cloud
+        (True, True, True, False),
+        (None, True, None, False),  # cannot tell whether it moves
+        (False, False, True, False),  # no map to keep: a vacuum that never uploads gets the repair
+        (False, True, False, False),  # the map name went unanswered on the LAN: the LAN repair counts it
+    ],
+    ids=["idle", "idle, cloud status", "moving", "cannot tell", "no map yet", "off the LAN"],
+)
+async def test_idle_vacuum_without_a_new_upload_keeps_its_map(
+    moving: bool | None, has_map: bool, lan_reachable: bool | None, kept: bool
+) -> None:
+    """#135: a docked Roborock answering "retry" (a Dreame with an empty map key raises the same) has
+    uploaded nothing since the map shown. That counted as a failed download towards the repair and the
+    backoff. Only while the vacuum says it is idle and a map is shown is it no failure."""
+    extractor = failing_extractor(moving=moving)
+    vacuum = extractor._vacuum
+    vacuum.lan_reachable = None if lan_reachable is None else True  # the status read answered
+
+    async def no_map_name() -> None:
+        vacuum.lan_reachable = lan_reachable  # a Roborock asks the map name on the LAN too
+        raise MapNotUploadedException()
+
+    vacuum.get_map = AsyncMock(side_effect=no_map_name)
+    extractor._vacuum.map_signal = AsyncMock(return_value=None)
+    extractor._map_cache.status = Status.OK
+    if has_map:
+        extractor._map_cache.map_data = MAP.map_data  # not downloaded since setup: the idle check is due
+
+    data = await extractor.get_data()
+
+    assert extractor._vacuum.get_map.await_count == 1
+    health = extractor.health.as_dict()
+    if kept:
+        assert data.status is Status.OK
+        assert not data.map_requested, "nothing new for Repairs to count"
+        assert not data.map_not_uploaded
+        assert extractor._policy.failed_downloads == 0
+        assert health["stages"]["map_name"] == health["stages"]["map_name"] | {
+            "status": "degraded", "reason": "idle_map_not_uploaded"
+        }
+        assert health["updates"]["skipped_idle"] == 1 and health["updates"]["failed"] == 0
+    else:
+        assert data.status is Status.FAILED_MAP_DOWNLOAD
+        assert data.map_requested
+        # Off the LAN the LAN repair counts updates, not the backoff (as before).
+        assert extractor._policy.failed_downloads == (0 if lan_reachable is False else 1)
+        assert health["updates"]["failed"] == 1
 
 
 async def test_password_login_throttle_says_when_to_retry(freezer: FrozenDateTimeFactory) -> None:

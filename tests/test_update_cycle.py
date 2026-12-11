@@ -51,6 +51,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.const import (
 )
 from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_THRESHOLD, LAN_UNREACHABLE_UPDATES
 
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import OFF_UPDATES
+
 from .const import HOST, MAC
 from .fake_miio import ROBOROCK_MAP_NAME, lan_vacuum
 from .dreame_map import object_name_history
@@ -829,6 +831,137 @@ async def test_roborock_map_not_uploaded_yet_is_downloaded_by_a_later_update(
         cycles += 1
         assert cycles <= FAILURE_BACKOFF[0] / DEFAULT_UPDATE_INTERVAL, "retried after the first backoff wait"
 
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
+
+
+ROBOROCK = next(v for v in VENDORS if v.api == "ROBOROCK")
+
+
+def _map_name_asks(vacuum: AsyncVacuum) -> int:
+    return sum(call.command == "get_map_v1" for call in vacuum.home.lan.calls)
+
+
+async def test_docked_roborock_without_a_new_upload_keeps_its_map(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """#135: a docked S8 answered the hourly check with "retry" (it had uploaded nothing since the map
+    shown). That counted as a failed download: retried every minute, three in a row raised "map download
+    failing" and started the failure backoff, while the map shown was the vacuum's current one. An idle
+    vacuum without a new upload keeps its map, says so in the health record, and is asked again at the
+    next hourly check."""
+    vacuum = setup_vacuum(ROBOROCK)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    shown = hass.states.get(IMAGE).state
+    vacuum.home.lan.roborock_map_name = "retry"
+
+    asked = _map_name_asks(vacuum)
+    await vacuum.cycles(freezer, HOUR_CYCLES + FAILURE_THRESHOLD * CYCLES_PER_MINUTE)
+
+    coordinator = vacuum.entry.runtime_data.coordinator
+    assert _map_name_asks(vacuum) - asked == 1, "asked at the hourly check only, not every minute"
+    assert _download_issue(hass, vacuum.entry.entry_id) is None
+    assert coordinator.data.status.name == "OK"
+    assert coordinator.connector.retry_after() is None
+    assert hass.states.get(IMAGE).state == shown
+    health = coordinator.connector.health.as_dict()
+    assert health["stages"]["map_name"]["status"] == "degraded"
+    assert health["stages"]["map_name"]["reason"] == "idle_map_not_uploaded"
+    assert health["updates"]["last_outcome"] in ("skipped_idle", "idle_map_not_uploaded")
+
+    # The upload shows up at the next hourly check.
+    vacuum.home.lan.roborock_map_name = ROBOROCK_MAP_NAME
+    vacuum.home.map_version += 1
+    await vacuum.cycles(freezer, HOUR_CYCLES)
+    assert hass.states.get(IMAGE).state != shown
+
+
+async def test_cleaning_start_follows_at_once_after_retry_while_docked(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """#135, as reported: docked and answering "retry" at the hourly check, then cleaning. The first
+    update of the clean still got "retry"; the 5-minute failure backoff that had started while docked
+    then held the live map back although the vacuum was cleaning."""
+    vacuum = setup_vacuum(ROBOROCK)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    vacuum.home.lan.roborock_map_name = "retry"
+    await vacuum.cycles(freezer, HOUR_CYCLES + FAILURE_THRESHOLD * CYCLES_PER_MINUTE, failing=None)
+
+    vacuum.home.start_cleaning()
+    await vacuum.cycles(freezer, 1, failing=None)  # still "retry": the vacuum is uploading its map
+    vacuum.home.lan.roborock_map_name = ROBOROCK_MAP_NAME
+    vacuum.home.map_version += 1
+    shown = hass.states.get(IMAGE).state
+    before = vacuum.home.downloads
+    await vacuum.cycles(freezer, 1, failing=None)
+
+    assert vacuum.home.downloads - before == 1
+    assert hass.states.get(IMAGE).state != shown
+
+
+async def test_roborock_whose_upload_is_stuck_while_cleaning_still_backs_off(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """#135, the S6 MaxV's second clean: "retry" from the first update while cleaning, for good. Ending
+    the backoff when a clean starts must not turn that into a try every 10 s: failures while it moves
+    back off, the repair comes from them, and once docked it neither polls nor loses the repair."""
+    vacuum = setup_vacuum(ROBOROCK)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    lan = vacuum.home.lan
+    vacuum.home.start_cleaning()
+    lan.roborock_map_name = "retry"
+
+    attempts = []
+    for cycle in range(1, BACKOFF_SPAN + 1):
+        asked = _map_name_asks(vacuum)
+        await vacuum.cycles(freezer, 1, failing=None)
+        if _map_name_asks(vacuum) > asked:
+            attempts.append(cycle)
+    assert attempts == _backoff_attempts(1)
+    assert _download_issue(hass, vacuum.entry.entry_id) is not None
+
+    vacuum.home.dock()
+    asks = []
+    for cycle in range(HOUR_CYCLES - 2 * CYCLES_PER_MINUTE):
+        asked = _map_name_asks(vacuum)
+        await vacuum.cycles(freezer, 1, failing=None)
+        if _map_name_asks(vacuum) > asked:
+            asks.append(cycle)
+    # Still the 5-minute wait while the idle debounce settles, then the shown map is kept until the
+    # hourly check: never a try every 10 s.
+    wait = int(FAILURE_BACKOFF[-1] / DEFAULT_UPDATE_INTERVAL)
+    assert all(later - earlier >= wait for earlier, later in zip(asks, asks[1:], strict=False)), asks
+    assert len(asks) <= OFF_UPDATES + 1, asks
+    connector = vacuum.entry.runtime_data.coordinator.connector
+    assert connector.health.as_dict()["stages"]["map_name"]["reason"] == "idle_map_not_uploaded"
+    assert _download_issue(hass, vacuum.entry.entry_id) is not None, "the failures while cleaning were real"
+
+
+@pytest.mark.parametrize("vendor", REPORTS_STATE, ids=str)
+async def test_cleaning_start_ends_a_backoff_that_began_while_docked(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """A download that kept failing while docked backs off (up to 5 minutes between tries). The policy
+    checked the backoff before asking the vacuum whether it moves, so a clean that started meanwhile was
+    not followed until the wait ended. It now asks (a status read, no download) and downloads at once."""
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    vacuum.home.cloud.on("GET", MAP_URL, lambda _request: FakeResponse(status=502, body="Bad Gateway"))
+    await vacuum.cycles(freezer, HOUR_CYCLES + FAILURE_THRESHOLD * CYCLES_PER_MINUTE, failing=None)
+    assert vacuum.entry.runtime_data.coordinator.connector.retry_after() is not None, "backing off"
+
+    vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(body=vendor.raw_map(vacuum.home.map_version + 1)))
+    vacuum.home.start_cleaning()
+    vacuum.home.map_version += 1
+    shown = hass.states.get(IMAGE).state
+    before = vacuum.home.downloads
+    await vacuum.cycles(freezer, 1)
+
+    assert vacuum.home.downloads - before == 1
+    assert hass.states.get(IMAGE).state != shown
     assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
 
 

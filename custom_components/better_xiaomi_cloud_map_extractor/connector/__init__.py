@@ -79,6 +79,10 @@ __all__ = [
 ]
 
 
+class _IdleMapKept(Exception):
+    """The idle vacuum named no new map (it has not uploaded one): the update keeps the shown map."""
+
+
 class _OnFailure(Enum):
     RAISE = auto()
     KEEP_MAP = auto()  # the update returns the cached map with the failure as its status
@@ -152,6 +156,8 @@ class XiaomiCloudMapExtractorConnector:
         # whether the current run of failures was logged.
         self._failure: Exception | None = None
         self._failure_logged = False
+        # What the vacuum said this update about moving; None when it was not asked or cannot tell.
+        self._moving: bool | None = None
 
     @property
     def health(self: Self) -> HealthRecorder:
@@ -162,6 +168,7 @@ class XiaomiCloudMapExtractorConnector:
             # Whether the vacuum answered on the LAN during this update; None when it was not asked.
             self._map_cache.lan_reachable = None
             self._map_cache.map_requested = False
+            self._moving = None
             if self._vacuum is not None:
                 self._vacuum.lan_reachable = None
             if self._used_api is VacuumApi.UNSUPPORTED:
@@ -335,11 +342,12 @@ class XiaomiCloudMapExtractorConnector:
         decision = self._policy.decide_before_status(
             has_map=vacuum is not None and self._map_cache.map_data is not None,
             auto_update=self._auto_update,
+            can_ask=vacuum is not None,
         )
         if decision is not None:
             return decision
         assert vacuum is not None  # without a vacuum the policy decides on its own
-        moving = await vacuum.should_update_map()
+        moving = self._moving = await vacuum.should_update_map()
         self._map_cache.lan_reachable = vacuum.lan_reachable
         if moving is False and self._policy.start_signal_check():
             await self._read_map_signal(vacuum)
@@ -375,12 +383,15 @@ class XiaomiCloudMapExtractorConnector:
     async def _get_map(self: Self) -> None:
         try:
             changed = await self._try_download()
+        except _IdleMapKept:
+            self._policy.download_not_uploaded_idle()
+            return
         except RetryLaterException:
             # No download was tried; the exception says when the login may be tried again.
             self._policy.download_failed(counted=False)
             raise
         except Exception as err:
-            self._policy.download_failed()
+            self._policy.download_failed(moving=self._moving)
             self._download_failed(err)
             raise
         if changed is not None:
@@ -390,7 +401,8 @@ class XiaomiCloudMapExtractorConnector:
             # at every update, which the LAN repair counts. A cloud outage asked the cloud: it backs off.
             self._policy.download_failed(
                 counted=self._map_cache.status is XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE
-                or self._map_cache.lan_reachable is not False
+                or self._map_cache.lan_reachable is not False,
+                moving=self._moving,
             )
             self._download_failed(None)
 
@@ -426,6 +438,8 @@ class XiaomiCloudMapExtractorConnector:
         download: MapDownload | None = None
         changed: bool | None = None
         failure_outcome: str | None = None
+        kept_idle_map = False
+        was_not_uploaded = self._map_cache.map_not_uploaded
         self._map_cache.map_not_uploaded = False
         try:
             download = await self._update()
@@ -445,6 +459,13 @@ class XiaomiCloudMapExtractorConnector:
                 _LOGGER.debug("Hash not changed: '%s'", self._last_hash)
 
         except Exception as err:
+            if self._keeps_idle_map(err):
+                # Nothing new since the shown map: the last status stays and no failure is counted.
+                kept_idle_map = True
+                self._map_cache.map_not_uploaded = was_not_uploaded
+                self._map_cache.map_requested = False
+                self._health.record("map_name", "degraded", "idle_map_not_uploaded")
+                raise _IdleMapKept() from err
             status, failure_outcome, on_failure = _download_failure(err)
             if status is not None:
                 self._map_cache.status = status
@@ -457,11 +478,14 @@ class XiaomiCloudMapExtractorConnector:
                 raise  # nothing to keep showing: the update failure carries the message
         finally:
             self._map_cache.last_update_timestamp = dt_util.utcnow()
-            self._health.record_update(
-                "downloaded" if download is not None else "failed",
-                failure_outcome or self._map_cache.status.name.lower(),
-                download.timings if download is not None else None,
-            )
+            if kept_idle_map:
+                self._health.record_update("skipped_idle", "idle_map_not_uploaded")
+            else:
+                self._health.record_update(
+                    "downloaded" if download is not None else "failed",
+                    failure_outcome or self._map_cache.status.name.lower(),
+                    download.timings if download is not None else None,
+                )
             if self._vacuum:
                 self._map_cache.additional_vacuum_data = self._vacuum.additional_data()
                 # The download asks the LAN too (Roborock map name, Xiaomi state): a vacuum without a map
@@ -469,6 +493,18 @@ class XiaomiCloudMapExtractorConnector:
                 if self._vacuum.lan_reachable is not None:
                     self._map_cache.lan_reachable = self._vacuum.lan_reachable
         return changed
+
+    def _keeps_idle_map(self: Self, err: Exception) -> bool:
+        """Whether a failed download leaves the shown map current: the vacuum said it is idle (and
+        answered), and named no map because it has not uploaded a new one (a Roborock's "retry", a
+        Dreame's empty map key). A vacuum without a map, or one that moves, fails as before."""
+        return (
+            isinstance(err, MapNotUploadedException)
+            and self._moving is False
+            and self._map_cache.map_data is not None
+            and self._vacuum is not None
+            and self._vacuum.lan_reachable is not False
+        )
 
     def _create_device(
             self: Self, client: XiaomiCloudClient, device_details: XiaomiCloudDeviceInfo

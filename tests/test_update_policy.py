@@ -201,6 +201,119 @@ def test_retry_after_counts_down_the_backoff() -> None:
     assert policy.retry_after() == FAILURE_BACKOFF[-1].total_seconds()  # stays at the longest wait
 
 
+def _failed_while(policy: MapUpdatePolicy, moving: bool | None, times: int = FAILURE_BACKOFF_AFTER) -> None:
+    for _ in range(times):
+        policy.download_started()
+        policy.download_failed(moving=moving)
+
+
+@pytest.mark.parametrize("moving_at_failure", [False, None], ids=["idle", "not asked (no map yet, forced)"])
+def test_backoff_that_began_while_not_moving_ends_when_the_vacuum_moves(moving_at_failure: bool | None) -> None:
+    """#135: the backoff of a docked vacuum held back the live map once it started cleaning. While it
+    waits, the vacuum is still asked whether it moves; moving, the count starts again and it downloads."""
+    policy, _ = _policy()
+    _failed_while(policy, moving_at_failure)
+    assert policy.retry_after() is not None
+
+    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) is None
+    assert policy.decide(False, lan_reachable=True, last_failed=True) == skip("skipped_failure_backoff")
+    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) is None
+    assert policy.decide(True, lan_reachable=True, last_failed=True) == DOWNLOAD
+    assert policy.failed_downloads == 0
+    assert policy.retry_after() is None
+
+
+def test_backoff_of_a_vacuum_that_kept_failing_while_moving_holds() -> None:
+    """The other side: a vacuum that keeps failing while it cleans (a slow upload) still waits, without
+    a status read per update."""
+    policy, _ = _policy()
+    _failed_while(policy, True)
+
+    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) == skip("skipped_failure_backoff")
+
+
+def test_backoff_of_a_vacuum_moving_since_its_unasked_failures_holds() -> None:
+    """Failures without a status read (no map yet) of a vacuum that then says it moves happened while it
+    moved: the wait holds, and it is not asked again at every update."""
+    policy, _ = _policy()
+    _failed_while(policy, None)
+
+    assert policy.decide_before_status(has_map=False, auto_update=True, can_ask=True) is None
+    assert policy.decide(True, lan_reachable=True, last_failed=True) == skip("skipped_failure_backoff")
+    assert policy.failed_downloads == FAILURE_BACKOFF_AFTER
+    assert policy.decide_before_status(has_map=False, auto_update=True, can_ask=True) == skip(
+        "skipped_failure_backoff"
+    )
+
+
+@pytest.mark.parametrize(
+    ("can_ask", "auto_update"), [(False, True), (True, False)], ids=["vacuum not set up", "auto update off"]
+)
+def test_backoff_holds_when_the_vacuum_is_not_asked(can_ask: bool, auto_update: bool) -> None:
+    policy, _ = _policy()
+    _failed_while(policy, False)
+
+    assert policy.decide_before_status(has_map=True, auto_update=auto_update, can_ask=can_ask) == skip(
+        "skipped_failure_backoff"
+    )
+
+
+def test_vacuum_that_cannot_tell_is_asked_once_while_backing_off() -> None:
+    """viomi.vacuum.x1 cannot report whether it moves: asked once, then the backoff waits without asking."""
+    policy, _ = _policy()
+    _failed_while(policy, None)
+
+    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) is None
+    assert policy.decide(None, lan_reachable=None, last_failed=True) == skip("skipped_failure_backoff")
+    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) == skip(
+        "skipped_failure_backoff"
+    )
+
+
+def test_moving_vacuum_that_keeps_failing_backs_off_again() -> None:
+    """Ending the backoff when cleaning starts does not end it for good: failures while moving count."""
+    policy, _ = _policy()
+    _failed_while(policy, False)
+    policy.decide_before_status(has_map=True, auto_update=True, can_ask=True)
+    assert policy.decide(True, lan_reachable=True, last_failed=True) == DOWNLOAD
+
+    _failed_while(policy, True)
+    assert policy.retry_after() is not None
+    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) == skip("skipped_failure_backoff")
+
+
+def test_idle_map_without_a_new_upload_waits_for_the_hourly_check() -> None:
+    """#135: an idle vacuum that named no new map keeps the shown one. Nothing counts towards the backoff,
+    and the next try is the hourly check, even when the map status still says an earlier download failed."""
+    policy, clock = _policy()
+    _downloaded(policy)
+    _failed_while(policy, False, times=1)
+    clock.tick(FAILED_MAP_RETRY_INTERVAL)
+    policy.download_started()
+    policy.download_not_uploaded_idle()
+
+    assert policy.failed_downloads == 1
+    clock.tick(IDLE_MAP_CHECK_INTERVAL - SECOND)
+    assert policy.decide(False, lan_reachable=True, last_failed=True) == skip("skipped_idle")
+    clock.tick(SECOND)
+    assert policy.decide(False, lan_reachable=True, last_failed=True) == DOWNLOAD
+
+
+def test_idle_map_without_a_new_upload_stops_following_the_changed_signal() -> None:
+    """A changed map signal the vacuum has not uploaded a map for is not downloaded again every minute."""
+    policy, clock = _policy()
+    _downloaded(policy)
+    policy.map_signal_read("a")
+    assert policy.map_signal_read("b")
+    policy.download_started()
+    policy.download_not_uploaded_idle()
+
+    clock.tick(MAP_SIGNAL_CHECK_INTERVAL)
+    assert policy.start_signal_check()
+    assert not policy.map_signal_read("b")
+    assert policy.decide(False, lan_reachable=True, last_failed=False) == skip("skipped_idle")
+
+
 def test_signal_is_read_once_per_interval() -> None:
     policy, clock = _policy()
     assert policy.start_signal_check()
