@@ -17,10 +17,11 @@ Keep `requirements_test.txt` in step with `custom_components/better_xiaomi_cloud
 
 ## Local checks
 
-Run these before opening a pull request:
+Run this before every push (it needs [uv](https://docs.astral.sh/uv/) and Docker):
 
 ```sh
-scripts/verify   # ruff check . and the full pytest suite, exactly what CI runs
+scripts/verify --ci   # everything CI checks: ruff, mypy and the tests on the latest and the
+                      # oldest supported Home Assistant, hassfest and the HACS checks
 ```
 
 Every bug fix starts with a failing test (red first) that reproduces the bug and closes the gap in

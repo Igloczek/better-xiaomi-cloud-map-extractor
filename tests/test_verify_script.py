@@ -131,3 +131,88 @@ def test_a_type_error_fails_verify_without_running_the_tests(monkeypatch) -> Non
 
     assert verify.main() == 1
     assert "pytest" not in ran
+
+
+# --ci: every check CI runs, locally, before a push.
+
+
+def _workflows() -> dict[str, dict]:
+    import yaml
+
+    root = SCRIPT_PATH.parent.parent / ".github" / "workflows"
+    return {path.name: yaml.safe_load(path.read_text(encoding="utf-8")) for path in sorted(root.glob("*.y*ml"))}
+
+
+def test_every_workflow_that_checks_a_push_has_a_local_leg() -> None:
+    """A workflow that can turn a push or pull request red must run in scripts/verify --ci too."""
+    checking = {
+        name
+        for name, workflow in _workflows().items()
+        # PyYAML reads the bare key "on" as True.
+        if {"push", "pull_request"} & set(workflow.get(True) or workflow.get("on") or {})
+    }
+    assert checking == set(verify.CI_WORKFLOWS)
+
+
+def test_ci_legs_cover_the_tests_matrix() -> None:
+    matrix = _workflows()["tests.yml"]["jobs"]["tests"]["strategy"]["matrix"]["homeassistant"]
+    assert [leg for leg in verify.CI_WORKFLOWS["tests.yml"]] == [f"Home Assistant {name}" for name in matrix]
+
+
+def test_minimum_requirements_are_composed_like_ci() -> None:
+    latest = (SCRIPT_PATH.parent.parent / "requirements_test.txt").read_text(encoding="utf-8")
+    minimum = (SCRIPT_PATH.parent.parent / "requirements_test_min.txt").read_text(encoding="utf-8")
+    composed = verify.requirements("minimum").splitlines()
+
+    pins = [line for line in composed if line.startswith("pytest-homeassistant-custom-component==")]
+    assert len(pins) == 1
+    assert pins[0] in minimum
+    assert pins[0] not in latest
+    kept = [line for line in latest.splitlines() if not line.startswith("pytest-homeassistant-custom-component==")]
+    assert composed[: len(kept)] == kept
+    assert verify.requirements("latest") == latest
+
+
+def test_tool_uses_the_selected_venv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "pytest").touch()
+    monkeypatch.setenv("VERIFY_VENV", str(tmp_path))
+
+    assert verify.tool("pytest") == str(tmp_path / "bin" / "pytest")
+
+
+def _fake_legs(monkeypatch: pytest.MonkeyPatch, results: dict[str, int | str]) -> list[str]:
+    ran: list[str] = []
+
+    def leg(name: str):
+        def run_leg(_extra: list[str]) -> int | str:
+            ran.append(name)
+            return results.get(name, 0)
+
+        return run_leg
+
+    monkeypatch.setattr(verify, "ci_legs", lambda: {name: leg(name) for name in verify.all_ci_legs()})
+    monkeypatch.setattr(verify, "dirty_worktree", lambda: False)
+    monkeypatch.setattr("sys.argv", ["verify", "--ci"])
+    return ran
+
+
+def test_ci_runs_every_leg_and_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    ran = _fake_legs(monkeypatch, {})
+
+    assert verify.main() == 0
+    assert ran == verify.all_ci_legs()
+
+
+def test_ci_runs_every_leg_after_a_failure_and_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    ran = _fake_legs(monkeypatch, {"hassfest": 1})
+
+    assert verify.main() == 1
+    assert ran == verify.all_ci_legs()
+
+
+def test_a_skipped_leg_is_never_green(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    _fake_legs(monkeypatch, {"HACS": "docker is not available"})
+
+    assert verify.main() == verify.INCOMPLETE
+    assert "HACS: SKIPPED (docker is not available)" in capsys.readouterr().out
