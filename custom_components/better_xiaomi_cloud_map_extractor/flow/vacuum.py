@@ -1,7 +1,6 @@
 """After logging in: the device list, choosing the vacuum, confirming its settings, creating the entry."""
 from __future__ import annotations
 
-import logging
 from typing import Any, Self
 
 import voluptuous as vol
@@ -23,11 +22,12 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
 )
-from miio import RoborockVacuum
 
-from .base import FlowBase
+from . import _LOGGER
+from .base import FlowBase, map_format_selector
 from .errors import device_list_error, valid_token
 from ..connector.vacuums.base.model import VacuumApi
+from ..connector.vacuums.vacuum_roborock import roborock_answers
 from ..connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo, pick_listing
 from ..const import (
     CONF_USED_MAP_API,
@@ -36,9 +36,6 @@ from ..const import (
 from ..defaults import default_options
 from ..store import save_connector_config
 from ..types import XiaomiCloudMapExtractorConfigEntry
-
-# Logged under the config flow's name, as before the split, so logger settings keep applying.
-_LOGGER = logging.getLogger(f"{__package__.rpartition('.')[0]}.config_flow")
 
 
 # noinspection PyTypeChecker,PyBroadException
@@ -165,59 +162,32 @@ class VacuumSteps(FlowBase):
                 except Exception:  # without the session the entry could not log in
                     _LOGGER.exception("Could not save the Xiaomi Cloud session")
                     errors["base"] = "session_not_saved"
-                if errors:
-                    pass
-                elif existing_entry:
-                    data = existing_entry.data.copy()
-                    data[CONF_HOST] = host
-                    data[CONF_TOKEN] = token
-                    data[CONF_DEVICE_ID] = vacuum.device_id
-                    data[CONF_MODEL] = vacuum.model
-                    data[CONF_MAC] = format_mac(mac)
-                    data[CONF_NAME] = vacuum.name
-                    data[CONF_USERNAME] = self._username
-                    data[CONF_PASSWORD] = self._password
-                    data[CONF_SERVER] = vacuum.server
-                    data[CONF_USED_MAP_API] = used_map_api
-                    result_entry = self.async_update_reload_and_abort(
-                        existing_entry,
-                        unique_id=self._unique_id_for(existing_entry, unique_id),
-                        data=data,
-                    )
                 else:
-                    result_entry = self.async_create_entry(
-                        title=vacuum.name,
-                        data={
-                            CONF_HOST: host,
-                            CONF_TOKEN: token,
-                            CONF_DEVICE_ID: vacuum.device_id,
-                            CONF_MODEL: vacuum.model,
-                            CONF_MAC: format_mac(mac),
-                            CONF_NAME: vacuum.name,
-                            CONF_USERNAME: self._username,
-                            CONF_PASSWORD: self._password,
-                            CONF_SERVER: vacuum.server,
-                            CONF_USED_MAP_API: used_map_api,
-                        },
-                        options=default_options(),
-                    )
-                if not errors:
-                    return result_entry
+                    data = {
+                        CONF_HOST: host,
+                        CONF_TOKEN: token,
+                        CONF_DEVICE_ID: vacuum.device_id,
+                        CONF_MODEL: vacuum.model,
+                        CONF_MAC: format_mac(mac),
+                        CONF_NAME: vacuum.name,
+                        CONF_USERNAME: self._username,
+                        CONF_PASSWORD: self._password,
+                        CONF_SERVER: vacuum.server,
+                        CONF_USED_MAP_API: used_map_api,
+                    }
+                    if existing_entry:
+                        return self.async_update_reload_and_abort(
+                            existing_entry,
+                            unique_id=self._unique_id_for(existing_entry, unique_id),
+                            data={**existing_entry.data, **data},
+                        )
+                    return self.async_create_entry(title=vacuum.name, data=data, options=default_options())
 
         detected_api = VacuumApi.detect(vacuum.model)
-        api_options: list[SelectOptionDict] = [
-            SelectOptionDict(value=v, label=v.title() + (" *" if v == detected_api else "")) for v in VacuumApi
-        ]
         confirm_data_schema = vol.Schema({
             vol.Required(CONF_HOST, default=vacuum.local_ip): str,
             vol.Required(CONF_TOKEN, default=vacuum.token): str,
-            vol.Required(CONF_USED_MAP_API, default=detected_api): SelectSelector(
-                SelectSelectorConfig(
-                    options=api_options,
-                    custom_value=False,
-                    sort=False,
-                    mode=SelectSelectorMode.LIST,
-                ))
+            vol.Required(CONF_USED_MAP_API, default=detected_api): map_format_selector(detected_api),
         })
 
         return self.async_show_form(
@@ -228,11 +198,9 @@ class VacuumSteps(FlowBase):
         if used_map_api != VacuumApi.ROBOROCK:
             return True
         try:
-            roborock_vacuum = RoborockVacuum(host, token)
-            status = await self.hass.async_add_executor_job(roborock_vacuum.status)
-            return status is not None
+            return await roborock_answers(host, token)
         except Exception as err:
-            # python-miio names the vacuum's address in its errors: log only the kind of failure.
+            # Log only the kind of failure: an unexpected error may name the vacuum's address.
             _LOGGER.warning("Could not validate the Roborock vacuum (%s)", type(err).__name__)
             return False
 

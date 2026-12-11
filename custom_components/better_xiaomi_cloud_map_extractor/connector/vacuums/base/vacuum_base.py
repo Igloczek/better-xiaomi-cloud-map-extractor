@@ -7,11 +7,6 @@ from collections.abc import Awaitable, Callable, Hashable
 from dataclasses import dataclass
 from typing import Self, Any
 
-from vacuum_map_parser_base.config.color import ColorsPalette
-from vacuum_map_parser_base.config.drawable import Drawable
-from vacuum_map_parser_base.config.image_config import ImageConfig
-from vacuum_map_parser_base.config.size import Sizes
-from vacuum_map_parser_base.config.text import Text
 from vacuum_map_parser_base.map_data import MapData
 from vacuum_map_parser_base.map_data_parser import MapDataParser
 
@@ -62,11 +57,6 @@ class BaseXiaomiCloudVacuum(ABC):
     _server: str | None
     _user_id: int
     _device_id: str
-    _palette: ColorsPalette
-    _drawables: list[Drawable]
-    _image_config: ImageConfig
-    _sizes: Sizes
-    _texts: list[Text]
     # Whether the vacuum answered on the local network at the last should_update_map; None when it
     # was not asked (vendors whose maps and status come only from the cloud).
     lan_reachable: bool | None = None
@@ -82,11 +72,6 @@ class BaseXiaomiCloudVacuum(ABC):
         self._server = vacuum_config.server
         self._user_id = vacuum_config.device_info.user_id
         self._device_id = vacuum_config.device_id
-        self._palette = vacuum_config.palette
-        self._drawables = vacuum_config.drawables
-        self._image_config = vacuum_config.image_config
-        self._sizes = vacuum_config.sizes
-        self._texts = vacuum_config.texts
         self._health: HealthRecorder | None = vacuum_config.health
         self._active_timings: MapUpdateTimings | None = None
         self._last_download_key: Hashable | None = None

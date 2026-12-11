@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import base64
-import logging
 from asyncio import Task
 from typing import Any, Self
 
@@ -12,6 +11,7 @@ from homeassistant.config_entries import ConfigFlowResult, SOURCE_REAUTH, SOURCE
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
+from . import _LOGGER
 from .base import FlowBase
 from .errors import login_error
 from ..connector.utils.exceptions import (
@@ -27,9 +27,6 @@ from ..connector.utils.exceptions import (
 from ..connector.xiaomi_cloud.client import XiaomiCloudClient
 from ..const import CONF_CAPTCHA_CODE, CONF_TWO_FACTOR_CODE
 from ..migration import importable_original_entries
-
-# Logged under the config flow's name, as before the split, so logger settings keep applying.
-_LOGGER = logging.getLogger(f"{__package__.rpartition('.')[0]}.config_flow")
 
 
 class LoginSteps(FlowBase):

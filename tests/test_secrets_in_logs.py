@@ -598,7 +598,7 @@ async def test_unreachable_roborock_in_config_flow(hass, debug_log) -> None:
     vacuum = MagicMock()
     vacuum.status.side_effect = DeviceException(f"Unable to discover the device {HOST}")
     with patch(
-        "custom_components.better_xiaomi_cloud_map_extractor.flow.vacuum.RoborockVacuum", return_value=vacuum
+        "custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_roborock.RoborockVacuum", return_value=vacuum
     ):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "auth_credentials"})
