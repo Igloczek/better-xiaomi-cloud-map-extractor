@@ -10,6 +10,12 @@ its closing keyword closed [#130](https://github.com/Igloczek/better-xiaomi-clou
 while the fix was only in v1.2.0-beta.2/3, and the issue had to be reopened. The sister card
 repository hit the same thing.
 
+GitHub matches prose too: any tense of fix, close or resolve directly before `#N` is a closing
+keyword, so a description saying "merging it closed #130" links #130 for closing again. The pull
+request adding this rule ([#140](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/140))
+did exactly that until its description was reworded. After opening a pull request, check
+`gh pr view <n> --json closingIssuesReferences` is empty.
+
 Rule (AGENTS.md "Releases", `.github/triage.md`): write `Refs #N` in pull requests and commit
 messages, including squash-merge messages. Close the issue only after the stable release, with
 the marked "Fixed in vX.Y.Z" comment.
