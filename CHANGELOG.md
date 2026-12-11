@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.1.0 - 2026-12-11
+
+### Added
+
+- **Reconfigure** (the integration's ⋮ menu → Reconfigure) changes a vacuum's IP address, token and
+  map format without logging in to Xiaomi Cloud again. A Roborock that doesn't answer on the local
+  network can be saved anyway, and saving clears the repairs about the old settings.
+- A new repair, **"Xiaomi Cloud isn't answering"**, appears when Xiaomi Cloud hasn't answered for
+  30 minutes, and clears itself as soon as it answers again.
+- A vacuum set up as an unsupported model gets its own repair, with links to report the model,
+  instead of a "map download failing" repair whose fixes can't help.
+
+### Fixed
+
+- **Your map stays on screen when Xiaomi Cloud has a hiccup.** A timeout, a network error or a
+  Xiaomi server error during an update no longer makes every map entity unavailable; the last map
+  stays, with the status `cloud_unavailable`, and the integration tries again shortly.
+- **Re-authentication only logs you in again.** It no longer ends in the setup form, so a Roborock
+  that Home Assistant can't reach on the local network no longer blocks logging in. If Xiaomi
+  lists a different IP address or token for your vacuum, you are asked before anything changes.
+- The **Update map** switch stays off after a restart or reload when you turned it off.
+- A map download that keeps failing is retried after 1 minute, then 5 minutes, instead of every
+  10 seconds with an error in the log each time. **Force map update** still tries at once.
+- A login that needs you (captcha, verification code, wrong password) is remembered, so after a
+  restart Home Assistant asks you to re-authenticate straight away instead of trying Xiaomi again
+  in the background. A session key Xiaomi refused is not sent again, and background logins never
+  make Xiaomi send you a verification code.
+- An unsupported vacuum shows its placeholder image without asking Xiaomi Cloud for a map.
+- A token pasted with spaces is accepted, and a token that isn't 32 hexadecimal characters is
+  flagged on the form instead of failing every update. A saved session that can't be read, or a
+  map colour option this version doesn't know, no longer stops the vacuum from loading.
+- **Download diagnostics** no longer fails when setup failed, and its health record now says why
+  an update failed (for example the cloud didn't answer, or a captcha is needed).
+- Map update times carry a timezone: the image entity's state is in UTC, and
+  `last_update_timestamp` and `last_successful_update_timestamp` are shown in Home Assistant's time
+  zone. Templates that compare them with a time without a timezone need `now()` instead.
+- Update throttling no longer stretches by an hour when the clocks go back in autumn, and a
+  Roborock without a map yet no longer waits up to a minute and a half inside one update.
+
+### Changed
+
+- Home Assistant 2026.9 or newer is required. Older versions could not complete the import from
+  the original integration.
+- The old v2 camera-service blueprints, which pointed at the original integration, are removed.
+
+### Privacy
+
+- The vacuum's local IP address, the Xiaomi device id and secrets no longer reach the log, error
+  messages or "Failed to update" texts; diagnostics and the AI agent problem report hide the
+  device id too.
+- Home Assistant's history no longer records the map entities' access token or update times.
+- The saved Xiaomi session is stored privately and deleted when you remove the vacuum.
+
 ## 1.0.20 - 2026-12-10
 
 ### Fixed
