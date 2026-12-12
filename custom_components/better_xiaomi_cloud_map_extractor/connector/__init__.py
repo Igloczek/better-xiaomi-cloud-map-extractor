@@ -158,6 +158,9 @@ class XiaomiCloudMapExtractorConnector:
         self._failure_logged = False
         # What the vacuum said this update about moving; None when it was not asked or cannot tell.
         self._moving: bool | None = None
+        # This update needs a map (it moves, none is shown, or "Force map update"): a vacuum answering it
+        # has not uploaded one is asked again within the update.
+        self._map_needed = False
 
     @property
     def health(self: Self) -> HealthRecorder:
@@ -174,6 +177,7 @@ class XiaomiCloudMapExtractorConnector:
             if self._used_api is VacuumApi.UNSUPPORTED:
                 await self._show_placeholder()
                 return dataclasses.replace(self._map_cache)
+            forced = self._policy.forced
             try:
                 decision = await self._decide()
             except Exception as err:
@@ -182,6 +186,7 @@ class XiaomiCloudMapExtractorConnector:
             if decision.download:
                 _LOGGER.debug("Downloading new map.")
                 self._map_cache.map_requested = True
+                self._map_needed = forced or self._moving is True or self._map_cache.map_data is None
                 await self._get_map()
             else:
                 _LOGGER.debug("Using cached map.")
@@ -233,7 +238,7 @@ class XiaomiCloudMapExtractorConnector:
 
         total_start = time.perf_counter()
         _LOGGER.debug("Downloading map...")
-        download = await self._vacuum.get_map()
+        download = await self._vacuum.get_map(map_needed=self._map_needed)
         _LOGGER.debug("Downloaded map.")
         map_data = download.map_data
         timings = download.timings
@@ -403,7 +408,7 @@ class XiaomiCloudMapExtractorConnector:
                 counted=self._map_cache.status is XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE
                 or self._map_cache.lan_reachable is not False,
                 moving=self._moving,
-                not_uploaded=self._map_cache.map_not_uploaded,
+                not_uploaded=self._map_cache.map_not_uploaded_answer,
             )
             self._download_failed(None)
 

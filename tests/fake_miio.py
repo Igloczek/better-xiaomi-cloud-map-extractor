@@ -61,6 +61,15 @@ class FakeLanVacuum:
     # Roborock `get_status` `map_status`: the current map flag is `map_status >> 2` (3 is map 0, 7 map 1).
     roborock_map_status: int = 3
     roborock_map_name: str = ROBOROCK_MAP_NAME
+    # A Roborock's map upload as #135 showed it, when set: an ask starts an upload when none is current
+    # and gets "retry" until the upload ends `roborock_upload_seconds` later; asks then get the map name.
+    # While the vacuum moves its map keeps changing, so an upload older than
+    # `roborock_upload_current_seconds` is stale: the next ask starts a new upload and gets "retry" again.
+    # A prompt re-ask gets the name; one after a long pause while cleaning gets "retry" again, forever.
+    # None: `get_map_v1` answers `roborock_map_name`.
+    roborock_upload_seconds: float | None = None
+    roborock_upload_current_seconds: float = 20.0
+    roborock_upload_started: float | None = None
     reachable: bool = True
     # A vacuum whose token changed (reset, re-paired): python-miio cannot decrypt its answer.
     token_refused: bool = False
@@ -99,8 +108,22 @@ class FakeLanVacuum:
         if command == "get_status":
             return [{"state": self.roborock_state, "map_status": self.roborock_map_status}]
         if command == "get_map_v1":
-            return [self.roborock_map_name]
+            return [self._roborock_map_name()]
         raise AssertionError(f"Unexpected miIO command {command}")
+
+    def _roborock_map_name(self) -> str:
+        if self.roborock_upload_seconds is None:
+            return self.roborock_map_name
+        now = time.monotonic()
+        started = self.roborock_upload_started
+        age = None if started is None else now - started
+        stale = self.roborock_state != 8 and (
+            age is not None and age >= self.roborock_upload_seconds + self.roborock_upload_current_seconds
+        )
+        if age is None or stale:
+            self.roborock_upload_started = now
+            return "retry"
+        return "retry" if age < self.roborock_upload_seconds else self.roborock_map_name
 
     def _property(self, siid: int, piid: int) -> dict[str, Any]:
         answer: dict[str, Any] = {"did": f"{siid}-{piid}", "siid": siid, "piid": piid}

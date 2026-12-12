@@ -102,7 +102,7 @@ async def test_outage_of_a_vacuum_off_the_lan_backs_off(freezer: FrozenDateTimeF
     extractor = _with_map(moving=None)
     vacuum = extractor._vacuum
 
-    async def outage_off_the_lan():
+    async def outage_off_the_lan(**_kwargs: object) -> None:
         vacuum.lan_reachable = False
         raise OUTAGE
 

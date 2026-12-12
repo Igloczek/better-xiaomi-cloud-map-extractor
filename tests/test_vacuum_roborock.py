@@ -87,10 +87,11 @@ async def test_vacuum_not_answering_is_asked_for_the_map_name_once(
     assert vacuum.lan_reachable is False
 
 
-async def test_map_not_ready_yet_is_asked_once_per_update() -> None:
+async def test_map_name_is_one_request_per_call() -> None:
     """"retry" (the map is still being uploaded) used to be asked again up to ten times with backoff
-    inside one update, about 1.5 minutes while the update held its lock. The update policy retries a
-    download that failed (`test_roborock_map_not_uploaded_yet_is_downloaded_by_a_later_update`)."""
+    inside `get_map_name`, about 1.5 minutes while the update held its lock. Each call is one request;
+    `get_map` asks again for a few seconds when a map is needed
+    (`test_cleaning_roborock_that_answers_retry_shows_its_live_map`)."""
     lan = _MapNotReadyYet(model=MODEL)
     vacuum = _vacuum()
 

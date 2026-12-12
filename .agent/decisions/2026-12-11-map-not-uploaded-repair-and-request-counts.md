@@ -34,7 +34,7 @@ reporter), then to contact the maker's support after a day.
 
 **Not API, same PR:**
 - With Update map off, a vacuum without a map gets one try per setup.
-- A moving `retry` is asked again after 30 s. This means fewer requests; it does not fix a stuck
-  upload.
+- A moving `retry` was asked again after 30 s. That was reverted before release: it kept a healthy
+  S8 in `retry` for a whole clean (see `2026-12-12-roborock-retry-asked-again-within-seconds.md`).
 
 Source: [#135](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135).

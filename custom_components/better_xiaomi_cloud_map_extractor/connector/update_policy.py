@@ -44,9 +44,14 @@ FAILED_MAP_RETRY_INTERVAL = timedelta(minutes=1)
 # keeps that map: no failure, and the next try is the hourly check (`download_not_uploaded_idle`).
 FAILURE_BACKOFF_AFTER = 3
 FAILURE_BACKOFF = (timedelta(minutes=1), timedelta(minutes=5))
-# A moving vacuum that has not uploaded its map (a Roborock answering "retry") is asked again after this
-# long, not at the next update: each request asks a Roborock to upload. A working download stays at
-# every update. Not a cure for a vacuum whose upload is stuck, only fewer requests while it is.
+# A moving vacuum that answered it has not uploaded its map (a Roborock's "retry": its upload is under
+# way, ask again shortly) was already asked again within a few seconds in the same update
+# (`NOT_UPLOADED_REASK` in `base/vacuum_base.py`), and is asked at the next update after that: its map
+# keeps changing while it moves, so an ask 30 s or minutes later starts a new upload and gets "retry"
+# again (#135, a healthy S8 for a whole clean). These answers are not failures and start no backoff.
+# Only once a run of them has lasted NOT_UPLOADED_STUCK_AFTER does the upload look stuck: then it is asked
+# once per NOT_UPLOADED_RETRY, fewer requests while the `map_not_uploaded` repair explains it.
+NOT_UPLOADED_STUCK_AFTER = timedelta(minutes=10)
 NOT_UPLOADED_RETRY = timedelta(seconds=30)
 
 
@@ -80,8 +85,11 @@ class MapUpdatePolicy:
         self._idle_in_backoff = False
         # The last download found no new upload of an idle vacuum: its shown map was kept.
         self._kept_idle_map = False
-        # The last download found no upload of a moving vacuum: the next waits NOT_UPLOADED_RETRY.
-        self._not_uploaded_moving = False
+        # Since when a moving vacuum has answered it has not uploaded its map, in a row (None: it has not).
+        self._not_uploaded_since: float | None = None
+        # The last counted failure was the vacuum saying it has not uploaded its map while it was not asked
+        # whether it moves (no map shown yet): once it says it moves, that answer was a moving one.
+        self._not_uploaded_unasked = False
         # A download was tried since setup: with auto update off, a vacuum without a map is not tried again.
         self._tried = False
         # The map signal the shown map matches, a changed one being followed, and when it was last read.
@@ -108,6 +116,11 @@ class MapUpdatePolicy:
     def _since(self: Self, moment: float | None) -> timedelta | None:
         return None if moment is None else timedelta(seconds=self._clock() - moment)
 
+    @property
+    def forced(self: Self) -> bool:
+        """"Force map update" was pressed and the next update downloads."""
+        return self._forced
+
     def force(self: Self) -> None:
         """"Force map update": the next update downloads, whatever the backoff."""
         self._forced = True
@@ -116,7 +129,8 @@ class MapUpdatePolicy:
         """Seconds until a download that keeps failing is tried again; None when the next update tries."""
         if self._last_download is None:
             return None
-        wait = NOT_UPLOADED_RETRY if self._not_uploaded_moving else timedelta(0)
+        stuck = self._since(self._not_uploaded_since)
+        wait = NOT_UPLOADED_RETRY if stuck is not None and stuck >= NOT_UPLOADED_STUCK_AFTER else timedelta(0)
         if self._failed_downloads >= FAILURE_BACKOFF_AFTER:
             backoff = FAILURE_BACKOFF[min(self._failed_downloads - FAILURE_BACKOFF_AFTER, len(FAILURE_BACKOFF) - 1)]
             wait = max(wait, backoff)
@@ -133,7 +147,6 @@ class MapUpdatePolicy:
         if self._forced:
             self._forced = False
             self._failed_downloads = 0
-            self._not_uploaded_moving = False
             return DOWNLOAD
         if self.retry_after() is not None:
             if can_ask and auto_update and self._ask_moving_in_backoff:
@@ -176,8 +189,9 @@ class MapUpdatePolicy:
         again after FAILED_MAP_RETRY_INTERVAL instead of the hourly check.
         """
         if self.retry_after() is not None:
-            if moving and self._idle_in_backoff:
+            if moving and (self._idle_in_backoff or self._not_uploaded_unasked):
                 # Idle when it failed or since, and moving now (cleaning started): its map changes now.
+                # Or it said "not uploaded" before it was asked whether it moves: its upload is under way.
                 self._failed_downloads = 0
                 return DOWNLOAD
             if moving is False:
@@ -222,7 +236,8 @@ class MapUpdatePolicy:
         """
         self._failed_downloads = 0
         self._kept_idle_map = False
-        self._not_uploaded_moving = False
+        self._not_uploaded_since = None
+        self._not_uploaded_unasked = False
         if changed:
             self._unchanged_downloads = 0
         else:
@@ -247,10 +262,21 @@ class MapUpdatePolicy:
         """A download failed; `counted` towards the backoff unless the vacuum was off the LAN.
 
         `moving`: what the vacuum said this update (None when it was not asked or cannot tell).
-        `not_uploaded`: the vacuum named no uploaded map; while it moves, the next try waits NOT_UPLOADED_RETRY.
+        `not_uploaded`: the vacuum itself answered it has not uploaded its map (a Roborock's "retry").
+        While it moves that is no failure: its upload is under way, and the next update asks again
+        (NOT_UPLOADED_RETRY apart once the run has lasted NOT_UPLOADED_STUCK_AFTER).
         """
         self._kept_idle_map = False
-        self._not_uploaded_moving = counted and not_uploaded and moving is True
+        self._not_uploaded_unasked = counted and not_uploaded and moving is None
+        if counted and not_uploaded and moving is True:
+            if self._not_uploaded_since is None:
+                self._not_uploaded_since = self._clock()
+            self._failed_downloads = 0
+            self._ask_moving_in_backoff = False
+            self._idle_in_backoff = False
+            self._signal_downloads = 0
+            return
+        self._not_uploaded_since = None
         if counted:
             self._failed_downloads += 1
             self._ask_moving_in_backoff = moving is not True
@@ -265,7 +291,7 @@ class MapUpdatePolicy:
         followed, so it is not downloaded again every minute; the hourly check picks the upload up.
         """
         self._kept_idle_map = True
-        self._not_uploaded_moving = False
+        self._not_uploaded_since = None
         if self._signal_downloads:
             self._signal_downloads = 0
             self._map_signal = self._new_map_signal
