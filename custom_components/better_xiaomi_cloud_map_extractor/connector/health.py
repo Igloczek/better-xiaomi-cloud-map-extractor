@@ -38,6 +38,8 @@ MAP_NAME_ANSWERS: tuple[MapNameAnswer, ...] = ("named", "not_uploaded", "not_upl
 
 HEALTH_SCHEMA_VERSION = 1
 MAX_RECENT_EVENTS = 40
+# How far back an event of the same stage, status and reason is merged into (`_append_event`).
+EVENT_MERGE_WINDOW = 3
 MAX_DETAIL_STR_LEN = 120
 # Map-name lookups are counted per minute for the last day: fixed memory at any update rate.
 MAP_NAME_BUCKET_SECONDS = 60
@@ -268,13 +270,18 @@ class HealthRecorder:
         reason: str,
         detail: dict[str, int | float | bool | str | None],
     ) -> None:
-        if self._recent_events:
-            tail = self._recent_events[-1]
-            if tail["stage"] == stage and tail["status"] == status and tail["reason"] == reason:
-                tail["count"] += 1
-                tail["last_at"] = now
-                tail["detail"] = dict(detail)
+        # The same outcome merges into its stage's latest event while only events of other stages
+        # follow it, within the last few: two stages failing at every update (an S40 Pro's trajectory
+        # and map path while cleaning) must not push everything else out of the buffer.
+        for event in list(self._recent_events)[-1 : -EVENT_MERGE_WINDOW - 1 : -1]:
+            if event["stage"] != stage:
+                continue
+            if event["status"] == status and event["reason"] == reason:
+                event["count"] += 1
+                event["last_at"] = now
+                event["detail"] = dict(detail)
                 return
+            break
         self._recent_events.append({
             "at": now,
             "last_at": now,

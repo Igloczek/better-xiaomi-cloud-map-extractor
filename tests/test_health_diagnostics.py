@@ -126,6 +126,35 @@ def test_health_recorder_transitions_dedup_bounds_and_primitives() -> None:
     assert snap["recent_events"][-1]["reason"] == "err_59"
 
 
+def test_two_stages_failing_every_update_keep_earlier_events() -> None:
+    """#80 council: an S40 Pro while cleaning fails `live_trajectory` (404) and `map_path` at every
+    update. Alternating, they never merged and pushed every earlier event out in ~20 updates."""
+    recorder = HealthRecorder()
+    recorder.record("cloud_session", "failed", "http_426")
+    recorder.record("cloud_session", "ok", "ok")
+    for _ in range(30):
+        recorder.record("live_trajectory", "failed", "http_404")
+        recorder.record("map_path", "failed", "unknown_format", {"length": 107})
+
+    events = recorder.as_dict()["recent_events"]
+    assert [(e["stage"], e["status"], e["count"]) for e in events] == [
+        ("cloud_session", "failed", 1),
+        ("cloud_session", "ok", 1),
+        ("live_trajectory", "failed", 30),
+        ("map_path", "failed", 30),
+    ]
+
+
+def test_an_outcome_after_another_of_its_stage_is_a_new_event() -> None:
+    """Merging looks past other stages only: a stage's own failure, recovery, failure stays in order."""
+    recorder = HealthRecorder()
+    recorder.record("map_path", "failed", "unknown_format")
+    recorder.record("map_path", "ok", "ok")
+    recorder.record("map_path", "failed", "unknown_format")
+
+    assert [e["status"] for e in recorder.as_dict()["recent_events"]] == ["failed", "ok", "failed"]
+
+
 async def test_diagnostics_includes_health_context_repairs_and_redacts_did_and_2fa(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,

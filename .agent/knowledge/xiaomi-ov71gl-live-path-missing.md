@@ -15,6 +15,6 @@ so the map may hold only the newest points.
 No public source names the text's encoding. PR #89 decodes the forms other Xiaomi objects use
 (JSON points or pairs; base64 of the zlib `<u8 marker, i32 x, i32 y>` trajectory records) and
 otherwise logs the text's value-free shape (numbers as `9`, letter runs as `a`, base64/zlib) and
-records it in the `map_path` health stage. Next step: read that shape from the reporter's log.
+records it in the `map_path` health stage (`2026-12-12-map-path-health-stage.md`). Next step: read that shape from the reporter's log or diagnostics.
 
 Sources: [#80](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80), [#81](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/81), [#89](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/89).
