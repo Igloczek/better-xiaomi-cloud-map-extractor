@@ -425,6 +425,86 @@ async def test_map_path_is_not_described_when_a_path_is_drawn(caplog: pytest.Log
     assert map_path_lines(caplog) == []
 
 
+ON_MAP = [(10, 20), (30, 40), (-100, -50)]
+
+
+def text_points_map(model: str, points: Any) -> Cloud:
+    payload = json.loads(fixture_map("map_without_live_data.json"))
+    payload["paths"] = {"pose_id": 7, "points": points}
+    cloud = Cloud({"3": encrypt_xiaomi_map(json.dumps(payload), model, DEVICE_ID)})
+    cloud.signs_missing_objects = True
+    return cloud
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        json.dumps([{"x": x, "y": y, "type": 1} for x, y in ON_MAP]),
+        json.dumps([[x, y] for x, y in ON_MAP]),
+        base64.b64encode(encode_trajectory(ON_MAP)).decode(),
+        base64.b64encode(encode_trajectory(ON_MAP)).decode().rstrip("="),
+        base64.urlsafe_b64encode(encode_trajectory(ON_MAP)).decode().rstrip("="),
+    ],
+    ids=["json-objects", "json-pairs", "base64-zlib", "base64-zlib-unpadded", "base64url-zlib-unpadded"],
+)
+async def test_map_path_points_given_as_text_are_drawn(points: str, caplog: pytest.LogCaptureFixture) -> None:
+    """#80: the S40 Pro's live map holds `paths.points` as text (107 characters), not the list of
+    points the parser reads, so its path was silently dropped. Text that holds the points in a
+    form other Xiaomi objects use (JSON, or base64 of the zlib trajectory records) is drawn."""
+    model = "xiaomi.vacuum.ov71gl"
+    health = HealthRecorder()
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING["xiaomi.vacuum.ov81gl"]))):
+        map_data = (await make_vacuum(model, text_points_map(model, points), health).get_map()).map_data
+
+    assert map_data.path is not None
+    assert [(p.x, p.y) for p in map_data.path.path[0]] == ON_MAP
+    assert map_path_lines(caplog) == []
+    stage = health.as_dict()["stages"]["map_path"]
+    assert (stage["status"], stage["reason"]) == ("ok", "points_text_read")
+
+
+async def test_map_path_text_that_reads_off_the_map_is_not_drawn() -> None:
+    model = "xiaomi.vacuum.ov71gl"
+    far = [(90_000, 40_000), (-70_000, 120_000), (500_000, -300_000)]
+    health = HealthRecorder()
+    points = base64.b64encode(encode_trajectory(far)).decode()
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING["xiaomi.vacuum.ov81gl"]))):
+        map_data = (await make_vacuum(model, text_points_map(model, points), health).get_map()).map_data
+
+    assert map_data.path is None
+    stage = health.as_dict()["stages"]["map_path"]
+    assert (stage["status"], stage["reason"]) == ("degraded", "points_text_outside_map")
+
+
+@pytest.mark.parametrize(
+    ("points", "skeleton", "encoding"),
+    [
+        (f"{X},{Y};{Y},{X};{X},{X}", "9,9;9,9;9,9", "not base64"),
+        (f"M{X} {Y}L{Y} {X}", "a9 9a9 9", "not base64"),
+        ("Zm9vYmFy" + "x" * 99, "a9a", "base64 of 80 bytes, not zlib"),
+    ],
+    ids=["delimited", "letters", "base64-not-zlib"],
+)
+async def test_unreadable_map_path_text_says_its_shape(
+    points: str, skeleton: str, encoding: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#80: text the integration cannot read is described without a value: digit runs become 9,
+    letter runs a, punctuation stays; whether it is base64 and zlib. Diagnostics record it too."""
+    model = "xiaomi.vacuum.ov71gl"
+    health = HealthRecorder()
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING["xiaomi.vacuum.ov81gl"]))):
+        map_data = (await make_vacuum(model, text_points_map(model, points), health).get_map()).map_data
+
+    assert map_data.path is None
+    lines = map_path_lines(caplog)
+    assert len(lines) == 1, lines
+    assert f'points: text of {len(points)} characters: "{skeleton}", {encoding})' in lines[0]
+    stage = health.as_dict()["stages"]["map_path"]
+    assert (stage["status"], stage["reason"]) == ("degraded", "points_text_unreadable")
+    assert stage["detail"] == {"length": len(points), "shape": skeleton, "encoding": encoding}
+    assert_no_ids([*lines, json.dumps(stage)], str(X), str(abs(Y)))
+
+
 async def test_docked_map_without_a_path_says_nothing(caplog: pytest.LogCaptureFixture) -> None:
     model = "xiaomi.vacuum.ov81gl"
     status, docked = DOCKED_STATUS[model]

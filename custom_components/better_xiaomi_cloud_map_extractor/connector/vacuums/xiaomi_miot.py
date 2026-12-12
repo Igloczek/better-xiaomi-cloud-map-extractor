@@ -217,8 +217,80 @@ def _describe_value(value: Any) -> str:
             return "an empty list"
         return f"a list of {len(value)} {_describe_item(value[0])}"
     if isinstance(value, str):
-        return f"text of {len(value)} characters"
+        return describe_text_shape(value)
     return type(value).__name__
+
+
+_NUMBER_RUN = re.compile(r"-?\d+(?:\.\d+)?")
+_LETTER_RUN = re.compile(r"[A-Za-z]+")
+_SHAPE_LENGTH = 60
+
+
+def describe_text_shape(text: str) -> str:
+    """The shape of a text value without any value in it (#80).
+
+    JSON is described like the parsed value. Otherwise every number becomes `9` and every run of
+    letters `a` (punctuation and spaces stay), followed by whether the text decodes as base64 and
+    that as zlib.
+    """
+    with contextlib.suppress(ValueError):
+        parsed = json.loads(text)
+        if isinstance(parsed, list | dict):
+            return f"JSON text of {len(text)} characters holding {_describe_value(parsed)}"
+    return f"text of {len(text)} characters: \"{text_skeleton(text)}\", {describe_base64(text)}"
+
+
+def text_skeleton(text: str) -> str:
+    skeleton = _LETTER_RUN.sub("a", _NUMBER_RUN.sub("9", text))
+    return skeleton if len(skeleton) <= _SHAPE_LENGTH else f"{skeleton[:_SHAPE_LENGTH]}..."
+
+
+def describe_base64(text: str) -> str:
+    raw = _base64(text)
+    if raw is None:
+        return "not base64"
+    inflated = _inflate(raw)
+    if inflated is None:
+        return f"base64 of {len(raw)} bytes, not zlib"
+    return f"base64 of {len(raw)} bytes, zlib of {len(inflated)} bytes"
+
+
+def _base64(text: str) -> bytes | None:
+    """The bytes of base64 text (standard or URL-safe alphabet, padding optional)."""
+    compact = text.strip()
+    if not compact or not re.fullmatch(r"[A-Za-z0-9+/_-]+=*", compact):
+        return None
+    padded = compact.rstrip("=") + "=" * (-len(compact.rstrip("=")) % 4)
+    try:
+        return base64.b64decode(padded.replace("-", "+").replace("_", "/"), validate=True)
+    except ValueError:
+        return None
+
+
+def text_path_points(text: str) -> tuple[list[dict[str, Any]], str] | None:
+    """The points of a map's `paths.points` given as text (#80), and the form it was read in.
+
+    Only forms other Xiaomi objects use: JSON of point objects or `[x, y]` pairs, or base64 of the
+    zlib `<u8 marker, i32 x, i32 y>` records a trajectory object holds. None for anything else.
+    """
+    with contextlib.suppress(ValueError):
+        parsed = json.loads(text)
+        if isinstance(parsed, list) and parsed:
+            if all(isinstance(p, dict) and _is_number(p.get("x")) and _is_number(p.get("y")) for p in parsed):
+                return parsed, "json_objects"
+            if all(isinstance(p, list) and len(p) >= 2 and _is_number(p[0]) and _is_number(p[1]) for p in parsed):
+                return [{"x": p[0], "y": p[1]} for p in parsed], "json_pairs"
+        return None
+    raw = _base64(text)
+    inflated = _inflate(raw) if raw is not None else None
+    if inflated is None:
+        return None
+    points = decode_trajectory(inflated)
+    return (points, "base64_zlib_records") if points else None
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 def _describe_item(item: Any) -> str:

@@ -29,6 +29,9 @@ from .xiaomi_miot import (
     object_name,
     object_path,
     room_key_rule, ROOM_KEY_LOG,
+    describe_base64,
+    text_path_points,
+    text_skeleton,
     vacuum_position,
     with_live_data,
     with_unique_room_ids,
@@ -356,6 +359,36 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
             _LOGGER.debug("The vacuum reported no trajectory object for the current clean, so no path is drawn "
                           "(%s, property %s)", self.model, prop)
 
+    def _read_text_path(self: Self, payload: dict[str, Any]) -> None:
+        """Turn a map's `paths.points` given as text into the points the parser reads (#80, S40 Pro).
+
+        Points that lie mostly off the map are dropped like a misread trajectory; text in any other
+        form is left as it is and recorded with its shape (no value) for diagnostics.
+        """
+        paths = payload.get("paths")
+        if not isinstance(paths, dict) or not isinstance(paths.get("points"), str):
+            return
+        text = paths["points"]
+        read = text_path_points(text)
+        if read is None:
+            self._record_health(
+                "map_path",
+                "degraded",
+                "points_text_unreadable",
+                {"length": len(text), "shape": text_skeleton(text), "encoding": describe_base64(text)},
+            )
+            return
+        points, form = read
+        if not mostly_on_map(payload, points):
+            self._record_health(
+                "map_path", "degraded", "points_text_outside_map", {"form": form, "points_count": len(points)}
+            )
+            _LOGGER.debug("Most of the %d path points in the %s map lie outside the map, so no path is drawn",
+                          len(points), self.model)
+            return
+        paths["points"] = points
+        self._record_health("map_path", "ok", "points_text_read", {"form": form, "points_count": len(points)})
+
     def _log_map_paths(self: Self, payload: dict[str, Any]) -> None:
         """Why the map of a cleaning vacuum draws no path (#80): once per shape of its `paths`, per vacuum.
 
@@ -490,6 +523,7 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
                 self._last_room_key_rule = rule
                 self._log_room_key_rule(rule)
                 payload = with_unique_room_ids(payload, self.model)
+                self._read_text_path(payload)
                 if self._live_path and not mostly_on_map(payload, self._live_path):
                     self._record_health(
                         "live_trajectory",
