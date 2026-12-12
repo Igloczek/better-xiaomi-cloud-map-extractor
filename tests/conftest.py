@@ -6,6 +6,7 @@ The Xiaomi cloud and the vacuum are never contacted: the config flow talks to a 
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -95,6 +96,30 @@ def issues_render() -> Generator[None]:
 
     with patch.object(IssueRegistry, "async_get_or_create", checked):
         yield
+
+
+@pytest.fixture(autouse=True)
+def map_name_reask_waits(request: pytest.FixtureRequest) -> Generator[list[float]]:
+    """The short waits between map-name re-asks inside one update (`NOT_UPLOADED_REASK`), without sleeping.
+
+    In a test with `freezer` the clock moves on by each wait, so a fake vacuum's upload
+    (`FakeLanVacuum.roborock_upload_seconds`) completes during the re-asks as it would on real hardware.
+    Yields the waits taken.
+    """
+    freezer = request.getfixturevalue("freezer") if "freezer" in request.fixturenames else None
+    waits: list[float] = []
+
+    async def wait(delay: float) -> None:
+        waits.append(delay)
+        if freezer is not None:
+            freezer.tick(delay)
+        await asyncio.sleep(0)
+
+    with patch(
+        "custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base._reask_sleep",
+        wait,
+    ):
+        yield waits
 
 
 @pytest.fixture(autouse=True)

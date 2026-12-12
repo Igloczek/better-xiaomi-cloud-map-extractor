@@ -172,7 +172,7 @@ async def test_idle_vacuum_without_a_new_upload_keeps_its_map(
     vacuum = extractor._vacuum
     vacuum.lan_reachable = None if lan_reachable is None else True  # the status read answered
 
-    async def no_map_name() -> None:
+    async def no_map_name(**_kwargs: object) -> None:
         vacuum.lan_reachable = lan_reachable  # a Roborock asks the map name on the LAN too
         raise MapNotUploadedException()
 
@@ -281,7 +281,7 @@ async def test_vacuum_off_the_lan_is_asked_at_every_update(
     extractor = failing_extractor(moving=True)
     vacuum = extractor._vacuum
 
-    async def off_the_lan():
+    async def off_the_lan(**_kwargs: object) -> None:
         vacuum.lan_reachable = False
         raise FailedMapDownloadException()
 

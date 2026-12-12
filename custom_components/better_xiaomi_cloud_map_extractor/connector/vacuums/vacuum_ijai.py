@@ -113,9 +113,9 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
     def map_data_parser(self) -> IjaiMapDataParser:
         return self._ijai_map_data_parser
 
-    async def get_map(self) -> MapDownload:
+    async def get_map(self, *, map_needed: bool = False) -> MapDownload:
         try:
-            return await super().get_map()
+            return await super().get_map(map_needed=map_needed)
         except (FailedMapDownloadException, FailedMapParseException) as err:
             if await self._map_saving_off():
                 self._record_health("map_parse", "failed", "map_saving_disabled", {"map_saving_checked": True})

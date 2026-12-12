@@ -25,6 +25,14 @@ from ...xiaomi_cloud.client import FileDownload, XiaomiCloudClient
 
 _LOGGER = logging.getLogger(__name__)
 
+# A vacuum that answers it has not uploaded its map (a Roborock's "retry": the upload is under way) is
+# asked again after each of these waits (seconds) within the same update while a map is needed, and the
+# map is downloaded as soon as it is named. Upstream re-asked up to 10 times for up to about 1.5 minutes
+# (#117 removed that); a few seconds keep the update short while a healthy upload completes (#135).
+NOT_UPLOADED_REASK = (0.5, 1.0, 2.0)
+# The wait between re-asks; tests replace it to move a frozen clock instead of sleeping.
+_reask_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+
 
 @dataclass
 class MapUpdateTimings:
@@ -287,7 +295,27 @@ class BaseXiaomiCloudVacuum(ABC):
         """Vendor hook called when get_map returns a cached MapData."""
         return None
 
-    async def get_map(self: Self) -> MapDownload:
+    async def _ask_map_name(self: Self) -> tuple[str | None, MapNameAnswer]:
+        """One map-name request, counted in the health record unless the vacuum said "not uploaded"
+        (the caller counts that, knowing whether it is asked again or the shown map stays)."""
+        self._map_name_recorded = False
+        try:
+            map_name = await self.get_map_name()
+        except Exception:
+            if self._health is not None:
+                self._health.record_map_name_request("no_answer")
+            raise
+        answer = self._map_name_answer(map_name)
+        if self._health is not None and answer != "not_uploaded":
+            self._health.record_map_name_request(answer)
+        return map_name, answer
+
+    async def get_map(self: Self, *, map_needed: bool = False) -> MapDownload:
+        """Download, parse and cache the map.
+
+        `map_needed`: the vacuum moves, no map is shown, or "Force map update" was pressed; a "not
+        uploaded" answer is then asked again within this update (`NOT_UPLOADED_REASK`).
+        """
         timings = MapUpdateTimings()
         self._active_timings = timings
         total_start = time.perf_counter()
@@ -295,17 +323,17 @@ class BaseXiaomiCloudVacuum(ABC):
             name_start = time.perf_counter()
             await self._prepare_get_map()
             _LOGGER.debug("Getting map name...")
-            self._map_name_recorded = False
-            try:
-                map_name = await self.get_map_name()
-            except Exception:
+            map_name, answer = await self._ask_map_name()
+            for wait in NOT_UPLOADED_REASK if map_needed else ():
+                if answer != "not_uploaded":
+                    break
+                # The last "not uploaded" of an update is counted by the connector, which knows whether
+                # the shown map stays; one followed by another request is a needed answer.
                 if self._health is not None:
-                    self._health.record_map_name_request("no_answer")
-                raise
-            answer = self._map_name_answer(map_name)
-            if self._health is not None and answer != "not_uploaded":
-                # "Not uploaded" is counted by the connector, which knows whether the shown map stays.
-                self._health.record_map_name_request(answer)
+                    self._health.record_map_name_request("not_uploaded")
+                _LOGGER.debug("The %s has not uploaded its map yet, asking again in %.1f s", self.model, wait)
+                await _reask_sleep(wait)
+                map_name, answer = await self._ask_map_name()
             timings.name_ms = max(
                 0.0,
                 (time.perf_counter() - name_start) * 1000 - timings.url_ms - timings.download_ms,

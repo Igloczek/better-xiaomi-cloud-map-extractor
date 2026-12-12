@@ -30,6 +30,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.update_policy
     MAP_SIGNAL_CHECK_INTERVAL,
     NOISY_SIGNAL_CHANGES,
     NOT_UPLOADED_RETRY,
+    NOT_UPLOADED_STUCK_AFTER,
     UNCHANGED_MAP_CHECK_INTERVAL,
     UNCHANGED_MAP_DOWNLOADS,
     MapUpdatePolicy,
@@ -444,28 +445,59 @@ def _not_uploaded_while(policy: MapUpdatePolicy, moving: bool | None) -> None:
     policy.download_failed(moving=moving, not_uploaded=True)
 
 
-def test_moving_vacuum_that_has_not_uploaded_is_asked_again_after_a_wait() -> None:
-    """#135: a moving Roborock that answers "retry" (not uploaded) was asked again at the next 10 s
-    update. The next map-name request now waits NOT_UPLOADED_RETRY; a working download and the success
-    path stay at every update."""
+def test_moving_vacuum_that_has_not_uploaded_is_asked_at_the_next_update() -> None:
+    """#135: a moving Roborock's "retry" means its upload is under way. 1.2.0-beta.3 asked again only
+    30 s later and counted the answers towards the 1- and 5-minute failure backoff; a healthy S8's map
+    keeps changing while it cleans, so every later ask started a new upload and got "retry" again for
+    the whole clean. The next update asks again, and no backoff starts."""
     policy, clock = _policy()
     _downloaded(policy)
-    _not_uploaded_while(policy, True)
+    for _ in range(FAILURE_BACKOFF_AFTER + 2):
+        _not_uploaded_while(policy, True)
+        assert policy.retry_after() is None
+        assert policy.failed_downloads == 0
+        assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) is None
+        assert policy.decide(True, lan_reachable=True, last_failed=True) == DOWNLOAD
+        clock.tick(timedelta(seconds=10))
 
+    _downloaded(policy)
+    assert policy.retry_after() is None
+
+
+def test_moving_vacuum_whose_upload_is_stuck_is_asked_every_30_seconds() -> None:
+    """A run of "not uploaded" answers that lasts NOT_UPLOADED_STUCK_AFTER (the S6 MaxV, for hours) looks
+    stuck: then one ask per NOT_UPLOADED_RETRY, never the 5-minute failure backoff, so the repair gets its
+    answers and a recovered upload is seen within 30 s. A named map, an idle vacuum keeping its map, and
+    any other failure end the run; "Force map update" asks at once."""
+    policy, clock = _policy()
+    _not_uploaded_while(policy, True)
+    clock.tick(NOT_UPLOADED_STUCK_AFTER - SECOND)
+    _not_uploaded_while(policy, True)
+    assert policy.retry_after() is None
+    clock.tick(SECOND)
+    _not_uploaded_while(policy, True)
     assert policy.retry_after() == NOT_UPLOADED_RETRY.total_seconds()
     assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) == skip(
         "skipped_failure_backoff"
     )
-    clock.tick(NOT_UPLOADED_RETRY - SECOND)
-    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) == skip(
-        "skipped_failure_backoff"
-    )
-    clock.tick(SECOND)
+    clock.tick(NOT_UPLOADED_RETRY)
     assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) is None
     assert policy.decide(True, lan_reachable=True, last_failed=True) == DOWNLOAD
+    _not_uploaded_while(policy, True)
+    assert policy.retry_after() == NOT_UPLOADED_RETRY.total_seconds()
+    assert policy.failed_downloads == 0
 
-    _downloaded(policy)
-    assert policy.retry_after() is None
+    policy.force()
+    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) == DOWNLOAD
+
+    for end in (_downloaded, lambda p: p.download_not_uploaded_idle(), _failed):
+        _not_uploaded_while(policy, True)
+        assert policy.retry_after() == NOT_UPLOADED_RETRY.total_seconds()
+        end(policy)
+        clock.tick(timedelta(seconds=10))
+        _not_uploaded_while(policy, True)
+        assert policy.retry_after() is None, "a new run starts"
+        clock.tick(NOT_UPLOADED_STUCK_AFTER)
 
 
 @pytest.mark.parametrize("moving", [False, None], ids=["idle", "not asked"])
@@ -476,12 +508,14 @@ def test_not_uploaded_wait_is_only_for_a_moving_vacuum(moving: bool | None) -> N
     assert policy.retry_after() is None
 
 
-def test_not_uploaded_wait_never_shortens_the_backoff() -> None:
+def test_moving_not_uploaded_answer_ends_a_failure_backoff() -> None:
+    """Failures before the vacuum moved (no map while docked) do not hold back the asks of a clean: once
+    it answers "not uploaded" while moving, the next update asks again."""
     policy, _ = _policy()
     for _ in range(FAILURE_BACKOFF_AFTER):
-        _not_uploaded_while(policy, True)
+        _failed(policy)
+    assert policy.retry_after() is not None
+    _not_uploaded_while(policy, True)
 
-    assert policy.retry_after() == max(FAILURE_BACKOFF[0], NOT_UPLOADED_RETRY).total_seconds()
-    policy.force()
-    assert policy.decide_before_status(has_map=True, auto_update=True) == DOWNLOAD
     assert policy.retry_after() is None
+    assert policy.failed_downloads == 0

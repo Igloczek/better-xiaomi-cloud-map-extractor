@@ -44,7 +44,11 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector import (
     FAILURE_BACKOFF_AFTER,
     UNCHANGED_MAP_DOWNLOADS,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.connector.update_policy import NOT_UPLOADED_RETRY
+from custom_components.better_xiaomi_cloud_map_extractor.connector.update_policy import (
+    NOT_UPLOADED_RETRY,
+    NOT_UPLOADED_STUCK_AFTER,
+)
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base import NOT_UPLOADED_REASK
 from custom_components.better_xiaomi_cloud_map_extractor.const import (
     CONF_USED_MAP_API,
     DEFAULT_UPDATE_INTERVAL,
@@ -816,33 +820,36 @@ async def test_roborock_without_a_map_name_does_not_ask_the_cloud_for_a_url(
 async def test_roborock_map_not_uploaded_yet_is_downloaded_by_a_later_update(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
-    """A Roborock still uploading its map answers "retry". It was asked up to ten times with backoff
-    inside one update (about 1.5 minutes holding the update lock); now each update asks once and the
-    update policy retries the failed download (FAILURE_BACKOFF), so the map shows up once uploaded."""
+    """A Roborock still uploading its map answers "retry". Upstream asked up to ten times with backoff
+    inside one update (about 1.5 minutes holding the update lock); #117 asked once per update and left
+    the rest to the failure backoff. It is asked again a few times within a few seconds of the same
+    update (`NOT_UPLOADED_REASK`), then at every update while it moves, so the map shows up as soon as
+    it is uploaded, with no failure backoff."""
     vendor = next(v for v in VENDORS if v.api == "ROBOROCK")
     vacuum = setup_vacuum(vendor)
     vacuum.home.start_cleaning()
     lan = vacuum.home.lan
     lan.roborock_map_name = "retry"
     await vacuum.setup()
-    await vacuum.cycles(freezer, FAILURE_BACKOFF_AFTER + 1, failing=None)  # then backing off
+    await vacuum.cycles(freezer, FAILURE_BACKOFF_AFTER + 1, failing=None)
 
-    asked = sum(call.command == "get_map_v1" for call in lan.calls)
-    updates = vacuum.entry.runtime_data.coordinator.connector.health.as_dict()["updates"]
-    assert (asked, updates["failed"]) == (FAILURE_BACKOFF_AFTER, FAILURE_BACKOFF_AFTER)  # once per update
+    # Without a map shown it is not asked whether it moves, so its first "retry" answers count as failures;
+    # once the backoff asks and it moves, its answers are a moving vacuum's and every update asks again.
+    asks = await _asking_times(vacuum, freezer, 2 * CYCLES_PER_MINUTE)
+    assert len(asks) >= 2 * CYCLES_PER_MINUTE - FAILURE_BACKOFF_AFTER, "asked at (nearly) every update"
     assert vacuum.home.downloads == 0
 
     lan.roborock_map_name = ROBOROCK_MAP_NAME
-    cycles = 0
-    while vacuum.home.downloads == 0:
-        await vacuum.cycles(freezer, 1, failing=None)
-        cycles += 1
-        assert cycles <= FAILURE_BACKOFF[0] / DEFAULT_UPDATE_INTERVAL, "retried after the first backoff wait"
-
+    await vacuum.cycles(freezer, 1)
+    assert vacuum.home.downloads == 1
     assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
 
 
 ROBOROCK = next(v for v in VENDORS if v.api == "ROBOROCK")
+
+
+# get_map_v1 requests of one update while a needed map is not uploaded: the ask and its re-asks.
+ASKS_PER_UPDATE = 1 + len(NOT_UPLOADED_REASK)
 
 
 def _map_name_asks(vacuum: AsyncVacuum) -> int:
@@ -894,8 +901,8 @@ async def test_cleaning_start_follows_at_once_after_retry_while_docked(
 ) -> None:
     """#135, as reported: docked and answering "retry" at the hourly check, then cleaning. The first
     update of the clean still got "retry"; the 5-minute failure backoff that had started while docked
-    then held the live map back although the vacuum was cleaning. A "retry" while moving is asked again
-    NOT_UPLOADED_RETRY later (not at the next 10 s update), never after the docked backoff."""
+    then held the live map back although the vacuum was cleaning (and 1.2.0-beta.3's 30 s wait after
+    it). A "retry" while moving is asked again at the next update."""
     vacuum = setup_vacuum(ROBOROCK)
     await vacuum.setup()
     await _settle_docked(vacuum, freezer)
@@ -908,20 +915,91 @@ async def test_cleaning_start_follows_at_once_after_retry_while_docked(
     vacuum.home.map_version += 1
     shown = hass.states.get(IMAGE).state
     before = vacuum.home.downloads
-    await vacuum.cycles(freezer, int(NOT_UPLOADED_RETRY / DEFAULT_UPDATE_INTERVAL) - 1, failing=None)
-    assert vacuum.home.downloads == before
     await vacuum.cycles(freezer, 1, failing=None)
 
     assert vacuum.home.downloads - before == 1
     assert hass.states.get(IMAGE).state != shown
 
 
-async def test_roborock_whose_upload_is_stuck_while_cleaning_still_backs_off(
+@pytest.mark.parametrize("upload_seconds", [1.5, 5.0], ids=["upload done within the update", "upload slower"])
+async def test_cleaning_roborock_that_answers_retry_shows_its_live_map(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, upload_seconds: float
+) -> None:
+    """#135, the reporter's healthy S8 on 1.2.0-beta.3: "retry" means the upload is under way, ask again
+    shortly. A cleaning Roborock's map keeps changing, so an ask 30 s to 5 minutes later started a new
+    upload and got "retry" again: 18 times in a row for a whole night clean, the 1- and 5-minute failure
+    backoff, no live map, and a false "has stopped uploading its map" repair. A needed map is asked
+    again within a few seconds in the same update, and at the next regular update after that, so the
+    live map follows the clean with no backoff and no repair."""
+    vacuum = setup_vacuum(ROBOROCK)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    lan = vacuum.home.lan
+    lan.roborock_upload_seconds = upload_seconds
+    vacuum.home.start_cleaning()
+    connector = vacuum.entry.runtime_data.coordinator.connector
+    skipped_before = connector.health.as_dict()["updates"]["skipped_failure_backoff"]
+    before = vacuum.home.downloads
+
+    await vacuum.cycles(freezer, 1 if upload_seconds < 3 else 2, failing=None)
+    assert vacuum.home.downloads - before == 1, "the live map within one regular update interval"
+
+    clean = int(NOT_UPLOADED_REPAIR_AFTER / DEFAULT_UPDATE_INTERVAL) + NOT_UPLOADED_CYCLES
+    downloaded = vacuum.home.downloads
+    for _ in range(clean):
+        vacuum.home.map_version += 1
+        await vacuum.cycles(freezer, 1, failing=None)
+    # Every update while cleaning shows the live map, or the next one does when an upload is slower
+    # than the re-asks; never a wait of 30 s or more.
+    assert vacuum.home.downloads - downloaded >= clean // 2
+    health = connector.health.as_dict()
+    assert health["updates"]["skipped_failure_backoff"] == skipped_before
+    assert _not_uploaded_issue(hass, vacuum.entry.entry_id) is None
+    assert _download_issue(hass, vacuum.entry.entry_id) is None
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
+    requests = health["map_name_requests"]
+    assert requests["last_1h"]["not_uploaded"] >= 1
+    assert sum(requests["last_24h"].values()) == _map_name_asks(vacuum), "one count per get_map_v1 request"
+
+
+async def test_re_asks_stop_as_soon_as_the_map_is_named(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, map_name_reask_waits: list[float]
+) -> None:
+    """The quick re-asks answer as soon as the data allows: no wait after the vacuum names its map, and
+    none at all for a docked vacuum that keeps its shown map (a healthy S8's hourly "retry")."""
+    vacuum = setup_vacuum(ROBOROCK)
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    vacuum.home.lan.roborock_upload_seconds = 1.5
+    vacuum.home.lan.roborock_upload_started = None
+    map_name_reask_waits.clear()
+    vacuum.home.start_cleaning()
+    asked = _map_name_asks(vacuum)
+
+    await vacuum.cycles(freezer, 1)
+
+    assert map_name_reask_waits == list(NOT_UPLOADED_REASK[:2])  # named after 1.5 s
+    assert _map_name_asks(vacuum) - asked == 3
+
+    vacuum.home.dock()
+    vacuum.home.lan.roborock_upload_seconds = None
+    await vacuum.cycles(freezer, OFF_UPDATES + 1)  # the idle debounce settles
+    vacuum.home.lan.roborock_map_name = "retry"
+    map_name_reask_waits.clear()
+    asked = _map_name_asks(vacuum)
+    await vacuum.cycles(freezer, HOUR_CYCLES + CYCLES_PER_MINUTE, failing=None)
+    assert map_name_reask_waits == []
+    assert _map_name_asks(vacuum) - asked == 1, "the hourly check, asked once"
+
+
+async def test_roborock_whose_upload_is_stuck_while_cleaning_gets_its_repair(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
-    """#135, the S6 MaxV's second clean: "retry" from the first update while cleaning, for good. Ending
-    the backoff when a clean starts must not turn that into a try every 10 s: failures while it moves
-    back off, the repair comes from them, and once docked it neither polls nor loses the repair."""
+    """#135, the S6 MaxV's second clean: "retry" from the first update while cleaning, for good. It is
+    asked at every update (each with its quick re-asks) until the run has lasted NOT_UPLOADED_STUCK_AFTER,
+    then every NOT_UPLOADED_RETRY: never more often, never the 5-minute failure backoff. Its repair comes
+    after 30 minutes of these answers, never the generic one, and once docked it neither polls nor loses
+    the repair."""
     vacuum = setup_vacuum(ROBOROCK)
     await vacuum.setup()
     await _settle_docked(vacuum, freezer)
@@ -929,17 +1007,14 @@ async def test_roborock_whose_upload_is_stuck_while_cleaning_still_backs_off(
     vacuum.home.start_cleaning()
     lan.roborock_map_name = "retry"
 
-    attempts = []
-    for cycle in range(1, BACKOFF_SPAN + 1):
-        asked = _map_name_asks(vacuum)
-        await vacuum.cycles(freezer, 1, failing=None)
-        if _map_name_asks(vacuum) > asked:
-            attempts.append(cycle)
-    assert attempts == _not_uploaded_moving_attempts(1)
-    # The vacuum's own "not uploaded" goes to its own repair after 30 minutes, never to the generic one.
+    asks = await _asking_times(vacuum, freezer, BACKOFF_SPAN)
+    _assert_not_uploaded_spacing(asks)
     assert _download_issue(hass, vacuum.entry.entry_id) is None
-    await vacuum.cycles(freezer, NOT_UPLOADED_CYCLES - BACKOFF_SPAN, failing=None)
+    assert _not_uploaded_issue(hass, vacuum.entry.entry_id) is None, "not before 30 minutes"
+    while dt_util.utcnow() - asks[0] < NOT_UPLOADED_REPAIR_AFTER + NOT_UPLOADED_RETRY + DEFAULT_UPDATE_INTERVAL:
+        await vacuum.cycles(freezer, 1, failing=None)
     assert _not_uploaded_issue(hass, vacuum.entry.entry_id) is not None
+    assert _download_issue(hass, vacuum.entry.entry_id) is None
 
     vacuum.home.dock()
     asks = []
@@ -948,10 +1023,7 @@ async def test_roborock_whose_upload_is_stuck_while_cleaning_still_backs_off(
         await vacuum.cycles(freezer, 1, failing=None)
         if _map_name_asks(vacuum) > asked:
             asks.append(cycle)
-    # Still the 5-minute wait while the idle debounce settles, then the shown map is kept until the
-    # hourly check: never a try every 10 s.
-    wait = int(FAILURE_BACKOFF[-1] / DEFAULT_UPDATE_INTERVAL)
-    assert all(later - earlier >= wait for earlier, later in zip(asks, asks[1:], strict=False)), asks
+    # Docked, the shown map is kept until the hourly check: never a try every 10 s.
     assert len(asks) <= OFF_UPDATES + 1, asks
     connector = vacuum.entry.runtime_data.coordinator.connector
     assert connector.health.as_dict()["stages"]["map_name"]["reason"] == "idle_map_not_uploaded"
@@ -1255,18 +1327,18 @@ async def test_update_map_off_asks_a_vacuum_without_a_map_once_per_start(
     vacuum = setup_vacuum(ROBOROCK)
     vacuum.home.lan.roborock_map_name = "retry"
     await vacuum.setup()
-    assert _map_name_asks(vacuum) == 1
+    assert _map_name_asks(vacuum) == ASKS_PER_UPDATE  # no map: asked again within the update
 
     await vacuum.cycles(freezer, BACKOFF_SPAN, failing=None)
 
-    assert _map_name_asks(vacuum) == 1
+    assert _map_name_asks(vacuum) == ASKS_PER_UPDATE
     connector = vacuum.entry.runtime_data.coordinator.connector
     assert connector.health.as_dict()["updates"]["skipped_auto_update_off"] >= BACKOFF_SPAN - 1
     with lan_vacuum(vacuum.home.lan), contextlib.suppress(HomeAssistantError):
         await vacuum.entry.runtime_data.coordinator.force_update_data()
-    assert _map_name_asks(vacuum) == 2
+    assert _map_name_asks(vacuum) == 2 * ASKS_PER_UPDATE
     await vacuum.cycles(freezer, CYCLES_PER_MINUTE, failing=None)
-    assert _map_name_asks(vacuum) == 2
+    assert _map_name_asks(vacuum) == 2 * ASKS_PER_UPDATE
 
     with lan_vacuum(vacuum.home.lan):
         await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH}, blocking=True)
@@ -1276,29 +1348,25 @@ async def test_update_map_off_asks_a_vacuum_without_a_map_once_per_start(
     assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
 
 
-async def test_moving_roborock_without_an_upload_is_asked_every_30_seconds(
+async def test_moving_roborock_whose_upload_looks_stuck_is_asked_every_30_seconds(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
-    """#135: a cleaning Roborock answering "retry" was asked again at the next 10 s update; each
-    request asks it to upload. It now waits NOT_UPLOADED_RETRY, and the live map stays at every update
-    once it names its map."""
+    """A cleaning Roborock answering "retry" is asked at every update; once that has gone on for
+    NOT_UPLOADED_STUCK_AFTER its upload looks stuck and it is asked every NOT_UPLOADED_RETRY, fewer
+    requests while it lasts. Once it names its map, the live map is back at every update."""
     vacuum = setup_vacuum(ROBOROCK)
     await vacuum.setup()
     await _settle_docked(vacuum, freezer)
     vacuum.home.start_cleaning()
     vacuum.home.lan.roborock_map_name = "retry"
 
-    asks = []
     wait = int(NOT_UPLOADED_RETRY / DEFAULT_UPDATE_INTERVAL)
-    for cycle in range((FAILURE_BACKOFF_AFTER - 1) * wait):  # short of the failure backoff
-        asked = _map_name_asks(vacuum)
-        await vacuum.cycles(freezer, 1, failing=None)
-        if _map_name_asks(vacuum) > asked:
-            asks.append(cycle)
-    assert asks == [n * wait for n in range(FAILURE_BACKOFF_AFTER - 1)]
+    asks = await _asking_times(vacuum, freezer, int(NOT_UPLOADED_STUCK_AFTER / DEFAULT_UPDATE_INTERVAL) + 4 * wait)
+    _assert_not_uploaded_spacing(asks)
+    assert asks[-1] - asks[0] >= NOT_UPLOADED_STUCK_AFTER + 2 * NOT_UPLOADED_RETRY, "asked every 30 s once stuck"
 
     vacuum.home.lan.roborock_map_name = ROBOROCK_MAP_NAME
-    await vacuum.cycles(freezer, int(NOT_UPLOADED_RETRY / DEFAULT_UPDATE_INTERVAL), failing=None)
+    await vacuum.cycles(freezer, wait, failing=None)
     before = vacuum.home.downloads
     for _ in range(3):
         vacuum.home.map_version += 1
@@ -1426,18 +1494,34 @@ async def test_downloads_that_keep_failing_while_docked_still_raise_the_repair(
 BACKOFF_SPAN = 20 * CYCLES_PER_MINUTE
 
 
-def _not_uploaded_moving_attempts(first: int) -> list[int]:
-    """The update cycles that ask a moving Roborock for its map name when it keeps answering "retry"
-    from cycle `first`: NOT_UPLOADED_RETRY apart, or the failure backoff when that is longer."""
-    attempts = [first]
-    while True:
-        failures = len(attempts)
-        wait = NOT_UPLOADED_RETRY
-        if failures >= FAILURE_BACKOFF_AFTER:
-            wait = max(wait, FAILURE_BACKOFF[min(failures - FAILURE_BACKOFF_AFTER, len(FAILURE_BACKOFF) - 1)])
-        if (nxt := attempts[-1] + int(wait / DEFAULT_UPDATE_INTERVAL)) > BACKOFF_SPAN:
-            return attempts
-        attempts.append(nxt)
+async def _asking_times(vacuum: AsyncVacuum, freezer: FrozenDateTimeFactory, count: int) -> list[datetime.datetime]:
+    """When each of `count` updates that asked the vacuum for its map name ended; each asks
+    ASKS_PER_UPDATE times (the re-asks within an update move the clock on by their waits)."""
+    times = []
+    for _ in range(count):
+        asked = _map_name_asks(vacuum)
+        await vacuum.cycles(freezer, 1, failing=None)
+        if _map_name_asks(vacuum) > asked:
+            assert _map_name_asks(vacuum) - asked == ASKS_PER_UPDATE
+            times.append(dt_util.utcnow())
+    return times
+
+
+def _assert_not_uploaded_spacing(times: list[datetime.datetime]) -> None:
+    """A moving Roborock that keeps answering "retry" is asked at every update until the run has lasted
+    NOT_UPLOADED_STUCK_AFTER, then NOT_UPLOADED_RETRY apart: never the failure backoff."""
+    update = DEFAULT_UPDATE_INTERVAL + datetime.timedelta(seconds=sum(NOT_UPLOADED_REASK))
+    stuck = False
+    for earlier, later in zip(times, times[1:], strict=False):
+        gap = later - earlier
+        if earlier - times[0] < NOT_UPLOADED_STUCK_AFTER - update:
+            assert gap <= update, (earlier - times[0], gap)
+        elif gap <= update:
+            assert not stuck, "never back to every update while it keeps answering \"retry\""
+        else:
+            stuck = True
+            assert NOT_UPLOADED_RETRY <= gap <= NOT_UPLOADED_RETRY + update, (earlier - times[0], gap)
+    assert stuck, "the run lasted long enough to look stuck"
 
 
 def _backoff_attempts(first: int) -> list[int]:
@@ -1704,13 +1788,14 @@ async def test_stuck_roborock_health_shows_the_not_uploaded_run(
 
     vacuum.home.start_cleaning()
     started = dt_util.utcnow()
-    await vacuum.cycles(freezer, 2 * int(NOT_UPLOADED_RETRY / DEFAULT_UPDATE_INTERVAL), failing=None)
+    await vacuum.cycles(freezer, 2, failing=None)
 
+    # Every get_map_v1 request counts, the quick re-asks within an update too.
     requests = connector.health.as_dict()["map_name_requests"]
-    assert requests["not_uploaded_in_a_row"] == 2
+    assert requests["not_uploaded_in_a_row"] == 2 * ASKS_PER_UPDATE
     since = dt_util.parse_datetime(requests["not_uploaded_since"])
     assert since is not None and abs((since - started).total_seconds()) <= DEFAULT_UPDATE_INTERVAL.total_seconds()
-    assert requests["last_1h"]["not_uploaded"] == 2
+    assert requests["last_1h"]["not_uploaded"] == 2 * ASKS_PER_UPDATE
     assert requests["last_named_at"] is not None
 
 
