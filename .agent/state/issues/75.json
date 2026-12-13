@@ -98,6 +98,17 @@
       "at": "2026-12-13T16:49:24Z",
       "by": "workflow:c435f14f24ad21b4164bb75ff33b6d7e",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-13T16:50:03Z",
+      "by": "workflow:c435f14f24ad21b4164bb75ff33b6d7e",
+      "action": "about to post split-map-retry"
     }
-  ]
+  ],
+  "pending": {
+    "c435f14f24ad21b4164bb75ff33b6d7e:split-map-retry": {
+      "hash": "d8d3ac267b6b38f6",
+      "at": "2026-12-13T16:50:01Z"
+    }
+  }
 }
