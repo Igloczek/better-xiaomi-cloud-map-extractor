@@ -34,6 +34,11 @@
       "id": "http-403",
       "summary": "v1.1.0 map downloads fail with HTTP 403",
       "status": "open"
+    },
+    {
+      "id": "s8-docked-repair",
+      "summary": "S8: false 'stopped uploading' repair while docked, backoff not reset when cleaning starts",
+      "status": "open"
     }
   ],
   "positions": [],
@@ -60,6 +65,11 @@
       "at": "2026-12-13T15:14:48Z",
       "by": "Chief of staff",
       "action": "item add http-403"
+    },
+    {
+      "at": "2026-12-13T15:14:51Z",
+      "by": "Chief of staff",
+      "action": "item add s8-docked-repair"
     }
   ]
 }
