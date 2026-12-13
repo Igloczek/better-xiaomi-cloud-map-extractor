@@ -1,6 +1,6 @@
 # Marketplace and AwesomeVersion do not order alphas: testers install the exact version
 
-Home Assistant 2026.12's built-in Marketplace (checked in HA core and the frontend, 2026-12-13):
+Home Assistant 2026.11's built-in Marketplace (checked in HA core and the frontend, 2026-12-13):
 
 - ⋮ → **Install another version** lists the last 30 GitHub releases. Pre-releases are included and
   labelled whether or not "show beta" is on. A branch or commit cannot be installed.
