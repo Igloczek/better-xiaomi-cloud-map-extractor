@@ -81,7 +81,24 @@
     {
       "id": "update-map-off",
       "summary": "Update map off still polls",
-      "status": "open"
+      "status": "reporter-confirmed",
+      "evidence": {
+        "at": "2026-12-13T15:15:07Z",
+        "by": "shogun160",
+        "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7650862840",
+        "quote": "The \"Update map off really stops requests\" fix works.",
+        "commentAt": "2026-12-12T11:36:58Z"
+      },
+      "log": [
+        {
+          "status": "reporter-confirmed",
+          "at": "2026-12-13T15:15:07Z",
+          "by": "shogun160",
+          "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7650862840",
+          "quote": "The \"Update map off really stops requests\" fix works.",
+          "commentAt": "2026-12-12T11:36:58Z"
+        }
+      ]
     },
     {
       "id": "s8-retry-timing",
@@ -138,6 +155,11 @@
       "at": "2026-12-13T15:15:04Z",
       "by": "Chief of staff",
       "action": "item set s8-docked-repair"
+    },
+    {
+      "at": "2026-12-13T15:15:08Z",
+      "by": "Chief of staff",
+      "action": "item set update-map-off"
     }
   ]
 }
