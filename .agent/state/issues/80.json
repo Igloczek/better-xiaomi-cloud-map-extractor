@@ -58,6 +58,14 @@
       "by": "workflow:fe3cefc0bc320deacbd39c4715399a08/agent",
       "text": "The S40 Pro path fix (PR #89) is in pre-release v1.3.0-alpha.80.1, which replaces the removed v1.2.0-beta.8. Stable v1.2.0 does not contain it. We need the reporter to try the alpha during a clean and say whether the path shows.",
       "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/releases/tag/v1.3.0-alpha.80.1 (PR #89 head b6ae03e rebased on v1.2.0; 240 tests pass; CI green); v1.2.0-beta.8 release not found; git tag --contains b6ae03e = v1.3.0-alpha.80.1 only"
+    },
+    {
+      "at": "2026-12-13T20:35:15Z",
+      "by": "workflow:6ebbff42aca4c6e2df26f429ee18aa52/agent",
+      "text": "The reporter confirmed the S40 Pro path fix on v1.3.0-alpha.80.1. PR #89 (head b6ae03e) is due for merge review and the stable release right after. Post nothing until that release is out; then the final comment names it.",
+      "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80#issuecomment-7678925415; PR #89 open, MERGEABLE/CLEAN, CI green, unmerged; no release contains b6ae03e except v1.3.0-alpha.80.1",
+      "newEvidence": "Reporter confirmation 2026-12-13T19:33:24Z: \"The alpha version seems to work. I see now the path\"",
+      "replaces": "The S40 Pro path fix (PR #89) is in pre-release v1.3.0-alpha.80.1, which replaces the removed v1.2.0-beta.8. Stable v1.2.0 does not contain it. We need the reporter to try the alpha during a clean and say whether the path shows."
     }
   ],
   "flags": [],
@@ -114,6 +122,11 @@
       "at": "2026-12-13T20:34:18Z",
       "by": "workflow:6ebbff42aca4c6e2df26f429ee18aa52",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-13T20:35:15Z",
+      "by": "workflow:6ebbff42aca4c6e2df26f429ee18aa52/agent",
+      "action": "position"
     }
   ],
   "pending": {
