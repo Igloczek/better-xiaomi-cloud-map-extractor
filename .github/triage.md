@@ -15,7 +15,7 @@ Its procedure applies; this file adds what is specific to Better Xiaomi Cloud Ma
   read-only: never push, open pull requests or issues, comment or run workflows there. Upstream
   authors learn about fork fixes only from the pinned fork issue
   [#104](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/104) (rows added by
-  the Friday release); point a user who asks about an upstream item there.
+  each stable release); point a user who asks about an upstream item there.
 
 ## Reproducing
 
@@ -47,9 +47,11 @@ maintainer.
   `vX.Y.Z-alpha.<issue>.<n>`; "Install later alphas the same way; they won't show up as updates."),
   test it and report back. The pull request is not merged
   until the reporter or another affected user confirms the alpha fixes it; then `Chief of staff`
-  merges it, it ships as a beta and on the next Friday, and the star request below applies.
-  Dependabot, internal refactors and changes no user reported keep the merge → beta → Friday flow.
-  An urgent hotfix is released (stable) at once only when we can verify the fix ourselves: a
+  merges it and the stable release is cut at once (a minor bump), unless work on another issue
+  already in progress can ship in the same release (never held for work not yet started).
+  Dependabot, internal refactors and changes no user reported get no pre-release; they merge and
+  ship with the next stable release. There are no weekly releases and no betas.
+  An urgent hotfix (a patch) is released at once only when we can verify the fix ourselves: a
   red-first test reproduces the reported failure and passes with the fix, or we verify it on
   hardware or a setup we have (name the test or verification, and ask the reporter to confirm).
   When it depends on a device, account, firmware or setup we don't have, it gets only an alpha
@@ -60,11 +62,9 @@ maintainer.
   couldn't verify it on your setup. Please install `1.3.0-alpha.80.1` and let us know if it
   works." Say "this fixes it" only when a concrete test backs it, and name that test. A named test
   only allows that wording; it never allows closing the issue.
-- **After a fix merges:** it goes out as a `vX.Y+1.0-beta.N` pre-release from `master` (betas carry
-  only merged work), and the issue gets a new short marked comment with that beta (link, the same
-  Marketplace install steps with the beta's version, what to send back) and the date of the Friday on which it ships as stable. Never
-  promise or cut an immediate stable release unless it is a hotfix ("Releases" in `AGENTS.md`):
-  urgent, breaking or critical for users.
+- **After a confirmed fix merges:** it ships in a stable release right away ("Releases" in
+  `AGENTS.md`); `master` is only ever released as stable, never as a beta. The issue then gets the
+  last comment below and is closed.
 - **No answer to an alpha:** about 7 days after the alpha comment with no reply from the reporter
   or another affected user, post one polite marked reminder (the alpha link again and what to send
   back). After that post nothing more: the issue stays open, the daily sweep lists it and
@@ -76,18 +76,16 @@ maintainer.
   not planned, or as a duplicate linking the original); (b) the reporter or another affected user
   confirmed it is solved: an answer or configuration fix once they say it worked, a code fix once
   they confirmed it **and** it shipped in a stable release (a confirmed fix only on `master` or in
-  a pre-release stays open). The stable-release closing comment says "Fixed in vX.Y.Z" with the
-  release link, cites their confirmation, and says that replying with a problem on that version
-  reopens it. Nothing else closes an issue: no timed or automatic closing, no closing for no
+  a pre-release stays open). The closing comment is the last comment below. Nothing else closes an issue: no timed or automatic closing, no closing for no
   reproduction, no reply, stale, awaiting confirmation, or fixed but unconfirmed.
 - **No old pre-releases:** delete each pre-release, the GitHub release and its tag together
   (`gh release delete <tag> --yes --cleanup-tag`), once it has served its purpose; never a stable
   release. All of an issue's alphas go once the issue is resolved (merged and released in a stable,
   or abandoned); a superseded alpha (`.1` once `.2` is out) goes too, unless the reporter is still
-  on it mid-test. Betas go once a stable containing them ships. Older betas built from open pull
-  request heads count as alphas. The release workflow deletes what a stable release shipped; the
-  rest is up to the weekly release run and the daily sweep ("GitHub releases" in `AGENTS.md`).
-- **Follow-ups and alpha replies:** when a user replies to confirm an alpha or a beta, report a
+  on it mid-test. Leftover betas (none are built any more) go once a stable containing them ships.
+  Older betas built from open pull request heads count as alphas. The release workflow deletes
+  what a stable release shipped; the rest is up to the release runs and the daily sweep ("GitHub releases" in `AGENTS.md`).
+- **Follow-ups and alpha replies:** when a user replies to confirm an alpha, report a
   problem with one, ask for a fresh build (an alpha: the pull request rebased onto the latest
   stable, the next `<n>` under the next minor; pre-releases are not rebuilt otherwise), provide
   requested data, or ask for a concrete non-breaking follow-up on a closed issue, route the summary
@@ -111,18 +109,26 @@ maintainer.
   `> 🤖 **AI agent reply.** ...` so it is never mistaken for the maintainer.
 - **New news gets a new comment:** GitHub notifies only new comments, never edits. Post a new
   short marked comment whenever someone other than an agent has commented after our latest agent
-  comment, or the update is news the reader must act on (a new alpha or beta, a stable release, a
+  comment, or the update is news the reader must act on (a new alpha, a stable release, a
   request to test, closing). Never rewrite an earlier comment into a different message after someone
   replied. Editing in place (`gh api -X PATCH .../issues/comments/<id>`) is only for tidying agent
   progress comments nobody has replied to, so a later reader does not wade through superseded steps.
-- **Ask a helped reporter for a star, once:** when a reporter confirms our fix, answer or
-  workaround works, check the stargazers (`gh api "repos/Igloczek/better-xiaomi-cloud-map-extractor/stargazers" --paginate --jq '.[].login' | grep -ix '<login>'`).
-  If they have not starred the repository, the marked thank-you reply adds one short polite line
+- **The last comment: the release is live, and a star, once.** When a confirmed fix has shipped in
+  a stable release, the issue gets one final new marked comment and is closed (`completed`). It is
+  clear and clickable: "the release with your fix is live" with a direct link to that exact
+  version's GitHub release page (`https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/releases/tag/vX.Y.Z`)
+  and their confirmation cited; how to update, with direct links (the update in Home Assistant
+  under **Settings → System → Updates**, or the Marketplace page; HACS as the fallback for Home
+  Assistant older than 2026.11); that replying with a problem on that version reopens it; and,
+  only if they have not starred the repository
+  (`gh api "repos/Igloczek/better-xiaomi-cloud-map-extractor/stargazers" --paginate --jq '.[].login' | grep -ix '<login>'`)
+  and were never asked in this repository before (check earlier agent comments), one short polite
+  line with a direct link to the repository (`https://github.com/Igloczek/better-xiaomi-cloud-map-extractor`)
   asking for a ⭐ if the project helped ("it helps others find it and shows that it's actively
-  maintained"); if they have, just thank them. At most once per user in this repository (check
-  earlier agent comments first), only after they confirm success, never as a condition for help,
-  never followed up. A "Fixed in vX.Y.Z" closing comment may carry it when the reporter already
-  confirmed, still only once per user.
+  maintained"); if they have starred it, just thank them. The star ask goes only in that last
+  comment: never at confirmation time, in an alpha request or before the fix is live; never as a
+  condition for help, never followed up. An issue solved by an answer or configuration fix gets
+  the same last comment once they say it worked, without the release and update parts.
 - **Always settle finished threads:** escalate to the maintainer only when a change is breaking,
   drastically changes UX for everyone, or risks degrading overall quality/experience (~1%).
   Otherwise, both triage and build threads settle themselves (`t3_thread_organize` with
@@ -147,12 +153,10 @@ maintainer.
   belong to `Igloczek/lovelace-better-xiaomi-vacuum-map-card`. Redirect the user there.
 - **Testing & feedback issues:** issues opened to test unmerged pre-releases (alphas; currently #10, #24, #29)
   stay open until their fix is confirmed by a tester and has shipped in a stable release; then close
-  them as `completed` with a new short marked comment "Fixed in vX.Y.Z" with the release link, the
-  confirmation, and that replying with a problem on that version reopens it ("When an issue
-  closes"; never silently). When confirmation or
+  them as `completed` with the last comment above (never silently). When confirmation or
   captures arrive — even for a single model on a multi-model testing issue — route them immediately
-  to `Chief of staff` so confirmed fixes are merged right away and ship on the next Friday. If a user later
+  to `Chief of staff` so confirmed fixes are merged and released right away. If a user later
   comments on a closed issue reporting a bug or regression, reopen it and act on it. Never post an
   empty "recorded, waiting for others" reply that triggers no action; every comment should explain
-  a concrete action or next step (closing a confirmed fix as fixed in `vX.Y.Z`, routing for merge/release,
+  a concrete action or next step (the last comment for a confirmed fix shipped in `vX.Y.Z`, routing for merge/release,
   launching a build, or asking one specific follow-up question).

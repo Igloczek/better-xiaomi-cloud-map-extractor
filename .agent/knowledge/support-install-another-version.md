@@ -1,7 +1,7 @@
-# Support answer: install an alpha or beta, or roll back, with "Install another version"
+# Support answer: install an alpha, or roll back, with "Install another version"
 
 **Settings → Marketplace → Better Xiaomi Cloud Map Extractor → ⋮ → Install another version → pick
-the version**, then restart Home Assistant. Pre-releases (`-alpha.<issue>.<n>`, `-beta.N`) are in
+the version**, then restart Home Assistant. Pre-releases (`-alpha.<issue>.<n>`; no betas are built any more) are in
 the list, labelled, without turning on "show beta". Entries, entities and settings stay. Later
 alphas don't arrive as updates: install each the same way ([[marketplace-awesomeversion-alpha-ordering]]).
 

@@ -61,10 +61,10 @@ jobs:
 
       - name: Delete the pre-releases this stable release shipped
         # A stable release only. Deletes every pre-release (release and tag) this release shipped:
-        # one whose tagged commit is in the released commit (the betas built from master), or one
+        # one whose tagged commit is in the released commit (leftover betas built from master), or one
         # built from a pull request branch whose squash merge commit is (a squash merge never makes
         # the branch commit itself an ancestor). Alphas of open or closed-unmerged pull requests
-        # stay for the weekly release run and the daily sweep. Never touches a stable release.
+        # stay for the release runs and the daily sweep. Never touches a stable release.
         # Never fails the job: the zip is already uploaded.
         if: ${{ !github.event.release.prerelease }}
         continue-on-error: true

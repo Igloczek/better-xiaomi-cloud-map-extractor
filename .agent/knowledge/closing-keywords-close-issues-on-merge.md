@@ -1,9 +1,9 @@
 # Closing keywords close the issue at merge, before the fix is stable
 
 A pull request or commit that says `Fixes #N`, `Closes #N` or `Resolves #N` makes GitHub close
-issue N when it merges to `master`. Here a merge ships only a `vX.Y+1.0-beta.N` pre-release; the
-stable release comes on Friday. So the issue closes while users on stable still have the bug,
-and the reporter gets no "Fixed in vX.Y.Z" comment.
+issue N when it merges to `master`. Here the issue closes only after the stable release
+with the last comment ([[2026-12-13-release-on-confirmation]]). A closing keyword closes it
+before that, so the reporter gets no "the release with your fix is live" comment.
 
 It happened with [#131](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/131):
 its closing keyword closed [#130](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/130)
@@ -18,5 +18,5 @@ did exactly that until its description was reworded. After opening a pull reques
 
 Rule (AGENTS.md "Releases", `.github/triage.md`): write `Refs #N` in pull requests and commit
 messages, including squash-merge messages. The issue closes only once the reporter confirmed the
-fix and it shipped in a stable release, with the marked "Fixed in vX.Y.Z" comment
+fix and it shipped in a stable release, with the marked last comment
 ([[2026-12-13-close-issues-only-on-confirmation]]).

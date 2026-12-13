@@ -1,5 +1,7 @@
 # 2026-12-13: a user's report gets an alpha, merged only after the user confirms it
 
+**Superseded in part by [[2026-12-13-release-on-confirmation]]:** no weekly release and no betas from `master`; a confirmed fix ships in a stable release at once.
+
 Maintainer rule. Why: issues kept getting "all fixed now", and then the reporter came back again
 and again saying it still did not work. A fix for a user's report is not done until that user's
 setup says so.
@@ -9,9 +11,9 @@ setup says so.
   `.80.2`), a GitHub pre-release so it is never offered as stable. Dots, so semver sorts `.10`
   after `.2`; `<n>` keeps counting when a new stable moves the alpha to the next minor.
 - The pull request is **not merged** until the reporter or another affected user confirms the
-  alpha fixes it. Then it merges and goes the normal way (beta from `master`, Friday stable), and
-  the star request applies ([[2026-12-11-ask-helped-reporters-for-a-star]]).
-- **Beta** is only for what is merged on `master` and known to work. Stable is unchanged.
+  alpha fixes it. Then it merges and ships in a stable release at once, and
+  the last comment carries the star request ([[2026-12-11-ask-helped-reporters-for-a-star]]).
+- No betas: `master` is only released as stable ([[2026-12-13-release-on-confirmation]]).
 - **Claims:** without a reproducing test or the user's confirmation, never say "fixed": "This
   should fix it, but we couldn't verify it on your setup. Please install `1.3.0-alpha.80.1` and
   let us know if it works." A hard claim needs a concrete test, named in the comment, and the
@@ -21,8 +23,8 @@ setup says so.
   stays open, the daily sweep lists it, `Chief of staff` escalates to the maintainer. Never merge
   or close on the assumption that silence means it works. Only the maintainer can waive a confirmation.
 - **Hotfixes:** see "Hotfixes (decided)" below; it replaces the interim rule.
-- Not affected: Dependabot, internal refactors and anything no user reported (merge → beta →
-  Friday as before).
+- Not affected: Dependabot, internal refactors and anything no user reported (merge, then ship
+  with the next stable release).
 
 The open betas built before this rule (1.2.0-beta.5 to beta.8) stay as they are; the next build
 for #80 is an alpha.
@@ -30,7 +32,7 @@ for #80 is an alpha.
 ## Hotfixes (decided)
 
 Maintainer decision, 2026-12-13. Hotfixes keep the fast path, but no release of one (stable or
-beta) goes out until we are sure it fixed the problem. Why: an urgent fix that does not work costs
+alpha) goes out until we are sure it fixed the problem. Why: an urgent fix that does not work costs
 every user a restart and the reporter another round, so urgency is no reason to skip proof.
 
 - **We can verify it** (a red-first test reproduces the reported failure and passes with the fix,

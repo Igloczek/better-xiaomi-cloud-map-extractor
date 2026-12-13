@@ -1,5 +1,7 @@
 # 2026-12-13: issues close only when the reporter confirms, or the maintainer decides
 
+**Superseded in part by [[2026-12-13-release-on-confirmation]]:** no weekly release and no betas from `master`; a confirmed fix ships in a stable release at once.
+
 Maintainer rule, for this repository, the map card and the issue triage agent: "do NOT close any
 issue except ones that make no sense (spam, off-topic, not about this project, duplicates).
 There's no timed or auto closing for 'no repro', 'no reply', 'awaiting confirmation' or 'fixed
@@ -18,8 +20,9 @@ exists to stop.
   wording.
 - No reply: one reminder after about 7 days, then the issue stays open and the daily sweep lists
   it. Never close for no repro, no reply, stale, awaiting confirmation or fixed but unconfirmed.
-- The weekly release closes only shipped issues with a confirmation; the closing comment names the
-  version, cites the confirmation and says a reply with a problem reopens it. Shipped but
+- A stable release closes only shipped issues with a confirmation; the closing comment is the last
+  comment ([[2026-12-13-release-on-confirmation]]): the release link, how to update, the
+  confirmation, that a reply with a problem reopens it, and the star ask if due. Shipped but
   unconfirmed issues stay open with a comment asking to confirm.
 - A Roborock-app-only question is answered and stays open until the reporter confirms (the
   triage end-to-end case now expects it open).
