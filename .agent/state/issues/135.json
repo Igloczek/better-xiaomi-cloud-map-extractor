@@ -29,6 +29,11 @@
         }
       ],
       "commit": "be768d6391a810c7e3105085c99214b1e5a4a542"
+    },
+    {
+      "id": "http-403",
+      "summary": "v1.1.0 map downloads fail with HTTP 403",
+      "status": "open"
     }
   ],
   "positions": [],
@@ -50,6 +55,11 @@
       "at": "2026-12-13T15:14:45Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-13T15:14:48Z",
+      "by": "Chief of staff",
+      "action": "item add http-403"
     }
   ]
 }
