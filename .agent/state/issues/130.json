@@ -14,7 +14,26 @@
     {
       "id": "original",
       "summary": "On the cn server, after migrating from the original integration, Xiaomi answers the \"gethome\" request with HTTP 426 and the integration keeps retrying with \"Xiaomi Cloud could not be reached. The map updates again on its own once it answers.\" instead of letting the reporter reauthenticate (\"Is it just an expired token? Then it should let me reauthenticate.\").",
-      "status": "open"
+      "status": "reporter-confirmed",
+      "evidence": {
+        "at": "2026-12-13T16:49:34Z",
+        "by": "maksp86",
+        "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/130#issuecomment-7622804278",
+        "quote": "I've installed the beta, and reauthenticated successfully after reauthentication prompt",
+        "commentAt": "2026-12-11T13:59:52Z",
+        "version": "v1.2.0-beta.2"
+      },
+      "log": [
+        {
+          "status": "reporter-confirmed",
+          "at": "2026-12-13T16:49:34Z",
+          "by": "maksp86",
+          "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/130#issuecomment-7622804278",
+          "quote": "I've installed the beta, and reauthenticated successfully after reauthentication prompt",
+          "commentAt": "2026-12-11T13:59:52Z",
+          "version": "v1.2.0-beta.2"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -26,6 +45,11 @@
       "at": "2026-12-13T16:49:31Z",
       "by": "workflow:518878c05f6be6b9bdb4f7232bd9baa5/agent",
       "action": "init"
+    },
+    {
+      "at": "2026-12-13T16:49:35Z",
+      "by": "workflow:518878c05f6be6b9bdb4f7232bd9baa5/agent",
+      "action": "item set original"
     }
   ]
 }
