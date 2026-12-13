@@ -221,6 +221,14 @@
       "at": "2026-12-13T22:04:17Z",
       "by": "workflow:abc9173f288b609daf55790d3e4f44d4/agent",
       "action": "position"
+    },
+    {
+      "at": "2026-12-13T22:04:41Z",
+      "by": "workflow:abc9173f288b609daf55790d3e4f44d4",
+      "action": "final mode"
     }
-  ]
+  ],
+  "finalMode": {
+    "reporterClosedAt": "2026-12-13T16:08:17Z"
+  }
 }
