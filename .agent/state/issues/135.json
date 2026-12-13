@@ -33,7 +33,26 @@
     {
       "id": "http-403",
       "summary": "v1.1.0 map downloads fail with HTTP 403",
-      "status": "open"
+      "status": "reporter-confirmed",
+      "evidence": {
+        "at": "2026-12-13T15:14:59Z",
+        "by": "shogun160",
+        "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7623898864",
+        "quote": "206 downloads ok, 0 failed.",
+        "commentAt": "2026-12-11T14:38:34Z",
+        "version": "v1.1.1"
+      },
+      "log": [
+        {
+          "status": "reporter-confirmed",
+          "at": "2026-12-13T15:14:59Z",
+          "by": "shogun160",
+          "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7623898864",
+          "quote": "206 downloads ok, 0 failed.",
+          "commentAt": "2026-12-11T14:38:34Z",
+          "version": "v1.1.1"
+        }
+      ]
     },
     {
       "id": "s8-docked-repair",
@@ -90,6 +109,11 @@
       "at": "2026-12-13T15:14:56Z",
       "by": "Chief of staff",
       "action": "item add s8-retry-timing"
+    },
+    {
+      "at": "2026-12-13T15:15:00Z",
+      "by": "Chief of staff",
+      "action": "item set http-403"
     }
   ]
 }
