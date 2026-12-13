@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 104,
+  "title": "Upstream issues fixed in this fork",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "answer",
+  "problem": "tracker of upstream issues fixed here",
+  "acceptance": "the maintainer's own tracker: release runs add rows; nothing to resolve",
+  "items": [
+    {
+      "id": "original",
+      "summary": "tracker of upstream issues fixed here",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-13T15:15:24Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
