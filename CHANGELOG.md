@@ -1,9 +1,32 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-13
+
+### Added
+
+- **A clear repair when a vacuum stops uploading its map.** If the vacuum keeps saying for over
+  30 minutes that it has no map uploaded to Xiaomi Cloud, Settings → Repairs explains what that
+  means and what to try. Before, you only got the generic "map download failing" ([#135](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135)).
+- **Diagnostics show how often the vacuum was asked for its map** in the last hour and day, and
+  since when it has said it has none ([#135](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135)).
 
 ### Fixed
 
+- **A cleaning Roborock shows its live map again.** When it answers that its map upload is still
+  in progress, it is asked again within a few seconds and at every update, instead of waiting
+  30 seconds or longer. A healthy vacuum no longer misses its live map for a whole clean or gets a
+  false "stopped uploading" repair. It is asked only every 30 seconds after 10 minutes without a
+  map ([#135](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135)).
+- **"Update map" off stops all map requests.** After a restart with no map, the vacuum was still
+  asked every few minutes. Now it is asked once at start, then only when you press
+  **Force map update** ([#135](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135)).
+- **A docked vacuum that keeps its map no longer counts as a failure** ([#135](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135)).
+- **Xiaomi refusing requests (such as HTTP 426) is no longer reported as "Xiaomi Cloud could not
+  be reached"** ([#130](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/130)).
+  Home Assistant first renews the Xiaomi login on its own, then logs in again once with the saved
+  password. Entries set up by QR code ask you to re-authenticate instead. If Xiaomi still refuses,
+  a Repairs issue names the status, says what to check in the Xiaomi Home app, and offers a
+  one-click re-login.
 - **Clearer help for a vacuum whose map this version can't read.** When a vacuum is stored with a
   map format this version doesn't know, Repairs now also points to **Reconfigure**, which already
   selects a format this version reads. Saving Reconfigure also clears that repair, and the "not
