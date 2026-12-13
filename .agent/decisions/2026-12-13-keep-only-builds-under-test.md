@@ -18,4 +18,4 @@ even with nobody testing it. They crowd the Marketplace's list of 30 and can rea
 - `scripts/delete_shipped_prereleases.py` is unchanged: it handles only shipped builds; the rest
   is done by hand.
 
-Rule text: `AGENTS.md` ("Old pre-releases are deleted", "Every stable release" step 6) and `.github/triage.md`.
+Rule text (since 2026-12-13): the shared playbook, `.agent/oss/topics/pruning.md`; this repository's steps are in `RELEASING.md`.

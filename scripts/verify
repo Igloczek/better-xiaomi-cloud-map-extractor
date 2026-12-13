@@ -14,7 +14,7 @@
                               requirements as CI installs them (needs uv). A leg whose tool is
                               missing is SKIPPED and the run is INCOMPLETE (exit 2), never green.
 
-Tools come from VERIFY_VENV, else .venv/bin when it exists (see AGENTS.md "Local checks"),
+Tools come from VERIFY_VENV, else .venv/bin when it exists (see AGENTS.md "Checks"),
 else from PATH (CI). Extra arguments after "--" go to pytest. VERIFY_WORKERS overrides the xdist worker
 count ("0" runs serially); VERIFY_BASE overrides the base ref (for a stacked branch). On
 Linux, pytest's temporary files go to a private directory under /dev/shm that is removed

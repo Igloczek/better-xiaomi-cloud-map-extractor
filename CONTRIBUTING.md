@@ -25,8 +25,8 @@ scripts/verify --ci   # everything CI checks: ruff, mypy and the tests on the la
 ```
 
 Every bug fix starts with a failing test (red first) that reproduces the bug and closes the gap in
-the test suite. See [`AGENTS.md`](AGENTS.md) for the full project map, compatibility rules, and
-review/release workflow.
+the test suite. See [`docs/architecture.md`](docs/architecture.md) for the project map, [`AGENTS.md`](AGENTS.md)
+for the compatibility rules and checks, and [`RELEASING.md`](RELEASING.md) for releases.
 
 ## Privacy in fixtures and tests
 

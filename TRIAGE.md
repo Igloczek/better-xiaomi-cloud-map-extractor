@@ -23,7 +23,7 @@ reporter must send before it can be fixed with a test. *fixed*: the release (1.0
 **Telling upstream authors.** Upstream is read-only. The *fixed* rows released in a stable version are
 listed, with each author @-mentioned, in the pinned fork issue
 [Upstream issues fixed in this fork](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/104);
-each stable release adds its new rows there ([AGENTS.md](AGENTS.md), "Every stable release"). Rows marked
+each stable release adds its new rows there ([RELEASING.md](RELEASING.md)). Rows marked
 *fixed* that are not in that issue (#491, #663, #698) do not name the reporter's own model or setup
 well enough to say it is fixed for them.
 

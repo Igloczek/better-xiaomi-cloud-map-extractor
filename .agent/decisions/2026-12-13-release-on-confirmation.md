@@ -31,5 +31,5 @@ Supersedes the weekly-cadence and beta-from-`master` parts of
 [[2026-12-13-marketplace-alphas-and-prerelease-cleanup]], and the timing in
 [[2026-12-11-ask-helped-reporters-for-a-star]].
 
-Rule text: `AGENTS.md` ("Releases", "Every stable release", "GitHub releases") and
-`.github/triage.md`.
+Rule text (since 2026-12-13): the shared playbook, `.agent/oss/topics/releases.md` and
+`.agent/oss/topics/standing-rules.md` (5); this repository's steps are in `RELEASING.md`.

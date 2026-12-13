@@ -16,7 +16,7 @@ request adding this rule ([#140](https://github.com/Igloczek/better-xiaomi-cloud
 did exactly that until its description was reworded. After opening a pull request, check
 `gh pr view <n> --json closingIssuesReferences` is empty.
 
-Rule (AGENTS.md "Releases", `.github/triage.md`): write `Refs #N` in pull requests and commit
+Rule (`.agent/oss/topics/closing.md`, `.agent/oss/topics/engineering.md`): write `Refs #N` in pull requests and commit
 messages, including squash-merge messages. The issue closes only once the reporter confirmed the
 fix and it shipped in a stable release, with the marked last comment
 ([[2026-12-13-close-issues-only-on-confirmation]]).

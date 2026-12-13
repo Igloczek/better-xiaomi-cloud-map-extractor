@@ -60,6 +60,7 @@ def test_core_and_unmapped_files_need_the_full_suite(path: str) -> None:
         ("README.md", "tests/test_minimum_homeassistant.py"),
         ("hacs.json", "tests/test_minimum_homeassistant.py"),
         (".github/workflows/release.yaml", "tests/test_release_versions.py"),
+        ("scripts/guard", "tests/test_guard_script.py"),
     ],
 )
 def test_changed_file_runs_the_tests_that_use_it(path: str, expected: str) -> None:
