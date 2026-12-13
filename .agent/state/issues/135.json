@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 135,
+  "title": "Per-device map update interval while cleaning (S6 MaxV map upload breaks at 10 s)",
+  "kind": "issue",
+  "reporter": "shogun160",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "S6 MaxV: the map stops updating while it cleans at the normal (10 s) update interval",
+  "acceptance": "with Update map on at the default interval and no Force automation, the S6 MaxV map keeps updating through a whole clean",
+  "items": [
+    {
+      "id": "original",
+      "summary": "S6 MaxV: the map stops updating while it cleans at the normal (10 s) update interval",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-13T15:14:29Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
