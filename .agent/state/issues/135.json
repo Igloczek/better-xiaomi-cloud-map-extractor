@@ -140,7 +140,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-13T22:04:17Z",
+      "by": "workflow:abc9173f288b609daf55790d3e4f44d4/agent",
+      "text": "Fixed in v1.2.0: the S6 MaxV map keeps updating through a whole clean at the normal interval with Update map on, confirmed by the reporter; all sub-problems confirmed too.",
+      "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7675626124"
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -209,6 +216,11 @@
       "at": "2026-12-13T22:03:45Z",
       "by": "workflow:abc9173f288b609daf55790d3e4f44d4",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-13T22:04:17Z",
+      "by": "workflow:abc9173f288b609daf55790d3e4f44d4/agent",
+      "action": "position"
     }
   ]
 }
