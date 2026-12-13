@@ -68,7 +68,14 @@
       "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/75#issuecomment-7462929176; git tag --contains 5ff9c16 includes v1.0.14..v1.2.0; region tests pass on master"
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-13T16:50:59Z",
+      "by": "workflow:c435f14f24ad21b4164bb75ff33b6d7e",
+      "kind": "final-refused",
+      "detail": "REFUSED: reviewer: The acceptance check has two parts: the entry stays on de, and the map keeps downloading. The reporter confirmed only the first. In the quoted comment they say the entry stayed on de and diagnostics show server: \"de\". The same comment says the map stopped updating again: the 'map cannot be downloaded' repair (map_download_failing, server de) came back, and get_map_v1 returns 'retry' on every attempt.; reviewer: A later comment from the reporter says the Xiaomi app shows the map stuck at 'map loading'. That is a failure that is still happening.; reviewer: On 2026-12-13 the ag"
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -121,6 +128,11 @@
       "at": "2026-12-13T16:50:26Z",
       "by": "workflow:c435f14f24ad21b4164bb75ff33b6d7e/agent",
       "action": "position"
+    },
+    {
+      "at": "2026-12-13T16:50:59Z",
+      "by": "workflow:c435f14f24ad21b4164bb75ff33b6d7e",
+      "action": "flag final-refused"
     }
   ],
   "pending": {
