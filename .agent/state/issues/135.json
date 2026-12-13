@@ -226,9 +226,20 @@
       "at": "2026-12-13T22:04:41Z",
       "by": "workflow:abc9173f288b609daf55790d3e4f44d4",
       "action": "final mode"
+    },
+    {
+      "at": "2026-12-13T22:04:45Z",
+      "by": "workflow:abc9173f288b609daf55790d3e4f44d4",
+      "action": "about to post final"
     }
   ],
   "finalMode": {
     "reporterClosedAt": "2026-12-13T16:08:17Z"
+  },
+  "pending": {
+    "abc9173f288b609daf55790d3e4f44d4:final": {
+      "hash": "90e88b8af500ca54",
+      "at": "2026-12-13T22:04:43Z"
+    }
   }
 }
