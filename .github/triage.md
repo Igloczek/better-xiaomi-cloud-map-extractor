@@ -58,8 +58,8 @@ maintainer's.
 ## Labels
 
 `bug`, `enhancement`, `question`, `documentation`, `accessibility`, `agent-report`, `triaged`,
-`duplicate`, `invalid`, `wontfix`, `help wanted`, `good first issue`, and `triage-test` for the
-fixtures `.github/workflows/triage-e2e-file.yml` files from `.github/triage-e2e/`.
+`duplicate`, `invalid`, `wontfix`, `help wanted`, `good first issue`, and `triage-test` for
+fixtures the maintainer files to test triage.
 
 ## Testing issues
 
