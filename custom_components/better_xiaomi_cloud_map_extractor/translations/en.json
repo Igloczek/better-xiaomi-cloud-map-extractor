@@ -1003,7 +1003,7 @@
     },
     "unknown_map_format": {
       "title": "{name}: map format {stored} is unknown to this version",
-      "description": "{name} ({model}) is set to the {stored} map format. It was set by a newer release of this integration or by another fork of the original, and this version can't read it, so Home Assistant shows a placeholder instead of the map.\n\nUpdate this integration to the release that set {stored} (in HACS, or by reinstalling the newer version you used before). Your entities, options and login stay as they are, and this issue goes away by itself once the format is known."
+      "description": "{name} ({model}) is set to the {stored} map format. It was set by a newer release of this integration or by another fork of the original, and this version can't read it, so Home Assistant shows a placeholder instead of the map.\n\nTo fix it, either update this integration to the release that set {stored} (in HACS, or by reinstalling the newer version you used before), or open **Reconfigure** on the integration's entry, where a map format this version reads is already selected, and submit. Your entities, options and login stay as they are, and this issue goes away by itself once the format is known."
     },
     "map_saving_disabled": {
       "title": "Map saving is turned off on {name}",
@@ -1073,7 +1073,7 @@
       "message": "Xiaomi Cloud sends this vacuum's map encrypted, and this integration can't decrypt maps of this model yet. Nothing in your configuration causes it; Settings → Repairs says where support for the model is tracked."
     },
     "unsupported_model": {
-      "message": "This integration can't show this vacuum's map yet. Settings → Repairs says why and what to do."
+      "message": "This version of the integration can't read this vacuum's map. Settings → Repairs says why and what to do."
     },
     "map_saving_disabled": {
       "message": "Map saving is turned off on the vacuum, so Xiaomi Cloud has no map to download. Turn on map saving in the Xiaomi Home app, in the vacuum's settings; the map comes back on the next update."

@@ -14,6 +14,7 @@ from typing import Self
 
 from aiohttp import ClientError, ClientSession
 from homeassistant.util import dt as dt_util
+from vacuum_map_parser_base.map_data import MapData
 
 from .cloud_session import CloudSession, SessionSaver
 from .health import HealthRecorder, StageStatus
@@ -210,16 +211,16 @@ class XiaomiCloudMapExtractorConnector:
         detail = {"configured_map_api": str(VacuumApi.UNSUPPORTED).lower()}
         for stage in ("cloud_session", "device_lookup", "map_download"):
             self._health.record(stage, "skipped", str(cause), detail)
-        map_data = placeholder_map(
-            self._config.model,
-            cause,
-            self._config.colors,
-            self._config.sizes,
-            self._config.drawables,
-            self._config.image_config,
-            self._config.texts,
-        )
-        self._map_cache.map_image = await asyncio.to_thread(to_image, map_data)
+        config = self._config
+
+        def draw() -> tuple[MapData, bytes]:
+            # Pillow draws the placeholder (canvas, text, font) as well as encoding it: none of it on the loop.
+            map_data = placeholder_map(
+                config.model, cause, config.colors, config.sizes, config.drawables, config.image_config, config.texts
+            )
+            return map_data, to_image(map_data)
+
+        map_data, self._map_cache.map_image = await asyncio.to_thread(draw)
         self._map_cache.map_data = map_data
         self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.UNSUPPORTED_MODEL
         now = dt_util.utcnow()
