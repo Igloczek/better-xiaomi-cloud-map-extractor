@@ -47,6 +47,8 @@ maintainer.
   until the reporter or another affected user confirms the alpha fixes it; then `Chief of staff`
   merges it, it ships as a beta and on the next Friday, and the star request below applies.
   Dependabot, internal refactors and changes no user reported keep the merge → beta → Friday flow.
+  An urgent hotfix ships at once only when a red-first test reproduces the failure (name the
+  test); otherwise it gets an alpha first ("Releases" in `AGENTS.md`).
 - **Claim only what is proven:** without a test that reproduces the user's problem or the user's
   confirmation, never say it is fixed. Keep the issue open and write: "This should fix it, but we
   couldn't verify it on your setup. Please install `1.3.0-alpha.80.1` and let us know if it

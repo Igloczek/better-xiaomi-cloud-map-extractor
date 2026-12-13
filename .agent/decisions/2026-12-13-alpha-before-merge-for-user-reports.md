@@ -19,6 +19,9 @@ setup says so.
 - **No answer:** one polite reminder after about 7 days. Then nothing more on GitHub: the issue
   stays open, the daily sweep lists it, `Chief of staff` escalates to the maintainer. Never merge
   on the assumption that silence means it works. Only the maintainer can waive a confirmation.
+- **Hotfixes, until the maintainer decides:** an urgent hotfix ships at once when a red-first
+  test reproduces the failure (named in the hand-off and the issue comment); otherwise it gets an
+  alpha first.
 - Not affected: Dependabot, internal refactors and anything no user reported (merge → beta →
   Friday as before).
 
