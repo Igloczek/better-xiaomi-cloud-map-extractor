@@ -1,5 +1,7 @@
 # 2026-12-13: alphas are installed from the Marketplace, and old pre-releases are deleted
 
+**Superseded in part by [[2026-12-13-release-on-confirmation]]:** no weekly release and no betas from `master`; a confirmed fix ships in a stable release at once.
+
 Maintainer decision. Why: HACS is dead for testers; Home Assistant 2026.11's built-in Marketplace
 installs only published GitHub releases, lists just the last 30, and cannot order pre-releases of
 one base version ([[marketplace-awesomeversion-alpha-ordering]]). Stale pre-releases crowd that list
@@ -14,12 +16,12 @@ and can be offered to "show beta" users who never asked for them.
   --cleanup-tag`). Stable releases never.
   - Alphas: all of an issue's alphas once it is resolved (merged and released, or abandoned). A
     superseded alpha (`.1` once `.2` is out) too, unless the reporter is still on it mid-test.
-  - Betas: once a stable containing them ships.
+  - Leftover betas (none are built any more): once a stable containing them ships.
   - Older betas built from open pull request heads count as alphas.
 - `release.yaml` does the shipped part automatically after a stable release: a pre-release goes
   when its tagged commit is an ancestor of the release, or when it was built from a pull request
   whose merge commit is (squash merges never make the branch commit an ancestor). Open and
-  closed-unmerged pull requests keep theirs; the weekly release run and the daily sweep delete
+  closed-unmerged pull requests keep theirs; the release runs and the daily sweep delete
   abandoned and superseded alphas. The step never fails the release.
 
-Rule text: `AGENTS.md` ("GitHub releases", "Releases", weekly release step 8) and `.github/triage.md`.
+Rule text: `AGENTS.md` ("GitHub releases", "Releases", "Every stable release" step 6) and `.github/triage.md`.

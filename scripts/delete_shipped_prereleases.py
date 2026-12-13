@@ -12,7 +12,7 @@ A pre-release is shipped when either:
   A squash merge puts a new commit on `master`, so the branch commit itself never is.
 
 A pre-release whose pull request is still open, was closed unmerged, or cannot be looked up is
-kept; the weekly release run and the daily sweep delete abandoned ones (AGENTS.md "GitHub releases").
+kept; the release runs and the daily sweep delete abandoned ones (AGENTS.md "GitHub releases").
 
 Stable releases are never touched. A missing tag or a failed deletion is logged and skipped; the
 script exits 0 so it can never fail the release job.
