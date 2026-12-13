@@ -57,7 +57,26 @@
     {
       "id": "s8-docked-repair",
       "summary": "S8: false 'stopped uploading' repair while docked, backoff not reset when cleaning starts",
-      "status": "open"
+      "status": "reporter-confirmed",
+      "evidence": {
+        "at": "2026-12-13T15:15:03Z",
+        "by": "shogun160",
+        "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7628953153",
+        "quote": "**S8:** both fixes work.",
+        "commentAt": "2026-12-11T17:30:10Z",
+        "version": "v1.1.2"
+      },
+      "log": [
+        {
+          "status": "reporter-confirmed",
+          "at": "2026-12-13T15:15:03Z",
+          "by": "shogun160",
+          "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7628953153",
+          "quote": "**S8:** both fixes work.",
+          "commentAt": "2026-12-11T17:30:10Z",
+          "version": "v1.1.2"
+        }
+      ]
     },
     {
       "id": "update-map-off",
@@ -114,6 +133,11 @@
       "at": "2026-12-13T15:15:00Z",
       "by": "Chief of staff",
       "action": "item set http-403"
+    },
+    {
+      "at": "2026-12-13T15:15:04Z",
+      "by": "Chief of staff",
+      "action": "item set s8-docked-repair"
     }
   ]
 }
