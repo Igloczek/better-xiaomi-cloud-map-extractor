@@ -44,6 +44,11 @@
       "id": "update-map-off",
       "summary": "Update map off still polls",
       "status": "open"
+    },
+    {
+      "id": "s8-retry-timing",
+      "summary": "S8: retry timing after 'retry' answers",
+      "status": "open"
     }
   ],
   "positions": [],
@@ -80,6 +85,11 @@
       "at": "2026-12-13T15:14:54Z",
       "by": "Chief of staff",
       "action": "item add update-map-off"
+    },
+    {
+      "at": "2026-12-13T15:14:56Z",
+      "by": "Chief of staff",
+      "action": "item add s8-retry-timing"
     }
   ]
 }
