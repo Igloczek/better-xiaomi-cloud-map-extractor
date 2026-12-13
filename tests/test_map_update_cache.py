@@ -44,6 +44,7 @@ from .fake_miio import ROBOROCK_NEXT_MAP_NAME, lan_vacuum
 from .fake_xiaomi import API, USER_ID, FakeResponse
 from .ijai_map import DEVICE_ID
 from .log_secrets import assert_no_secrets
+from .logs import integration_messages
 from .vacuum_home import IMAGE, MAP_URL, MD1808, MD1808_MAP_KEY, Vendor, VENDORS
 
 FORCE_UPDATE_UNIQUE_ID = f"{DEVICE_ID}_{BUTTON_DOMAIN}_force_update"
@@ -136,7 +137,7 @@ async def test_unchanged_raw_map_skips_parse_and_render_but_still_downloads(
         if model == "roborock.vacuum.s5":
             assert vacuum.entry.runtime_data.coordinator.data.map_data.map_name == ROBOROCK_NEXT_MAP_NAME
 
-        timing_lines = [r.getMessage() for r in caplog.records if TIMING_RE.search(r.getMessage())]
+        timing_lines = [m for m in integration_messages(caplog) if TIMING_RE.search(m)]
         assert timing_lines
         assert "unchanged=True" in timing_lines[-1]
         assert "skipped=parse+render" in timing_lines[-1]
@@ -152,7 +153,7 @@ async def test_unchanged_raw_map_skips_parse_and_render_but_still_downloads(
         assert parse_calls == 2
         assert render_calls == 2
         assert [e for e in events if e.data.get("entity_id") == IMAGE]
-        timing_lines = [r.getMessage() for r in caplog.records if TIMING_RE.search(r.getMessage())]
+        timing_lines = [m for m in integration_messages(caplog) if TIMING_RE.search(m)]
         assert timing_lines
         assert "unchanged=False" in timing_lines[-1]
         assert "skipped=none" in timing_lines[-1]
@@ -279,7 +280,7 @@ async def test_dreame_md1808_skips_url_and_download_when_history_key_unchanged(
         assert render_calls == 1
         assert not [e for e in events if e.data.get("entity_id") == IMAGE]
 
-        timing_lines = [r.getMessage() for r in caplog.records if TIMING_RE.search(r.getMessage())]
+        timing_lines = [m for m in integration_messages(caplog) if TIMING_RE.search(m)]
         assert timing_lines
         assert "unchanged=True" in timing_lines[-1]
         assert "skipped=download+parse+render" in timing_lines[-1]
@@ -296,7 +297,7 @@ async def test_dreame_md1808_skips_url_and_download_when_history_key_unchanged(
         assert parse_calls == 2
         assert render_calls == 2
         assert [e for e in events if e.data.get("entity_id") == IMAGE]
-        timing_lines = [r.getMessage() for r in caplog.records if TIMING_RE.search(r.getMessage())]
+        timing_lines = [m for m in integration_messages(caplog) if TIMING_RE.search(m)]
         assert timing_lines
         assert "unchanged=False" in timing_lines[-1]
         assert "skipped=none" in timing_lines[-1]

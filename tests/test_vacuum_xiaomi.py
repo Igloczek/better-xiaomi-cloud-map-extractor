@@ -41,6 +41,7 @@ from .fake_miio import FakeLanVacuum, lan_vacuum
 from .log_secrets import assert_no_secrets
 from .entries import make_device
 from .xiaomi_map import app_key, DEVICE_ID, encrypt_xiaomi_map, encrypt_xiaomi_map_raw, MAP_JSON, USER_ID
+from .logs import integration_records
 
 MAP_ROOM_ID_ZERO_JSON = (Path(__file__).parent / "fixtures" / "xiaomi" / "map_room_id_zero.json").read_text()
 MAP_URL = "https://example.invalid/map"
@@ -310,7 +311,7 @@ async def test_corrupt_wrong_key_and_non_dict_maps_fail_and_log_without_secrets(
     with pytest.raises(FailedMapParseException):
         await vacuum.get_map()
 
-    debug_messages = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]
+    debug_messages = [r.getMessage() for r in integration_records(caplog) if r.levelno == logging.DEBUG]
     assert any(f"Failed to read the {model} map (" in msg for msg in debug_messages)
     assert_no_secrets(
         caplog,

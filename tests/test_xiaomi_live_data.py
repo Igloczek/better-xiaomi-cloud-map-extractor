@@ -46,6 +46,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuu
 
 from .fake_miio import FakeLanVacuum, lan_vacuum
 from .log_secrets import assert_no_secrets, leaked
+from .logs import integration_messages, integration_records
 from .entries import make_device
 from .xiaomi_map import app_key, DEVICE_ID, encrypt_xiaomi_map, fixture_map, FIXTURES, USER_ID
 
@@ -260,7 +261,7 @@ async def test_missing_trajectory_object_never_fails_the_map() -> None:
 
 
 def trajectory_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
-    return [r.getMessage() for r in caplog.records if "trajectory" in r.getMessage()]
+    return [m for m in integration_messages(caplog) if "trajectory" in m]
 
 
 def assert_no_ids(lines: list[str], *ids: str) -> None:
@@ -761,7 +762,7 @@ async def test_a_partly_repeated_room_id_keeps_the_room_ids_the_vacuum_sends(
     assert bounds(map_data.rooms[2]) == grid[4]
     assert map_data.rooms[3].name == "Bed"
     assert bounds(map_data.rooms[3]) in (grid[5], grid[6])
-    assert any("xiaomi.vacuum.ov81gl" in r.getMessage() and "room id" in r.getMessage() for r in caplog.records)
+    assert any("xiaomi.vacuum.ov81gl" in r.getMessage() and "room id" in r.getMessage() for r in integration_records(caplog))
 
 
 async def test_named_rooms_and_two_rooms_with_room_id_zero_keep_their_room_ids() -> None:
@@ -786,7 +787,7 @@ async def test_partly_repeated_room_ids_are_logged_once_per_vacuum(caplog: pytes
         await vacuum.get_map()
         await vacuum.get_map()
 
-    logged = [r for r in caplog.records if model in r.getMessage() and "room id" in r.getMessage()]
+    logged = [r for r in integration_records(caplog) if model in r.getMessage() and "room id" in r.getMessage()]
     assert len(logged) == 1
     assert logged[0].levelno == logging.DEBUG
 
@@ -803,7 +804,7 @@ async def test_live_path_mostly_outside_the_map_is_dropped(caplog: pytest.LogCap
     assert map_data.path is None
     position = map_data.vacuum_position
     assert (position.x, position.y) == (120, -80)  # the position property is not the path
-    assert any("path" in r.getMessage() and r.levelno == logging.DEBUG for r in caplog.records)
+    assert any("path" in r.getMessage() and r.levelno == logging.DEBUG for r in integration_records(caplog))
 
 
 async def test_live_path_with_a_few_points_outside_the_map_is_kept() -> None:
@@ -839,9 +840,9 @@ async def test_room_key_rule_is_logged_correctly_once_per_rule(caplog: pytest.Lo
             await vacuum.get_map()
             await vacuum.get_map()
 
-    ov21gl = [r.getMessage() for r in caplog.records if "ov21gl" in r.getMessage() and "room" in r.getMessage()]
+    ov21gl = [m for m in integration_messages(caplog) if "ov21gl" in m and "room" in m]
     assert len(ov21gl) == 1 and "keeping" not in ov21gl[0] and "grid id" in ov21gl[0]
-    ov21cn = [r.getMessage() for r in caplog.records if "ov21cn" in r.getMessage() and "room" in r.getMessage()]
+    ov21cn = [m for m in integration_messages(caplog) if "ov21cn" in m and "room" in m]
     assert len(ov21cn) == 1 and "grid id" in ov21cn[0]
 
 
@@ -855,4 +856,4 @@ async def test_room_key_log_is_not_used_up_while_debug_is_off(caplog: pytest.Log
         caplog.set_level(logging.DEBUG)
         await vacuum.get_map()
 
-    assert [r for r in caplog.records if model in r.getMessage() and "room id" in r.getMessage()]
+    assert [r for r in integration_records(caplog) if model in r.getMessage() and "room id" in r.getMessage()]

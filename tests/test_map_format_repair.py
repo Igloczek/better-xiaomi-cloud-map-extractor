@@ -29,6 +29,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_USED_
 from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config
 
 from .const import ENTRY_DATA, MAC
+from .logs import integration_records
 
 ROBOROCK = "roborock.vacuum.s5e"
 
@@ -130,7 +131,7 @@ async def test_failure_is_logged_once(
     await entry.runtime_data.coordinator.async_refresh()
     await entry.runtime_data.coordinator.async_refresh()
 
-    lines = [r for r in caplog.records if r.levelno >= logging.WARNING and ROBOROCK in r.getMessage()]
+    lines = [r for r in integration_records(caplog, logging.WARNING) if ROBOROCK in r.getMessage()]
     assert len(lines) == 1
     assert "Roborock" in lines[0].getMessage()
 
