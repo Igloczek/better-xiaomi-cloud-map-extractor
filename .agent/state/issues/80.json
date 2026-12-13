@@ -17,10 +17,13 @@
     {
       "id": "original",
       "summary": "Xiaomi S40 Pro (xiaomi.vacuum.ov71gl): the live cleaning path is not drawn on the map, while the Xiaomi app shows it",
-      "status": "fix-in-build",
+      "status": "reporter-confirmed",
       "evidence": {
-        "at": "2026-12-13T16:48:43Z",
-        "by": "Chief of staff",
+        "at": "2026-12-13T20:34:02Z",
+        "by": "deluxestyle",
+        "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80#issuecomment-7678925415",
+        "quote": "Thanks. The alpha version seems to work. I see now the path",
+        "commentAt": "2026-12-13T19:33:24Z",
         "version": "v1.3.0-alpha.80.1"
       },
       "log": [
@@ -34,6 +37,15 @@
           "status": "fix-in-build",
           "at": "2026-12-13T16:48:43Z",
           "by": "Chief of staff",
+          "version": "v1.3.0-alpha.80.1"
+        },
+        {
+          "status": "reporter-confirmed",
+          "at": "2026-12-13T20:34:02Z",
+          "by": "deluxestyle",
+          "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80#issuecomment-7678925415",
+          "quote": "Thanks. The alpha version seems to work. I see now the path",
+          "commentAt": "2026-12-13T19:33:24Z",
           "version": "v1.3.0-alpha.80.1"
         }
       ]
@@ -91,6 +103,11 @@
       "at": "2026-12-13T16:51:58Z",
       "by": "workflow:fe3cefc0bc320deacbd39c4715399a08",
       "action": "post"
+    },
+    {
+      "at": "2026-12-13T20:34:03Z",
+      "by": "workflow:6ebbff42aca4c6e2df26f429ee18aa52/agent",
+      "action": "item set original"
     }
   ],
   "pending": {
