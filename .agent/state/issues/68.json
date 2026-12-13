@@ -17,7 +17,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-13T16:45:38Z",
+      "by": "Chief of staff",
+      "text": "No test build is available now: v1.1.0-beta.16 (built from this PR on v1.0.x) was deleted 2026-12-13 as it orders below stable v1.2.0 and would downgrade a v1.2.0 user. A fresh alpha on the latest stable (v1.3.0-alpha.68.<n>) is built on request. Tester is GabrielGGuerreiro (reporter of #66); no reply since 2026-12-07.",
+      "evidence": "Retro 2026-W50; beta.16 offered in https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/68#issuecomment (last marked comment, 2026-12-07); gh release list shows v1.2.0 Latest"
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -26,6 +33,11 @@
       "at": "2026-12-13T16:45:29Z",
       "by": "Chief of staff",
       "action": "init"
+    },
+    {
+      "at": "2026-12-13T16:45:38Z",
+      "by": "Chief of staff",
+      "action": "position"
     }
   ]
 }
