@@ -308,11 +308,6 @@ class XiaomiCloudMapExtractorConnector:
         except SessionExpiredException:
             self._health.record("device_lookup", "failed", "session_expired", {"server": self._config.server})
             raise
-        except CloudRefusedException as err:
-            self._health.record(
-                "device_lookup", "failed", "cloud_refused", {"server": self._config.server, "http_status": err.status}
-            )
-            raise
         except Exception as err:
             self._health.record(
                 "device_lookup",
