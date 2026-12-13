@@ -28,4 +28,4 @@ exists to stop.
   triage end-to-end case now expects it open).
 - No workflow closes or marks issues stale.
 
-Rule text: `AGENTS.md` ("Releases"), `.github/triage.md`, and the triage agent's procedure.
+Rule text (since 2026-12-13): the shared playbook, `.agent/oss/topics/standing-rules.md` (7) and `.agent/oss/topics/closing.md`.

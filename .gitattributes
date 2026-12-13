@@ -1,1 +1,5 @@
 .agent/memory-vectors/** binary -diff
+# Vendored byte for byte from Igloczek/oss-autopilot, and generated from .agent/oss.json: never
+# rewrite them here (no end-of-line or whitespace normalisation, no diff noise, no language stats).
+.agent/oss/** -text linguist-vendored
+docs/FAQ.md -text linguist-generated

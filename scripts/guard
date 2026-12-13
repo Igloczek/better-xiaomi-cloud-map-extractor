@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Regression guard: run before every alpha and stable release, on the exact commit.
+
+    scripts/guard [BASE]    BASE defaults to origin/master; for a stable release pass the
+                            last stable tag, for an alpha the default branch
+
+1. The real-path tests: the code paths users hit, driven through Home Assistant against the
+   strict fake Xiaomi cloud (real aiohttp cookie jar, Xiaomi's recorded answer shapes) and the
+   real map parsers on captured, scrubbed maps (tests/fixtures/).
+2. Changed code is covered: `scripts/verify --full` with coverage, then every executable line of
+   the integration changed since the merge base with BASE must have run in some test.
+
+Exit status: 0 passed, 1 failed, 2 the check could not run (fails closed).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent.parent
+INTEGRATION = "custom_components/better_xiaomi_cloud_map_extractor/"
+DEFAULT_BASE = "origin/master"
+CANNOT_RUN = 2
+
+# The tests that exercise what users run end to end, not our own helpers in isolation.
+REAL_PATH_TESTS = [
+    "tests/test_fake_xiaomi.py",  # the fake cloud is as strict as the real one
+    "tests/test_config_flow.py",  # login, vacuum selection and entry creation
+    "tests/test_two_factor_login.py",
+    "tests/test_qr_login.py",
+    "tests/test_import_original.py",  # the drop-in import from the original integration
+    "tests/test_session_lifecycle.py",
+    "tests/test_cloud_session_recovery.py",
+    "tests/test_update_cycle.py",  # the map update inside Home Assistant, every vendor
+    "tests/test_map_download.py",
+    "tests/test_map_parse_failures.py",
+    "tests/test_vacuum_dreame.py",  # the real parsers on captured maps
+    "tests/test_vacuum_ijai.py",
+    "tests/test_vacuum_roborock.py",
+    "tests/test_vacuum_xiaomi.py",
+    "tests/test_xiaomi_live_data.py",
+]
+
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+
+
+class CannotRun(Exception):
+    pass
+
+
+def git(*args: str) -> str:
+    try:
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise CannotRun(f"git {' '.join(args)} failed: {getattr(exc, 'stderr', '') or exc}") from exc
+
+
+def changed_lines(diff: str) -> dict[str, set[int]]:
+    """{path: added or changed line numbers in the new file} from a `git diff -U0`."""
+    lines: dict[str, set[int]] = {}
+    path: str | None = None
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            target = line[4:]
+            path = target[2:] if target.startswith("b/") else None
+            if path is not None:
+                lines.setdefault(path, set())
+        elif path is not None and (match := HUNK.match(line)):
+            start, count = int(match[1]), int(match[2] or 1)
+            lines[path].update(range(start, start + count))
+    return {path: found for path, found in lines.items() if found}
+
+
+def integration_changes(base: str) -> dict[str, set[int]]:
+    merge_base = git("merge-base", base, "HEAD").strip()
+    diff = git("diff", "-U0", "--no-ext-diff", "--no-color", merge_base, "--", f"{INTEGRATION}*.py")
+    return changed_lines(diff)
+
+
+def uncovered(changes: dict[str, set[int]], coverage: dict) -> dict[str, list[int]]:
+    """Changed lines coverage counts as executable but no test ran. A changed file coverage
+    never measured (never imported by any test) counts every changed line."""
+    files = {os.path.relpath(Path(ROOT, name), ROOT): data for name, data in coverage["files"].items()}
+    found: dict[str, list[int]] = {}
+    for path, lines in sorted(changes.items()):
+        data = files.get(path)
+        if data is None:
+            missed = sorted(lines)
+        else:
+            missed = sorted(lines & set(data["missing_lines"]))
+        if missed:
+            found[path] = missed
+    return found
+
+
+def ranges(numbers: list[int]) -> str:
+    parts: list[str] = []
+    for number in numbers:
+        if parts and int(parts[-1].split("-")[-1]) == number - 1:
+            parts[-1] = f"{parts[-1].split('-')[0]}-{number}"
+        else:
+            parts.append(str(number))
+    return ", ".join(parts)
+
+
+def run(cmd: list[str]) -> int:
+    print("+ " + " ".join(cmd), flush=True)
+    return subprocess.run(cmd, cwd=ROOT, check=False).returncode
+
+
+def main(argv: list[str]) -> int:
+    base = argv[0] if argv else DEFAULT_BASE
+    verify = str(ROOT / "scripts" / "verify")
+    try:
+        missing = [test for test in REAL_PATH_TESTS if not (ROOT / test).is_file()]
+        if missing:
+            raise CannotRun(f"real-path tests listed in scripts/guard are missing: {', '.join(missing)}")
+        changes = integration_changes(base)
+    except CannotRun as exc:
+        print(f"guard: cannot run: {exc}", flush=True)
+        return CANNOT_RUN
+
+    print(f"guard: real-path tests ({len(REAL_PATH_TESTS)} files)", flush=True)
+    if run([verify, "--full", "--", *REAL_PATH_TESTS]) != 0:
+        print("guard: FAILED: a real-path test failed", flush=True)
+        return 1
+
+    if not changes:
+        print(f"guard: passed (no integration code changed since {base})", flush=True)
+        return 0
+    with tempfile.TemporaryDirectory(prefix="guard-") as tmp:
+        report = Path(tmp) / "coverage.json"
+        cov = [f"--cov={INTEGRATION.rstrip('/')}", f"--cov-report=json:{report}", "-q"]
+        print(f"guard: changed code since {base} must be covered", flush=True)
+        if run([verify, "--full", "--", *cov]) != 0:
+            print("guard: FAILED: the suite failed", flush=True)
+            return 1
+        try:
+            coverage = json.loads(report.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"guard: cannot run: no coverage report ({exc})", flush=True)
+            return CANNOT_RUN
+    missed = uncovered(changes, coverage)
+    if missed:
+        print("guard: FAILED: changed lines no test runs:", flush=True)
+        for path, lines in missed.items():
+            print(f"  {path}: {ranges(lines)}", flush=True)
+        return 1
+    print(f"guard: passed ({sum(map(len, changes.values()))} changed lines in {len(changes)} files covered)", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

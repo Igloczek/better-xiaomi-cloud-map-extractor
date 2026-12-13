@@ -42,5 +42,5 @@ every user a restart and the reporter another round, so urgency is no reason to 
   the patch (`vX.Y.Z+1-alpha.<issue>.<n>`) from the unmerged branch and wait for the reporter's
   feedback, however urgent. No merge until they confirm; "should fix it, please test" language.
 
-Rule text: `AGENTS.md` ("Who decides what ships" bucket 2, "Releases", "GitHub releases",
-"Version numbers") and `.github/triage.md`. Version handling: [[marketplace-awesomeversion-alpha-ordering]].
+Rule text (since 2026-12-13): the shared playbook, `.agent/oss/topics/standing-rules.md` (2),
+`.agent/oss/topics/alphas.md`, `.agent/oss/topics/reported-fixes.md` and `.agent/oss/channels/ha.md`. Version handling: [[marketplace-awesomeversion-alpha-ordering]].

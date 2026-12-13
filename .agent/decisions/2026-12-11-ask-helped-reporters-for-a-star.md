@@ -19,4 +19,4 @@ Guardrails:
 - That comment links the exact release page, says how to update with direct links, and links the
   repository for the star; then the issue closes.
 
-The rule lives in `AGENTS.md` ("Releases") and `.github/triage.md`.
+The rule lives in the shared playbook (since 2026-12-13): `.agent/oss/topics/standing-rules.md` (1) and `.agent/oss/topics/final-comment.md`.

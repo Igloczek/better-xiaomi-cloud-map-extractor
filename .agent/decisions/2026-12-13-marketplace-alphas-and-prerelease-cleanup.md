@@ -26,4 +26,4 @@ and can be offered to "show beta" users who never asked for them.
   else (including builds of open pull requests) is deleted by hand by the release runs and the
   daily sweep, per [[2026-12-13-keep-only-builds-under-test]]. The step never fails the release.
 
-Rule text: `AGENTS.md` ("GitHub releases", "Releases", "Every stable release" step 6) and `.github/triage.md`.
+Rule text (since 2026-12-13): the shared playbook, `.agent/oss/channels/ha.md` and `.agent/oss/topics/pruning.md`; this repository's steps are in `RELEASING.md`.

@@ -11,7 +11,7 @@ Open an issue on the [fork tracker](https://github.com/Igloczek/better-xiaomi-cl
 with the vacuum model, the integration and Home Assistant versions, a debug log with tokens removed,
 and what you expected. A change is planned when it can be proven: by a test with a scrubbed fixture
 of the cloud response or map, or by someone with the vacuum testing a pre-release. Every change comes
-with a test that fails first (see [AGENTS.md](AGENTS.md)).
+with a test that fails first (see [engineering](.agent/oss/topics/engineering.md)).
 
 ## In progress
 
@@ -41,7 +41,7 @@ numbers refer to the upstream repository; each item names the priority it serves
 ### Code health, in order
 
 Found in a read of the whole codebase; nobody is building these yet. Items marked *council* change
-the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-through-a-council)).
+the API and need one before any build ([autonomy](.agent/oss/topics/autonomy.md#api-changes-go-through-a-council)).
 
 **Reliability (P1)**
 
@@ -67,7 +67,7 @@ the API and need one before any build ([AGENTS.md](AGENTS.md#api-changes-go-thro
 
 1.0.0 was released on 2026-11-25, with every open upstream issue and pull request analysed and the
 monolithic modules split. From here on, what an agent may merge and release follows the change
-classes in [AGENTS.md](AGENTS.md#who-decides-what-ships).
+classes in [autonomy](.agent/oss/topics/autonomy.md#the-three-buckets).
 
 ## Later
 

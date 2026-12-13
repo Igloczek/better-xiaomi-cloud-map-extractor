@@ -1,0 +1,71 @@
+{
+  "$schema": "oss/oss.schema.json",
+  "schemaVersion": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "defaultBranch": "master",
+  "channel": "ha",
+  "package": "better_xiaomi_cloud_map_extractor",
+  "tagPrefix": "v",
+  "maintainer": "Igloczek",
+  "verify": "scripts/verify --ci",
+  "guard": "scripts/guard",
+  "release": {
+    "command": "scripts/verify --ci and scripts/guard <last stable tag> on the release commit (CHANGELOG.md section, manifest.json version), push it, git push origin vX.Y.Z, gh release create vX.Y.Z -R Igloczek/better-xiaomi-cloud-map-extractor --verify-tag",
+    "doc": "RELEASING.md"
+  },
+  "alpha": {
+    "command": "scripts/verify --ci and scripts/guard origin/master on the pull request head, git push origin vX.Y.Z-alpha.<issue>.<n>, gh release create <tag> -R Igloczek/better-xiaomi-cloud-map-extractor --prerelease --latest=false --verify-tag"
+  },
+  "prune": "python3 scripts/delete_shipped_prereleases.py <latest stable tag> --dry-run",
+  "maintenance": "weekly",
+  "docs": {
+    "triage": ".github/triage.md",
+    "upstream": "TRIAGE.md"
+  },
+  "upstream": [
+    {
+      "name": "PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor",
+      "source": "github",
+      "watch": "The original integration this fork replaces; unmaintained and read-only for us (never push, comment, react or run workflows there). New or updated issues and pull requests are classified in TRIAGE.md; fixes reach their authors only through issue #104."
+    },
+    {
+      "name": "home-assistant/core",
+      "source": "github",
+      "advisories": true,
+      "watch": "Deprecations and breaking changes in the config entry, config flow, repairs, image, camera and diagnostics APIs the integration uses; the oldest supported version is hacs.json homeassistant."
+    },
+    {
+      "name": "PiotrMachowski/Python-package-vacuum-map-parser-roborock",
+      "source": "github",
+      "watch": "The one map parser manifest.json does not pin exactly (>=): signature or output changes of the parsed map (rooms, calibration points, image size)."
+    }
+  ],
+  "faq": {
+    "update": "In Home Assistant 2026.11 and newer: **Settings → System → Updates**, or the integration's page in **Settings → Marketplace**. In older Home Assistant: HACS → **Better Xiaomi Cloud Map Extractor** → **Update**. Restart Home Assistant afterwards.",
+    "testBuild": "1. Open **Settings → Marketplace** → **Better Xiaomi Cloud Map Extractor** → ⋮ → **Install another version**.\n2. Pick the exact version named in the issue, such as `v1.3.0-alpha.80.1`, and restart Home Assistant.\n\nLater test builds are installed the same way: they don't show up as updates.\n\nIn Home Assistant before 2026.11 (HACS): HACS → **Better Xiaomi Cloud Map Extractor** → ⋮ → **Redownload**, pick that version (turn on **Show beta versions** if it isn't listed), and restart Home Assistant.\n\nManually: download `better_xiaomi_cloud_map_extractor.zip` from that version's release page, replace the contents of `config/custom_components/better_xiaomi_cloud_map_extractor/` with it, and restart Home Assistant.",
+    "rollback": "The same way as a [test build](#install-a-test-build), picking the [latest stable release](https://github.com/{repo}/releases/latest) or the version you had before, then restarting Home Assistant. Your configuration and entities stay as they are.",
+    "diagnostics": "The one-click diagnostics file, first: **Settings → Devices & services → Better Xiaomi Cloud Map Extractor → ⋮ → Download diagnostics**. It already holds the integration, Home Assistant and map parser versions, the vacuum model, the map format, active repairs and a record of every map update step and recent failure, with credentials, tokens and map keys removed. Debug logs are needed only when we ask for them.\n\nEasiest of all: let your AI agent collect and redact everything with the [`report-problem` guide](https://github.com/{repo}/blob/master/docs/report-a-problem.md).",
+    "extra": [
+      {
+        "id": "roborock-app",
+        "question": "My vacuum is set up in the Roborock app and isn't found",
+        "answer": "Vacuums paired only with the **Roborock app** are not in the Xiaomi cloud, so this integration can't read them. Use Home Assistant's built-in [Roborock integration](https://www.home-assistant.io/integrations/roborock/) instead. Vacuums paired in **Xiaomi Home / Mi Home** work here."
+      },
+      {
+        "id": "map-card",
+        "question": "Room taps, zones, zoom or the dashboard card don't work",
+        "answer": "The card on your dashboard is a separate project: please report it on the [Better Xiaomi Vacuum Map Card tracker](https://github.com/Igloczek/lovelace-better-xiaomi-vacuum-map-card/issues). This integration only provides the map image and its attributes."
+      },
+      {
+        "id": "switch-from-original",
+        "question": "How do I switch from the original Xiaomi Cloud Map Extractor?",
+        "answer": "Install this integration next to the original, then use **Import from Xiaomi Cloud Map Extractor** in its setup (or **Discovered** under Devices & services). Your entity ids, dashboards and automations keep working, and no new login is needed. Details: [Coming from Xiaomi Cloud Map Extractor](https://github.com/{repo}#coming-from-xiaomi-cloud-map-extractor)."
+      },
+      {
+        "id": "upstream-issue",
+        "question": "Is my issue from the original project fixed here?",
+        "answer": "Every issue from the original project that a release of this fork fixes is listed in [Upstream issues fixed in this fork](https://github.com/{repo}/issues/104). The status of the others is in [TRIAGE.md](https://github.com/{repo}/blob/master/TRIAGE.md)."
+      }
+    ]
+  }
+}
