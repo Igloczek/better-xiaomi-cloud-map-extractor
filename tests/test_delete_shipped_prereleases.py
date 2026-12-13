@@ -229,7 +229,11 @@ def test_a_pre_release_tag_or_a_missing_tag_deletes_nothing(repo: Path, tmp_path
 
 
 def test_the_release_workflow_runs_it_only_for_a_stable_release() -> None:
-    steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["release"]["steps"]
+    workflow = yaml.safe_load(WORKFLOW.read_text())
+    # Listing a token's scopes sets every other one to none: without pull-requests: read the
+    # pull request lookup fails and every squash-merged alpha would be kept without notice.
+    assert workflow["permissions"] == {"contents": "write", "pull-requests": "read"}
+    steps = workflow["jobs"]["release"]["steps"]
     checkout = next(step for step in steps if step.get("uses", "").startswith("actions/checkout@"))
     assert checkout["with"]["fetch-depth"] == 0
     assert checkout["with"]["fetch-tags"] is True

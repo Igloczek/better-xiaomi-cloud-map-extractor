@@ -9,6 +9,8 @@ env:
 
 permissions:
   contents: write
+  # The pre-release cleanup looks up the pull request of each pre-release's commit.
+  pull-requests: read
 
 jobs:
   release:
