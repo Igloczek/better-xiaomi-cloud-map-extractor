@@ -40,7 +40,14 @@
       "commit": "7126369"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-13T16:50:37Z",
+      "by": "workflow:518878c05f6be6b9bdb4f7232bd9baa5/agent",
+      "text": "Solved and released: the HTTP 426 refusal fix (7126369, #131) ships in stable v1.2.0; the reporter confirmed reauthentication works on v1.2.0-beta.2; the issue is correctly closed.",
+      "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/130#issuecomment-7622804278; tests/test_cloud_refusal.py 13 passed at v1.2.0; v1.2.0 published 2026-12-13"
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -64,6 +71,11 @@
       "at": "2026-12-13T16:49:56Z",
       "by": "workflow:518878c05f6be6b9bdb4f7232bd9baa5",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-13T16:50:37Z",
+      "by": "workflow:518878c05f6be6b9bdb4f7232bd9baa5/agent",
+      "action": "position"
     }
   ]
 }
