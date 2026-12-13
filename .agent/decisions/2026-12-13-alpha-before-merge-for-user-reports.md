@@ -19,14 +19,25 @@ setup says so.
 - **No answer:** one polite reminder after about 7 days. Then nothing more on GitHub: the issue
   stays open, the daily sweep lists it, `Chief of staff` escalates to the maintainer. Never merge
   on the assumption that silence means it works. Only the maintainer can waive a confirmation.
-- **Hotfixes, until the maintainer decides:** an urgent hotfix ships at once when a red-first
-  test reproduces the failure (named in the hand-off and the issue comment); otherwise it gets an
-  alpha first.
+- **Hotfixes:** see "Hotfixes (decided)" below; it replaces the interim rule.
 - Not affected: Dependabot, internal refactors and anything no user reported (merge → beta →
   Friday as before).
 
 The open betas built before this rule (1.2.0-beta.5 to beta.8) stay as they are; the next build
 for #80 is an alpha.
+
+## Hotfixes (decided)
+
+Maintainer decision, 2026-12-13. Hotfixes keep the fast path, but no release of one (stable or
+beta) goes out until we are sure it fixed the problem. Why: an urgent fix that does not work costs
+every user a restart and the reporter another round, so urgency is no reason to skip proof.
+
+- **We can verify it** (a red-first test reproduces the reported failure and passes with the fix,
+  or we verify it on hardware or a setup we actually have): release the hotfix patch at once, name
+  the test or verification in the reply, and ask the reporter to confirm.
+- **It depends on a device, account, firmware or setup we don't have:** publish only an alpha of
+  the patch (`vX.Y.Z+1-alpha.<issue>.<n>`) from the unmerged branch and wait for the reporter's
+  feedback, however urgent. No merge until they confirm; "should fix it, please test" language.
 
 Rule text: `AGENTS.md` ("Who decides what ships" bucket 2, "Releases", "GitHub releases",
 "Version numbers") and `.github/triage.md`. Version handling: [[hacs-awesomeversion-alpha-ordering]].

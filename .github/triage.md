@@ -47,8 +47,12 @@ maintainer.
   until the reporter or another affected user confirms the alpha fixes it; then `Chief of staff`
   merges it, it ships as a beta and on the next Friday, and the star request below applies.
   Dependabot, internal refactors and changes no user reported keep the merge → beta → Friday flow.
-  An urgent hotfix ships at once only when a red-first test reproduces the failure (name the
-  test); otherwise it gets an alpha first ("Releases" in `AGENTS.md`).
+  An urgent hotfix is released (stable) at once only when we can verify the fix ourselves: a
+  red-first test reproduces the reported failure and passes with the fix, or we verify it on
+  hardware or a setup we have (name the test or verification, and ask the reporter to confirm).
+  When it depends on a device, account, firmware or setup we don't have, it gets only an alpha
+  (`vX.Y.Z+1-alpha.<issue>.<n>`) and waits for the reporter's confirmation, however urgent
+  ("Releases" in `AGENTS.md`).
 - **Claim only what is proven:** without a test that reproduces the user's problem or the user's
   confirmation, never say it is fixed. Keep the issue open and write: "This should fix it, but we
   couldn't verify it on your setup. Please install `1.3.0-alpha.80.1` and let us know if it
