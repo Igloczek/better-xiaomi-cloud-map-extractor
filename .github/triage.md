@@ -34,24 +34,40 @@ maintainer.
   `Build #<number>` thread and notify the repository's standing `Chief of staff` thread
   (`t3_thread_search` for `Chief of staff`).
 - **Locally proven changes ship autonomously:** a build thread follows `AGENTS.md`, proves the
-  change with red-first tests and local checks (`ruff check .`, `pytest`), opens a pull request, and
-  hands it to `Chief of staff` for review and merge — without waiting for maintainer approval.
+  change with red-first tests and local checks (`scripts/verify --ci`), opens a pull request, and
+  hands it to `Chief of staff`, without waiting for maintainer approval.
   Pull requests and commits reference the issue with `Refs #N`, never `Fixes`, `Closes` or
   `Resolves` (no form of fix, close or resolve right before `#N`, even in prose): the issue closes
   only after the fix ships in a stable release, with the marked comment.
-- **After a fix merges:** it goes out as a `vX.Y+1.0-beta.N` pre-release from `master`, and the
-  issue gets a new short marked comment with that beta (link, HACS install steps, what to send
-  back) and the date of the Friday on which it ships as stable. Never promise or cut an immediate stable release
-  unless it is a hotfix ("Releases" in `AGENTS.md`): urgent, breaking or critical for users.
-- **Hardware, regions or accounts we do not own:** if the change genuinely cannot be verified
-  without the reporter's vacuum, region or account, the build thread ships a `vX.Y+1.0-beta.N`
-  pre-release on the pull request head ("GitHub releases" in `AGENTS.md`) and posts a new short
-  marked comment asking the reporter's AI agent to install, test and report back.
-- **Follow-ups and beta replies:** when a user replies to confirm a pre-release, report a problem
-  with a beta, ask for a fresh beta build (the pull request rebased onto the latest stable and
-  published as the next minor's `-beta.N` above that stable; betas are not rebuilt otherwise), provide requested data, or ask
-  for a concrete non-breaking follow-up on a closed issue, route the summary (in your own words) to the existing `Build #<number>` thread or to
-  `Chief of staff` so it is acted on without involving the maintainer.
+- **A fix for a user's report ships as an alpha first** (bucket 2 in `AGENTS.md`): the build
+  thread publishes `vX.Y+1.0-alpha.<issue>.<n>` from the unmerged pull request head as a GitHub
+  pre-release ("GitHub releases" in `AGENTS.md`; `<n>` goes up by one for each later build for the
+  same issue) and posts a new short marked comment asking the reporter to install that exact
+  version (HACS → Redownload → pick it), test it and report back. The pull request is not merged
+  until the reporter or another affected user confirms the alpha fixes it; then `Chief of staff`
+  merges it, it ships as a beta and on the next Friday, and the star request below applies.
+  Dependabot, internal refactors and changes no user reported keep the merge → beta → Friday flow.
+  An urgent hotfix ships at once only when a red-first test reproduces the failure (name the
+  test); otherwise it gets an alpha first ("Releases" in `AGENTS.md`).
+- **Claim only what is proven:** without a test that reproduces the user's problem or the user's
+  confirmation, never say it is fixed. Keep the issue open and write: "This should fix it, but we
+  couldn't verify it on your setup. Please install `1.3.0-alpha.80.1` and let us know if it
+  works." Say "this fixes it" only when a concrete test backs it, and name that test.
+- **After a fix merges:** it goes out as a `vX.Y+1.0-beta.N` pre-release from `master` (betas carry
+  only merged work), and the issue gets a new short marked comment with that beta (link, HACS
+  install steps, what to send back) and the date of the Friday on which it ships as stable. Never
+  promise or cut an immediate stable release unless it is a hotfix ("Releases" in `AGENTS.md`):
+  urgent, breaking or critical for users.
+- **No answer to an alpha:** about 7 days after the alpha comment with no reply from the reporter
+  or another affected user, post one polite marked reminder (the alpha link again and what to send
+  back). After that post nothing more: the issue stays open, the daily sweep lists it and
+  `Chief of staff` escalates it to the maintainer. Never treat silence as a confirmation.
+- **Follow-ups and alpha replies:** when a user replies to confirm an alpha or a beta, report a
+  problem with one, ask for a fresh build (an alpha: the pull request rebased onto the latest
+  stable, the next `<n>` under the next minor; pre-releases are not rebuilt otherwise), provide
+  requested data, or ask for a concrete non-breaking follow-up on a closed issue, route the summary
+  (in your own words) to the existing `Build #<number>` thread or to `Chief of staff` so it is
+  acted on without involving the maintainer.
 - **Report in:** message `Chief of staff` (`t3_thread_send`) only when finished, blocked, failed or
   needing a decision, in one or two lines (thread link, issue, result or question). No start
   messages or chatter. A build thread you start does the same ("Every thread reports to
@@ -70,8 +86,8 @@ maintainer.
   `> 🤖 **AI agent reply.** ...` so it is never mistaken for the maintainer.
 - **New news gets a new comment:** GitHub notifies only new comments, never edits. Post a new
   short marked comment whenever someone other than an agent has commented after our latest agent
-  comment, or the update is news the reader must act on (a new beta, a stable release, a request
-  to test, closing). Never rewrite an earlier comment into a different message after someone
+  comment, or the update is news the reader must act on (a new alpha or beta, a stable release, a
+  request to test, closing). Never rewrite an earlier comment into a different message after someone
   replied. Editing in place (`gh api -X PATCH .../issues/comments/<id>`) is only for tidying agent
   progress comments nobody has replied to, so a later reader does not wade through superseded steps.
 - **Ask a helped reporter for a star, once:** when a reporter confirms our fix, answer or
@@ -103,7 +119,7 @@ maintainer.
   Roborock integration and close.
 - **Map card problems:** room taps, dashboard overlays, zoom, rotation, tiles, and YAML card config
   belong to `Igloczek/lovelace-better-xiaomi-vacuum-map-card`. Redirect the user there.
-- **Testing & feedback issues:** issues opened to test unmerged pre-releases (currently #10, #24, #29)
+- **Testing & feedback issues:** issues opened to test unmerged pre-releases (alphas; currently #10, #24, #29)
   stay open only until their fix ships in a stable release; once shipped, close them as `completed`
   with a new short marked comment "Fixed in vX.Y.Z" with the release link, what was verified, and
   that replying with a problem on that version will reopen it (never close an issue silently). When confirmation or

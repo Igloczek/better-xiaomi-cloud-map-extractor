@@ -164,7 +164,7 @@ None yet.
 
 - Keep the fork focused on concrete bugs and features with a Home Assistant use case.
 - A vendor-specific fix needs a fixture (a captured, scrubbed map or cloud response) or a report from
-  someone with the device; see the pre-release rule in [AGENTS.md](AGENTS.md).
+  someone with the device; see the alpha rule (bucket 2) in [AGENTS.md](AGENTS.md).
 - Prefer small modules for fork-only logic so upstream imports touch fewer lines.
 - When a new intentional difference is added, record it here with what it changes and why, and add it
   to the sync checklist.

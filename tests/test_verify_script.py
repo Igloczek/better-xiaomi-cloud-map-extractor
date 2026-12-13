@@ -59,6 +59,7 @@ def test_core_and_unmapped_files_need_the_full_suite(path: str) -> None:
         ("CHANGELOG.md", "tests/test_manifest_version.py"),
         ("README.md", "tests/test_minimum_homeassistant.py"),
         ("hacs.json", "tests/test_minimum_homeassistant.py"),
+        (".github/workflows/release.yaml", "tests/test_release_versions.py"),
     ],
 )
 def test_changed_file_runs_the_tests_that_use_it(path: str, expected: str) -> None:
@@ -67,7 +68,7 @@ def test_changed_file_runs_the_tests_that_use_it(path: str, expected: str) -> No
     assert expected in tests
 
 
-@pytest.mark.parametrize("path", ["FORK.md", "AGENTS.md", ".github/workflows/release.yaml", "tests/test_deleted.py"])
+@pytest.mark.parametrize("path", ["FORK.md", "AGENTS.md", "ROADMAP.md", "tests/test_deleted.py"])
 def test_docs_and_deleted_tests_run_no_tests(path: str) -> None:
     assert verify.related_tests(path) == set()
 
