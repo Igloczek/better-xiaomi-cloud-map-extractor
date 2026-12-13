@@ -15,10 +15,11 @@ setup says so.
 - **Claims:** without a reproducing test or the user's confirmation, never say "fixed": "This
   should fix it, but we couldn't verify it on your setup. Please install `1.3.0-alpha.80.1` and
   let us know if it works." A hard claim needs a concrete test, named in the comment, and the
-  issue still waits for the user's confirmation.
+  issue still waits for the user's confirmation: a test never allows closing
+  ([[2026-12-13-close-issues-only-on-confirmation]]).
 - **No answer:** one polite reminder after about 7 days. Then nothing more on GitHub: the issue
   stays open, the daily sweep lists it, `Chief of staff` escalates to the maintainer. Never merge
-  on the assumption that silence means it works. Only the maintainer can waive a confirmation.
+  or close on the assumption that silence means it works. Only the maintainer can waive a confirmation.
 - **Hotfixes:** see "Hotfixes (decided)" below; it replaces the interim rule.
 - Not affected: Dependabot, internal refactors and anything no user reported (merge → beta →
   Friday as before).

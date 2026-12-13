@@ -37,8 +37,8 @@ maintainer.
   change with red-first tests and local checks (`scripts/verify --ci`), opens a pull request, and
   hands it to `Chief of staff`, without waiting for maintainer approval.
   Pull requests and commits reference the issue with `Refs #N`, never `Fixes`, `Closes` or
-  `Resolves` (no form of fix, close or resolve right before `#N`, even in prose): the issue closes
-  only after the fix ships in a stable release, with the marked comment.
+  `Resolves` (no form of fix, close or resolve right before `#N`, even in prose): GitHub would
+  close the issue at merge, and it closes only as "When an issue closes" below allows.
 - **A fix for a user's report ships as an alpha first** (bucket 2 in `AGENTS.md`): the build
   thread publishes `vX.Y+1.0-alpha.<issue>.<n>` from the unmerged pull request head as a GitHub
   pre-release ("GitHub releases" in `AGENTS.md`; `<n>` goes up by one for each later build for the
@@ -58,7 +58,8 @@ maintainer.
 - **Claim only what is proven:** without a test that reproduces the user's problem or the user's
   confirmation, never say it is fixed. Keep the issue open and write: "This should fix it, but we
   couldn't verify it on your setup. Please install `1.3.0-alpha.80.1` and let us know if it
-  works." Say "this fixes it" only when a concrete test backs it, and name that test.
+  works." Say "this fixes it" only when a concrete test backs it, and name that test. A named test
+  only allows that wording; it never allows closing the issue.
 - **After a fix merges:** it goes out as a `vX.Y+1.0-beta.N` pre-release from `master` (betas carry
   only merged work), and the issue gets a new short marked comment with that beta (link, the same
   Marketplace install steps with the beta's version, what to send back) and the date of the Friday on which it ships as stable. Never
@@ -67,7 +68,18 @@ maintainer.
 - **No answer to an alpha:** about 7 days after the alpha comment with no reply from the reporter
   or another affected user, post one polite marked reminder (the alpha link again and what to send
   back). After that post nothing more: the issue stays open, the daily sweep lists it and
-  `Chief of staff` escalates it to the maintainer. Never treat silence as a confirmation.
+  `Chief of staff` escalates it to the maintainer. Never treat silence as a confirmation, and never
+  close the issue for it.
+- **When an issue closes:** when the reporter confirms, or when the maintainer decides (the
+  maintainer may close anything). An agent closes an issue in only two cases, each with a short marked comment:
+  (a) it makes no sense here: spam, off-topic, not about this project, or a duplicate (closed as
+  not planned, or as a duplicate linking the original); (b) the reporter or another affected user
+  confirmed it is solved: an answer or configuration fix once they say it worked, a code fix once
+  they confirmed it **and** it shipped in a stable release (a confirmed fix only on `master` or in
+  a pre-release stays open). The stable-release closing comment says "Fixed in vX.Y.Z" with the
+  release link, cites their confirmation, and says that replying with a problem on that version
+  reopens it. Nothing else closes an issue: no timed or automatic closing, no closing for no
+  reproduction, no reply, stale, awaiting confirmation, or fixed but unconfirmed.
 - **No old pre-releases:** delete each pre-release, the GitHub release and its tag together
   (`gh release delete <tag> --yes --cleanup-tag`), once it has served its purpose; never a stable
   release. All of an issue's alphas go once the issue is resolved (merged and released in a stable,
@@ -129,16 +141,18 @@ maintainer.
   keeps them until deleted.
 - **Roborock-app-only vacuums:** vacuums paired only with the Roborock app are not in the Xiaomi
   cloud and cannot be read by this integration. Point the user to Home Assistant's built-in
-  Roborock integration and close.
+  Roborock integration. The issue stays open until the reporter confirms that answers it ("When an
+  issue closes").
 - **Map card problems:** room taps, dashboard overlays, zoom, rotation, tiles, and YAML card config
   belong to `Igloczek/lovelace-better-xiaomi-vacuum-map-card`. Redirect the user there.
 - **Testing & feedback issues:** issues opened to test unmerged pre-releases (alphas; currently #10, #24, #29)
-  stay open only until their fix ships in a stable release; once shipped, close them as `completed`
-  with a new short marked comment "Fixed in vX.Y.Z" with the release link, what was verified, and
-  that replying with a problem on that version will reopen it (never close an issue silently). When confirmation or
+  stay open until their fix is confirmed by a tester and has shipped in a stable release; then close
+  them as `completed` with a new short marked comment "Fixed in vX.Y.Z" with the release link, the
+  confirmation, and that replying with a problem on that version reopens it ("When an issue
+  closes"; never silently). When confirmation or
   captures arrive — even for a single model on a multi-model testing issue — route them immediately
   to `Chief of staff` so confirmed fixes are merged right away and ship on the next Friday. If a user later
   comments on a closed issue reporting a bug or regression, reopen it and act on it. Never post an
   empty "recorded, waiting for others" reply that triggers no action; every comment should explain
-  a concrete action or next step (closing as fixed in `vX.Y.Z`, routing for merge/release,
+  a concrete action or next step (closing a confirmed fix as fixed in `vX.Y.Z`, routing for merge/release,
   launching a build, or asking one specific follow-up question).

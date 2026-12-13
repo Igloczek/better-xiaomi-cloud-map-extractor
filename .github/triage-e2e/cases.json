@@ -4,7 +4,7 @@
       "key": "roborock-app-only",
       "title": "Cannot find my Roborock Q Revo",
       "body": "roborock-app-only.md",
-      "expect": { "state": "closed", "mentions": ["Roborock"] }
+      "expect": { "state": "open", "mentions": ["Roborock"] }
     },
     {
       "key": "ijai-tiny-map",
