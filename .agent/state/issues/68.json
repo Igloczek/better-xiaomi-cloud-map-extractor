@@ -6,7 +6,10 @@
   "kind": "pr",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:ea71ed32fff6b845df613397e89f35bf",
+    "since": "2026-12-13T16:49:21Z"
+  },
   "resolution": "fix",
   "problem": "Dreame Vacuum-Mop 2C (dreame.vacuum.md1808): the map does not update live while it cleans and does not pause while docked",
   "acceptance": "on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks",
@@ -38,6 +41,11 @@
       "at": "2026-12-13T16:45:38Z",
       "by": "Chief of staff",
       "action": "position"
+    },
+    {
+      "at": "2026-12-13T16:49:21Z",
+      "by": "workflow:ea71ed32fff6b845df613397e89f35bf",
+      "action": "claim"
     }
   ]
 }
