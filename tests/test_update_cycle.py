@@ -1101,6 +1101,33 @@ async def test_force_update_of_a_dreame_without_a_saved_map_says_why(hass: HomeA
     assert vacuum.home.downloads == 0
 
 
+async def test_map_name_the_cloud_does_not_answer_is_counted_as_no_answer(
+    hass: HomeAssistant, setup_vacuum
+) -> None:
+    """The md1808's map name comes from the cloud's object-name history. When Xiaomi Cloud does not answer
+    that request, the update says the cloud could not be reached, not that the vacuum has not uploaded,
+    and Download diagnostics counts the request as unanswered."""
+    vacuum = setup_vacuum(MD1808)
+    vacuum.home.cloud.encrypted_api(
+        "/user/get_user_device_data",
+        object_name_history(("1", MD1808_MAP_KEY), user_id=int(USER_ID), device_id=DEVICE_ID),
+    )
+    await vacuum.setup()
+    connector = vacuum.entry.runtime_data.coordinator.connector
+    named = connector.health.as_dict()["map_name_requests"]["last_1h"]["named"]
+    vacuum.home.cloud.on("POST", f"{API}/user/get_user_device_data", bad_gateway)
+    downloads = vacuum.home.downloads
+
+    err = await _force_update_failure(hass, vacuum)
+
+    assert err.translation_key == "cloud_unavailable"
+    assert vacuum.home.downloads == downloads
+    requests = connector.health.as_dict()["map_name_requests"]
+    assert requests["last_1h"] == {"named": named, "not_uploaded": 0, "not_uploaded_idle": 0, "no_answer": 1}
+    assert requests["not_uploaded_since"] is None
+    assert hass.states.get(IMAGE).state not in ("unavailable", "unknown")
+
+
 async def test_force_update_of_a_failed_download_with_a_map_name_stays_a_download_failure(
     hass: HomeAssistant, setup_vacuum
 ) -> None:
