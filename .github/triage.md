@@ -67,7 +67,8 @@ maintainer.
   last comment below and is closed.
 - **No answer to an alpha:** about 7 days after the alpha comment with no reply from the reporter
   or another affected user, post one polite marked reminder (the alpha link again and what to send
-  back). After that post nothing more: the issue stays open, the daily sweep lists it and
+  back). After that post nothing more except the short note when the silent build is
+  deleted ("No old pre-releases" below): the issue stays open, the daily sweep lists it and
   `Chief of staff` escalates it to the maintainer. Never treat silence as a confirmation, and never
   close the issue for it.
 - **When an issue closes:** when the reporter confirms, or when the maintainer decides (the
@@ -79,12 +80,15 @@ maintainer.
   a pre-release stays open). The closing comment is the last comment below. Nothing else closes an issue: no timed or automatic closing, no closing for no
   reproduction, no reply, stale, awaiting confirmation, or fixed but unconfirmed.
 - **No old pre-releases:** delete each pre-release, the GitHub release and its tag together
-  (`gh release delete <tag> --yes --cleanup-tag`), once it has served its purpose; never a stable
-  release. All of an issue's alphas go once the issue is resolved (merged and released in a stable,
-  or abandoned); a superseded alpha (`.1` once `.2` is out) goes too, unless the reporter is still
-  on it mid-test. Leftover betas (none are built any more) go once a stable containing them ships.
-  Older betas built from open pull request heads count as alphas. The release workflow deletes
-  what a stable release shipped; the rest is up to the release runs and the daily sweep ("GitHub releases" in `AGENTS.md`).
+  (`gh release delete <tag> --yes --cleanup-tag`); never a stable release. Only the newest build
+  that a specific, named person was asked to test and is still testing stays: asked within the
+  last ~14 days, replied about it, or the 7-day reminder window still running. Everything else goes:
+  resolved issues' alphas, superseded builds, builds whose tester stayed silent after the reminder,
+  "testing wanted" builds with no tester, and leftover or legacy betas (also of open pull
+  requests). An open pull request alone keeps nothing. When a deleted build was offered in an issue
+  or pull request, post a new short marked comment there: the build was removed, a fresh one on top
+  of the latest stable is available on request. The release workflow deletes what a stable release
+  shipped; the release runs and the daily sweep do the rest ("GitHub releases" in `AGENTS.md`).
 - **Follow-ups and alpha replies:** when a user replies to confirm an alpha, report a
   problem with one, ask for a fresh build (an alpha: the pull request rebased onto the latest
   stable, the next `<n>` under the next minor; pre-releases are not rebuilt otherwise), provide
