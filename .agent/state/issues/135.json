@@ -103,7 +103,26 @@
     {
       "id": "s8-retry-timing",
       "summary": "S8: retry timing after 'retry' answers",
-      "status": "open"
+      "status": "reporter-confirmed",
+      "evidence": {
+        "at": "2026-12-13T15:15:11Z",
+        "by": "shogun160",
+        "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7672673985",
+        "quote": "**S8:** confirmed.",
+        "commentAt": "2026-12-13T13:00:59Z",
+        "version": "v1.2.0-beta.6"
+      },
+      "log": [
+        {
+          "status": "reporter-confirmed",
+          "at": "2026-12-13T15:15:11Z",
+          "by": "shogun160",
+          "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7672673985",
+          "quote": "**S8:** confirmed.",
+          "commentAt": "2026-12-13T13:00:59Z",
+          "version": "v1.2.0-beta.6"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -160,6 +179,11 @@
       "at": "2026-12-13T15:15:08Z",
       "by": "Chief of staff",
       "action": "item set update-map-off"
+    },
+    {
+      "at": "2026-12-13T15:15:12Z",
+      "by": "Chief of staff",
+      "action": "item set s8-retry-timing"
     }
   ]
 }
