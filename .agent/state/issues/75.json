@@ -14,7 +14,26 @@
     {
       "id": "original",
       "summary": "On a de setup the stored server flips to cn, and from then on every map download fails",
-      "status": "open"
+      "status": "reporter-confirmed",
+      "evidence": {
+        "at": "2026-12-13T15:15:59Z",
+        "by": "YanisKyr",
+        "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/75#issuecomment-7462929176",
+        "quote": "The region fix holds.",
+        "commentAt": "2026-12-06T18:56:56Z",
+        "version": "v1.0.14"
+      },
+      "log": [
+        {
+          "status": "reporter-confirmed",
+          "at": "2026-12-13T15:15:59Z",
+          "by": "YanisKyr",
+          "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/75#issuecomment-7462929176",
+          "quote": "The region fix holds.",
+          "commentAt": "2026-12-06T18:56:56Z",
+          "version": "v1.0.14"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -26,6 +45,11 @@
       "at": "2026-12-13T15:15:56Z",
       "by": "Chief of staff",
       "action": "init"
+    },
+    {
+      "at": "2026-12-13T15:16:00Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ]
 }
