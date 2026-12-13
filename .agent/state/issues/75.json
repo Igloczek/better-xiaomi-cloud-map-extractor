@@ -35,6 +35,11 @@
         }
       ],
       "commit": "5ff9c16396145d6270f188206c16bef1a2cfa513"
+    },
+    {
+      "id": "map-retry",
+      "summary": "Separate problem: the Roborock map stops updating (get_map_v1 answers retry, 'map loading', map_download_failing repair returns); same cause as #135",
+      "status": "open"
     }
   ],
   "positions": [],
@@ -56,6 +61,11 @@
       "at": "2026-12-13T15:16:04Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-13T15:16:07Z",
+      "by": "Chief of staff",
+      "action": "item add map-retry"
     }
   ]
 }
