@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.0 - 2026-12-13
+
+### Fixed
+
+- **Xiaomi vacuums that send their cleaning path as text draw it on the map again**, such as the
+  S40 Pro. The path of the current clean was dropped without a word; now it is drawn. Thanks to
+  @deluxestyle for reporting and testing it ([#80](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80)).
+
+### Added
+
+- **Diagnostics say why a Xiaomi map path could not be drawn.** A new `map_path` stage in
+  **Download diagnostics** names what the vacuum sent (its shape only, never coordinates), and the
+  live trajectory is drawn instead of a path that can't be read
+  ([#80](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80)).
+
 ## 1.2.0 - 2026-12-13
 
 ### Added
