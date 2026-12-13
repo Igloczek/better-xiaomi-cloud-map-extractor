@@ -39,7 +39,20 @@
     {
       "id": "map-retry",
       "summary": "Separate problem: the Roborock map stops updating (get_map_v1 answers retry, 'map loading', map_download_failing repair returns); same cause as #135",
-      "status": "open"
+      "status": "fix-in-build",
+      "evidence": {
+        "at": "2026-12-13T15:16:10Z",
+        "by": "Chief of staff",
+        "version": "v1.2.0"
+      },
+      "log": [
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-13T15:16:10Z",
+          "by": "Chief of staff",
+          "version": "v1.2.0"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -66,6 +79,11 @@
       "at": "2026-12-13T15:16:07Z",
       "by": "Chief of staff",
       "action": "item add map-retry"
+    },
+    {
+      "at": "2026-12-13T15:16:10Z",
+      "by": "Chief of staff",
+      "action": "item set map-retry"
     }
   ]
 }
