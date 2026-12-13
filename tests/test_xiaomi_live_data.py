@@ -674,9 +674,14 @@ async def test_map_paths_given_as_the_value_itself_are_drawn(points: Any) -> Non
             "value_type": "text", "length": 15, "json": True, "base64_bytes": None, "zlib_bytes": None,
             "shape": '[{"a":"9,9"}]',
         }),
+        ({"points": "ABCDE"}, {
+            "value_type": "text", "length": 5, "json": False, "base64_bytes": None, "zlib_bytes": None,
+            "shape": "a",
+        }),
+        ({"points": 42}, {"value_type": "int"}),
     ],
     ids=["other-key", "json-unknown", "list-without-points", "objects-without-coordinates",
-         "json-objects-without-coordinates"],
+         "json-objects-without-coordinates", "truncated-base64", "number"],
 )
 async def test_unreadable_map_paths_record_what_they_hold(paths: Any, facts: dict[str, Any]) -> None:
     """A path in a form not read here is a failure with value-free facts, never an empty `ok`."""
