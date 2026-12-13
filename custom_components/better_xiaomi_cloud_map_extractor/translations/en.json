@@ -1003,7 +1003,7 @@
     },
     "unknown_map_format": {
       "title": "{name}: map format {stored} is unknown to this version",
-      "description": "{name} ({model}) is set to the {stored} map format. It was set by a newer release of this integration or by another fork of the original, and this version can't read it, so Home Assistant shows a placeholder instead of the map.\n\nTo fix it, either update this integration to the release that set {stored} (in HACS, or by reinstalling the newer version you used before), or open **Reconfigure** on the integration's entry, where a map format this version reads is already selected, and submit. Your entities, options and login stay as they are, and this issue goes away by itself once the format is known."
+      "description": "{name} ({model}) is set to the {stored} map format. It was set by a newer release of this integration or by another fork of the original, and this version can't read it, so Home Assistant shows a placeholder instead of the map.\n\nTo fix it, either update this integration to the release that set {stored} (in Settings → Marketplace, open this integration, then ⋮ → **Install another version** and pick that release; in HACS on older Home Assistant), or open **Reconfigure** on the integration's entry, where a map format this version reads is already selected, and submit. Your entities, options and login stay as they are, and this issue goes away by itself once the format is known."
     },
     "map_saving_disabled": {
       "title": "Map saving is turned off on {name}",
@@ -1015,7 +1015,7 @@
         "step": {
           "confirm": {
             "title": "Xiaomi Cloud refuses map updates for {name}",
-            "description": "Xiaomi Cloud answers, but refuses the map requests of {name} with HTTP {status}, also after Home Assistant renewed its login or logged in again. This is not an internet problem, and waiting is unlikely to help, so Home Assistant has stopped logging in again for it.\n\n1. Open the Xiaomi Home app with the same Xiaomi account and region (**{server}**), accept any agreement or update it asks for, and check that {name} is listed there.\n2. Update this integration in HACS if a newer version is available.\n3. Submit to log in to Xiaomi Cloud again, for example with another login method.\n\nIf the map still doesn't come back, report it on [the issue tracker]({issues_url}) with the integration's diagnostics. This issue goes away by itself with the first map that comes through."
+            "description": "Xiaomi Cloud answers, but refuses the map requests of {name} with HTTP {status}, also after Home Assistant renewed its login or logged in again. This is not an internet problem, and waiting is unlikely to help, so Home Assistant has stopped logging in again for it.\n\n1. Open the Xiaomi Home app with the same Xiaomi account and region (**{server}**), accept any agreement or update it asks for, and check that {name} is listed there.\n2. Update this integration in Settings → Marketplace (in HACS on older Home Assistant) if a newer version is available.\n3. Submit to log in to Xiaomi Cloud again, for example with another login method.\n\nIf the map still doesn't come back, report it on [the issue tracker]({issues_url}) with the integration's diagnostics. This issue goes away by itself with the first map that comes through."
           }
         }
       }

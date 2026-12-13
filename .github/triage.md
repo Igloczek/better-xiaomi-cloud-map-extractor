@@ -43,7 +43,9 @@ maintainer.
   thread publishes `vX.Y+1.0-alpha.<issue>.<n>` from the unmerged pull request head as a GitHub
   pre-release ("GitHub releases" in `AGENTS.md`; `<n>` goes up by one for each later build for the
   same issue) and posts a new short marked comment asking the reporter to install that exact
-  version (HACS → Redownload → pick it), test it and report back. The pull request is not merged
+  version (Settings → Marketplace → this integration → ⋮ → **Install another version** → pick
+  `vX.Y.Z-alpha.<issue>.<n>`; "Install later alphas the same way; they won't show up as updates."),
+  test it and report back. The pull request is not merged
   until the reporter or another affected user confirms the alpha fixes it; then `Chief of staff`
   merges it, it ships as a beta and on the next Friday, and the star request below applies.
   Dependabot, internal refactors and changes no user reported keep the merge → beta → Friday flow.
@@ -58,14 +60,21 @@ maintainer.
   couldn't verify it on your setup. Please install `1.3.0-alpha.80.1` and let us know if it
   works." Say "this fixes it" only when a concrete test backs it, and name that test.
 - **After a fix merges:** it goes out as a `vX.Y+1.0-beta.N` pre-release from `master` (betas carry
-  only merged work), and the issue gets a new short marked comment with that beta (link, HACS
-  install steps, what to send back) and the date of the Friday on which it ships as stable. Never
+  only merged work), and the issue gets a new short marked comment with that beta (link, the same
+  Marketplace install steps with the beta's version, what to send back) and the date of the Friday on which it ships as stable. Never
   promise or cut an immediate stable release unless it is a hotfix ("Releases" in `AGENTS.md`):
   urgent, breaking or critical for users.
 - **No answer to an alpha:** about 7 days after the alpha comment with no reply from the reporter
   or another affected user, post one polite marked reminder (the alpha link again and what to send
   back). After that post nothing more: the issue stays open, the daily sweep lists it and
   `Chief of staff` escalates it to the maintainer. Never treat silence as a confirmation.
+- **No old pre-releases:** delete each pre-release, the GitHub release and its tag together
+  (`gh release delete <tag> --yes --cleanup-tag`), once it has served its purpose; never a stable
+  release. All of an issue's alphas go once the issue is resolved (merged and released in a stable,
+  or abandoned); a superseded alpha (`.1` once `.2` is out) goes too, unless the reporter is still
+  on it mid-test. Betas go once a stable containing them ships. Older betas built from open pull
+  request heads count as alphas. The release workflow deletes what a stable release shipped; the
+  rest is up to the weekly release run and the daily sweep ("GitHub releases" in `AGENTS.md`).
 - **Follow-ups and alpha replies:** when a user replies to confirm an alpha or a beta, report a
   problem with one, ask for a fresh build (an alpha: the pull request rebased onto the latest
   stable, the next `<n>` under the next minor; pre-releases are not rebuilt otherwise), provide

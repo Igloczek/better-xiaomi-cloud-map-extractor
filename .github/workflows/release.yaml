@@ -9,6 +9,8 @@ env:
 
 permissions:
   contents: write
+  # The pre-release cleanup looks up the pull request of each pre-release's commit.
+  pull-requests: read
 
 jobs:
   release:
@@ -16,6 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history and tags: the pre-release cleanup below checks which pre-releases the
+          # released commit contains.
+          fetch-depth: 0
+          fetch-tags: true
 
       - uses: actions/setup-python@v7
         with:
@@ -51,3 +58,18 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: ${{ env.COMPONENT_NAME }}.zip
+
+      - name: Delete the pre-releases this stable release shipped
+        # A stable release only. Deletes every pre-release (release and tag) this release shipped:
+        # one whose tagged commit is in the released commit (the betas built from master), or one
+        # built from a pull request branch whose squash merge commit is (a squash merge never makes
+        # the branch commit itself an ancestor). Alphas of open or closed-unmerged pull requests
+        # stay for the weekly release run and the daily sweep. Never touches a stable release.
+        # Never fails the job: the zip is already uploaded.
+        if: ${{ !github.event.release.prerelease }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python3 scripts/delete_shipped_prereleases.py "$RELEASE_TAG"
