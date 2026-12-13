@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 24,
+  "title": "Roborock without the local network: testing wanted in v1.1.0-beta.11",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "A Roborock that Home Assistant cannot reach on the local network shows no map, or a map that never updates",
+  "acceptance": "an owner of such a Roborock confirms the map name and status come through the cloud and the map updates (pull request #22)",
+  "items": [
+    {
+      "id": "original",
+      "summary": "A Roborock that Home Assistant cannot reach on the local network shows no map, or a map that never updates",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-13T15:16:30Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
