@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "maksp86",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:518878c05f6be6b9bdb4f7232bd9baa5",
+    "since": "2026-12-13T16:49:56Z"
+  },
   "resolution": "fix",
   "problem": "On the cn server, after migrating from the original integration, Xiaomi answers the \"gethome\" request with HTTP 426 and the integration keeps retrying with \"Xiaomi Cloud could not be reached. The map updates again on its own once it answers.\" instead of letting the reporter reauthenticate (\"Is it just an expired token? Then it should let me reauthenticate.\").",
   "acceptance": "On a build with the fix, the HTTP 426 is no longer shown as \"could not be reached\": Home Assistant renews the session or offers Reauthenticate, and after reauthenticating the integration works again for the reporter.",
@@ -56,6 +59,11 @@
       "at": "2026-12-13T16:49:39Z",
       "by": "workflow:518878c05f6be6b9bdb4f7232bd9baa5/agent",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-13T16:49:56Z",
+      "by": "workflow:518878c05f6be6b9bdb4f7232bd9baa5",
+      "action": "claim"
     }
   ]
 }
