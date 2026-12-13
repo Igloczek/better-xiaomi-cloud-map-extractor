@@ -6,7 +6,7 @@ setup says so.
 
 - Work tied to a specific user-reported issue or pull request ships first as an **alpha** built
   from the unmerged fix branch: `vX.Y+1.0-alpha.<issue>.<n>` (for example `v1.3.0-alpha.80.1`, then
-  `.80.2`), a GitHub pre-release so HACS never offers it as stable. Dots, so semver sorts `.10`
+  `.80.2`), a GitHub pre-release so it is never offered as stable. Dots, so semver sorts `.10`
   after `.2`; `<n>` keeps counting when a new stable moves the alpha to the next minor.
 - The pull request is **not merged** until the reporter or another affected user confirms the
   alpha fixes it. Then it merges and goes the normal way (beta from `master`, Friday stable), and
@@ -40,4 +40,4 @@ every user a restart and the reporter another round, so urgency is no reason to 
   feedback, however urgent. No merge until they confirm; "should fix it, please test" language.
 
 Rule text: `AGENTS.md` ("Who decides what ships" bucket 2, "Releases", "GitHub releases",
-"Version numbers") and `.github/triage.md`. Version handling: [[hacs-awesomeversion-alpha-ordering]].
+"Version numbers") and `.github/triage.md`. Version handling: [[marketplace-awesomeversion-alpha-ordering]].
