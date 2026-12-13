@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "shogun160",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:abc9173f288b609daf55790d3e4f44d4",
+    "since": "2026-12-13T22:03:45Z"
+  },
   "resolution": "fix",
   "problem": "S6 MaxV: the map stops updating while it cleans at the normal (10 s) update interval",
   "acceptance": "with Update map on at the default interval and no Force automation, the S6 MaxV map keeps updating through a whole clean",
@@ -201,6 +204,11 @@
       "at": "2026-12-13T16:37:43Z",
       "by": "Chief of staff",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-13T22:03:45Z",
+      "by": "workflow:abc9173f288b609daf55790d3e4f44d4",
+      "action": "claim"
     }
   ]
 }
