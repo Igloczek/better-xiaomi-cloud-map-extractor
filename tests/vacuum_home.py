@@ -43,7 +43,9 @@ from .ijai_map import DEVICE_ID, WIFI_SN, build_map, encrypt_map, map_key
 from .log_secrets import MAP_URL_QUERY, assert_no_secrets
 from .xiaomi_map import MAP_JSON, app_key, encrypt_xiaomi_map
 
-MAP_URL = "https://maps.example.com/map/0"
+# Where a Roborock's `getmapfileurl` points: Xiaomi's own file storage (FDS), pre-signed. The download goes there
+# without the session's headers or cookies, or storage refuses it (403, #135).
+MAP_URL = "https://awsde0.fds.api.xiaomi.com/map/0"
 
 
 IMAGE = "image.living_room_vacuum_live_map"
