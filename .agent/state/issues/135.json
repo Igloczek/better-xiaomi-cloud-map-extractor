@@ -14,7 +14,20 @@
     {
       "id": "original",
       "summary": "S6 MaxV: the map stops updating while it cleans at the normal (10 s) update interval",
-      "status": "open"
+      "status": "fix-in-build",
+      "evidence": {
+        "at": "2026-12-13T15:14:32Z",
+        "by": "Chief of staff",
+        "version": "v1.2.0"
+      },
+      "log": [
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-13T15:14:32Z",
+          "by": "Chief of staff",
+          "version": "v1.2.0"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -26,6 +39,11 @@
       "at": "2026-12-13T15:14:29Z",
       "by": "Chief of staff",
       "action": "init"
+    },
+    {
+      "at": "2026-12-13T15:14:32Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ]
 }
