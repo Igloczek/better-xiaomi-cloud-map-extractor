@@ -9,6 +9,7 @@ the second case, a cloud that serves any object, so the suite never saw the firs
 
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import patch
 
 import pytest
@@ -293,3 +294,23 @@ def test_only_an_unsupported_model_is_called_unsupported() -> None:
     assert placeholder_text("a.vacuum.b", UnsupportedCause.UNSUPPORTED_MODEL) == "Vacuum\na.vacuum.b\nis not supported"
     for cause in (UnsupportedCause.UNKNOWN_MAP_FORMAT, UnsupportedCause.FORMAT_UPGRADE_AVAILABLE):
         assert "not supported" not in placeholder_text("a.vacuum.b", cause)
+
+
+async def test_the_placeholder_is_drawn_off_the_event_loop(hass: HomeAssistant, setup_vacuum) -> None:
+    """Pillow draws the placeholder (Image.new, ImageDraw, the font): never on Home Assistant's event loop."""
+    vacuum = setup_vacuum(UNSUPPORTED)
+    on_loop: list[bool] = []
+    original = UnsupportedMapDataParser.create_empty
+
+    def spy(self, placeholder: str):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+        return original(self, placeholder)
+
+    with patch.object(UnsupportedMapDataParser, "create_empty", spy):
+        await vacuum.setup()
+
+    assert on_loop == [False]

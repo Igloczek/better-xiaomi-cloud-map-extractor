@@ -17,7 +17,9 @@ from .base import FlowBase, map_format_selector
 from .errors import valid_token
 from ..connector.vacuums.base.model import VacuumApi
 from ..const import CONF_USED_MAP_API, DOMAIN
-from ..issues import LAN_FAILURES, MAP_FORMAT_UPGRADE, WRONG_MAP_FORMAT, async_clear_entry_state, vacuum_name
+from ..issues import (
+    LAN_FAILURES, MAP_FORMAT_UPGRADE, UNSUPPORTED_ISSUES, WRONG_MAP_FORMAT, async_clear_entry_state, vacuum_name,
+)
 
 
 class ReconfigureSteps(FlowBase):
@@ -78,6 +80,8 @@ class ReconfigureSteps(FlowBase):
         assert self._reconfigure_values is not None  # set by the reconfigure form
         # Failures counted with the old values say nothing about the new ones: count again from zero.
         async_clear_entry_state(self.hass, entry.entry_id)
-        for key in (*LAN_FAILURES, WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE):
+        # A disabled entry doesn't set up again, so the issues setup raises for the old format are withdrawn
+        # here; one that loads raises them again if the new format is still unreadable.
+        for key in (*LAN_FAILURES, WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, *UNSUPPORTED_ISSUES):
             ir.async_delete_issue(self.hass, DOMAIN, f"{key}_{entry.entry_id}")
         return self.async_update_reload_and_abort(entry, data_updates=self._reconfigure_values)

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Clearer help for a vacuum whose map this version can't read.** When a vacuum is stored with a
+  map format this version doesn't know, Repairs now also points to **Reconfigure**, which already
+  selects a format this version reads. Saving Reconfigure also clears that repair, and the "not
+  supported" repair, right away, even for a disabled entry. The message on **Force map update** no
+  longer says "yet" when an update or Reconfigure can already fix it, and drawing the placeholder
+  image no longer briefly blocks Home Assistant
+  ([#122](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/122)).
+
 ## 1.1.2 - 2026-12-11
 
 ### Fixed

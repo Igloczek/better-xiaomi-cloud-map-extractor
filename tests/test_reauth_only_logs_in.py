@@ -399,6 +399,40 @@ async def test_reconfigure_clears_failures_counted_with_the_old_settings(
     assert VACUUM_UNREACHABLE not in hass.data[DATA_FAILURES].get(entry.entry_id, {})
 
 
+@pytest.mark.parametrize(
+    ("key", "placeholders"),
+    [
+        (
+            "unsupported_model",
+            {"name": "Living room vacuum", "model": "viomi.vacuum.v8", "issues_url": "x", "request_url": "x"},
+        ),
+        ("unknown_map_format", {"name": "Living room vacuum", "model": "viomi.vacuum.v8", "stored": "XTL"}),
+    ],
+)
+async def test_reconfigure_clears_the_unsupported_format_issue_of_an_entry_that_does_not_set_up(
+    hass: HomeAssistant, map_connector: MagicMock, key: str, placeholders: dict
+) -> None:
+    """A disabled entry doesn't set up again, so nothing else would withdraw the issue the old format raised."""
+    entry = _entry(used_map_api="XTL", model="viomi.vacuum.v8")
+    entry.add_to_hass(hass)
+    ir.async_create_issue(
+        hass, DOMAIN, f"{key}_{entry.entry_id}", is_fixable=False,
+        severity=ir.IssueSeverity.WARNING, translation_key=key, translation_placeholders=placeholders,
+    )
+    result = await _reconfigure(hass, entry)
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, config_entries.ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": HOST, "token": TOKEN, "used_map_api": "VIOMI"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.state is ConfigEntryState.NOT_LOADED
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"{key}_{entry.entry_id}") is None
+
+
 async def test_reconfigure_during_an_open_reauth_keeps_both_changes(
     hass: HomeAssistant, cloud_connector: MagicMock, no_store: AsyncMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
