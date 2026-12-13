@@ -76,7 +76,14 @@
       "replaces": "The reporter confirmed the S40 Pro path fix on v1.3.0-alpha.80.1. PR #89 (head b6ae03e) is due for merge review and the stable release right after. Post nothing until that release is out; then the final comment names it."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-13T20:48:55Z",
+      "by": "workflow:d8b2977072245dd6f8f54587de9674a9",
+      "kind": "final-refused",
+      "detail": "REFUSED: no merged fix commit is recorded for the original problem: the build records it after the merge (`oss_issue.py item 80 --as ... commit original --sha <merge commit>`)"
+    }
+  ],
   "comments": [
     {
       "kind": "post",
@@ -145,6 +152,11 @@
       "at": "2026-12-13T20:48:40Z",
       "by": "workflow:d8b2977072245dd6f8f54587de9674a9/agent",
       "action": "position"
+    },
+    {
+      "at": "2026-12-13T20:48:55Z",
+      "by": "workflow:d8b2977072245dd6f8f54587de9674a9",
+      "action": "flag final-refused"
     }
   ],
   "pending": {
