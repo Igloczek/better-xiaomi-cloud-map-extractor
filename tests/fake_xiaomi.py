@@ -8,8 +8,10 @@ assert what was (and was not) sent, e.g. that no password login happened.
 
 It is as strict as aiohttp and Xiaomi: a detached session refuses requests, every request must
 carry a User-Agent to Xiaomi's servers, the encrypted API wants its RC4 header, and the pre-signed map URL on
-object storage refuses (403) a request carrying a header its signature covers but the signer did not set (such as
-Content-Type), as S3/OSS do. The connector reads most errors
+object storage (any host, Xiaomi's own FDS too) refuses (403) a request carrying a header its signature covers but
+the signer did not set (such as Content-Type), as S3/OSS do. It also refuses the cloud session's credentials (its
+cookies, the encrypted API's headers), which real storage merely ignores: the signed URL alone authorises the
+download, so a request carrying the session went through the wrong path and leaks it. The connector reads most errors
 as an outage, which would hide such a mistake, so each one is also kept in ``violations``; the
 autouse ``strict_fake_cloud`` fixture (conftest) fails the test on any of them.
 """
@@ -552,11 +554,23 @@ REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 
 # Headers an S3/OSS-style signature covers: a pre-signed GET was signed with none of them, so sending one breaks it.
 SIGNED_STORAGE_HEADERS = ("Content-Type", "Content-MD5")
+# Headers that belong to the cloud session's encrypted API, never to a pre-signed download.
+SESSION_HEADERS = ("Cookie", "MIOT-ENCRYPT-ALGORITHM", "x-xiaomi-protocal-flag-cli")
+# The session's cookies (`XiaomiCloudSessionData.apply_from_parameters`, login and renewal).
+SESSION_COOKIES = ("serviceToken", "yetAnotherServiceToken", "userId", "cUserId", "passToken")
+# Query parameters that make a URL pre-signed: S3, Alibaba OSS, and Xiaomi FDS (`*.fds.api.xiaomi.com`), which is
+# where a Roborock's `getmapfileurl` points.
+SIGNATURE_PARAMS = ("Signature", "X-Amz-Signature", "OSSAccessKeyId", "GalaxyAccessKeyId")
 
 
 def _is_xiaomi(host: str | None) -> bool:
     """Xiaomi's own servers want the app's User-Agent; the signed map URL on object storage does not."""
     return host is not None and any(host == d or host.endswith(f".{d}") for d in ("xiaomi.com", "mi.com"))
+
+
+def _is_signed_storage(url: URL) -> bool:
+    """A pre-signed object storage URL: any host outside Xiaomi's, or one of Xiaomi's that carries a signature."""
+    return not _is_xiaomi(url.host) or any(name in url.query for name in SIGNATURE_PARAMS)
 
 
 class FakeSession:
@@ -582,16 +596,19 @@ class FakeSession:
         if self.closed:
             self._cloud.violations.append(f"{endpoint} on a detached session")
             raise RuntimeError("Session is closed")
-        if _is_xiaomi(URL(str(url)).host) and not headers.get("User-Agent"):
+        target = URL(str(url))
+        signed_storage = _is_signed_storage(target)
+        if _is_xiaomi(target.host) and not signed_storage and not headers.get("User-Agent"):
             self._cloud.violations.append(f"{endpoint} without a User-Agent")
         await asyncio.sleep(0)  # a real request yields to the event loop, so concurrent updates interleave
-        if not _is_xiaomi(URL(str(url)).host) and (signed := [h for h in SIGNED_STORAGE_HEADERS if h in headers]):
-            # Object storage checks the pre-signed URL against these headers: SignatureDoesNotMatch.
-            self._cloud.violations.append(f"{endpoint} with {', '.join(signed)} on a pre-signed storage URL")
+        if signed_storage and (refused := self._refused_on_signed_storage(target, headers, kwargs.get("cookies"))):
+            # Object storage checks the pre-signed URL against the headers it covers (SignatureDoesNotMatch); the
+            # session's credentials have no business there either (see the module docstring).
+            self._cloud.violations.append(f"{endpoint} with {', '.join(refused)} on a pre-signed storage URL")
             self._cloud.requests.append(
-                Request(method, URL(str(url)), dict(URL(str(url)).query), {}, kwargs.get("data"), timeout, headers)
+                Request(method, target, dict(target.query), {}, kwargs.get("data"), timeout, headers)
             )
-            return FakeResponse(status=403, body=b"<Error><Code>SignatureDoesNotMatch</Code></Error>", url=URL(str(url)))
+            return FakeResponse(status=403, body=b"<Error><Code>SignatureDoesNotMatch</Code></Error>", url=target)
         if URL(str(url)).host in self._cloud.hanging_hosts:
             self._cloud.requests.append(
                 Request(method, URL(str(url)), {}, {}, kwargs.get("data"), timeout, headers)
@@ -613,6 +630,14 @@ class FakeSession:
             )
         response.history = tuple(history)
         return response
+
+    def _refused_on_signed_storage(self, url: URL, headers: CIMultiDict[str], cookies: Any) -> list[str]:
+        """What a pre-signed storage URL refuses in this request: signed headers, session headers or cookies."""
+        sent_cookies = {*self.cookie_jar.filter_cookies(url), *(cookies or {})}
+        return [
+            *(h for h in (*SIGNED_STORAGE_HEADERS, *SESSION_HEADERS) if h in headers),
+            *(f"the {c} cookie" for c in SESSION_COOKIES if c in sent_cookies),
+        ]
 
     def _request(
         self, method, url, *, params=None, cookies=None, data=None, timeout=None, headers=None, **_kwargs
