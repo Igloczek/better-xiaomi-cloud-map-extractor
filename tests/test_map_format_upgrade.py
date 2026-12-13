@@ -32,6 +32,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_USED_
 from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config
 
 from .const import ENTRY_DATA, MAC
+from .logs import integration_records
 
 # Supported today; stands in for a model whose format a release has just added (XTL in PR #28).
 IJAI = "ijai.vacuum.v19"
@@ -141,7 +142,7 @@ async def test_issue_is_logged_once(
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
-    lines = [r for r in caplog.records if r.levelno >= logging.WARNING and IJAI in r.getMessage()]
+    lines = [r for r in integration_records(caplog, logging.WARNING) if IJAI in r.getMessage()]
     assert len(lines) == 1
     assert "Ijai" in lines[0].getMessage()
 

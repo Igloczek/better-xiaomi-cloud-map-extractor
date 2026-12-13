@@ -72,6 +72,7 @@ from .ijai_map import DEVICE_ID
 from .log_secrets import MAP_URL_QUERY, leaked
 from .translations import TRANSLATIONS
 from .vacuum_home import AsyncVacuum, IMAGE, MAP_URL, MD1808, MD1808_MAP_KEY, opaque_map, UNKNOWN_IV, UNSUPPORTED, VacuumHome, Vendor, VENDORS
+from .logs import integration_records
 
 BLOCKING_CALL = "Detected blocking call"
 NO_MAPPING = "Neither the class nor the parameter defines the mapping"
@@ -1427,7 +1428,7 @@ async def test_unknown_stored_map_format_sets_up_as_unsupported(
     # Once per Home Assistant run, not on every setup retry or reload.
     assert await hass.config_entries.async_reload(vacuum.entry.entry_id)
     await hass.async_block_till_done()
-    warnings = [r for r in caplog.records if r.levelno >= logging.WARNING and "NO_SUCH_FORMAT" in r.getMessage()]
+    warnings = [r for r in integration_records(caplog, logging.WARNING) if "NO_SUCH_FORMAT" in r.getMessage()]
     assert len(warnings) == 1, [r.getMessage() for r in warnings]
 
 
