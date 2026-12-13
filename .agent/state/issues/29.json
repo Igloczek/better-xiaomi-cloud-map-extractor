@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 29,
+  "title": "Jonr P20 and Roidmi sdj60 maps: testing wanted in v1.1.0-beta.12",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Jonr P20 (xtl.vacuum.xm2216) and Roidmi sdj60 show no map",
+  "acceptance": "an owner of each model confirms its map is drawn (pull request #28)",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Jonr P20 (xtl.vacuum.xm2216) and Roidmi sdj60 show no map",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-13T15:16:23Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
