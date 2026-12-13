@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 75,
+  "title": "Server reverts to cn on a de set-up → every map download fails (happened twice, also after re-adding with de)",
+  "kind": "issue",
+  "reporter": "YanisKyr",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "On a de setup the stored server flips to cn, and from then on every map download fails",
+  "acceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
+  "items": [
+    {
+      "id": "original",
+      "summary": "On a de setup the stored server flips to cn, and from then on every map download fails",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-13T15:15:56Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
