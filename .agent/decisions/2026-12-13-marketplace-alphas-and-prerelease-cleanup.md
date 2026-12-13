@@ -1,6 +1,6 @@
 # 2026-12-13: alphas are installed from the Marketplace, and old pre-releases are deleted
 
-Maintainer decision. Why: HACS is dead for testers; Home Assistant 2026.12's built-in Marketplace
+Maintainer decision. Why: HACS is dead for testers; Home Assistant 2026.11's built-in Marketplace
 installs only published GitHub releases, lists just the last 30, and cannot order pre-releases of
 one base version ([[marketplace-awesomeversion-alpha-ordering]]). Stale pre-releases crowd that list
 and can be offered to "show beta" users who never asked for them.

@@ -7,6 +7,6 @@ alphas don't arrive as updates: install each the same way ([[marketplace-awesome
 
 Used both to test a pre-release and to go back to the last good stable after a regression (e.g.
 v1.0.20 during the 1.1.0 map 403). Always give the exact version to go back to. Only the last 30
-releases are listed. On Home Assistant older than 2026.12, the same is HACS → ⋮ → Redownload.
+releases are listed. On Home Assistant older than 2026.11, the same is HACS → ⋮ → Redownload.
 
 Sources: [#130](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/130), [#135](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135).
