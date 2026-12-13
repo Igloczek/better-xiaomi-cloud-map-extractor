@@ -33,7 +33,8 @@
           "commentAt": "2026-12-11T13:59:52Z",
           "version": "v1.2.0-beta.2"
         }
-      ]
+      ],
+      "commit": "7126369"
     }
   ],
   "positions": [],
@@ -50,6 +51,11 @@
       "at": "2026-12-13T16:49:35Z",
       "by": "workflow:518878c05f6be6b9bdb4f7232bd9baa5/agent",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-13T16:49:39Z",
+      "by": "workflow:518878c05f6be6b9bdb4f7232bd9baa5/agent",
+      "action": "item commit original"
     }
   ]
 }
