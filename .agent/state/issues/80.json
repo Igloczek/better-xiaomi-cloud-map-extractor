@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "deluxestyle",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:fe3cefc0bc320deacbd39c4715399a08",
+    "since": "2026-12-13T16:49:16Z"
+  },
   "resolution": "fix",
   "problem": "Xiaomi S40 Pro (xiaomi.vacuum.ov71gl): the live cleaning path is not drawn on the map, while the Xiaomi app shows it",
   "acceptance": "during a clean, the S40 Pro map in Home Assistant draws the live path the Xiaomi app shows",
@@ -55,6 +58,11 @@
       "at": "2026-12-13T16:48:43Z",
       "by": "Chief of staff",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-13T16:49:16Z",
+      "by": "workflow:fe3cefc0bc320deacbd39c4715399a08",
+      "action": "claim"
     }
   ]
 }
