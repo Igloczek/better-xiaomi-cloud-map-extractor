@@ -26,6 +26,14 @@
       "by": "Chief of staff",
       "text": "No test build is available now: v1.1.0-beta.16 (built from this PR on v1.0.x) was deleted 2026-12-13 as it orders below stable v1.2.0 and would downgrade a v1.2.0 user. A fresh alpha on the latest stable (v1.3.0-alpha.68.<n>) is built on request. Tester is GabrielGGuerreiro (reporter of #66); no reply since 2026-12-07.",
       "evidence": "Retro 2026-W50; beta.16 offered in https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/68#issuecomment (last marked comment, 2026-12-07); gh release list shows v1.2.0 Latest"
+    },
+    {
+      "at": "2026-12-13T16:49:49Z",
+      "by": "workflow:ea71ed32fff6b845df613397e89f35bf/agent",
+      "text": "No test build is available: v1.1.0-beta.16 release and tag are gone (deleted 2026-12-13, ordered below stable v1.2.0). PR head ba06546 (2026-12-07, checks green) is 83 commits behind master and conflicts with it, so a fresh alpha on the latest stable needs a rebase first; built on request. Tester GabrielGGuerreiro (reporter of #66) has not replied since 2026-12-07. No live Build thread for #68.",
+      "evidence": "gh release view v1.1.0-beta.16: not found; gh release list: v1.2.0 Latest",
+      "newEvidence": "git merge-tree --write-tree origin/master origin/feat/dreame-md1808-live-map: CONFLICT; merge-base 1f5b34a is 83 commits behind origin/master 369ab63",
+      "replaces": "No test build is available now: v1.1.0-beta.16 (built from this PR on v1.0.x) was deleted 2026-12-13 as it orders below stable v1.2.0 and would downgrade a v1.2.0 user. A fresh alpha on the latest stable (v1.3.0-alpha.68.<n>) is built on request. Tester is GabrielGGuerreiro (reporter of #66); no reply since 2026-12-07."
     }
   ],
   "flags": [],
@@ -46,6 +54,11 @@
       "at": "2026-12-13T16:49:21Z",
       "by": "workflow:ea71ed32fff6b845df613397e89f35bf",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-13T16:49:49Z",
+      "by": "workflow:ea71ed32fff6b845df613397e89f35bf/agent",
+      "action": "position"
     }
   ]
 }
