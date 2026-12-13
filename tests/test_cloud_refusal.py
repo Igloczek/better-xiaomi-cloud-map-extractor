@@ -22,6 +22,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.setup import async_setup_component
@@ -345,3 +346,41 @@ async def test_setup_refused_after_renewal_without_a_password_starts_reauth(
     assert flow["step_id"] == "reauth_confirm"
     assert issue(hass, "cloud_unavailable", entry) is None
     assert (pass_token_renewals(ha_cloud), password_logins(ha_cloud)) == (1, 0)
+
+
+async def test_password_login_the_account_server_refuses_keeps_the_refusal_repair_while_it_waits(
+    hass: HomeAssistant, hass_storage: dict[str, Any], ha_cloud: FakeXiaomiCloud
+) -> None:
+    """Xiaomi rejects the session, then its account server refuses the password login itself (HTTP 426).
+    The update says Xiaomi refused and Repairs explains it; while the next login waits, updates keep
+    saying so, the repair stays, and Xiaomi is asked for no further login."""
+    hass_storage[STORE_KEY] = store_data()
+    entry = await setup_cn_entry(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    coordinator = entry.runtime_data.coordinator
+    ha_cloud.valid_service_tokens.clear()  # Xiaomi stops honouring the stored session (401)
+    logging_in(ha_cloud)
+    ha_cloud.on("POST", SERVICE_LOGIN_AUTH2, lambda r: FakeResponse(status=426, body=""))
+
+    with pytest.raises(HomeAssistantError) as refused:
+        await coordinator.force_update_data()
+    await hass.async_block_till_done()
+
+    assert refused.value.translation_key == "cloud_refused"
+    assert password_logins(ha_cloud) == 1
+    repair = issue(hass, "cloud_refused", entry)
+    assert repair is not None and repair.translation_placeholders["status"] == "426"
+    health = cloud_session_health(coordinator.connector)
+    assert (health["status"], health["reason"]) == ("failed", "cloud_refused")
+    assert health["detail"]["where"] == "account"
+
+    # The next update waits for the password login, still naming the refusal as the cause.
+    with pytest.raises(HomeAssistantError) as waiting:
+        await coordinator.force_update_data()
+    await hass.async_block_till_done()
+
+    assert waiting.value.translation_key == "cloud_refused"
+    assert password_logins(ha_cloud) == 1
+    assert issue(hass, "cloud_refused", entry) is not None
+    assert issue(hass, "cloud_unavailable", entry) is None
+    assert cloud_session_health(coordinator.connector)["reason"] == "password_login_throttled"
