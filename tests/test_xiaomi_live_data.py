@@ -365,6 +365,372 @@ async def test_trajectory_under_another_uid_is_named_without_it(caplog: pytest.L
     assert_no_ids(lines)
 
 
+def map_path_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if "map object of the current clean" in r.getMessage()]
+
+
+# Coordinates no line may carry: they place the user's home.
+X, Y = 31337, -27182
+
+
+@pytest.mark.parametrize(
+    ("paths", "shape"),
+    [
+        (None, 'no "paths" (map keys "map_id", "width", "height", "resolution", "origin_x"'),
+        ({"points": [[X, Y, 1], [Y, X, 1]]}, '"paths" with keys "points"; points: a list of 2 lists of 3 numbers'),
+        ({"points": []}, '"paths" with keys "points"; points: an empty list'),
+        ([X, Y, Y, X], '"paths": a list of 4 numbers'),
+        ("eJzLSM3JyVcozy/KSQEAGgQEXQ==", '"paths": text of 28 characters'),
+    ],
+    ids=["no-paths", "list-points", "empty", "flat-numbers", "text"],
+)
+async def test_cleaning_map_without_a_drawable_path_says_what_it_has(
+    paths: Any, shape: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#80: on service-10 models the live map object carries the path (`paths.points`, upstream #704);
+    the S40 Pro's trajectory object answered 404 and its map drew no path, with nothing saying why.
+
+    The line names the redacted shape of the map's `paths` (key names, counts, kinds; never a value),
+    once per shape rather than at every update.
+    """
+    model = "xiaomi.vacuum.ov71gl"
+    payload = json.loads(fixture_map("map_without_live_data.json"))
+    if paths is not None:
+        payload["paths"] = paths
+    cloud = Cloud({"3": encrypt_xiaomi_map(json.dumps(payload), model, DEVICE_ID)})
+    cloud.signs_missing_objects = True
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING["xiaomi.vacuum.ov81gl"]))):
+        vacuum = make_vacuum(model, cloud)
+        for _ in range(3):
+            map_data = (await vacuum.get_map()).map_data
+
+    assert map_data.path is None
+    lines = map_path_lines(caplog)
+    assert len(lines) == 1, lines
+    assert "no path is drawn" in lines[0]
+    assert model in lines[0]
+    assert shape in lines[0]
+    assert_no_ids(lines, str(X), str(Y), str(abs(Y)))
+
+
+async def test_map_path_is_not_described_when_a_path_is_drawn(caplog: pytest.LogCaptureFixture) -> None:
+    model = "xiaomi.vacuum.ov71gl"
+    payload = json.loads(fixture_map("map.json"))
+    payload["paths"] = {"points": [{"x": 10, "y": 20, "type": 1}, {"x": 30, "y": 40, "type": 1}]}
+    cloud = Cloud({"3": encrypt_xiaomi_map(json.dumps(payload), model, DEVICE_ID)})
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING["xiaomi.vacuum.ov81gl"]))):
+        map_data = (await make_vacuum(model, cloud).get_map()).map_data
+
+    assert [(p.x, p.y) for p in map_data.path.path[0]] == [(10, 20), (30, 40)]
+    assert map_path_lines(caplog) == []
+
+
+ON_MAP = [(10, 20), (30, 40), (-100, -50)]
+
+
+def text_points_map(model: str, points: Any, **objects: bytes) -> Cloud:
+    payload = json.loads(fixture_map("map_without_live_data.json"))
+    payload["paths"] = {"pose_id": 7, "points": points}
+    cloud = Cloud({"3": encrypt_xiaomi_map(json.dumps(payload), model, DEVICE_ID), **objects})
+    cloud.signs_missing_objects = True
+    return cloud
+
+
+async def cleaning_map(model: str, cloud: Cloud, health: HealthRecorder) -> Any:
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING["xiaomi.vacuum.ov81gl"]))):
+        return (await make_vacuum(model, cloud, health).get_map()).map_data
+
+
+@pytest.mark.parametrize(
+    ("points", "path_format"),
+    [
+        (json.dumps([{"x": x, "y": y, "type": 1} for x, y in ON_MAP]), "json_objects"),
+        (json.dumps([[x, y] for x, y in ON_MAP]), "json_pairs"),
+        (base64.b64encode(encode_trajectory(ON_MAP)).decode(), "base64_zlib_records"),
+        (base64.b64encode(encode_trajectory(ON_MAP)).decode().rstrip("="), "base64_zlib_records"),
+        (base64.urlsafe_b64encode(encode_trajectory(ON_MAP)).decode().rstrip("="), "base64_zlib_records"),
+    ],
+    ids=["json-objects", "json-pairs", "base64-zlib", "base64-zlib-unpadded", "base64url-zlib-unpadded"],
+)
+async def test_map_path_points_given_as_text_are_drawn(
+    points: str, path_format: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#80: the S40 Pro's live map holds `paths.points` as text (107 characters), not the list of
+    points the parser reads, so its path was silently dropped. Text that holds the points in a
+    form other Xiaomi objects use (JSON, or base64 of the zlib trajectory records) is drawn."""
+    model = "xiaomi.vacuum.ov71gl"
+    health = HealthRecorder()
+    map_data = await cleaning_map(model, text_points_map(model, points), health)
+
+    assert map_data.path is not None
+    assert [(p.x, p.y) for p in map_data.path.path[0]] == ON_MAP
+    assert map_path_lines(caplog) == []
+    stage = health.as_dict()["stages"]["map_path"]
+    assert (stage["status"], stage["reason"]) == ("ok", "ok")
+    assert stage["detail"] == {"format": path_format, "points_count": 3}
+
+
+async def test_map_path_list_is_recorded() -> None:
+    """Every Xiaomi map with its own `paths` records where its path came from, not only text (#80)."""
+    model = "xiaomi.vacuum.ov81gl"
+    health = HealthRecorder()
+    points = [{"x": x, "y": y, "type": 1} for x, y in ON_MAP]
+    map_data = await cleaning_map(model, text_points_map(model, points), health)
+
+    assert [(p.x, p.y) for p in map_data.path.path[0]] == ON_MAP
+    stage = health.as_dict()["stages"]["map_path"]
+    assert (stage["status"], stage["reason"], stage["detail"]) == ("ok", "ok", {"format": "list", "points_count": 3})
+
+
+async def test_map_path_text_that_reads_off_the_map_is_not_drawn() -> None:
+    model = "xiaomi.vacuum.ov71gl"
+    far = [(90_000, 40_000), (-70_000, 120_000), (500_000, -300_000)]
+    health = HealthRecorder()
+    points = base64.b64encode(encode_trajectory(far)).decode()
+    map_data = await cleaning_map(model, text_points_map(model, points), health)
+
+    assert map_data.path is None
+    stage = health.as_dict()["stages"]["map_path"]
+    assert (stage["status"], stage["reason"]) == ("failed", "outside_map_bounds")
+    assert stage["detail"] == {"format": "base64_zlib_records", "points_count": 3, "live_path_drawn": False}
+
+
+@pytest.mark.parametrize(
+    ("points", "line", "facts"),
+    [
+        (
+            f"{X},{Y};{Y},{X};{X},{X}",
+            ': "9,9;9,9;9,9", not base64',
+            {"json": False, "base64_bytes": None, "zlib_bytes": None, "shape": "9,9;9,9;9,9"},
+        ),
+        (
+            f"M{X} {Y}L{Y} {X}",
+            ': "a9 9a9 9", not base64',
+            {"json": False, "base64_bytes": None, "zlib_bytes": None, "shape": "a9 9a9 9"},
+        ),
+        (
+            f"Küche\n{X};Ванная {Y}",
+            ': "a?a?9;? 9", not base64',
+            {"json": False, "base64_bytes": None, "zlib_bytes": None, "shape": "a?a?9;? 9"},
+        ),
+        (
+            "Zm9vYmFy" + "x" * 99,
+            ': "a9a", base64 of 80 bytes, not zlib',
+            {"json": False, "base64_bytes": 80, "zlib_bytes": None, "shape": "a9a"},
+        ),
+        (
+            base64.b64encode(zlib.compress(b"not trajectory records")).decode(),
+            ", base64 of 30 bytes, zlib of 22 bytes",
+            {"json": False, "base64_bytes": 30, "zlib_bytes": 22},
+        ),
+    ],
+    ids=["delimited", "letters", "non-ascii", "alphanumeric-not-zlib", "base64-zlib-no-records"],
+)
+async def test_unreadable_map_path_text_says_its_shape(
+    points: str, line: str, facts: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    """#80: text the integration cannot read is described without a value: numbers become 9, ASCII
+    letter runs a, any other character ?, punctuation stays; base64 text by its decoded sizes only.
+    Diagnostics record the same facts, and keep them after a later update reads a path."""
+    model = "xiaomi.vacuum.ov71gl"
+    health = HealthRecorder()
+    map_data = await cleaning_map(model, text_points_map(model, points), health)
+
+    assert map_data.path is None
+    lines = map_path_lines(caplog)
+    assert len(lines) == 1, lines
+    assert f"points: text of {len(points)} characters{line})" in lines[0]
+    stage = health.as_dict()["stages"]["map_path"]
+    assert (stage["status"], stage["reason"]) == ("failed", "unknown_format")
+    expected = {"value_type": "text", "length": len(points), **facts, "live_path_drawn": False}
+    assert stage["detail"] == expected
+    assert stage["last_failure_detail"] == expected
+    assert_no_ids([*lines, json.dumps(stage)], str(X), str(abs(Y)), "Küche", "Ванная")
+
+
+async def test_unreadable_map_path_does_not_hide_the_live_trajectory() -> None:
+    """A map `paths` the integration cannot draw no longer hides a readable trajectory object."""
+    model = "xiaomi.vacuum.ov71gl"
+    health = HealthRecorder()
+    cloud = text_points_map(model, f"{X},{Y};{Y},{X}", **{"traj-17": encode_trajectory(PATH)})
+    map_data = await cleaning_map(model, cloud, health)
+
+    assert [(p.x, p.y) for p in map_data.path.path[0]] == PATH
+    detail = health.as_dict()["stages"]["map_path"]["detail"]
+    assert detail["live_path_drawn"] is True
+
+
+async def test_empty_map_path_does_not_hide_the_live_trajectory() -> None:
+    model = "xiaomi.vacuum.ov81gl"
+    health = HealthRecorder()
+    map_data = await cleaning_map(model, text_points_map(model, [], **{"traj-17": encode_trajectory(PATH)}), health)
+
+    assert [(p.x, p.y) for p in map_data.path.path[0]] == PATH
+    stage = health.as_dict()["stages"]["map_path"]
+    assert (stage["status"], stage["detail"]) == ("ok", {"format": "list", "points_count": 0})
+
+
+@pytest.mark.parametrize(
+    "points",
+    [[{"x": 10, "y": 20}, None, {"x": 30, "y": 40}], [{"x": 10, "y": 20}, {"x": 30}]],
+    ids=["non-object-item", "missing-coordinate"],
+)
+async def test_map_path_list_the_parser_draws_is_left_to_it(points: list[Any]) -> None:
+    """The parser skips items that are not objects and reads a missing coordinate as 0; such a
+    list is drawn as before, never taken out for the live trajectory."""
+    model = "xiaomi.vacuum.ov81gl"
+    health = HealthRecorder()
+    map_data = await cleaning_map(model, text_points_map(model, points, **{"traj-17": encode_trajectory(PATH)}), health)
+
+    drawn = [p for p in points if isinstance(p, dict)]
+    assert [(p.x, p.y) for p in map_data.path.path[0]] == [(p["x"], p.get("y", 0)) for p in drawn]
+    stage = health.as_dict()["stages"]["map_path"]
+    assert (stage["status"], stage["detail"]) == ("ok", {"format": "list", "points_count": len(drawn)})
+
+
+@pytest.mark.parametrize(
+    ("paths", "path_format"),
+    [
+        ({"pose_id": 7, "points": ""}, "empty"),
+        ({"pose_id": 7, "points": " [] "}, "empty"),
+        ({"pose_id": 7, "points": "[ ]"}, "empty"),
+        ({"pose_id": 7, "points": "{}"}, "empty"),
+        ({"pose_id": 7, "points": "null"}, "empty"),
+        ({"pose_id": 7, "points": None}, "empty"),
+        ({"pose_id": 7}, "empty"),
+        (None, "empty"),
+        ({"pose_id": 7, "points": []}, "list"),
+    ],
+    ids=["blank-text", "empty-json", "spaced-json", "empty-object", "json-null", "null-points", "no-points",
+         "null-paths", "empty-list"],
+)
+async def test_empty_map_path_is_not_a_failure(paths: Any, path_format: str) -> None:
+    """A docked or just-started vacuum's empty path is no failure: `failed` means data we could not read."""
+    model = "xiaomi.vacuum.ov71gl"
+    payload = json.loads(fixture_map("map_without_live_data.json"))
+    payload["paths"] = paths
+    cloud = Cloud({"3": encrypt_xiaomi_map(json.dumps(payload), model, DEVICE_ID)})
+    cloud.signs_missing_objects = True
+    health = HealthRecorder()
+    map_data = await cleaning_map(model, cloud, health)
+
+    assert map_data.path is None
+    record = health.as_dict()
+    stage = record["stages"]["map_path"]
+    assert (stage["status"], stage["reason"], stage["detail"]) == (
+        "ok", "ok", {"format": path_format, "points_count": 0}
+    )
+    assert [e for e in record["recent_events"] if e["stage"] == "map_path"] == []
+
+
+async def test_map_path_failure_says_no_live_path_when_the_trajectory_is_off_the_map() -> None:
+    model = "xiaomi.vacuum.ov71gl"
+    far = [(90_000, 40_000), (-70_000, 120_000), (500_000, -300_000)]
+    health = HealthRecorder()
+    cloud = text_points_map(model, f"{X},{Y};{Y},{X}", **{"traj-17": encode_trajectory(far)})
+    map_data = await cleaning_map(model, cloud, health)
+
+    assert map_data.path is None
+    stages = health.as_dict()["stages"]
+    assert stages["map_path"]["detail"]["live_path_drawn"] is False
+    assert stages["live_trajectory"]["reason"] == "outside_map_bounds"
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        json.dumps([[x, y] for x, y in ON_MAP]),
+        base64.b64encode(encode_trajectory(ON_MAP)).decode(),
+        [[x, y] for x, y in ON_MAP],
+    ],
+    ids=["json-text", "base64-text", "native-pairs"],
+)
+async def test_map_paths_given_as_the_value_itself_are_drawn(points: Any) -> None:
+    """`paths` may be the points themselves (the parser reads a list there): text or `[x, y]` pairs
+    there are drawn too, not recorded as read while the map shows nothing."""
+    model = "xiaomi.vacuum.ov71gl"
+    payload = json.loads(fixture_map("map_without_live_data.json"))
+    payload["paths"] = points
+    cloud = Cloud({"3": encrypt_xiaomi_map(json.dumps(payload), model, DEVICE_ID)})
+    cloud.signs_missing_objects = True
+    health = HealthRecorder()
+    map_data = await cleaning_map(model, cloud, health)
+
+    assert [(p.x, p.y) for p in map_data.path.path[0]] == ON_MAP
+    assert health.as_dict()["stages"]["map_path"]["status"] == "ok"
+
+
+@pytest.mark.parametrize(
+    ("paths", "facts"),
+    [
+        ({"pose_id": 7, "route": "[[10,20]]"}, {"value_type": "dict", "keys": '"pose_id", "route"'}),
+        ({"points": '[{"x":"1","y":"2"}]'}, {
+            "value_type": "text", "length": 19, "json": True, "base64_bytes": None, "zlib_bytes": None,
+            "shape": '[{"a":"9","a":"9"}]',
+        }),
+        ({"points": [None, "x"]}, {"value_type": "list", "length": 2, "item_types": "NoneType,str"}),
+        ({"points": [{"pos": "1,2"}]}, {"value_type": "list", "length": 1, "item_types": "dict", "keys": '"pos"'}),
+        ({"points": '[{"pos":"1,2"}]'}, {
+            "value_type": "text", "length": 15, "json": True, "base64_bytes": None, "zlib_bytes": None,
+            "shape": '[{"a":"9,9"}]',
+        }),
+        ({"points": "ABCDE"}, {
+            "value_type": "text", "length": 5, "json": False, "base64_bytes": None, "zlib_bytes": None,
+            "shape": "a",
+        }),
+        ({"points": 42}, {"value_type": "int"}),
+    ],
+    ids=["other-key", "json-unknown", "list-without-points", "objects-without-coordinates",
+         "json-objects-without-coordinates", "truncated-base64", "number"],
+)
+async def test_unreadable_map_paths_record_what_they_hold(paths: Any, facts: dict[str, Any]) -> None:
+    """A path in a form not read here is a failure with value-free facts, never an empty `ok`."""
+    model = "xiaomi.vacuum.ov71gl"
+    payload = json.loads(fixture_map("map_without_live_data.json"))
+    payload["paths"] = paths
+    cloud = Cloud({"3": encrypt_xiaomi_map(json.dumps(payload), model, DEVICE_ID)})
+    cloud.signs_missing_objects = True
+    health = HealthRecorder()
+    map_data = await cleaning_map(model, cloud, health)
+
+    assert map_data.path is None
+    stage = health.as_dict()["stages"]["map_path"]
+    assert (stage["status"], stage["reason"]) == ("failed", "unknown_format")
+    assert stage["detail"] == {**facts, "live_path_drawn": False}
+
+
+async def test_each_update_records_the_trajectory_once() -> None:
+    """#80 council: a readable trajectory was recorded `ok`, then `outside_map_bounds` by the parse of
+    the same update, so three events per update flushed the buffer. Now one outcome per update."""
+    model = "xiaomi.vacuum.ov71gl"
+    far = [(90_000, 40_000), (-70_000, 120_000), (500_000, -300_000)]
+    health = HealthRecorder()
+    cloud = text_points_map(model, f"{X},{Y};{Y},{X}", **{"traj-17": encode_trajectory(far)})
+    with lan_vacuum(FakeLanVacuum(model, properties=dict(CLEANING["xiaomi.vacuum.ov81gl"]))):
+        vacuum = make_vacuum(model, cloud, health)
+        for _ in range(3):
+            await vacuum.get_map()
+
+    record = health.as_dict()
+    events = [(e["stage"], e["status"], e["reason"], e["count"]) for e in record["recent_events"]
+              if e["stage"] in ("live_trajectory", "map_path")]
+    assert sorted(events) == [
+        ("live_trajectory", "failed", "outside_map_bounds", 3),
+        ("map_path", "failed", "unknown_format", 1),
+    ]
+    assert record["stages"]["live_trajectory"]["counts"]["ok"] == 0
+
+
+async def test_docked_map_without_a_path_says_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    model = "xiaomi.vacuum.ov81gl"
+    status, docked = DOCKED_STATUS[model]
+    with lan_vacuum(FakeLanVacuum(model, properties={**CLEANING[model], status: docked})):
+        map_data = (await make_vacuum(model, cleaning_cloud(model)).get_map()).map_data
+
+    assert map_data.path is None
+    assert map_path_lines(caplog) == []
+
+
 # --- the status that says whether the map moves --------------------------------------------------
 
 

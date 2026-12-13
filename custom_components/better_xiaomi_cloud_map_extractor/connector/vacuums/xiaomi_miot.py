@@ -190,6 +190,212 @@ def _redact(text: str) -> str:
     return _LONG_NUMBER.sub(lambda m: f"<{len(m.group())} digits>", text)
 
 
+def describe_map_paths(payload: dict[str, Any]) -> str:
+    """The redacted shape of a map object's own path, for the debug log (#80).
+
+    On the service-10 models the live map object carries the path of the current clean
+    (`"paths": {"points": [{"x", "y", "type", "sweep_mop_mode", ...}]}`, upstream #704). Says which
+    keys and how many points of which kind it has; a coordinate or other value never appears.
+    """
+    if "paths" not in payload:
+        return f"no \"paths\" (map keys {_keys(payload, 20)})"
+    paths = payload["paths"]
+    if isinstance(paths, dict):
+        shape = f"\"paths\" with keys {_keys(paths, 6)}"
+        return f"{shape}; points: {_describe_value(paths['points'])}" if "points" in paths else shape
+    return f"\"paths\": {_describe_value(paths)}"
+
+
+def _keys(value: dict[str, Any], limit: int) -> str:
+    keys = ", ".join(f'"{_redact(str(k))[:20]}"' for k in list(value)[:limit])
+    return f"{keys}, ..." if len(value) > limit else keys or "none"
+
+
+def _describe_value(value: Any) -> str:
+    if isinstance(value, list):
+        if not value:
+            return "an empty list"
+        return f"a list of {len(value)} {_describe_item(value[0])}"
+    if isinstance(value, str):
+        return describe_text_shape(value)
+    return type(value).__name__
+
+
+_NUMBER_RUN = re.compile(r"-?\d+(?:\.\d+)?")
+_LETTER_RUN = re.compile(r"[A-Za-z]+")
+_SHAPE_LENGTH = 60
+
+
+def describe_text_shape(text: str) -> str:
+    """The shape of a text value without any value in it, for the debug log (#80).
+
+    JSON is described like the parsed value. Otherwise its skeleton (`text_skeleton`; left out for
+    base64, where it says nothing), then whether it decodes as base64 and that as zlib.
+    """
+    facts = text_facts(text)
+    if facts["json"]:
+        return (f'JSON text of {len(text)} characters holding {_describe_value(json.loads(text))}: '
+                f'"{facts["shape"]}"')
+    head = f"text of {len(text)} characters"
+    if "shape" in facts:
+        head = f'{head}: "{facts["shape"]}"'
+    if facts["base64_bytes"] is None:
+        return f"{head}, not base64"
+    zlib_part = "not zlib" if facts["zlib_bytes"] is None else f"zlib of {facts['zlib_bytes']} bytes"
+    return f"{head}, base64 of {facts['base64_bytes']} bytes, {zlib_part}"
+
+
+def text_facts(text: str) -> dict[str, Any]:
+    """Primitive, value-free facts about a text value for the health record (#80).
+
+    `json` whether it parses as a JSON list or object; `base64_bytes` and `zlib_bytes` the decoded
+    sizes (None when it is not base64 or not zlib); `shape` the skeleton, except for base64 that
+    inflates as zlib (plain letters and digits also pass as base64, so that alone proves nothing).
+    """
+    is_json = False
+    with contextlib.suppress(ValueError):
+        is_json = isinstance(json.loads(text), list | dict)
+    raw = None if is_json else _base64(text)
+    inflated = _inflate(raw) if raw is not None else None
+    facts: dict[str, Any] = {
+        "value_type": "text",
+        "length": len(text),
+        "json": is_json,
+        "base64_bytes": len(raw) if raw is not None else None,
+        "zlib_bytes": len(inflated) if inflated is not None else None,
+    }
+    if inflated is None:
+        facts["shape"] = text_skeleton(text)
+    return facts
+
+
+# Punctuation and spaces stay in a skeleton; any other character becomes `?`.
+_OTHER_RUN = re.compile("[^9a" + re.escape(" !\"#$%&'()*+,-./:;<=>@[\\]^_`{|}~") + "]+")
+
+
+def text_skeleton(text: str) -> str:
+    """Text with every number as `9`, every run of ASCII letters as `a` and any other run of
+    characters (non-ASCII letters, control characters) as `?`: separators only, never a value."""
+    skeleton = _OTHER_RUN.sub("?", _LETTER_RUN.sub("a", _NUMBER_RUN.sub("9", text)))
+    return skeleton if len(skeleton) <= _SHAPE_LENGTH else f"{skeleton[:_SHAPE_LENGTH]}..."
+
+
+def _base64(text: str) -> bytes | None:
+    """The bytes of base64 text (standard or URL-safe alphabet, padding optional)."""
+    compact = text.strip()
+    if not compact or not re.fullmatch(r"[A-Za-z0-9+/_-]+=*", compact):
+        return None
+    padded = compact.rstrip("=") + "=" * (-len(compact.rstrip("=")) % 4)
+    try:
+        return base64.b64decode(padded.replace("-", "+").replace("_", "/"), validate=True)
+    except ValueError:
+        return None
+
+
+def text_path_points(text: str) -> tuple[list[dict[str, Any]], str] | None:
+    """The points of a map's `paths.points` given as text (#80), and the form it was read in.
+
+    Only forms other Xiaomi objects use: JSON of point objects or `[x, y]` pairs, or base64 of the
+    zlib `<u8 marker, i32 x, i32 y>` records a trajectory object holds. None for anything else
+    (empty text is the caller's).
+    """
+    with contextlib.suppress(ValueError):
+        parsed = json.loads(text)
+        if isinstance(parsed, list) and parsed:
+            if all(isinstance(p, dict) and _is_number(p.get("x")) and _is_number(p.get("y")) for p in parsed):
+                return parsed, "json_objects"
+            if pairs := _number_pairs(parsed):
+                return pairs, "json_pairs"
+        return None
+    raw = _base64(text)
+    inflated = _inflate(raw) if raw is not None else None
+    if inflated is None:
+        return None
+    points = decode_trajectory(inflated)
+    return (points, "base64_zlib_records") if points else None
+
+
+@dataclass(frozen=True)
+class MapPath:
+    """What a map object's own `paths` held (#80), for drawing and the `map_path` health stage.
+
+    `points` is the list the parser draws (None when nothing could be read); `format` an open set
+    of values (`list`, `pairs`, `empty`, `json_objects`, `json_pairs`, `base64_zlib_records`): a later model's format
+    adds a value. `facts` describe an unreadable value without any value in it.
+    """
+
+    points: list[dict[str, Any]] | None
+    format: str | None = None
+    facts: dict[str, Any] | None = None
+
+
+def read_map_path(paths: Any) -> MapPath:
+    """The points of a map's `paths` (a dict with `points`, or the value itself).
+
+    A list with at least one object with numeric `x` and `y` is left to the parser, which skips
+    items that are not objects and reads a missing coordinate as 0; a list of `[x, y]` number
+    pairs is read as points. Every
+    empty form (None, blank text, JSON `[]`, `{}` or `null`, an empty list, a dict with nothing but
+    `pose_id`) is an empty path, not a failure. A dict with other keys but no `points` is unknown.
+    """
+    if isinstance(paths, dict) and "points" not in paths:
+        others = [k for k in paths if k != "pose_id"]
+        if others:
+            return MapPath(None, facts={"value_type": "dict", "keys": _keys(paths, 6)})
+        return MapPath([], "empty")
+    source = paths.get("points") if isinstance(paths, dict) else paths
+    if isinstance(source, str):
+        with contextlib.suppress(ValueError):
+            if json.loads(source) in ([], {}, None):
+                return MapPath([], "empty")
+        if not source.strip():
+            return MapPath([], "empty")
+        read = text_path_points(source)
+        if read is not None:
+            return MapPath(read[0], read[1])
+        return MapPath(None, facts=text_facts(source))
+    if isinstance(source, list):
+        objects = [p for p in source if isinstance(p, dict)]
+        if not source or any(_is_number(p.get("x")) and _is_number(p.get("y")) for p in objects):
+            return MapPath(objects, "list")
+        if pairs := _number_pairs(source):
+            return MapPath(pairs, "pairs")
+        facts: dict[str, Any] = {
+            "value_type": "list",
+            "length": len(source),
+            "item_types": ",".join(sorted({type(p).__name__ for p in source})),
+        }
+        if objects:
+            facts["keys"] = _keys(objects[0], 6)
+        return MapPath(None, facts=facts)
+    if source is None:
+        return MapPath([], "empty")
+    return MapPath(None, facts={"value_type": type(source).__name__})
+
+
+def _number_pairs(items: list[Any]) -> list[dict[str, Any]] | None:
+    """`[[x, y, ...], ...]` as points, or None unless every item is such a list."""
+    if all(isinstance(p, list) and len(p) >= 2 and _is_number(p[0]) and _is_number(p[1]) for p in items):
+        return [{"x": p[0], "y": p[1]} for p in items]
+    return None
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _describe_item(item: Any) -> str:
+    if isinstance(item, dict):
+        return f"objects with keys {_keys(item, 6)}"
+    if isinstance(item, list):
+        kinds = {"numbers" if isinstance(v, int | float) and not isinstance(v, bool) else type(v).__name__
+                 for v in item}
+        return f"lists of {len(item)} {'/'.join(sorted(kinds)) or 'items'}"
+    if isinstance(item, int | float) and not isinstance(item, bool):
+        return "numbers"
+    return f"{type(item).__name__} items"
+
+
 # The parser's marker for a position the robot does not know.
 POSITION_UNKNOWN = 1100
 

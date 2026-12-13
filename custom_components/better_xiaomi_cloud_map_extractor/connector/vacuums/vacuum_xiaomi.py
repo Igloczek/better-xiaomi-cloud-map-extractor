@@ -15,6 +15,7 @@ from vacuum_map_parser_xiaomi.aes_decryptor import gen_md5_key
 from vacuum_map_parser_xiaomi.map_data_parser import XiaomiMapDataParser
 
 from .base.model import VacuumConfig, VacuumApi
+from .base.vacuum_base import MapDownload
 from .base.lan import LAN_FAILURES
 from .base.interim_file import BaseInterimFileVacuum
 from .xiaomi_miot import (
@@ -22,12 +23,14 @@ from .xiaomi_miot import (
     Property,
     as_int,
     decode_trajectory,
+    describe_map_paths,
     describe_object_name,
     layout_for,
     mostly_on_map,
     object_name,
     object_path,
     room_key_rule, ROOM_KEY_LOG,
+    read_map_path,
     vacuum_position,
     with_live_data,
     with_unique_room_ids,
@@ -76,6 +79,15 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
         self._logged_room_key_rules: set[str] = set()
         self._last_room_key_rule: str | None = None
         self._logged_trajectory: set[tuple[str, str]] = set()
+        self._logged_map_paths: set[str] = set()
+        # What the last parsed map's own `paths` held, before an unusable one was taken out.
+        self._map_paths_shape: str | None = None
+        # A trajectory read this update, recorded once its points were checked against the map, so
+        # one update records `live_trajectory` once (#80 council).
+        self._pending_trajectory: dict[str, Any] | None = None
+        self._last_live_path_drawn: bool | None = None
+        # Whether the last state read found the vacuum moving (a status outside `idle_at`).
+        self._moving = False
         self._state_source: str = "lan"
         self._last_encoding: str | None = None
 
@@ -150,6 +162,8 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
 
     def _on_map_cache_hit(self: Self) -> None:
         self._log_room_key_rule(self._last_room_key_rule)
+        # The parse cache key holds the live path, so the last parse's map check still applies.
+        self._settle_trajectory(self._last_live_path_drawn)
 
     async def get_map_name(self: Self) -> str | None:
         state = self._state if self._state is not None else await self._read_state()
@@ -243,8 +257,11 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
     ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
         """The robot position and path of the current clean (upstream PR #781, every model that has them)."""
         layout = self._layout
+        self._pending_trajectory = None
         traj_prop = "/".join(map(str, layout.trajectory_obj_name)) if layout.trajectory_obj_name else None
-        if as_int(state.get(layout.status)) in layout.docked_at:
+        status = as_int(state.get(layout.status))
+        self._moving = status is not None and status not in layout.idle_at
+        if status in layout.docked_at:
             if layout.vacuum_position:
                 self._record_health("live_position", "skipped", "docked")
             if traj_prop:
@@ -315,13 +332,29 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
                 {"property": traj_prop, "shape": shape, "path_source": path_source, "bytes": len(raw)},
             )
         else:
-            self._record_health(
-                "live_trajectory",
-                "ok",
-                "ok",
-                {"property": traj_prop, "path_source": path_source, "bytes": len(raw), "points_count": len(path)},
-            )
+            self._pending_trajectory = {
+                "property": traj_prop, "path_source": path_source, "bytes": len(raw), "points_count": len(path)
+            }
         return path, position
+
+    def _settle_trajectory(self: Self, drawn: bool | None) -> None:
+        """Record this update's readable trajectory once: `ok`, or `outside_map_bounds` when the map
+        check dropped it (`drawn` False; None when no map was parsed this update)."""
+        detail, self._pending_trajectory = self._pending_trajectory, None
+        if detail is None:
+            return
+        if drawn is False:
+            self._record_health(
+                "live_trajectory", "failed", "outside_map_bounds", {"points_count": detail["points_count"]}
+            )
+        else:
+            self._record_health("live_trajectory", "ok", "ok", detail)
+
+    async def get_map(self: Self, *, map_needed: bool = False) -> MapDownload:
+        try:
+            return await super().get_map(map_needed=map_needed)
+        finally:
+            self._settle_trajectory(None)
 
     def _log_trajectory(self: Self, reason: str, value: Any, size: int | None = None) -> None:
         """Why the current clean has no path (#80): once per reason and property shape, per vacuum.
@@ -349,6 +382,59 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
         else:
             _LOGGER.debug("The vacuum reported no trajectory object for the current clean, so no path is drawn "
                           "(%s, property %s)", self.model, prop)
+
+    def _read_map_path(self: Self, payload: dict[str, Any], live_path_drawn: bool) -> None:
+        """Read the map object's own path into the points the parser draws (#80) and record it.
+
+        The S40 Pro sends `paths.points` as text, which the parser skips. A path that cannot be
+        drawn (an unknown format, mostly off the map, or empty) is taken out of the payload, so the
+        live trajectory, when there is one, is drawn instead of being hidden behind it.
+        """
+        self._map_paths_shape = None
+        if "paths" not in payload:
+            return
+        self._map_paths_shape = describe_map_paths(payload)
+        read = read_map_path(payload["paths"])
+        live = {"live_path_drawn": live_path_drawn}
+        if read.points is None:
+            del payload["paths"]
+            self._record_health("map_path", "failed", "unknown_format", {**(read.facts or {}), **live})
+            return
+        if read.format != "list" and not mostly_on_map(payload, read.points):
+            del payload["paths"]
+            self._record_health(
+                "map_path",
+                "failed",
+                "outside_map_bounds",
+                {"format": read.format, "points_count": len(read.points), **live},
+            )
+            _LOGGER.debug("Most of the %d path points in the %s map lie outside the map, so they are not drawn",
+                          len(read.points), self.model)
+            return
+        self._record_health("map_path", "ok", "ok", {"format": read.format, "points_count": len(read.points)})
+        if not read.points:
+            del payload["paths"]
+        elif read.format != "list":
+            if isinstance(payload["paths"], dict):
+                payload["paths"]["points"] = read.points
+            else:
+                payload["paths"] = read.points
+
+    def _log_map_paths(self: Self, payload: dict[str, Any]) -> None:
+        """Why the map of a cleaning vacuum draws no path (#80): once per shape of its `paths`, per vacuum.
+
+        The trajectory object was not usable either (its own line says why). Digits do not count
+        towards the shape, so a point count that grows at every update is logged once.
+        """
+        if not self._moving or not _LOGGER.isEnabledFor(logging.DEBUG):
+            return
+        shape = self._map_paths_shape or describe_map_paths(payload)
+        key = re.sub(r"\d+", "#", shape)
+        if key in self._logged_map_paths:
+            return
+        self._logged_map_paths.add(key)
+        _LOGGER.debug("The map object of the current clean has no path points the parser reads, so no path is "
+                      "drawn (%s, map paths: %s)", self.model, shape)
 
     def _map_key(self: Self) -> bytes | None:
         try:
@@ -468,15 +554,16 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
                 self._last_room_key_rule = rule
                 self._log_room_key_rule(rule)
                 payload = with_unique_room_ids(payload, self.model)
-                if self._live_path and not mostly_on_map(payload, self._live_path):
-                    self._record_health(
-                        "live_trajectory",
-                        "failed",
-                        "outside_map_bounds",
-                        {"points_count": len(self._live_path)},
-                    )
+                live_path_drawn = bool(self._live_path) and mostly_on_map(payload, self._live_path)
+                self._read_map_path(payload, live_path_drawn)
+                if self._live_path:
+                    self._last_live_path_drawn = live_path_drawn
+                    self._settle_trajectory(live_path_drawn)
                 payload = with_live_data(payload, self._live_path, self._live_position)
-            return self.map_data_parser.parse(payload)
+            map_data = self.map_data_parser.parse(payload)
+            if isinstance(payload, dict) and map_data.path is None:
+                self._log_map_paths(payload)
+            return map_data
         except Exception as err:
             # A map in another vendor's format fails here with whatever the cipher, zlib or JSON
             # step raises; report it as a parse failure so the coordinator can offer the right format.
