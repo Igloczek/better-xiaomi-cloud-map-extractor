@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 169,
+  "title": "S6 MaxV map upload breaks again on v1.3.0: docked vacuum asked hundreds of times after a restart with no cached map",
+  "kind": "issue",
+  "reporter": "shogun160",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "S6 MaxV map upload broke again on v1.3.0 (Update map on, no automation): after a restart with no cached map the docked vacuum was asked ~530 times, never named a map again; map_not_uploaded_no_map repair (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7707097581)",
+  "acceptance": "On a release with the fix, with Update map on and no Force automation, @shogun160's S6 MaxV is not asked for its map hundreds of times while docked after a Home Assistant restart with no cached map, and its map keeps updating through the following cleans.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "S6 MaxV map upload broke again on v1.3.0 (Update map on, no automation): after a restart with no cached map the docked vacuum was asked ~530 times, never named a map again; map_not_uploaded_no_map repair (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7707097581)",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-14T17:07:25Z",
+      "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab",
+      "action": "init"
+    }
+  ]
+}
