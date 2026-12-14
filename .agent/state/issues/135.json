@@ -153,6 +153,14 @@
       "by": "workflow:abc9173f288b609daf55790d3e4f44d4/agent",
       "text": "Fixed in v1.2.0: the S6 MaxV map keeps updating through a whole clean at the normal interval with Update map on, confirmed by the reporter; all sub-problems confirmed too.",
       "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7675626124"
+    },
+    {
+      "at": "2026-12-14T17:07:55Z",
+      "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab/agent",
+      "text": "The #135 fix stands: v1.2.0 keeps the S6 MaxV map updating through a whole clean at the default interval (confirmed by the reporter). The v1.3.0 breakage, which began after a restart with no map shown, is a separate problem and is tracked in #169. There we verified that a vacuum with no map shown is asked at every update for a whole clean (about 4 requests each time), and a fix is being built.",
+      "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/169",
+      "newEvidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7707097581: the reporter reopened #135 with a new breakage on v1.3.0 after a restart with no cached map; split to #169, where investigate found the integration's no-map request flood",
+      "replaces": "Fixed in v1.2.0: the S6 MaxV map keeps updating through a whole clean at the normal interval with Update map on, confirmed by the reporter; all sub-problems confirmed too."
     }
   ],
   "flags": [],
@@ -275,6 +283,11 @@
       "at": "2026-12-14T17:07:19Z",
       "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab",
       "action": "split s6-upload-broke-v1.3.0 to #169"
+    },
+    {
+      "at": "2026-12-14T17:07:55Z",
+      "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab/agent",
+      "action": "position"
     }
   ],
   "finalMode": {
