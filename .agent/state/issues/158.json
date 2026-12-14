@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "YanisKyr",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:a71dc188d0bf40e468ebb9a63991f35a",
+    "since": "2026-12-14T08:04:03Z"
+  },
   "resolution": "fix",
   "problem": "Separate problem: the Roborock map stops updating (get_map_v1 answers retry, 'map loading', map_download_failing repair returns); same cause as #135",
   "acceptance": "on v1.3.0 (or later), when get_map_v1 answers retry the integration asks again and the map keeps updating: no 'map cannot be downloaded' (map_download_failing) repair, and Force map update succeeds",
@@ -31,6 +34,11 @@
       "at": "2026-12-14T08:03:47Z",
       "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a/agent",
       "action": "acceptance restated: \"after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading\" -> \"on v1.3.0 (or later), when get_map_v1 answers retry the integration asks again and the map keeps updating: no 'map cannot be downloaded' (map_download_failing) repair, and Force map update succeeds\""
+    },
+    {
+      "at": "2026-12-14T08:04:03Z",
+      "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a",
+      "action": "claim"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading"
