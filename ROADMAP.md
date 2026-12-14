@@ -50,7 +50,8 @@ the API and need one before any build ([autonomy](.agent/oss/topics/autonomy.md#
 
 - **New setup is not blocked by the Roborock LAN check.** `confirm_data` still refuses a Roborock
   Home Assistant can't reach (another network or VLAN) although the map comes from the cloud; offer
-  "save anyway" as the reconfigure flow's `reconfigure_unreachable` step does.
+  "save anyway" as the reconfigure flow's `reconfigure_unreachable` step does. Upstream #806: an S5
+  that gave no reply for minutes (python-miio's 4 attempts already cover a dropped reply).
 
 **API refinements (*council*)**
 
