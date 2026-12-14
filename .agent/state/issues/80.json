@@ -197,12 +197,21 @@
       "at": "2026-12-14T08:03:58Z",
       "by": "workflow:5cc47ff73b5b5609e5c5a03dfa1eca34/agent",
       "action": "position"
+    },
+    {
+      "at": "2026-12-14T08:06:09Z",
+      "by": "workflow:5cc47ff73b5b5609e5c5a03dfa1eca34",
+      "action": "about to post post"
     }
   ],
   "pending": {
     "fe3cefc0bc320deacbd39c4715399a08:post": {
       "hash": "28c299c0ebd4d5a2",
       "at": "2026-12-13T16:51:53Z"
+    },
+    "5cc47ff73b5b5609e5c5a03dfa1eca34:post": {
+      "hash": "645287294aab7ef8",
+      "at": "2026-12-14T08:06:08Z"
     }
   }
 }
