@@ -24,8 +24,7 @@ exists to stop.
   comment ([[2026-12-13-release-on-confirmation]]): the release link, how to update, the
   confirmation, that a reply with a problem reopens it, and the star ask if due. Shipped but
   unconfirmed issues stay open with a comment asking to confirm.
-- A Roborock-app-only question is answered and stays open until the reporter confirms (the
-  triage end-to-end case now expects it open).
+- A Roborock-app-only question is answered and stays open until the reporter confirms.
 - No workflow closes or marks issues stale.
 
 Rule text (since 2026-12-13): the shared playbook, `.agent/oss/topics/standing-rules.md` (7) and `.agent/oss/topics/closing.md`.
