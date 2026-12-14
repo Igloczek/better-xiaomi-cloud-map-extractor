@@ -30,7 +30,8 @@
           "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a/agent",
           "version": "v1.3.0"
         }
-      ]
+      ],
+      "commit": "be768d6391a810c7e3105085c99214b1e5a4a542"
     }
   ],
   "positions": [],
@@ -57,6 +58,11 @@
       "at": "2026-12-14T08:06:53Z",
       "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a/agent",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-14T08:06:59Z",
+      "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a/agent",
+      "action": "item commit original"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading"
