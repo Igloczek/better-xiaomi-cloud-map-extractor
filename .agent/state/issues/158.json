@@ -43,7 +43,13 @@
     }
   ],
   "flags": [],
-  "comments": [],
+  "comments": [
+    {
+      "kind": "post",
+      "url": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/158#issuecomment-7691920657",
+      "at": "2026-12-14T08:10:40Z"
+    }
+  ],
   "closed": null,
   "history": [
     {
@@ -80,6 +86,11 @@
       "at": "2026-12-14T08:10:37Z",
       "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a",
       "action": "about to post post"
+    },
+    {
+      "at": "2026-12-14T08:10:41Z",
+      "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a",
+      "action": "post"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
