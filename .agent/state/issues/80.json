@@ -83,6 +83,12 @@
       "by": "workflow:d8b2977072245dd6f8f54587de9674a9",
       "kind": "final-refused",
       "detail": "REFUSED: no merged fix commit is recorded for the original problem: the build records it after the merge (`oss_issue.py item 80 --as ... commit original --sha <merge commit>`)"
+    },
+    {
+      "at": "2026-12-14T07:17:43Z",
+      "by": "workflow:6c0dc81118849a8d4c475d3fe320ace1",
+      "kind": "final-refused",
+      "detail": "REFUSED: reviewer: The reporter's reply is hedged and provisional: 'The alpha version seems to work. I see now the path', followed by 'Will check it again during the week'. They have said they will verify again, so closing now as 'reporter confirmed the fix' would get ahead of the check they promised.; reviewer: The reply does not say the path showed during a clean, live, as the Xiaomi app shows it, which is what the acceptance check requires. It only says a path is now visible, after one try on v1.3.0-alpha.80.1.; reviewer: Earlier betas did not draw the path, and the fallback added in beta.8"
     }
   ],
   "comments": [
@@ -168,6 +174,11 @@
       "at": "2026-12-14T07:17:05Z",
       "by": "workflow:6c0dc81118849a8d4c475d3fe320ace1",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-14T07:17:43Z",
+      "by": "workflow:6c0dc81118849a8d4c475d3fe320ace1",
+      "action": "flag final-refused"
     }
   ],
   "pending": {
