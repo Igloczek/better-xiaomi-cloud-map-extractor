@@ -1,6 +1,6 @@
 # The test suite is bound by Home Assistant's per-test setup
 
-The suite (about 1000 tests) is slow because of Home Assistant's per-test fixture setup, not
+The suite (about 1700 tests) is slow because of Home Assistant's per-test fixture setup, not
 because of single slow tests. `scripts/verify` runs it on xdist workers (`-n auto`), which roughly
 halves wall time; each worker costs several seconds to boot, so `--changed` selections under about
 40 KB of test source run serially (`PARALLEL_MIN_BYTES`). `VERIFY_WORKERS=0` forces a serial run.

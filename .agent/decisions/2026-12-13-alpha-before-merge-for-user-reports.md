@@ -26,8 +26,8 @@ setup says so.
 - Not affected: Dependabot, internal refactors and anything no user reported (merge, then ship
   with the next stable release).
 
-The open betas built before this rule (1.2.0-beta.5 to beta.8) stay as they are; the next build
-for #80 is an alpha.
+The betas built before this rule (1.2.0-beta.5 to beta.8) were later deleted
+([[2026-12-13-keep-only-builds-under-test]]); #80's next build was `v1.3.0-alpha.80.1`.
 
 ## Hotfixes (decided)
 
