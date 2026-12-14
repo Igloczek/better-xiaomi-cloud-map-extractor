@@ -71,6 +71,9 @@ classes in [autonomy](.agent/oss/topics/autonomy.md#the-three-buckets).
 
 ## Later
 
+- **roborock.vacuum.e2 maps (upstream PR #805).** Port it once vacuum-map-parser-roborock ships its
+  E2 parser (that package's PR 23, expected as 0.1.6). The manifest follows Home Assistant core's
+  version of that package (FORK.md *CI and lint*), so the bump waits for core or is decided then.
 - **Xiaomi ov21gl room ids: confirm on hardware.** Its rooms are keyed by grid id (`GRID_ID_ROOM_MODELS`
   in `xiaomi_miot.py`) because every room carries `room_id` 0; that comes from upstream PR #748 and a
   synthetic fixture, not a captured map. Ask on the fork's issue #20 (the #748 author follows it)

@@ -46,12 +46,12 @@ whose fix shipped to *fixed*. Update this header's date and counts and the ROADM
 | planned | 5 |
 | needs a capture | 19 |
 | feature request kept | 12 |
-| deferred | 1 |
+| deferred | 2 |
 | fixed | 68 |
 | duplicate | 12 |
 | not planned | 18 |
 | v2-only / obsolete on v3 | 38 |
-| **Total** | **173** |
+| **Total** | **174** |
 
 All 68 fixed items are released (0.1.0 to 1.0.10). The 5 planned items are built in fork PRs #22 and
 #28 and wait for owners to confirm their pre-releases.
@@ -75,7 +75,8 @@ All 68 fixed items are released (0.1.0 to 1.0.10). The 5 planned items are built
 | [522](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/522) | Xiaomi Rovot vaccum and mop 2 | issue | needs a capture | Protobuf map format documented in the thread; a raw xiaomi.vacuum.c101 map and an owner to test. | 7 |
 | [313](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/313) | Vacuum szkj.vacuum.mjfc01 | issue | needs a capture | `szkj.vacuum.*` map format is unknown: a raw map. | 6 |
 | [534](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/534) | Viomi Alpha 2 pro does not work either | issue | needs a capture | A raw viomi.vacuum.v40 map. | 4 |
-| [746](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/746) | Map Extractor Error: incorrect header check (v3.0.0-alpha-24) | issue | needs a capture | A raw map from the Viomi S9 that fails with "incorrect header check". | 4 |
+| [746](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/746) | Map Extractor Error: incorrect header check (v3.0.0-alpha-24) | issue | needs a capture | Fork PR #PRNUM reads the gzip-compressed map the cloud now serves for the Viomi S9 (`viomi.vacuum.v18`). Its newer firmware also uploads a grid + JSON layout the parser can't read: it shows the "map could not be read" failure and diagnostics name `unsupported_layout`; supporting it needs a raw map of that layout. | 5 |
+| [805](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/805) | Add map support for roborock.vacuum.e2 | PR | deferred | Needs `RoborockE2MapDataParser` from vacuum-map-parser-roborock, in that package's PR 23 and expected as 0.1.6, which is not released yet. See ROADMAP *Later*. | 1 |
 | [315](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/315) | viomi.vacuum.v13 map format changed? | issue | needs a capture | A raw viomi.vacuum.v13 map taken while cleaning, to check the v3 parser. | 3 |
 | [706](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/706) | Support for Xiaomi S40 Pro (global) | issue | needs a capture | A debug log from the fork for xiaomi.vacuum.ov71gl. | 2 |
 | [429](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/429) | Please add support for mijia.vacuum.b108zb | issue | needs a capture | `mijia.vacuum.b108zb` has no vendor mapping: a raw map. | 1 |
