@@ -1,14 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.3.1 - 2026-12-14
 
 ### Fixed
 
 - **Viomi maps that Xiaomi Cloud sends gzip-compressed are read again**, such as the Viomi S9's
   (`viomi.vacuum.v18`). They failed with "incorrect header check". Newer Viomi firmware also uploads
   a map layout this version can't read yet: it shows "The downloaded map could not be read", and
-  **Download diagnostics** names it (`unsupported_layout`)
-  ([#164](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/164)).
+  **Download diagnostics** names it (`unsupported_layout`). Thanks to @lamsds for reporting it
+  upstream and @nerdinary for finding the cause
+  ([upstream #746](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/746),
+  [#164](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/164)).
 
 ## 1.3.0 - 2026-12-13
 
