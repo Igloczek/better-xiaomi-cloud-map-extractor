@@ -20,7 +20,6 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import format_mac
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.cloud_session import (
     PASSWORD_LOGIN_RETRY_INTERVAL,
@@ -33,10 +32,17 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     TwoFactorAuthRequiredException,
     UserActionRequiredException,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, STORAGE_VERSION
 
-from .fake_xiaomi import ACCOUNT, PASS_TOKEN, SERVICE_LOGIN, SERVICE_LOGIN_AUTH2, FakeXiaomiCloud, bad_gateway
-from .cloud import make_connector, SessionSaver, stored_session, vacuum_cloud
+from .fake_xiaomi import ACCOUNT, PASS_TOKEN, SERVICE_LOGIN_AUTH2, FakeXiaomiCloud, bad_gateway
+from .cloud import (
+    STORE_KEY,
+    SessionSaver,
+    make_connector,
+    pass_token_renewals,
+    stored_session,
+    stored_session_data,
+    vacuum_cloud,
+)
 from .entries import make_entry, reauth_flows
 
 # Map parsing is not under test; the session handling around the download is.
@@ -51,11 +57,6 @@ CODE_SENDING = (
     f"{ACCOUNT}/identity/auth/verifyEmail",
     f"{ACCOUNT}/identity/auth/sendEmailTicket",
 )
-
-
-def pass_token_renewals(cloud: FakeXiaomiCloud) -> int:
-    """serviceLogin calls carrying the passToken (a password login's step 1 carries none)."""
-    return sum(1 for r in cloud.calls(SERVICE_LOGIN) if r.cookies.get("passToken"))
 
 
 def rejected_session_cloud(password_outcome: str) -> FakeXiaomiCloud:
@@ -170,13 +171,8 @@ async def test_session_stored_after_a_new_login_needs_nobody() -> None:
 # --- Home Assistant: setup and reauth -----------------------------------------------------------
 
 
-STORE_KEY = f"{DOMAIN}_{format_mac('60:1d:9d:3b:87:37')}"
-
-
 def store_data(**changes: Any) -> dict[str, Any]:
-    config = dataclasses.asdict(stored_session(expires_in=datetime.timedelta(days=20)))
-    config["expiration"] = config["expiration"].isoformat()
-    return {"version": STORAGE_VERSION, "key": STORE_KEY, "data": {"connector_config": {**config, **changes}}}
+    return stored_session_data(dataclasses.replace(stored_session(expires_in=datetime.timedelta(days=20)), **changes))
 
 
 @pytest.fixture
