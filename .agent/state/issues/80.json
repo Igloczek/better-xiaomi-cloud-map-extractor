@@ -49,7 +49,8 @@
           "commentAt": "2026-12-13T19:33:24Z",
           "version": "v1.3.0-alpha.80.1"
         }
-      ]
+      ],
+      "commit": "83152f02e2183a126bbe36bfbeb1b7f246834a95"
     }
   ],
   "positions": [
@@ -157,6 +158,11 @@
       "at": "2026-12-13T20:48:55Z",
       "by": "workflow:d8b2977072245dd6f8f54587de9674a9",
       "action": "flag final-refused"
+    },
+    {
+      "at": "2026-12-14T07:16:33Z",
+      "by": "Chief of staff",
+      "action": "item commit original"
     }
   ],
   "pending": {
