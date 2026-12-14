@@ -7,9 +7,9 @@
   "reporter": "shogun160",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:b8128a889f2e33d22ed23186002d6e5f",
-    "since": "2026-12-13T22:05:19Z",
-    "from": "workflow:abc9173f288b609daf55790d3e4f44d4"
+    "name": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab",
+    "since": "2026-12-14T17:03:32Z",
+    "from": "workflow:b8128a889f2e33d22ed23186002d6e5f"
   },
   "resolution": "fix",
   "problem": "S6 MaxV: the map stops updating while it cleans at the normal (10 s) update interval",
@@ -163,13 +163,7 @@
       "at": "2026-12-13T22:04:48Z"
     }
   ],
-  "closed": {
-    "at": "2026-12-13T16:08:17Z",
-    "reason": "completed",
-    "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7681286562",
-    "release": "v1.2.0",
-    "byReporter": true
-  },
+  "closed": null,
   "history": [
     {
       "at": "2026-12-13T15:14:29Z",
@@ -265,6 +259,11 @@
       "at": "2026-12-14T17:03:07Z",
       "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab/agent",
       "action": "item add s6-upload-broke-v1.3.0"
+    },
+    {
+      "at": "2026-12-14T17:03:32Z",
+      "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab",
+      "action": "claim"
     }
   ],
   "finalMode": {
@@ -275,5 +274,14 @@
       "hash": "90e88b8af500ca54",
       "at": "2026-12-13T22:04:43Z"
     }
-  }
+  },
+  "closedBefore": [
+    {
+      "at": "2026-12-13T16:08:17Z",
+      "reason": "completed",
+      "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7681286562",
+      "release": "v1.2.0",
+      "byReporter": true
+    }
+  ]
 }
