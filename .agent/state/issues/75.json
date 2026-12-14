@@ -7,8 +7,9 @@
   "reporter": "YanisKyr",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:c435f14f24ad21b4164bb75ff33b6d7e",
-    "since": "2026-12-13T16:49:24Z"
+    "name": "workflow:408b12a66aae80267f3a364bf8091130",
+    "since": "2026-12-14T08:03:53Z",
+    "from": "workflow:c435f14f24ad21b4164bb75ff33b6d7e"
   },
   "resolution": "fix",
   "problem": "On a de setup the stored server flips to cn, and from then on every map download fails",
@@ -144,6 +145,11 @@
       "at": "2026-12-14T08:03:38Z",
       "by": "workflow:408b12a66aae80267f3a364bf8091130/agent",
       "action": "flag acceptance-not-restated"
+    },
+    {
+      "at": "2026-12-14T08:03:53Z",
+      "by": "workflow:408b12a66aae80267f3a364bf8091130",
+      "action": "claim"
     }
   ],
   "pending": {
