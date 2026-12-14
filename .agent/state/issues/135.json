@@ -163,7 +163,14 @@
       "replaces": "Fixed in v1.2.0: the S6 MaxV map keeps updating through a whole clean at the normal interval with Update map on, confirmed by the reporter; all sub-problems confirmed too."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-14T17:10:21Z",
+      "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab",
+      "kind": "critic-rejected",
+      "detail": "no draft passed the critic after 2 redrafts: - 128 words, over the 120-word cap: say only what is new and what you need\n- Rule 3: the draft is about 128 words by the gate's replyWords counter (wc -w gives 129), over the 120-word cap, so the gate would refuse it. Trim it, for example: drop 'we have now verified in the code' from the first sentence because paragraph 2 already says so; shorten 'and the slowdown to every 30 s after 10 stuck minutes never starts' to 'and the 10-minute slowdown never starts'; shorten 'it is not shown that our requests cause that stall' to 'that stall is not shown to"
+    }
+  ],
   "comments": [
     {
       "kind": "final",
@@ -288,6 +295,11 @@
       "at": "2026-12-14T17:07:55Z",
       "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab/agent",
       "action": "position"
+    },
+    {
+      "at": "2026-12-14T17:10:21Z",
+      "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab",
+      "action": "flag critic-rejected"
     }
   ],
   "finalMode": {
