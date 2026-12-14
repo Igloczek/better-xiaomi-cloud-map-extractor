@@ -57,7 +57,14 @@
       "replaces": "Solved and released: the HTTP 426 refusal fix (7126369, #131) ships in stable v1.2.0; the reporter confirmed reauthentication works on v1.2.0-beta.2; the issue is correctly closed."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-14T07:18:54Z",
+      "by": "workflow:bc46164097a54b802af041c220edf505",
+      "kind": "post-refused",
+      "detail": "REFUSED: #130 was closed by the maintainer by hand: only they reopen it"
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -95,6 +102,11 @@
       "at": "2026-12-14T07:17:59Z",
       "by": "workflow:bc46164097a54b802af041c220edf505/agent",
       "action": "position"
+    },
+    {
+      "at": "2026-12-14T07:18:54Z",
+      "by": "workflow:bc46164097a54b802af041c220edf505",
+      "action": "flag post-refused"
     }
   ]
 }
