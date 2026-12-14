@@ -74,6 +74,12 @@
       "by": "workflow:c435f14f24ad21b4164bb75ff33b6d7e",
       "kind": "final-refused",
       "detail": "REFUSED: reviewer: The acceptance check has two parts: the entry stays on de, and the map keeps downloading. The reporter confirmed only the first. In the quoted comment they say the entry stayed on de and diagnostics show server: \"de\". The same comment says the map stopped updating again: the 'map cannot be downloaded' repair (map_download_failing, server de) came back, and get_map_v1 returns 'retry' on every attempt.; reviewer: A later comment from the reporter says the Xiaomi app shows the map stuck at 'map loading'. That is a failure that is still happening.; reviewer: On 2026-12-13 the ag"
+    },
+    {
+      "at": "2026-12-14T08:03:38Z",
+      "by": "workflow:408b12a66aae80267f3a364bf8091130/agent",
+      "kind": "acceptance-not-restated",
+      "detail": "The map-retry split to #158 ran before v1.4.0, so #75 acceptance still says \"and the map keeps downloading\" (the moved problem). Restated without it: after re-adding with de, the entry stays on de (diagnostics server: de) and no longer flips to cn. The 12-06 reporter comment confirms exactly that (\"The region fix holds... it has stayed on de; diagnostics show server: \\\"de\\\"... No more flips to cn.\"). No CLI path restates acceptance after a split; later steps should judge the final against the restated check."
     }
   ],
   "comments": [],
@@ -133,6 +139,11 @@
       "at": "2026-12-13T16:50:59Z",
       "by": "workflow:c435f14f24ad21b4164bb75ff33b6d7e",
       "action": "flag final-refused"
+    },
+    {
+      "at": "2026-12-14T08:03:38Z",
+      "by": "workflow:408b12a66aae80267f3a364bf8091130/agent",
+      "action": "flag acceptance-not-restated"
     }
   ],
   "pending": {
