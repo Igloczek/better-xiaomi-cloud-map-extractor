@@ -7,9 +7,9 @@
   "reporter": "deluxestyle",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:6c0dc81118849a8d4c475d3fe320ace1",
-    "since": "2026-12-14T07:17:05Z",
-    "from": "workflow:d8b2977072245dd6f8f54587de9674a9"
+    "name": "workflow:5cc47ff73b5b5609e5c5a03dfa1eca34",
+    "since": "2026-12-14T08:03:30Z",
+    "from": "workflow:6c0dc81118849a8d4c475d3fe320ace1"
   },
   "resolution": "fix",
   "problem": "Xiaomi S40 Pro (xiaomi.vacuum.ov71gl): the live cleaning path is not drawn on the map, while the Xiaomi app shows it",
@@ -179,6 +179,11 @@
       "at": "2026-12-14T07:17:43Z",
       "by": "workflow:6c0dc81118849a8d4c475d3fe320ace1",
       "action": "flag final-refused"
+    },
+    {
+      "at": "2026-12-14T08:03:30Z",
+      "by": "workflow:5cc47ff73b5b5609e5c5a03dfa1eca34",
+      "action": "claim"
     }
   ],
   "pending": {
