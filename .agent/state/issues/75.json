@@ -67,6 +67,12 @@
       "by": "workflow:c435f14f24ad21b4164bb75ff33b6d7e/agent",
       "text": "Solved: the de-to-cn region flip is fixed (5ff9c16, #76, since v1.0.14, also in the current stable v1.2.0) and reporter-confirmed; the map-retry problem moved to #158.",
       "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/75#issuecomment-7462929176; git tag --contains 5ff9c16 includes v1.0.14..v1.2.0; region tests pass on master"
+    },
+    {
+      "at": "2026-12-14T08:04:56Z",
+      "by": "workflow:408b12a66aae80267f3a364bf8091130/agent",
+      "text": "Solved: the de-to-cn region flip is fixed (5ff9c16, #76, since v1.0.14, also in the current stable v1.2.0) and reporter-confirmed; the map-retry problem moved to #158.",
+      "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/75#issuecomment-7462929176; git tag --contains 5ff9c16 includes v1.0.14..v1.3.0; region tests pass on master 958b5c6"
     }
   ],
   "flags": [
@@ -150,6 +156,11 @@
       "at": "2026-12-14T08:03:53Z",
       "by": "workflow:408b12a66aae80267f3a364bf8091130",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-14T08:04:56Z",
+      "by": "workflow:408b12a66aae80267f3a364bf8091130/agent",
+      "action": "position"
     }
   ],
   "pending": {
