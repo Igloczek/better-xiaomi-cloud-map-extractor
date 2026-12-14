@@ -20,6 +20,12 @@ cleaning, every 10 s update asks a Roborock to upload (`get_map_v1`).
 - Since 1.2.0, diagnostics `health.map_name_requests` shows how many map-name requests went to the
   vacuum in the last hour and day, and since when it says "not uploaded". Ask for it the next time
   this happens. A recovery at a daily boundary, or a second device, would point to a limit.
+- Third incident (Dec 14, 1.3.0, [#169](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/169)):
+  after a restart with no cached map, docked for 4 h: 1132 `retry` answers in a day; then 596 in the
+  hour of a clean. The app lost the map around then too. Up to 1.3.1 a vacuum without a map shown was
+  never asked whether it moves, so every try asked 4 times (`NOT_UPLOADED_REASK`) and a cleaning one
+  never reached the 10-minute "looks stuck" throttle. That was our flood (fixed for #169: a docked try
+  asks once, a cleaning one is asked like one with a map); whether it started the stall is still open.
 - What users get since 1.2.0: the `map_not_uploaded` repair after 30 minutes of `retry` while a map
   is needed. A moving `retry` is asked again within seconds and at every update. After 10 minutes it
   is asked every 30 s, not every 10 s (see `roborock-retry-means-no-new-upload.md`).

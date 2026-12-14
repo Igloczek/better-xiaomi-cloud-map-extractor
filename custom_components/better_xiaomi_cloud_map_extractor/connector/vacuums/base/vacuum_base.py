@@ -313,8 +313,9 @@ class BaseXiaomiCloudVacuum(ABC):
     async def get_map(self: Self, *, map_needed: bool = False) -> MapDownload:
         """Download, parse and cache the map.
 
-        `map_needed`: the vacuum moves, no map is shown, or "Force map update" was pressed; a "not
-        uploaded" answer is then asked again within this update (`NOT_UPLOADED_REASK`).
+        `map_needed`: the vacuum moves, "Force map update" was pressed, or no map is shown and the
+        vacuum was not asked whether it moves; a "not uploaded" answer is then asked again within this
+        update (`NOT_UPLOADED_REASK`).
         """
         timings = MapUpdateTimings()
         self._active_timings = timings

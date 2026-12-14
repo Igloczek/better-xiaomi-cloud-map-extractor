@@ -187,7 +187,12 @@ class XiaomiCloudMapExtractorConnector:
             if decision.download:
                 _LOGGER.debug("Downloading new map.")
                 self._map_cache.map_requested = True
-                self._map_needed = forced or self._moving is True or self._map_cache.map_data is None
+                # Re-asked within the update (`NOT_UPLOADED_REASK`) only when the map cannot wait: a docked
+                # vacuum that has uploaded nothing answers "not uploaded" to every re-ask (#169). Without a
+                # map, a vacuum not asked whether it moves (the first try after setup) or that cannot tell is.
+                self._map_needed = forced or self._moving is True or (
+                    self._map_cache.map_data is None and self._moving is None
+                )
                 await self._get_map()
             else:
                 _LOGGER.debug("Using cached map.")
@@ -340,8 +345,9 @@ class XiaomiCloudMapExtractorConnector:
     async def _decide(self: Self) -> UpdateDecision:
         """Whether this update downloads the map (`MapUpdatePolicy`), asking the vacuum what it needs."""
         vacuum = self._vacuum
+        has_map = vacuum is not None and self._map_cache.map_data is not None
         decision = self._policy.decide_before_status(
-            has_map=vacuum is not None and self._map_cache.map_data is not None,
+            has_map=has_map,
             auto_update=self._auto_update,
             can_ask=vacuum is not None,
         )
@@ -350,10 +356,12 @@ class XiaomiCloudMapExtractorConnector:
         assert vacuum is not None  # without a vacuum the policy decides on its own
         moving = self._moving = await vacuum.should_update_map()
         self._map_cache.lan_reachable = vacuum.lan_reachable
-        if moving is False and self._policy.start_signal_check():
+        if moving is False and has_map and self._policy.start_signal_check():
+            # The signal the shown map matches: without a map there is nothing to compare it with.
             await self._read_map_signal(vacuum)
         return self._policy.decide(
             moving,
+            has_map=has_map,
             lan_reachable=self._map_cache.lan_reachable,
             last_failed=self._map_cache.status in (
                 XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD,
