@@ -161,6 +161,11 @@
       "at": "2026-12-14T08:04:56Z",
       "by": "workflow:408b12a66aae80267f3a364bf8091130/agent",
       "action": "position"
+    },
+    {
+      "at": "2026-12-14T08:05:28Z",
+      "by": "workflow:408b12a66aae80267f3a364bf8091130",
+      "action": "final mode"
     }
   ],
   "pending": {
@@ -168,5 +173,8 @@
       "hash": "d8d3ac267b6b38f6",
       "at": "2026-12-13T16:50:01Z"
     }
+  },
+  "finalMode": {
+    "close": true
   }
 }
