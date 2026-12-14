@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-14T09:18:10Z",
+      "by": "workflow:b7929cd5314c74daaf7c00918d6e9b63/agent",
+      "text": "Tracker update: upstream #746 (Viomi S9 'incorrect header check', gzip-compressed cloud map) is fixed in stable v1.3.1; add its row (author lamsds) and mention lamsds and nerdinary once.",
+      "evidence": "https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/746"
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-14T09:17:40Z",
       "by": "workflow:b7929cd5314c74daaf7c00918d6e9b63",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-14T09:18:10Z",
+      "by": "workflow:b7929cd5314c74daaf7c00918d6e9b63/agent",
+      "action": "position"
     }
   ]
 }
