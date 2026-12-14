@@ -264,6 +264,11 @@
       "at": "2026-12-14T17:03:32Z",
       "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-14T17:07:16Z",
+      "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab",
+      "action": "about to post split-s6-upload-broke-v1.3.0"
     }
   ],
   "finalMode": {
@@ -273,6 +278,10 @@
     "abc9173f288b609daf55790d3e4f44d4:final": {
       "hash": "90e88b8af500ca54",
       "at": "2026-12-13T22:04:43Z"
+    },
+    "a5105d350b3cc4291b1dfea4b7cde3ab:split-s6-upload-broke-v1.3.0": {
+      "hash": "b2499bdf0ebfcf3e",
+      "at": "2026-12-14T17:07:14Z"
     }
   },
   "closedBefore": [
