@@ -34,7 +34,14 @@
       "commit": "be768d6391a810c7e3105085c99214b1e5a4a542"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-14T08:07:34Z",
+      "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a/agent",
+      "text": "Same cause as #135. v1.3.0 carries the change (a docked Roborock answering retry keeps its map without the download repair; a moving one or Force is asked again within seconds). It is not verified on the reporter's setup: ask @YanisKyr once to test on v1.3.0.",
+      "evidence": "Commits dcb3c6a (#137) and be768d6 (#143) are in tags v1.2.0 and v1.3.0; the reporter's log (#75 comment 7462929176, 2026-12-06) predates both; 6 tests in tests/test_update_cycle.py pass on master 958b5c6, built from #135's data"
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-14T08:06:59Z",
       "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a/agent",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-14T08:07:34Z",
+      "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a/agent",
+      "action": "position"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading"
