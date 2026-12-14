@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:b7929cd5314c74daaf7c00918d6e9b63",
+    "since": "2026-12-14T09:17:40Z"
+  },
   "resolution": "answer",
   "problem": "tracker of upstream issues fixed here",
   "acceptance": "the maintainer's own tracker: release runs add rows; nothing to resolve",
@@ -26,6 +29,11 @@
       "at": "2026-12-13T15:15:24Z",
       "by": "Chief of staff",
       "action": "init"
+    },
+    {
+      "at": "2026-12-14T09:17:40Z",
+      "by": "workflow:b7929cd5314c74daaf7c00918d6e9b63",
+      "action": "claim"
     }
   ]
 }
