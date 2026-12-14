@@ -102,8 +102,9 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
 
         "retry" means its upload is under way: when a map is needed, `get_map` asks again within a few
         seconds (`NOT_UPLOADED_REASK`), then the download fails as not uploaded and the update policy
-        asks at the next update (`MapUpdatePolicy`). A vacuum that does not answer gives None (no answer, not "not uploaded") and is
-        not asked again either: python-miio already waited its timeout and retried (#75).
+        asks at the next update (`MapUpdatePolicy`). A vacuum that does not answer gives None (no
+        answer, not "not uploaded") and is not asked again either: python-miio already waited its
+        timeout and retried (#75).
         """
         _LOGGER.debug("Retrieving map name from device")
         try:

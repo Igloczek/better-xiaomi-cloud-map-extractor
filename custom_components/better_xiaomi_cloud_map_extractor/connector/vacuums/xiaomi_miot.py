@@ -319,9 +319,9 @@ def text_path_points(text: str) -> tuple[list[dict[str, Any]], str] | None:
 class MapPath:
     """What a map object's own `paths` held (#80), for drawing and the `map_path` health stage.
 
-    `points` is the list the parser draws (None when nothing could be read); `format` an open set
-    of values (`list`, `pairs`, `empty`, `json_objects`, `json_pairs`, `base64_zlib_records`): a later model's format
-    adds a value. `facts` describe an unreadable value without any value in it.
+    `points` is the list the parser draws (None when nothing could be read); `format` an open set of
+    values (`list`, `pairs`, `empty`, `json_objects`, `json_pairs`, `base64_zlib_records`): a later
+    model's format adds a value. `facts` describe an unreadable value without any value in it.
     """
 
     points: list[dict[str, Any]] | None
@@ -334,9 +334,9 @@ def read_map_path(paths: Any) -> MapPath:
 
     A list with at least one object with numeric `x` and `y` is left to the parser, which skips
     items that are not objects and reads a missing coordinate as 0; a list of `[x, y]` number
-    pairs is read as points. Every
-    empty form (None, blank text, JSON `[]`, `{}` or `null`, an empty list, a dict with nothing but
-    `pose_id`) is an empty path, not a failure. A dict with other keys but no `points` is unknown.
+    pairs is read as points. Every empty form (None, blank text, JSON `[]`, `{}` or `null`, an
+    empty list, a dict with nothing but `pose_id`) is an empty path, not a failure. A dict with
+    other keys but no `points` is unknown.
     """
     if isinstance(paths, dict) and "points" not in paths:
         others = [k for k in paths if k != "pose_id"]
@@ -388,10 +388,9 @@ def _describe_item(item: Any) -> str:
     if isinstance(item, dict):
         return f"objects with keys {_keys(item, 6)}"
     if isinstance(item, list):
-        kinds = {"numbers" if isinstance(v, int | float) and not isinstance(v, bool) else type(v).__name__
-                 for v in item}
+        kinds = {"numbers" if _is_number(v) else type(v).__name__ for v in item}
         return f"lists of {len(item)} {'/'.join(sorted(kinds)) or 'items'}"
-    if isinstance(item, int | float) and not isinstance(item, bool):
+    if _is_number(item):
         return "numbers"
     return f"{type(item).__name__} items"
 
@@ -408,7 +407,7 @@ def vacuum_position(value: Any) -> dict[str, Any] | None:
         return None
     if not isinstance(position, list) or len(position) < 2:
         return None
-    if not all(isinstance(v, int | float) and not isinstance(v, bool) for v in position[:3]):
+    if not all(_is_number(v) for v in position[:3]):
         return None
     if POSITION_UNKNOWN in position[:2] or not any(position[:2]):
         return None

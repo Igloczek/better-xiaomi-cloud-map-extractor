@@ -35,7 +35,7 @@ from .connector.utils.exceptions import (
     VacuumUnreachableException,
 )
 from .const import DOMAIN, DEFAULT_UPDATE_INTERVAL
-from .issues import MAP_NOT_UPLOADED, async_check_map_format, async_report_update
+from .issues import MAP_NOT_UPLOADED, async_check_map_format, async_report_update, entry_issue_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -194,7 +194,9 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             if (
                 status_key == "map_not_uploaded"
                 and self.config_entry is not None
-                and ir.async_get(self.hass).async_get_issue(DOMAIN, f"{MAP_NOT_UPLOADED}_{self.config_entry.entry_id}")
+                and ir.async_get(self.hass).async_get_issue(
+                    DOMAIN, entry_issue_id(MAP_NOT_UPLOADED, self.config_entry.entry_id)
+                )
             ):
                 status_key = "map_not_uploaded_ongoing"  # the repair says what to check and try
             raise HomeAssistantError(

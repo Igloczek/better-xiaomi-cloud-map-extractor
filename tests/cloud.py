@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 from typing import Any
 
+from homeassistant.helpers.device_registry import format_mac
 from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
@@ -17,9 +19,10 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import (
     XiaomiCloudClientConfig,
 )
+from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, STORAGE_VERSION
 
 from .const import VACUUM_DEVICE
-from .fake_xiaomi import PASS_TOKEN, SSECURITY, USER_ID, FakeResponse, FakeXiaomiCloud
+from .fake_xiaomi import PASS_TOKEN, SERVICE_LOGIN, SSECURITY, USER_ID, FakeResponse, FakeXiaomiCloud
 from .log_secrets import MAP_URL_SIGNATURE  # the interim map URL is signed: it must not reach the log
 
 
@@ -73,6 +76,20 @@ VACUUM_LISTING = {
     "mac": "60:1D:9D:3B:87:37",
     "isOnline": True,
 }
+# Where the vacuum of `entries.make_entry` keeps its session in `hass_storage` (`store.session_store`).
+STORE_KEY = f"{DOMAIN}_{format_mac(VACUUM_LISTING['mac'])}"
+
+
+def stored_session_data(session: XiaomiCloudClientConfig) -> dict[str, Any]:
+    """`session` in `hass_storage` under STORE_KEY, as `store.save_connector_config` keeps it."""
+    config = dataclasses.asdict(session)
+    config["expiration"] = config["expiration"].isoformat()
+    return {"version": STORAGE_VERSION, "key": STORE_KEY, "data": {"connector_config": config}}
+
+
+def pass_token_renewals(cloud: FakeXiaomiCloud) -> int:
+    """serviceLogin calls carrying the passToken (a password login's step 1 carries none)."""
+    return sum(1 for r in cloud.calls(SERVICE_LOGIN) if r.cookies.get("passToken"))
 
 
 def list_vacuum_in(cloud: FakeXiaomiCloud, server: str, *, without: tuple[str, ...] = (), **listing) -> None:

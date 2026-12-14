@@ -24,7 +24,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.device_registry import format_mac
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -35,9 +34,18 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     SessionRefusedException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
-from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_SERVER, DOMAIN, STORAGE_VERSION
+from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_SERVER, DOMAIN
 
-from .cloud import MAP_URL, SessionSaver, list_vacuum_in, map_configuration, stored_session
+from .cloud import (
+    MAP_URL,
+    STORE_KEY,
+    SessionSaver,
+    list_vacuum_in,
+    map_configuration,
+    pass_token_renewals,
+    stored_session,
+    stored_session_data,
+)
 from .entries import make_entry, reauth_flows
 from .fake_xiaomi import (
     SERVICE_LOGIN,
@@ -92,10 +100,6 @@ def cn_session(**changes: Any):
 def cn_connector(cloud: FakeXiaomiCloud, session, saver: SessionSaver, **config: Any):
     configuration = dataclasses.replace(map_configuration(), server="cn", **config)
     return XiaomiCloudMapExtractorConnector(cloud.session_creator, configuration, session, saver)
-
-
-def pass_token_renewals(cloud: FakeXiaomiCloud) -> int:
-    return sum(1 for r in cloud.calls(SERVICE_LOGIN) if r.cookies.get("passToken"))
 
 
 def password_logins(cloud: FakeXiaomiCloud) -> int:
@@ -254,13 +258,8 @@ async def test_refusal_in_the_only_region_with_devices_is_no_outage() -> None:
 # --- Home Assistant: setup, Repairs and reauth ------------------------------------------------------
 
 
-STORE_KEY = f"{DOMAIN}_{format_mac('60:1d:9d:3b:87:37')}"
-
-
 def store_data(**changes: Any) -> dict[str, Any]:
-    config = dataclasses.asdict(cn_session(**changes))
-    config["expiration"] = config["expiration"].isoformat()
-    return {"version": STORAGE_VERSION, "key": STORE_KEY, "data": {"connector_config": config}}
+    return stored_session_data(cn_session(**changes))
 
 
 @pytest.fixture

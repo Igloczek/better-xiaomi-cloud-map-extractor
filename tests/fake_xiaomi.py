@@ -592,11 +592,11 @@ class FakeSession:
     async def _send(self, method, url, *, allow_redirects: bool = True, **kwargs) -> FakeResponse:
         timeout = kwargs.pop("timeout", None)
         headers = CIMultiDict(kwargs.pop("headers", None) or {})
-        endpoint = f"{method} {URL(str(url)).with_query(None)}"
+        target = URL(str(url))
+        endpoint = f"{method} {target.with_query(None)}"
         if self.closed:
             self._cloud.violations.append(f"{endpoint} on a detached session")
             raise RuntimeError("Session is closed")
-        target = URL(str(url))
         signed_storage = _is_signed_storage(target)
         if _is_xiaomi(target.host) and not signed_storage and not headers.get("User-Agent"):
             self._cloud.violations.append(f"{endpoint} without a User-Agent")
@@ -609,14 +609,12 @@ class FakeSession:
                 Request(method, target, dict(target.query), {}, kwargs.get("data"), timeout, headers)
             )
             return FakeResponse(status=403, body=b"<Error><Code>SignatureDoesNotMatch</Code></Error>", url=target)
-        if URL(str(url)).host in self._cloud.hanging_hosts:
-            self._cloud.requests.append(
-                Request(method, URL(str(url)), {}, {}, kwargs.get("data"), timeout, headers)
-            )
+        if target.host in self._cloud.hanging_hosts:
+            self._cloud.requests.append(Request(method, target, {}, {}, kwargs.get("data"), timeout, headers))
             if timeout is None:
                 await asyncio.Event().wait()  # aiohttp's default timeout: 5 minutes, i.e. forever here
             raise TimeoutError()
-        if (gate := self._cloud.gates.get(str(URL(str(url)).with_query(None)))) is not None:
+        if (gate := self._cloud.gates.get(str(target.with_query(None)))) is not None:
             await gate.wait()
         response = self._request(method, url, timeout=timeout, headers=headers, **kwargs)
         history: list[FakeResponse] = []

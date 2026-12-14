@@ -149,14 +149,19 @@ def async_clear_entry_state(hass: HomeAssistant, entry_id: str) -> None:
         answers.pop(entry_id, None)
 
 
+def entry_issue_id(key: str, entry_id: str) -> str:
+    """The id of the issue `key` (its translation key, such as MAP_DOWNLOAD_FAILING) for one entry."""
+    return f"{key}_{entry_id}"
+
+
 def wrong_map_format_issue_id(entry_id: str) -> str:
-    return f"{WRONG_MAP_FORMAT}_{entry_id}"
+    return entry_issue_id(WRONG_MAP_FORMAT, entry_id)
 
 
 def issue_ids(entry_id: str) -> list[str]:
     """Every issue this integration may raise for an entry."""
     return [
-        f"{key}_{entry_id}"
+        entry_issue_id(key, entry_id)
         for key in (
             WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, *UNSUPPORTED_ISSUES, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE,
             CLOUD_REFUSED,
@@ -198,10 +203,10 @@ def async_report_update(
         elif outcome.lan_reachable is False:
             counts[VACUUM_UNREACHABLE] = previous.get(VACUUM_UNREACHABLE, 0) + 1
         elif outcome.lan_reachable:
-            ir.async_delete_issue(hass, DOMAIN, f"{VACUUM_UNREACHABLE}_{entry.entry_id}")
+            ir.async_delete_issue(hass, DOMAIN, entry_issue_id(VACUUM_UNREACHABLE, entry.entry_id))
         if outcome.status in (Status.OK, Status.UNSUPPORTED_MODEL):
             for key in MAP_FAILURES:
-                ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
+                ir.async_delete_issue(hass, DOMAIN, entry_issue_id(key, entry.entry_id))
         lan_down = outcome.lan_reachable is False
         if not outcome.map_requested:
             # The cached map and its last status, shown again without trying: no new failure. Counting
@@ -234,7 +239,7 @@ def _async_track_not_uploaded(
     if not isinstance(outcome, XiaomiCloudMapExtractorData) or not outcome.map_requested:
         return  # a failure before the vacuum was asked, or the cached map shown again: nothing new
     all_answers = hass.data.setdefault(DATA_NOT_UPLOADED, {})
-    issue_id = f"{MAP_NOT_UPLOADED}_{entry.entry_id}"
+    issue_id = entry_issue_id(MAP_NOT_UPLOADED, entry.entry_id)
     if not outcome.map_not_uploaded_answer:
         if outcome.status is Status.OK or not (
             outcome.map_not_uploaded
@@ -255,7 +260,7 @@ def _async_track_not_uploaded(
     if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
         _LOGGER.warning("%s has not uploaded its map to Xiaomi Cloud for over %d minutes, see Settings → Repairs",
                         vacuum_name(entry), (now - answers[0]) // 60)
-    ir.async_delete_issue(hass, DOMAIN, f"{MAP_DOWNLOAD_FAILING}_{entry.entry_id}")
+    ir.async_delete_issue(hass, DOMAIN, entry_issue_id(MAP_DOWNLOAD_FAILING, entry.entry_id))
     placeholders = {"name": vacuum_name(entry), "model": str(entry.data.get(CONF_MODEL))}
     has_map = outcome.map_data is not None and outcome.last_successful_update_timestamp is not None
     if has_map:
@@ -298,7 +303,7 @@ def _async_track_cloud_outage(
     else:
         outage = _is_cloud_outage(outcome)
     outages = hass.data.setdefault(DATA_CLOUD_OUTAGE, {})
-    issue_id = f"{CLOUD_UNAVAILABLE}_{entry.entry_id}"
+    issue_id = entry_issue_id(CLOUD_UNAVAILABLE, entry.entry_id)
     if not outage:
         # The cloud answered, whatever it said.
         outages.pop(entry.entry_id, None)
@@ -330,7 +335,7 @@ def _async_track_cloud_refusal(
     hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
 ) -> None:
     """Raises `cloud_refused` when Xiaomi refuses even a fresh session; clears it once a map comes through."""
-    issue_id = f"{CLOUD_REFUSED}_{entry.entry_id}"
+    issue_id = entry_issue_id(CLOUD_REFUSED, entry.entry_id)
     if isinstance(outcome, XiaomiCloudMapExtractorData):
         if outcome.map_requested and outcome.status is not Status.CLOUD_UNAVAILABLE:
             ir.async_delete_issue(hass, DOMAIN, issue_id)  # Xiaomi answered the map update
@@ -361,7 +366,7 @@ def _async_track_cloud_refusal(
 
 
 def _async_raise(hass: HomeAssistant, entry: ConfigEntry, failure: str, count: int) -> None:
-    issue_id = f"{failure}_{entry.entry_id}"
+    issue_id = entry_issue_id(failure, entry.entry_id)
     if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
         _LOGGER.warning("%s: %s for %d map updates in a row, see Settings → Repairs", vacuum_name(entry),
                         failure.replace("_", " "), count)
@@ -462,7 +467,7 @@ def async_warn_unknown_format(hass: HomeAssistant, entry: ConfigEntry) -> None:
 @callback
 def async_check_format_upgrade(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Offer the format a newer release added for a vacuum stored as unsupported; withdraw it otherwise."""
-    issue_id = f"{MAP_FORMAT_UPGRADE}_{entry.entry_id}"
+    issue_id = entry_issue_id(MAP_FORMAT_UPGRADE, entry.entry_id)
     if (detected := _new_format(entry)) is None:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
@@ -499,13 +504,13 @@ def async_check_unsupported(hass: HomeAssistant, entry: ConfigEntry) -> None:
     }.get(cause)
     for key in UNSUPPORTED_ISSUES:
         if key != raised:
-            ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
+            ir.async_delete_issue(hass, DOMAIN, entry_issue_id(key, entry.entry_id))
     if cause is None:
         return
     # Nothing is downloaded any more, so no good map would ever clear these (`map_format_upgrade`
     # included: the entry stays unsupported until the user confirms the switch).
     for key in (WRONG_MAP_FORMAT, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE, CLOUD_REFUSED):
-        ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
+        ir.async_delete_issue(hass, DOMAIN, entry_issue_id(key, entry.entry_id))
     async_clear_entry_state(hass, entry.entry_id)
     if raised is None:
         return
@@ -517,7 +522,7 @@ def async_check_unsupported(hass: HomeAssistant, entry: ConfigEntry) -> None:
     ir.async_create_issue(
         hass,
         DOMAIN,
-        f"{raised}_{entry.entry_id}",
+        entry_issue_id(raised, entry.entry_id),
         is_fixable=False,
         # Nothing is broken that the user could repair; an unresolvable error teaches ignoring Repairs.
         severity=ir.IssueSeverity.WARNING,

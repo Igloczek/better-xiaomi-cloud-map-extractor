@@ -1223,3 +1223,40 @@ async def test_room_key_log_is_not_used_up_while_debug_is_off(caplog: pytest.Log
         await vacuum.get_map()
 
     assert [r for r in integration_records(caplog) if model in r.getMessage() and "room id" in r.getMessage()]
+
+
+@pytest.mark.parametrize(
+    ("value", "position"),
+    [
+        ('{"position": [1200, -800, 1571]}', {"x": 1200, "y": -800, "yaw": 1.571}),
+        ('{"position": [1200.5, -800]}', {"x": 1200.5, "y": -800, "yaw": 0}),
+        ('{"position": [true, -800, 1571]}', None),
+        ('{"position": [1200, -800, false]}', None),
+        ('{"position": [1100, -800, 0]}', None),
+        ('{"position": [0, 0, 0]}', None),
+        ('{"position": [1200]}', None),
+        ("not json", None),
+    ],
+    ids=["ints", "float-no-yaw", "bool-x", "bool-yaw", "unknown", "origin", "short", "text"],
+)
+def test_vacuum_position_reads_numbers_only(value: str, position: dict[str, Any] | None) -> None:
+    """A JSON boolean is no coordinate (Python counts `True` as an int)."""
+    from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.xiaomi_miot import vacuum_position
+
+    assert vacuum_position(value) == position
+
+
+@pytest.mark.parametrize(
+    ("paths", "shape"),
+    [
+        ([[1, 2], [3, 4]], '"paths": a list of 2 lists of 2 numbers'),
+        ([[True, 2.5]], '"paths": a list of 1 lists of 2 bool/numbers'),
+        ([True, False], '"paths": a list of 2 bool items'),
+        ([2.5, 1], '"paths": a list of 2 numbers'),
+    ],
+    ids=["pairs", "bool-in-pair", "bools", "floats"],
+)
+def test_map_path_shape_tells_booleans_from_numbers(paths: Any, shape: str) -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.xiaomi_miot import describe_map_paths
+
+    assert describe_map_paths({"paths": paths}) == shape
