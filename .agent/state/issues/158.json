@@ -75,7 +75,18 @@
       "at": "2026-12-14T08:07:34Z",
       "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a/agent",
       "action": "position"
+    },
+    {
+      "at": "2026-12-14T08:10:37Z",
+      "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a",
+      "action": "about to post post"
     }
   ],
-  "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading"
+  "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
+  "pending": {
+    "a71dc188d0bf40e468ebb9a63991f35a:post": {
+      "hash": "0db5a069763442e7",
+      "at": "2026-12-14T08:10:36Z"
+    }
+  }
 }
