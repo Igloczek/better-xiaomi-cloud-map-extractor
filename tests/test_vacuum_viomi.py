@@ -100,11 +100,14 @@ async def test_map_that_does_not_inflate_names_its_compression() -> None:
     assert stage["detail"]["compression"] == "gzip"
 
 
-async def test_sectioned_map_the_parser_cannot_read_stays_a_parse_failure() -> None:
+@pytest.mark.parametrize(
+    "decoded_map", [sectioned_map()[:-4], sectioned_map()[:8]], ids=["truncated", "shorter_than_a_header"]
+)
+async def test_sectioned_map_the_parser_cannot_read_stays_a_parse_failure(decoded_map: bytes) -> None:
     vacuum = viomi()
 
     with pytest.raises(FailedMapParseException):
-        await _get_map(vacuum, as_zlib(sectioned_map()[:-4]))
+        await _get_map(vacuum, as_zlib(decoded_map))
 
     stage = _stage(vacuum)
     assert (stage["status"], stage["reason"]) == ("failed", "parse_failed")
