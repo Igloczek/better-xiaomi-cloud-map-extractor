@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 106,
+  "title": "Roidmi EVE CC (roidmi.vacuum.v62): read its map in the Ijai format",
+  "kind": "pr",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Roidmi EVE CC (roidmi.vacuum.v62) shows no map: it is an Ijai device but is read in the Roidmi format (upstream #477, #790)",
+  "acceptance": "an owner of a roidmi.vacuum.v62 confirms its map is drawn on a build with pull request #106",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Roidmi EVE CC (roidmi.vacuum.v62) shows no map: it is an Ijai device but is read in the Roidmi format (upstream #477, #790)",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-14T08:03:04Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "init"
+    }
+  ]
+}
