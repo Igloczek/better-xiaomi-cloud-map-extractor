@@ -75,6 +75,14 @@
       "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/releases/tag/v1.3.0 (stable, contains PR #89 merge 83152f0); confirmation https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80#issuecomment-7678925415",
       "newEvidence": "PR #89 merged (83152f0) and v1.3.0 published 2026-12-13T20:43:07Z as a stable release containing it",
       "replaces": "The reporter confirmed the S40 Pro path fix on v1.3.0-alpha.80.1. PR #89 (head b6ae03e) is due for merge review and the stable release right after. Post nothing until that release is out; then the final comment names it."
+    },
+    {
+      "at": "2026-12-14T08:03:58Z",
+      "by": "workflow:5cc47ff73b5b5609e5c5a03dfa1eca34/agent",
+      "text": "The S40 Pro path fix is in stable v1.3.0, and the reporter's first look on v1.3.0-alpha.80.1 showed the path. That alpha was removed, so one line points them to v1.3.0. The final comment waits for the re-check they promised during the week.",
+      "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/releases/tag/v1.3.0 (only tag containing 83152f0); gh release view v1.3.0-alpha.80.1 -> not found; https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80#issuecomment-7678925415",
+      "newEvidence": "v1.3.0-alpha.80.1 release removed; final refused 2026-12-14T07:17:43Z because the reporter promised another check during the week",
+      "replaces": "The S40 Pro path fix is released in stable v1.3.0, and the reporter confirmed it on v1.3.0-alpha.80.1. Final comment naming v1.3.0, then close."
     }
   ],
   "flags": [
@@ -184,6 +192,11 @@
       "at": "2026-12-14T08:03:30Z",
       "by": "workflow:5cc47ff73b5b5609e5c5a03dfa1eca34",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-14T08:03:58Z",
+      "by": "workflow:5cc47ff73b5b5609e5c5a03dfa1eca34/agent",
+      "action": "position"
     }
   ],
   "pending": {
