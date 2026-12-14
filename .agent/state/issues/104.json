@@ -28,7 +28,14 @@
       "evidence": "https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/746"
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-14T09:20:16Z",
+      "by": "workflow:b7929cd5314c74daaf7c00918d6e9b63",
+      "kind": "critic-rejected",
+      "detail": "no draft passed the critic after 2 redrafts: - @-mentions lamsds, nerdinary, who never wrote in #104: credit by name without @\n- Follows RELEASING.md step 8 for the #104 tracker: the row is added, then one new comment @-mentions the upstream people who have not been mentioned in this issue before (GitHub notifies only on new comments). The earlier tracker comment set this precedent, so mentioning people who are not in the thread is the tracker's purpose here and not a comms violation.\n- Every claim is backed by the ledger position: upstream #746, Viomi S9 'incorrect header check', fixed in sta"
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -46,6 +53,11 @@
       "at": "2026-12-14T09:18:10Z",
       "by": "workflow:b7929cd5314c74daaf7c00918d6e9b63/agent",
       "action": "position"
+    },
+    {
+      "at": "2026-12-14T09:20:16Z",
+      "by": "workflow:b7929cd5314c74daaf7c00918d6e9b63",
+      "action": "flag critic-rejected"
     }
   ]
 }
