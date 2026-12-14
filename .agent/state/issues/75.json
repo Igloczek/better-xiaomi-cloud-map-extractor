@@ -166,12 +166,21 @@
       "at": "2026-12-14T08:05:28Z",
       "by": "workflow:408b12a66aae80267f3a364bf8091130",
       "action": "final mode"
+    },
+    {
+      "at": "2026-12-14T08:05:32Z",
+      "by": "workflow:408b12a66aae80267f3a364bf8091130",
+      "action": "about to post final"
     }
   ],
   "pending": {
     "c435f14f24ad21b4164bb75ff33b6d7e:split-map-retry": {
       "hash": "d8d3ac267b6b38f6",
       "at": "2026-12-13T16:50:01Z"
+    },
+    "408b12a66aae80267f3a364bf8091130:final": {
+      "hash": "20144ba3094e75ba",
+      "at": "2026-12-14T08:05:30Z"
     }
   },
   "finalMode": {
