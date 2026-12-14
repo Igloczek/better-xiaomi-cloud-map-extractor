@@ -462,14 +462,9 @@ class XiaomiCloudMapExtractorConnector:
                 _LOGGER.debug("Hash not changed: '%s'", self._last_hash)
 
         except Exception as err:
-            if self._keeps_idle_map(err):
-                # Nothing new since the shown map: the last status stays and no failure is counted.
+            if isinstance(err, MapNotUploadedException) and self._idle_map_is_current():
                 kept_idle_map = True
-                self._map_cache.map_not_uploaded = was_not_uploaded
-                self._map_cache.map_requested = False
-                self._health.record("map_name", "degraded", "idle_map_not_uploaded")
-                if isinstance(err, MapNotUploadedException) and err.explicit:
-                    self._health.record_map_name_request("not_uploaded_idle")
+                self._keep_idle_map(err, was_not_uploaded)
                 raise _IdleMapKept() from err
             status, failure_outcome, on_failure = _download_failure(err)
             if status is not None:
@@ -510,13 +505,20 @@ class XiaomiCloudMapExtractorConnector:
         if err.explicit or not err.recorded:
             self._health.record("map_name", "failed", "map_not_uploaded")
 
-    def _keeps_idle_map(self: Self, err: Exception) -> bool:
-        """Whether a failed download leaves the shown map current: the vacuum said it is idle (and
-        answered), and named no map because it has not uploaded a new one (a Roborock's "retry", a
-        Dreame's empty map key). A vacuum without a map, or one that moves, fails as before."""
+    def _keep_idle_map(self: Self, err: MapNotUploadedException, was_not_uploaded: bool) -> None:
+        """Nothing new since the shown map: the last status stays and no failure is counted."""
+        self._map_cache.map_not_uploaded = was_not_uploaded
+        self._map_cache.map_requested = False
+        self._health.record("map_name", "degraded", "idle_map_not_uploaded")
+        if err.explicit:
+            self._health.record_map_name_request("not_uploaded_idle")
+
+    def _idle_map_is_current(self: Self) -> bool:
+        """Whether a vacuum that named no map (it has not uploaded a new one: a Roborock's "retry", a
+        Dreame's empty map key) leaves the shown map current: it said it is idle, and answered. A vacuum
+        without a map, or one that moves, fails as before."""
         return (
-            isinstance(err, MapNotUploadedException)
-            and self._moving is False
+            self._moving is False
             and self._map_cache.map_data is not None
             and self._vacuum is not None
             and self._vacuum.lan_reachable is not False
