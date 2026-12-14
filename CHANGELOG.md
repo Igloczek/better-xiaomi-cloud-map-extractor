@@ -8,7 +8,7 @@
   (`viomi.vacuum.v18`). They failed with "incorrect header check". Newer Viomi firmware also uploads
   a map layout this version can't read yet: it shows "The downloaded map could not be read", and
   **Download diagnostics** names it (`unsupported_layout`)
-  ([#PRNUM](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/PRNUM)).
+  ([#164](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/164)).
 
 ## 1.3.0 - 2026-12-13
 
