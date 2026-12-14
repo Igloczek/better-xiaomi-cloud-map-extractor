@@ -89,8 +89,21 @@
       "detail": "The map-retry split to #158 ran before v1.4.0, so #75 acceptance still says \"and the map keeps downloading\" (the moved problem). Restated without it: after re-adding with de, the entry stays on de (diagnostics server: de) and no longer flips to cn. The 12-06 reporter comment confirms exactly that (\"The region fix holds... it has stayed on de; diagnostics show server: \\\"de\\\"... No more flips to cn.\"). No CLI path restates acceptance after a split; later steps should judge the final against the restated check."
     }
   ],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "final",
+      "url": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/75#issuecomment-7691804534",
+      "release": "v1.0.14",
+      "at": "2026-12-14T08:05:36Z",
+      "starAsked": "YanisKyr"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-14T08:05:36Z",
+    "reason": "completed",
+    "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/75#issuecomment-7691804534",
+    "release": "v1.0.14"
+  },
   "history": [
     {
       "at": "2026-12-13T15:15:56Z",
@@ -171,6 +184,11 @@
       "at": "2026-12-14T08:05:32Z",
       "by": "workflow:408b12a66aae80267f3a364bf8091130",
       "action": "about to post final"
+    },
+    {
+      "at": "2026-12-14T08:05:39Z",
+      "by": "workflow:408b12a66aae80267f3a364bf8091130",
+      "action": "final"
     }
   ],
   "pending": {
@@ -185,5 +203,6 @@
   },
   "finalMode": {
     "close": true
-  }
+  },
+  "starAsked": "YanisKyr"
 }
