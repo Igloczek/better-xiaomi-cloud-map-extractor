@@ -9,6 +9,7 @@ from .vacuums.vacuum_unsupported import UnsupportedCloudVacuum
 from .vacuums.vacuum_viomi import ViomiCloudVacuum
 from .vacuums.vacuum_ijai import IjaiCloudVacuum
 from .vacuums.vacuum_xiaomi import XiaomiCloudVacuum
+from .vacuums.vacuum_xtl import XtlCloudVacuum
 
 _VENDOR_CLASSES: tuple[type[BaseXiaomiCloudVacuum], ...] = (
     RoborockCloudVacuum,
@@ -17,6 +18,7 @@ _VENDOR_CLASSES: tuple[type[BaseXiaomiCloudVacuum], ...] = (
     DreameCloudVacuum,
     IjaiCloudVacuum,
     XiaomiCloudVacuum,
+    XtlCloudVacuum,
     UnsupportedCloudVacuum,
 )
 

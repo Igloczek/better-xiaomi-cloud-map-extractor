@@ -61,6 +61,10 @@ _PARSER_PACKAGES: dict[VacuumApi, str] = {
     VacuumApi.IJAI: "vacuum-map-parser-ijai",
     VacuumApi.XIAOMI: "vacuum-map-parser-xiaomi",
 }
+# Formats parsed by this integration's own code: their parser version is the integration's.
+_IN_TREE_PARSERS: dict[VacuumApi, str] = {
+    VacuumApi.XTL: "in-tree:map_parser_xtl",
+}
 _PARSER_VERSION_CACHE: dict[str, str | None] = {}
 
 
@@ -147,6 +151,9 @@ async def async_get_config_entry_diagnostics(
 
     integration_version = await _async_integration_version(hass)
     parser_version = await _async_parser_version(hass, parser_package)
+    if parser_package is None and effective_api in _IN_TREE_PARSERS:
+        parser_package = _IN_TREE_PARSERS[effective_api]
+        parser_version = integration_version
 
     health = (connector.health if connector is not None else HealthRecorder()).as_dict()
     health["context"] = {

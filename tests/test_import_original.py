@@ -475,3 +475,36 @@ async def test_menu_import_of_an_original_in_an_unknown_map_format_changes_nothi
     assert original.disabled_by is None
     assert hass.config_entries.async_entries(DOMAIN) == []
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"original_left_{original.entry_id}") is None
+
+
+@pytest.mark.parametrize("stored", ["XTL", "xtl"])
+async def test_import_of_a_jonr_p20_entry_from_maedrawds_fork_keeps_its_xtl_format(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, stored: str
+) -> None:
+    """Maedrawd's Jonr P20 fork of the original (f1bc56d) writes the original's config flow entry
+    (VERSION 1, the same data keys) with `used_map_api: XTL`. It is now a format this version reads:
+    the import is offered, keeps the entity ids and loads the map as XTL."""
+    import dataclasses
+
+    from .original_entries import CONFIG_FLOW
+
+    shape = dataclasses.replace(
+        CONFIG_FLOW, data={**CONFIG_FLOW.data, "model": "xtl.vacuum.xm2216", "used_map_api": stored}
+    )
+    original = add_original(hass, hass_storage, shape)
+    registry = er.async_get(hass)
+    before = {e.unique_id: e.entity_id for e in er.async_entries_for_config_entry(registry, original.entry_id)}
+
+    result = await _import_from_menu(hass, original)
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = result["result"]
+    assert entry.data["used_map_api"] == stored
+    assert entry.state is ConfigEntryState.LOADED
+    after = {e.unique_id: e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
+    assert after == before, "every entity moved with its entity id"
+    image = registry.async_get("image.living_room_vacuum_live_map")
+    assert image is not None and image.platform == DOMAIN
+    assert hass.states.get("image.living_room_vacuum_live_map") is not None
+    assert dr.async_get(hass).async_get(image.device_id).manufacturer == "Jonr"
