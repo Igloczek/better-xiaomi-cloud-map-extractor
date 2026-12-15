@@ -121,12 +121,21 @@
       "at": "2026-12-15T12:56:58Z",
       "by": "workflow:f056cfcee65598160a7aeea82fde2ee0",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-15T12:57:38Z",
+      "by": "workflow:f056cfcee65598160a7aeea82fde2ee0",
+      "action": "about to post split-xtl-rooms"
     }
   ],
   "pending": {
     "e4b46cc289faee29b57311e0a805d3ef:post": {
       "hash": "5200669e3511b542",
       "at": "2026-12-15T12:39:33Z"
+    },
+    "f056cfcee65598160a7aeea82fde2ee0:split-xtl-rooms": {
+      "hash": "a96e6638ac4affde",
+      "at": "2026-12-15T12:57:37Z"
     }
   }
 }
