@@ -330,8 +330,7 @@ class XtlMapDataParser(MapDataParser):
         """
         img = Image.new("RGBA", (width, height))
         px = img.load()
-        if px is None:
-            raise ValueError("The map image has no pixels")
+        assert px is not None  # a new in-memory image always has pixels
         colors = {v: self._palette.get_color(c) for v, c in _VALUE_COLORS.items()}
         for value in set(grid) - colors.keys():
             colors[value] = (
