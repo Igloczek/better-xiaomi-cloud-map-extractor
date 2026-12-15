@@ -38,7 +38,20 @@
     {
       "id": "xtl",
       "summary": "Jonr P20 (xtl.vacuum.xm2216): XTL map format renders",
-      "status": "open"
+      "status": "fix-in-build",
+      "evidence": {
+        "at": "2026-12-15T13:08:09Z",
+        "by": "build:pr-28",
+        "version": "1.4.0-alpha.28.1"
+      },
+      "log": [
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-15T13:08:09Z",
+          "by": "build:pr-28",
+          "version": "1.4.0-alpha.28.1"
+        }
+      ]
     },
     {
       "id": "roidmi-sdj60",
@@ -163,6 +176,11 @@
       "at": "2026-12-15T13:08:06Z",
       "by": "build:pr-28",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-15T13:08:09Z",
+      "by": "build:pr-28",
+      "action": "item set xtl"
     }
   ],
   "pending": {
