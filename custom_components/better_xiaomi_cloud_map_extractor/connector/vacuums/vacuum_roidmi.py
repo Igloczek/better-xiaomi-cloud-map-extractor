@@ -23,10 +23,7 @@ class RoidmiProMapDataParser(RoidmiMapDataParser):
     """
 
     def parse(self, raw: bytes, *args: Any, **kwargs: Any) -> MapData:
-        map_info_start = raw.find(b'{"')
-        if map_info_start < 0:
-            raise ValueError("The map has no JSON")
-        map_info = json.loads(raw[map_info_start:])
+        map_info_start, map_info = self._find_map_info(raw)
         width = map_info["width"]
         height = map_info["height"]
         if map_info_start < width * height:
@@ -47,6 +44,22 @@ class RoidmiProMapDataParser(RoidmiMapDataParser):
                 if map_data.vacuum_room is not None:
                     map_data.vacuum_room_name = map_data.rooms[map_data.vacuum_room].name
         return map_data
+
+    @staticmethod
+    def _find_map_info(raw: bytes) -> tuple[int, dict[str, Any]]:
+        """Where the JSON starts, and the JSON: the first `{"` from which the rest of the map parses
+        (the header may hold those bytes by chance)."""
+        start = raw.find(b'{"')
+        while start >= 0:
+            try:
+                map_info = json.loads(raw[start:])
+            except ValueError:
+                start = raw.find(b'{"', start + 1)
+                continue
+            if isinstance(map_info, dict):
+                return start, map_info
+            start = raw.find(b'{"', start + 1)
+        raise ValueError("The map has no JSON")
 
 
 class RoidmiCloudVacuum(BaseInterimFileVacuum):

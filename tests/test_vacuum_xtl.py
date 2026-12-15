@@ -306,3 +306,29 @@ async def test_a_trace_of_lone_jumps_has_no_path() -> None:
 
     assert map_data.path is None
     assert health_stage(vacuum, "map_parse")["detail"]["path_status"] == "absent"
+
+
+@pytest.mark.parametrize("rows", [HEIGHT - 1, HEIGHT + 1], ids=["short", "long"])
+async def test_a_grid_of_the_wrong_size_fails_to_parse(rows: int) -> None:
+    """Cells are not drawn into the wrong rows, and the picture's size is bounded by the download."""
+    cells = (grid() * 2)[:rows]
+    vacuum, _ = make_vacuum(xtl_map(cells=cells))
+
+    with pytest.raises(FailedMapParseException):
+        await get_map(vacuum)
+
+    assert health_stage(vacuum, "map_parse")["reason"] == "parse_failed"
+
+
+def test_lz4_rejects_a_match_before_the_start_or_past_the_size() -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.map_parser_xtl import (
+        lz4_decompress_block,
+    )
+
+    # 2 literals "AB", then a match 3 bytes back: before the first byte.
+    with pytest.raises(ValueError, match="offset"):
+        lz4_decompress_block(bytes([0x20]) + b"AB" + bytes([3, 0]), 6)
+    # A run of 255-length bytes far past the declared size stops at the next sequence.
+    run = bytes([0x1F]) + b"A" + bytes([1, 0]) + b"\xff" * 20 + b"\x00"
+    with pytest.raises(ValueError):
+        lz4_decompress_block(run * 3 + bytes([0x10]) + b"Z", 10)

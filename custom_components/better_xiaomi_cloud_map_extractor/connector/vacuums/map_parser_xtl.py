@@ -33,6 +33,9 @@ def lz4_decompress_block(src: bytes, uncompressed_size: int) -> bytes:
     out = bytearray()
     i, n = 0, len(src)
     while i < n:
+        if len(out) > uncompressed_size:
+            # A corrupt block would otherwise grow without bound before the size check.
+            raise ValueError("LZ4 block longer than its declared size")
         token = src[i]
         i += 1
         literal_length = token >> 4
@@ -49,6 +52,8 @@ def lz4_decompress_block(src: bytes, uncompressed_size: int) -> bytes:
             break
         offset = src[i] | (src[i + 1] << 8)
         i += 2
+        if offset == 0 or offset > len(out):
+            raise ValueError(f"LZ4 match offset {offset} outside the {len(out)} bytes decoded")
         match_length = (token & 0x0F) + 4  # 4 == LZ4 minimum match
         if (token & 0x0F) == 15:
             while True:
@@ -69,6 +74,9 @@ def decode_field0(outer_json: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
     """Return (field0_meta, occupancy_grid_bytes) for the primary map field."""
     meta = json.loads(base64.b64decode(outer_json["fields"][0]))
     grid = lz4_decompress_block(base64.b64decode(meta["map"]), meta["lz4Len"])
+    if len(grid) != meta["width"] * meta["height"]:
+        # Also bounds the picture's size by the downloaded data.
+        raise ValueError(f"The grid has {len(grid)} cells, not {meta['width']} x {meta['height']}")
     return meta, grid
 
 
