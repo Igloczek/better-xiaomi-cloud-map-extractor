@@ -9,9 +9,9 @@
     "smitec11"
   ],
   "owner": {
-    "name": "workflow:05e60182d838491f5a1b318b77e92e23",
-    "since": "2026-12-15T13:09:02Z",
-    "from": "workflow:f056cfcee65598160a7aeea82fde2ee0"
+    "name": "workflow:305361f092c163250352598957e7bd9b",
+    "since": "2026-12-15T14:21:25Z",
+    "from": "workflow:05e60182d838491f5a1b318b77e92e23"
   },
   "resolution": "fix",
   "problem": "Jonr P20 (xtl.vacuum.xm2216, upstream #621) and Roidmi sdj60 (roidmi.vacuum.sdj60, upstream #572 / PR #768) show no map; this PR adds the XTL map format and the sdj60 map from get_interim_file_url_pro. Both need an owner to confirm on a pre-release before merging.",
@@ -232,6 +232,11 @@
       "at": "2026-12-15T13:11:32Z",
       "by": "workflow:05e60182d838491f5a1b318b77e92e23",
       "action": "post"
+    },
+    {
+      "at": "2026-12-15T14:21:25Z",
+      "by": "workflow:305361f092c163250352598957e7bd9b",
+      "action": "claim"
     }
   ],
   "pending": {
