@@ -56,9 +56,7 @@ class RoidmiProMapDataParser(RoidmiMapDataParser):
             except ValueError:
                 start = raw.find(b'{"', start + 1)
                 continue
-            if isinstance(map_info, dict):
-                return start, map_info
-            start = raw.find(b'{"', start + 1)
+            return start, map_info  # JSON from `{` is always an object
         raise ValueError("The map has no JSON")
 
 
