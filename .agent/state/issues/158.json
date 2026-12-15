@@ -47,6 +47,14 @@
       "by": "workflow:a71dc188d0bf40e468ebb9a63991f35a/agent",
       "text": "Same cause as #135. v1.3.0 carries the change (a docked Roborock answering retry keeps its map without the download repair; a moving one or Force is asked again within seconds). It is not verified on the reporter's setup: ask @YanisKyr once to test on v1.3.0.",
       "evidence": "Commits dcb3c6a (#137) and be768d6 (#143) are in tags v1.2.0 and v1.3.0; the reporter's log (#75 comment 7462929176, 2026-12-06) predates both; 6 tests in tests/test_update_cycle.py pass on master 958b5c6, built from #135's data"
+    },
+    {
+      "at": "2026-12-15T08:16:05Z",
+      "by": "workflow:6f86a404176b13a0894d4bc03cf63603/agent",
+      "text": "Same cause as #135. v1.3.0 does not stop all the repeated asking: a Roborock without a map shown was still asked 4 times per try while docked. Test build v1.3.2-alpha.169.1 (PR #170) fixes that and covers rockrobo.vacuum.v1 in tests. While cleaning it is asked every update, then every 30 s once stuck. Not yet verified on the reporter's setup: ask @YanisKyr to test the alpha for a day or two, with diagnostics if the map stops.",
+      "evidence": "Release v1.3.2-alpha.169.1 = PR #170 head 8aca65a, CI green; tests/test_failure_backoff.py RETRY_ROBOROCKS includes rockrobo.vacuum.v1 (test_docked_roborock_without_a_map_is_asked_once_per_try, test_cleaning_roborock_without_a_map_is_asked_like_one_with_a_map); 373 passed in the 3 affected test files at the tag; no reporter reply yet",
+      "newEvidence": "test build v1.3.2-alpha.169.1 (PR #170, 2026-12-15) adds the no-map retry handling for rockrobo.vacuum.v1, after our v1.3.0 request",
+      "replaces": "Same cause as #135. v1.3.0 carries the change (a docked Roborock answering retry keeps its map without the download repair; a moving one or Force is asked again within seconds). It is not verified on the reporter's setup: ask @YanisKyr once to test on v1.3.0."
     }
   ],
   "flags": [],
@@ -108,6 +116,11 @@
       "at": "2026-12-15T08:12:49Z",
       "by": "workflow:6f86a404176b13a0894d4bc03cf63603",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-15T08:16:05Z",
+      "by": "workflow:6f86a404176b13a0894d4bc03cf63603/agent",
+      "action": "position"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
