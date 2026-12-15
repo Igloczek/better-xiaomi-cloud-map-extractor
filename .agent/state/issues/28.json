@@ -36,6 +36,11 @@
       "summary": "Branch is 100 commits behind master (owner would lose 3 weeks of work installing it); XTL needs porting onto master: vacuum_xtl.py inherits BaseInterimFileVacuum, map_archive_extension dropped (per smitec11's port)",
       "status": "dropped",
       "reason": "Done: the maintainer rebuilt the PR branch on current master (7f33295, 1 commit ahead, mergeable), XTL on BaseInterimFileVacuum without map_archive_extension, per smitec11's port."
+    },
+    {
+      "id": "xtl-rooms",
+      "summary": "Jonr P20 (XTL): rooms stays empty although the Xiaomi Home app shows rooms (Room1/Room2, ids 3 and 4 = grid values, fields[3]/fields[9] carry polygons and centres); the card needs rooms for tap-to-clean. Deferred by the council decision 2026-12-15-xtl-map-format-for-jonr-p20; evidence https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#issuecomment-7735647096",
+      "status": "open"
     }
   ],
   "positions": [
@@ -105,6 +110,11 @@
       "at": "2026-12-15T12:56:30Z",
       "by": "workflow:f056cfcee65598160a7aeea82fde2ee0/agent",
       "action": "item drop rebase"
+    },
+    {
+      "at": "2026-12-15T12:56:32Z",
+      "by": "workflow:f056cfcee65598160a7aeea82fde2ee0/agent",
+      "action": "item add xtl-rooms"
     }
   ],
   "pending": {
