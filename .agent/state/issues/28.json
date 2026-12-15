@@ -37,7 +37,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-15T12:38:09Z",
+      "by": "workflow:e4b46cc289faee29b57311e0a805d3ef/agent",
+      "text": "Real and planned: PR #28 gets rebuilt on current master using smitec11's XTL port (BaseInterimFileVacuum, no map_archive_extension) plus sdj60 on master's RoidmiCloudVacuum. A pre-release of it goes to owners, and the PR merges only after owners confirm on that build. XTL works per smitec11's 1.3.0 port; rooms and sdj60 are unverified.",
+      "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#issuecomment-7735109535; branch 100 commits behind master, CONFLICTING; master lacks vacuum_v2.py and map_archive_extension; Build #28 thread started"
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -71,6 +78,11 @@
       "at": "2026-12-15T12:36:55Z",
       "by": "workflow:e4b46cc289faee29b57311e0a805d3ef",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-15T12:38:09Z",
+      "by": "workflow:e4b46cc289faee29b57311e0a805d3ef/agent",
+      "action": "position"
     }
   ]
 }
