@@ -17,6 +17,11 @@
       "id": "original",
       "summary": "Jonr P20 (xtl.vacuum.xm2216) and Roidmi sdj60 show no map",
       "status": "open"
+    },
+    {
+      "id": "sdj60-stops-vacuum",
+      "summary": "feliperesilva (sdj60 owner) on v1.0.1-beta.3: integration conflicted with the vacuum, robot stopped working even in the app; uninstalled (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/29#issuecomment-7167375022). Later builds state sdj60 is map download only, no commands; unverified on hardware",
+      "status": "open"
     }
   ],
   "positions": [],
@@ -33,6 +38,11 @@
       "at": "2026-12-13T15:16:27Z",
       "by": "Chief of staff",
       "action": "affected user feliperesilva (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/29#issuecomment-7167375022)"
+    },
+    {
+      "at": "2026-12-15T13:08:51Z",
+      "by": "workflow:730664e4caa2b38ff9bd11236fb04f49/agent",
+      "action": "item add sdj60-stops-vacuum"
     }
   ]
 }
