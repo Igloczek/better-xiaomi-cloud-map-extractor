@@ -135,8 +135,10 @@ async def test_sdj60_falls_back_to_the_standard_endpoint() -> None:
         (b"\x01" * 20, 127),  # the header is not 16 bytes
         (b"\x01" * 16, 127),  # what the v60 layout looks like also works
         (b"", UNKNOWN),
+        (b'\x01{"\x01' * 5, 0),  # the header holds `{"` by chance
     ],
-    ids=["header20-wall", "header16-wall", "header20-outside", "header16-outside", "noheader-unknown"],
+    ids=["header20-wall", "header16-wall", "header20-outside", "header16-outside", "noheader-unknown",
+         "header-with-brace-quote"],
 )
 async def test_sdj60_bitmap_is_the_cells_right_before_the_json(header: bytes, last_cell: int) -> None:
     files = {PRO_URL: sdj60_map(header=header, last_cell=last_cell)}
