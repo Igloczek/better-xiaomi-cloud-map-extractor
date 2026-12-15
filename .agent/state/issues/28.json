@@ -41,7 +41,8 @@
     {
       "id": "xtl-rooms",
       "summary": "Jonr P20 (XTL): rooms stays empty although the Xiaomi Home app shows rooms (Room1/Room2, ids 3 and 4 = grid values, fields[3]/fields[9] carry polygons and centres); the card needs rooms for tap-to-clean. Deferred by the council decision 2026-12-15-xtl-map-format-for-jonr-p20; evidence https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#issuecomment-7735647096",
-      "status": "open"
+      "status": "moved",
+      "movedTo": 171
     }
   ],
   "positions": [
@@ -126,6 +127,11 @@
       "at": "2026-12-15T12:57:38Z",
       "by": "workflow:f056cfcee65598160a7aeea82fde2ee0",
       "action": "about to post split-xtl-rooms"
+    },
+    {
+      "at": "2026-12-15T12:57:42Z",
+      "by": "workflow:f056cfcee65598160a7aeea82fde2ee0",
+      "action": "split xtl-rooms to #171"
     }
   ],
   "pending": {
