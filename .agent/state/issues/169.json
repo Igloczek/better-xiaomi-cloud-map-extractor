@@ -33,7 +33,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-15T08:13:26Z",
+      "by": "workflow:0f6c50e605ec000da40a7e35bdc57591/agent",
+      "text": "Our side of the break is real and fixed in test build v1.3.2-alpha.169.1 (PR #170): with no map shown, a docked vacuum is asked once per try instead of 4 times, and a cleaning one is asked like one with a map. Whether the S6 MaxV's own upload stall is gone needs @shogun160 to confirm on that build.",
+      "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/170"
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -52,6 +59,11 @@
       "at": "2026-12-15T08:12:45Z",
       "by": "workflow:0f6c50e605ec000da40a7e35bdc57591",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-15T08:13:26Z",
+      "by": "workflow:0f6c50e605ec000da40a7e35bdc57591/agent",
+      "action": "position"
     }
   ]
 }
