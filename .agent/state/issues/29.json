@@ -40,7 +40,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-15T13:10:12Z",
+      "by": "workflow:730664e4caa2b38ff9bd11236fb04f49/agent",
+      "text": "Jonr P20 and Roidmi sdj60 map support (PR #28) is in test build v1.4.0-alpha.28.1. It needs an owner of each model to confirm the map is drawn. The sdj60 path only reads the map from Xiaomi Cloud and sends nothing to the vacuum (code review, not tested on hardware).",
+      "evidence": "release v1.4.0-alpha.28.1 = PR #28 head 6ba5596 on master; 73 Roidmi/XTL tests pass; vacuum_roidmi.py uses only get_interim_file_url_pro/get_interim_file_url"
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -69,6 +76,11 @@
       "at": "2026-12-15T13:09:53Z",
       "by": "workflow:730664e4caa2b38ff9bd11236fb04f49/agent",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-15T13:10:12Z",
+      "by": "workflow:730664e4caa2b38ff9bd11236fb04f49/agent",
+      "action": "position"
     }
   ]
 }
