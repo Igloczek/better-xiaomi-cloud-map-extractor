@@ -6,6 +6,7 @@ the frame Maedrawd's fork fitted to real captures and three owners confirmed aga
 
 from __future__ import annotations
 
+import base64
 import json
 from unittest.mock import AsyncMock, MagicMock
 
@@ -268,3 +269,40 @@ async def test_a_corrupt_map_records_why_it_failed() -> None:
 
     stage = health_stage(vacuum, "map_parse")
     assert (stage["status"], stage["reason"]) == ("failed", "parse_failed")
+
+
+@pytest.mark.parametrize(
+    "live", ["", "not json", json.dumps({"x": 1}), json.dumps([1, 2])], ids=["empty", "garbage", "no-y", "not-a-dict"]
+)
+async def test_an_unreadable_live_position_costs_only_the_vacuum_marker(live: str) -> None:
+    outer = json.loads(xtl_map())
+    outer["fields"][2] = live
+    vacuum, _ = make_vacuum(json.dumps(outer).encode())
+
+    map_data, _ = await get_map(vacuum)
+
+    assert map_data.vacuum_position is None
+    assert map_data.charger is not None
+    detail = health_stage(vacuum, "map_parse")["detail"]
+    assert (detail["has_vacuum_position"], detail["has_charger"], detail["off_map"]) == (False, True, "")
+
+
+async def test_a_trace_header_without_points_has_no_path() -> None:
+    header = base64.b64encode(json.dumps({"traceId": 1, "totalCount": 0}).encode()).decode()
+    vacuum, _ = make_vacuum(xtl_map(trace=header))
+
+    map_data, _ = await get_map(vacuum)
+
+    assert map_data.path is None
+    assert health_stage(vacuum, "map_parse")["detail"]["path_status"] == "absent"
+
+
+async def test_a_trace_of_lone_jumps_has_no_path() -> None:
+    """Every point more than 5 cells from the last: no segment has two points to draw a line."""
+    points = [(390, 480, 0), (400, 480, 0), (410, 480, 0)]
+    vacuum, _ = make_vacuum(xtl_map(trace=trace_field(points)))
+
+    map_data, _ = await get_map(vacuum)
+
+    assert map_data.path is None
+    assert health_stage(vacuum, "map_parse")["detail"]["path_status"] == "absent"
