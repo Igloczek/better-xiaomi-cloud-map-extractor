@@ -34,7 +34,8 @@
     {
       "id": "rebase",
       "summary": "Branch is 100 commits behind master (owner would lose 3 weeks of work installing it); XTL needs porting onto master: vacuum_xtl.py inherits BaseInterimFileVacuum, map_archive_extension dropped (per smitec11's port)",
-      "status": "open"
+      "status": "dropped",
+      "reason": "Done: the maintainer rebuilt the PR branch on current master (7f33295, 1 commit ahead, mergeable), XTL on BaseInterimFileVacuum without map_archive_extension, per smitec11's port."
     }
   ],
   "positions": [
@@ -99,6 +100,11 @@
       "at": "2026-12-15T12:39:38Z",
       "by": "workflow:e4b46cc289faee29b57311e0a805d3ef",
       "action": "post"
+    },
+    {
+      "at": "2026-12-15T12:56:30Z",
+      "by": "workflow:f056cfcee65598160a7aeea82fde2ee0/agent",
+      "action": "item drop rebase"
     }
   ],
   "pending": {
