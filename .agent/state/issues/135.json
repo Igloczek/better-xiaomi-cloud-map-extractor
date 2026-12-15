@@ -7,9 +7,9 @@
   "reporter": "shogun160",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab",
-    "since": "2026-12-14T17:03:32Z",
-    "from": "workflow:b8128a889f2e33d22ed23186002d6e5f"
+    "name": "workflow:313c456785cc13cd6adb37f9e7c374c7",
+    "since": "2026-12-15T08:12:54Z",
+    "from": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab"
   },
   "resolution": "fix",
   "problem": "S6 MaxV: the map stops updating while it cleans at the normal (10 s) update interval",
@@ -300,6 +300,11 @@
       "at": "2026-12-14T17:10:21Z",
       "by": "workflow:a5105d350b3cc4291b1dfea4b7cde3ab",
       "action": "flag critic-rejected"
+    },
+    {
+      "at": "2026-12-15T08:12:54Z",
+      "by": "workflow:313c456785cc13cd6adb37f9e7c374c7",
+      "action": "claim"
     }
   ],
   "finalMode": {
