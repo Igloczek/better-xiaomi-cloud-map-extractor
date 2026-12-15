@@ -20,7 +20,20 @@
     {
       "id": "original",
       "summary": "Jonr P20 (xtl.vacuum.xm2216, upstream #621) and Roidmi sdj60 (roidmi.vacuum.sdj60, upstream #572 / PR #768) show no map; this PR adds the XTL map format and the sdj60 map from get_interim_file_url_pro. Both need an owner to confirm on a pre-release before merging.",
-      "status": "open"
+      "status": "fix-in-build",
+      "evidence": {
+        "at": "2026-12-15T13:08:06Z",
+        "by": "build:pr-28",
+        "version": "1.4.0-alpha.28.1"
+      },
+      "log": [
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-15T13:08:06Z",
+          "by": "build:pr-28",
+          "version": "1.4.0-alpha.28.1"
+        }
+      ]
     },
     {
       "id": "xtl",
@@ -145,6 +158,11 @@
       "at": "2026-12-15T12:57:58Z",
       "by": "workflow:f056cfcee65598160a7aeea82fde2ee0/agent",
       "action": "position"
+    },
+    {
+      "at": "2026-12-15T13:08:06Z",
+      "by": "build:pr-28",
+      "action": "item set original"
     }
   ],
   "pending": {
