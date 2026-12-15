@@ -71,6 +71,7 @@ from .fake_xiaomi import (
 from .ijai_map import DEVICE_ID
 from .log_secrets import MAP_URL_QUERY, leaked
 from .translations import TRANSLATIONS
+from .xtl_map import xtl_map
 from .vacuum_home import AsyncVacuum, IMAGE, MAP_URL, MD1808, MD1808_MAP_KEY, opaque_map, UNKNOWN_IV, UNSUPPORTED, VacuumHome, Vendor, VENDORS
 from .logs import integration_records
 
@@ -199,7 +200,7 @@ async def test_cleaning_brings_back_a_download_every_cycle(
 
 # Vendors that report whether they move; for the others the map is checked once a minute when docked.
 # The H50 (ov43gb) has its status at 2/2, which vacuum-map-parser-xiaomi does not map yet.
-NO_STATE = {"viomi.vacuum.x1", "xiaomi.vacuum.ov43gb"}
+NO_STATE = {"viomi.vacuum.x1", "roidmi.vacuum.sdj60", "xiaomi.vacuum.ov43gb", "xtl.vacuum.xm2216"}
 REPORTS_STATE = [v for v in VENDORS if v.model not in NO_STATE]
 CLOUD_STATE = [v for v in REPORTS_STATE if v.api in ("VIOMI", "ROIDMI", "DREAME")]
 
@@ -1912,3 +1913,51 @@ async def test_force_presses_alone_raise_no_not_uploaded_repair(
         await vacuum.cycles(freezer, 1, failing=None)
 
     assert _not_uploaded_issue(hass, vacuum.entry.entry_id) is None
+
+
+async def test_jonr_p20_added_as_unsupported_switches_to_xtl_in_one_repair(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """A P20 added before XTL existed holds UNSUPPORTED; the format-upgrade repair moves it to XTL,
+    and the real XTL parser draws its map."""
+    from homeassistant.components.repairs import repairs_flow_manager
+    from homeassistant.data_entry_flow import FlowResultType
+
+    vacuum = setup_vacuum(Vendor("xtl.vacuum.xm2216", "UNSUPPORTED", {}, {}, xtl_map))
+    await vacuum.setup()
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, f"map_format_upgrade_{vacuum.entry.entry_id}")
+    assert issue is not None
+    assert issue.translation_placeholders["detected_api"] == "XTL (Jonr)"
+    assert issue.data["detected_api"] == "XTL", "the repair stores the raw value; only the text shows the label"
+
+    assert await async_setup_component(hass, "repairs", {})
+    manager = repairs_flow_manager(hass)
+    result = await manager.async_init(DOMAIN, data={"issue_id": issue.issue_id})
+    assert result["description_placeholders"]["detected_api"] == "XTL (Jonr)"
+    result = await manager.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+    assert vacuum.entry.data[CONF_USED_MAP_API] == "XTL"
+    await vacuum.cycles(freezer, 1)
+    map_data = vacuum.entry.runtime_data.coordinator.data.map_data
+    assert map_data is not None and map_data.image is not None and not map_data.image.is_empty
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue.issue_id) is None
+
+
+async def test_jonr_p20_diagnostics_name_the_in_tree_parser(
+    hass: HomeAssistant, hass_client: ClientSessionGenerator, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """XTL is parsed by this integration's own code: diagnostics name it and give its version."""
+    assert await async_setup_component(hass, "diagnostics", {})
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.api == "XTL"))
+    await vacuum.setup()
+    await vacuum.cycles(freezer, 1)
+
+    diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, vacuum.entry)
+
+    context = diagnostics["health"]["context"]
+    assert (context["effective_map_api"], context["parser_package"]) == ("XTL", "in-tree:map_parser_xtl")
+    assert context["parser_version"] == context["integration_version"]
+    stage = diagnostics["health"]["stages"]["map_parse"]
+    assert (stage["status"], stage["detail"]["path_status"]) == ("ok", "ok")

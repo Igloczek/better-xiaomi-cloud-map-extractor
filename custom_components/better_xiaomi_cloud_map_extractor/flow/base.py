@@ -23,7 +23,7 @@ def map_format_selector(detected: VacuumApi) -> SelectSelector:
     """The map format choice of confirm_data and reconfigure; `*` marks the one the model suggests."""
     return SelectSelector(SelectSelectorConfig(
         options=[
-            SelectOptionDict(value=api, label=api.title() + (" *" if api == detected else "")) for api in VacuumApi
+            SelectOptionDict(value=api, label=api.label + (" *" if api == detected else "")) for api in VacuumApi
         ],
         custom_value=False,
         sort=False,

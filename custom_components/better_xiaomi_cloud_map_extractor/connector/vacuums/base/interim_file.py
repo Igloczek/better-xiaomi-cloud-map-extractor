@@ -17,14 +17,18 @@ class BaseInterimFileVacuum(BaseXiaomiCloudVacuum, ABC):
         """Vendor-specific redacted detail merged into `map_url`."""
         return {}
 
-    async def get_map_url(self: Self, map_name: str) -> str | None:
+    async def get_standard_map_url(self: Self, map_name: str) -> tuple[str | None, Any]:
+        """The map URL from `get_interim_file_url`, with the API response (for its error code)."""
         url = self._client.get_api_url(self._server) + '/v2/home/get_interim_file_url'
         self.last_used_url = url
         params = {
             "data": f'{{"obj_name":"{self._user_id}/{self._device_id}/{map_name}"}}'
         }
         api_response = await self._call_api(url, params)
-        signed = path_extractor(api_response, "result.url")
+        return path_extractor(api_response, "result.url"), api_response
+
+    async def get_map_url(self: Self, map_name: str) -> str | None:
+        signed, api_response = await self.get_standard_map_url(map_name)
         if signed is not None:
             self._record_health(
                 "map_url", "ok", "ok",

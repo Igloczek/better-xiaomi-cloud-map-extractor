@@ -158,8 +158,8 @@ async def test_a_release_that_reads_the_model_replaces_the_issue_with_the_upgrad
 async def test_a_format_this_version_does_not_know_gets_its_own_repair(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Written by a newer release (downgrade) or another fork of the original (XTL)."""
-    vacuum = setup_vacuum(Vendor("unknown.vacuum.x1", "XTL", {}, {}, opaque_map))
+    """Written by a newer release (downgrade) or another fork of the original."""
+    vacuum = setup_vacuum(Vendor("unknown.vacuum.x1", "NO_SUCH_FORMAT", {}, {}, opaque_map))
     await vacuum.setup()
     await vacuum.cycles(freezer, 3)
 
@@ -167,7 +167,7 @@ async def test_a_format_this_version_does_not_know_gets_its_own_repair(
     assert list(issues) == ["unknown_map_format"]
     issue = issues["unknown_map_format"]
     assert not issue.is_fixable
-    assert issue.translation_placeholders["stored"] == "XTL"
+    assert issue.translation_placeholders["stored"] == "NO_SUCH_FORMAT"
     assert "{stored}" in TRANSLATIONS["issues"]["unknown_map_format"]["description"]
     assert vacuum.home.cloud.requests == []
 
@@ -186,7 +186,7 @@ async def test_removing_the_entry_removes_the_issue(hass: HomeAssistant, setup_v
 CAUSES = {
     "unsupported model": (UNSUPPORTED, "unsupported_model", "Vacuum\nunknown.vacuum.x1\nis not supported"),
     "unknown stored format": (
-        Vendor("ijai.vacuum.v19", "XTL", {}, {}, opaque_map), "unknown_map_format", "Map of\nijai.vacuum.v19\nsee Repairs"
+        Vendor("ijai.vacuum.v19", "NO_SUCH_FORMAT", {}, {}, opaque_map), "unknown_map_format", "Map of\nijai.vacuum.v19\nsee Repairs"
     ),
     "format upgrade available": (
         Vendor("ijai.vacuum.v19", "UNSUPPORTED", {}, {}, opaque_map),
@@ -227,7 +227,7 @@ async def _change(hass: HomeAssistant, vacuum, **data) -> None:
 SETUP_ISSUES = {"unsupported_model", "unknown_map_format", "map_format_upgrade"}
 TRANSITIONS = {
     # Updated back to the release that wrote the format, or switched by hand.
-    "unknown format becomes known": (Vendor("ijai.vacuum.v19", "XTL", {}, {}, opaque_map), {CONF_USED_MAP_API: "IJAI"}),
+    "unknown format becomes known": (Vendor("ijai.vacuum.v19", "NO_SUCH_FORMAT", {}, {}, opaque_map), {CONF_USED_MAP_API: "IJAI"}),
     # The map_format_upgrade repair stores the detected format.
     "unsupported becomes readable": (
         Vendor("ijai.vacuum.v19", "UNSUPPORTED", {}, {}, opaque_map), {CONF_USED_MAP_API: "IJAI"}
