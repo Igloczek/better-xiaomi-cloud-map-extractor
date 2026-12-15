@@ -161,6 +161,14 @@
       "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/169",
       "newEvidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7707097581: the reporter reopened #135 with a new breakage on v1.3.0 after a restart with no cached map; split to #169, where investigate found the integration's no-map request flood",
       "replaces": "Fixed in v1.2.0: the S6 MaxV map keeps updating through a whole clean at the normal interval with Update map on, confirmed by the reporter; all sub-problems confirmed too."
+    },
+    {
+      "at": "2026-12-15T08:13:29Z",
+      "by": "workflow:313c456785cc13cd6adb37f9e7c374c7/agent",
+      "text": "The #135 fix stands: v1.2.0 keeps the S6 MaxV map updating through a whole clean at the default interval (confirmed by the reporter). The v1.3.0 breakage after a restart with no map shown is a separate problem tracked in #169; test build v1.3.2-alpha.169.1 carries its fix and is ready to try.",
+      "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/releases/tag/v1.3.2-alpha.169.1",
+      "newEvidence": "test build v1.3.2-alpha.169.1 (PR #170) for #169 was published 2026-12-15T08:09Z, so the fix is no longer only being built",
+      "replaces": "The #135 fix stands: v1.2.0 keeps the S6 MaxV map updating through a whole clean at the default interval (confirmed by the reporter). The v1.3.0 breakage, which began after a restart with no map shown, is a separate problem and is tracked in #169. There we verified that a vacuum with no map shown is asked at every update for a whole clean (about 4 requests each time), and a fix is being built."
     }
   ],
   "flags": [
@@ -305,6 +313,11 @@
       "at": "2026-12-15T08:12:54Z",
       "by": "workflow:313c456785cc13cd6adb37f9e7c374c7",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-15T08:13:29Z",
+      "by": "workflow:313c456785cc13cd6adb37f9e7c374c7/agent",
+      "action": "position"
     }
   ],
   "finalMode": {
