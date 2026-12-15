@@ -20,6 +20,11 @@
       "id": "xtl",
       "summary": "Jonr P20 (xtl.vacuum.xm2216): XTL map format renders",
       "status": "open"
+    },
+    {
+      "id": "roidmi-sdj60",
+      "summary": "Roidmi sdj60: map from get_interim_file_url_pro renders",
+      "status": "open"
     }
   ],
   "positions": [],
@@ -36,6 +41,11 @@
       "at": "2026-12-15T12:36:18Z",
       "by": "workflow:e4b46cc289faee29b57311e0a805d3ef/agent",
       "action": "item add xtl"
+    },
+    {
+      "at": "2026-12-15T12:36:21Z",
+      "by": "workflow:e4b46cc289faee29b57311e0a805d3ef/agent",
+      "action": "item add roidmi-sdj60"
     }
   ]
 }
