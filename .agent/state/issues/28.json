@@ -56,7 +56,20 @@
     {
       "id": "roidmi-sdj60",
       "summary": "Roidmi sdj60: map from get_interim_file_url_pro renders",
-      "status": "open"
+      "status": "fix-in-build",
+      "evidence": {
+        "at": "2026-12-15T13:08:12Z",
+        "by": "build:pr-28",
+        "version": "1.4.0-alpha.28.1"
+      },
+      "log": [
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-15T13:08:12Z",
+          "by": "build:pr-28",
+          "version": "1.4.0-alpha.28.1"
+        }
+      ]
     },
     {
       "id": "rebase",
@@ -181,6 +194,11 @@
       "at": "2026-12-15T13:08:09Z",
       "by": "build:pr-28",
       "action": "item set xtl"
+    },
+    {
+      "at": "2026-12-15T13:08:12Z",
+      "by": "build:pr-28",
+      "action": "item set roidmi-sdj60"
     }
   ],
   "pending": {
