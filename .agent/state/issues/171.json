@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 171,
+  "title": "Jonr P20 (XTL): rooms attribute stays empty although the map has rooms",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Jonr P20 (XTL): rooms stays empty although the Xiaomi Home app shows rooms (Room1/Room2, ids 3 and 4 = grid values, fields[3]/fields[9] carry polygons and centres); the card needs rooms for tap-to-clean. Deferred by the council decision 2026-12-15-xtl-map-format-for-jonr-p20; evidence https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#issuecomment-7735647096",
+  "acceptance": "A Jonr P20 owner reports that, on a build with the fix, the map entity's `rooms` attribute lists the rooms the Xiaomi Home app shows. Each room uses the grid-value id (e.g. 3 and 4) with a sensible outline/centre, and tapping a room in the map card starts cleaning that room.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Jonr P20 (XTL): rooms stays empty although the Xiaomi Home app shows rooms (Room1/Room2, ids 3 and 4 = grid values, fields[3]/fields[9] carry polygons and centres); the card needs rooms for tap-to-clean. Deferred by the council decision 2026-12-15-xtl-map-format-for-jonr-p20; evidence https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#issuecomment-7735647096",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-15T12:57:46Z",
+      "by": "workflow:f056cfcee65598160a7aeea82fde2ee0",
+      "action": "init"
+    }
+  ]
+}
