@@ -8,7 +8,10 @@
   "affectedUsers": [
     "feliperesilva"
   ],
-  "owner": null,
+  "owner": {
+    "name": "workflow:730664e4caa2b38ff9bd11236fb04f49",
+    "since": "2026-12-15T13:09:06Z"
+  },
   "resolution": "fix",
   "problem": "Jonr P20 (xtl.vacuum.xm2216) and Roidmi sdj60 show no map",
   "acceptance": "an owner of each model confirms its map is drawn (pull request #28)",
@@ -43,6 +46,11 @@
       "at": "2026-12-15T13:08:51Z",
       "by": "workflow:730664e4caa2b38ff9bd11236fb04f49/agent",
       "action": "item add sdj60-stops-vacuum"
+    },
+    {
+      "at": "2026-12-15T13:09:06Z",
+      "by": "workflow:730664e4caa2b38ff9bd11236fb04f49",
+      "action": "claim"
     }
   ]
 }
