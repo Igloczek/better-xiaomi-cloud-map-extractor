@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 172,
+  "title": "Prevent map updating when HA reatrts",
+  "kind": "issue",
+  "reporter": "Supermanenvysme",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "I correct the maps for my two devices in the app, refresh them in the integration and disable map refresh. When Home Assistant restarts it pulls the maps again and the room errors return. One map loses two rooms. I want a setting to skip refresh on restart.",
+  "acceptance": "With startup refresh disabled, after correcting and manually refreshing each map, the reporter can restart Home Assistant without either map being fetched again. Both last corrected maps remain visible, including the two missing rooms, and manual refresh still works.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "I correct the maps for my two devices in the app, refresh them in the integration and disable map refresh. When Home Assistant restarts it pulls the maps again and the room errors return. One map loses two rooms. I want a setting to skip refresh on restart.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-16T17:26:10Z",
+      "by": "workflow:ec6d8923d068b0369851fa76f95e6e51/agent",
+      "action": "init"
+    }
+  ]
+}
