@@ -46,6 +46,17 @@
       "at": "2026-12-16T17:36:36Z",
       "by": "workflow:dc1b87310a0c033bebfc74dad0efd6bc/agent",
       "action": "position"
+    },
+    {
+      "at": "2026-12-16T17:37:27Z",
+      "by": "workflow:dc1b87310a0c033bebfc74dad0efd6bc",
+      "action": "about to post post"
     }
-  ]
+  ],
+  "pending": {
+    "dc1b87310a0c033bebfc74dad0efd6bc:post": {
+      "hash": "2bd81d2c5a891552",
+      "at": "2026-12-16T17:37:26Z"
+    }
+  }
 }
