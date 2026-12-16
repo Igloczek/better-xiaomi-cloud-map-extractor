@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-16T17:36:36Z",
+      "by": "workflow:dc1b87310a0c033bebfc74dad0efd6bc/agent",
+      "text": "Update map off stops subsequent automatic refreshes, but Home Assistant still downloads once at startup. The previous map is held in memory, so skipping that download alone would leave the card blank. Force map update works while the switch stays off. The cause of the missing rooms remains unknown. Request diagnostics from the affected vacuum with the corrected map and immediately after restart before further edits, and ask whether the rooms are missing on the same floor in Xiaomi Home, in the Home Assistant map entity, or only on the dashboard.",
+      "evidence": "At 4bd5033 the integration matches stable v1.3.1. __init__.py:171-172 refreshes before switch setup. store.py saves the session and connector/vacuums/base/vacuum_base.py:87,414 caches MapData in memory. tests/test_update_cycle.py:1321-1345 asserts one startup download and manual refresh while off. 12 targeted cases passed on master. map_parse.rooms_count and entity.py:94 rooms can distinguish loss of parsed rooms from display problems. No reporter diagnostics or confirmation."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-16T17:35:06Z",
       "by": "workflow:dc1b87310a0c033bebfc74dad0efd6bc",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-16T17:36:36Z",
+      "by": "workflow:dc1b87310a0c033bebfc74dad0efd6bc/agent",
+      "action": "position"
     }
   ]
 }
