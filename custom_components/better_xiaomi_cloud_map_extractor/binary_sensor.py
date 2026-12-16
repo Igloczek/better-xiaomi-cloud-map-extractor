@@ -69,6 +69,8 @@ class XiaomiCloudMapExtractorBinarySensorEntity(XiaomiCloudMapExtractorEntity, B
 
     @property
     def is_on(self) -> bool | None:
+        if (data := self._data()) and data.saved_sensors is not None:
+            return data.saved_sensors[self.entity_description.key][0]
         if (map_data := self._map_data()) is None:
             return None
         return self.entity_description.value_fn(map_data)

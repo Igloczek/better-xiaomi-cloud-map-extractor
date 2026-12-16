@@ -346,8 +346,9 @@ async def _reauth_with_saved_credentials(hass: HomeAssistant) -> dict:
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     from .const import ENTRY_DATA, MAC
+    from .original_entries import OPTIONS
 
-    entry = MockConfigEntry(domain=DOMAIN, unique_id=MAC, title="Living room vacuum", data=ENTRY_DATA)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=MAC, title="Living room vacuum", data=ENTRY_DATA, options=OPTIONS)
     entry.add_to_hass(hass)
     result = await entry.start_reauth_flow(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
@@ -369,6 +370,7 @@ async def test_reauth_login_errors(
 
 
 @pytest.mark.parametrize(("raised", "error"), DEVICE_LIST_ERRORS.values(), ids=DEVICE_LIST_ERRORS.keys())
+@pytest.mark.usefixtures("map_connector")
 async def test_reauth_device_list_errors(
     hass: HomeAssistant, cloud_connector: MagicMock, raised: Exception, error: str
 ) -> None:
@@ -382,6 +384,7 @@ async def test_reauth_device_list_errors(
         assert result["step_id"] == "auth_method_selection"
     else:
         assert result["reason"] == "reauth_successful"  # reauth only logs in: no form for the vacuum follows
+        await hass.async_block_till_done()  # let the reloaded entry finish migrating before teardown
 
 
 async def test_session_that_cannot_be_saved_shows_error_and_retries(

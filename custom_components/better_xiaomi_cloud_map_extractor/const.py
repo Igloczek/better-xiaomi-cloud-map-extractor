@@ -51,3 +51,6 @@ CONF_SIZES: Final = "sizes"
 CONF_TEXTS: Final = "texts"
 
 STORAGE_VERSION: Final = 1
+
+CONF_MAP_UPDATES: Final = "map_updates"
+CONF_KEEP_MAP: Final = "keep_map_when_paused"

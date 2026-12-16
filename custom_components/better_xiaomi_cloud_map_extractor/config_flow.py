@@ -18,6 +18,7 @@ class XiaomiCloudMapExtractorFlowHandler(
     LoginSteps, ReauthSteps, ReconfigureSteps, OriginalImportSteps, VacuumSteps, domain=DOMAIN
 ):
     VERSION = 1
+    MINOR_VERSION = 2
 
     @staticmethod
     @callback

@@ -38,6 +38,8 @@ from vacuum_map_parser_base.config.size import Sizes, Size
 from vacuum_map_parser_base.config.text import Text
 
 from .button import FORCE_UPDATE_KEY
+from . import paused_map
+from .switch import restored_off
 from .connector import XiaomiCloudMapExtractorConnector
 from .connector.model import XiaomiCloudMapExtractorConnectorConfiguration
 from .connector.xiaomi_cloud.client import XiaomiCloudClientConfig
@@ -45,6 +47,7 @@ from .connector.vacuums.base.model import VacuumApi, unsupported_cause
 from .const import (
     ORIGINAL_DOMAIN,
     CONF_SERVER,
+    CONF_MAP_UPDATES,
     CONF_USED_MAP_API,
     PLATFORMS,
     CONF_SIZES,
@@ -168,6 +171,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     xcme_update_coordinator = XiaomiCloudMapExtractorDataUpdateCoordinator(hass, xcme_connector, entry)
     # Set before the first refresh so a reauth flow started by it can read why it was started.
     entry.runtime_data = XiaomiCloudMapExtractorRuntimeData(xcme_update_coordinator)
+    if CONF_MAP_UPDATES in entry.options:
+        snapshot = paused_map.PausedMap(hass, entry, xcme_connector.health)
+        supported = paused_map.enabled(entry) and xcme_configuration.used_api is not VacuumApi.UNSUPPORTED
+        if supported:
+            xcme_update_coordinator.paused_map = snapshot
+            xcme_connector.keep_map_when_paused = True
+        if supported and restored_off(hass, xcme_configuration.device_id):
+            xcme_connector.set_auto_updating(False)
+            xcme_connector.restore_paused_map(await snapshot.restore())
+        else:
+            await snapshot.remove()
     await xcme_update_coordinator.async_config_entry_first_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -176,7 +190,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> bool:
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    if snapshot := entry.runtime_data.coordinator.paused_map:
+        await snapshot.close()
+    return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> None:
@@ -192,9 +210,16 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
     ):
         # The stored session holds the password and session tokens; it must not outlive the entry.
         await remove_connector_config(hass, mac)
+    await hass.async_add_executor_job(paused_map.snapshot_path(hass, entry).unlink, True)
 
 
 async def async_reload_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> None:
+    coordinator = entry.runtime_data.coordinator
+    if (paused_map.enabled(entry) and not coordinator.paused_map and not coordinator.is_auto_updating()
+        and coordinator.data is not None and coordinator.data.map_data_raw is not None):
+        # Opting in while paused must capture the visible map before reload discards it.
+        snapshot = paused_map.PausedMap(hass, entry, coordinator.connector.health)
+        await snapshot.save(coordinator.data)
     await hass.config_entries.async_reload(entry.entry_id)
 
 
@@ -270,3 +295,13 @@ def _known[E: Enum](kind: type[E], value: Any, unknown: list[str]) -> E | None:
     except ValueError:
         unknown.append(str(value))
         return None
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Alpha-24 and earlier fork entries keep their one startup download."""
+    if entry.version != 1:
+        return False
+    if entry.minor_version < 2:
+        # Absence means off. Preserve imported options byte for byte until the user opts in.
+        hass.config_entries.async_update_entry(entry, minor_version=2)
+    return True

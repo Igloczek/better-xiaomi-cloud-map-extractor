@@ -76,6 +76,8 @@ class XiaomiCloudMapExtractorData:
     new state (logbook, recorder). The timestamps of that update do not count.
     """
     map_data: MapData | None = field(default=None, compare=False)
+    saved_sensors: dict[str, Any] | None = field(default=None, repr=False, compare=False)
+    saved_calibration: list[dict[str, Any]] | None = field(default=None, repr=False, compare=False)
     map_data_raw: bytes | None = None
     map_image: bytes | None = None
     two_factor_url: str | None = None

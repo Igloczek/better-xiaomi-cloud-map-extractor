@@ -152,6 +152,7 @@ class XiaomiCloudMapExtractorConnector:
         self._used_api = self._config.used_api
         self._policy = MapUpdatePolicy()
         self._auto_update = True
+        self.keep_map_when_paused = False
         self._last_hash = None
         # The failure to raise again while backing off (None when the last one only set a status), and
         # whether the current run of failures was logged.
@@ -272,6 +273,8 @@ class XiaomiCloudMapExtractorConnector:
             )
 
         self._map_cache.map_data = map_data
+        self._map_cache.saved_sensors = None
+        self._map_cache.saved_calibration = None
         self._map_cache.map_data_raw = download.raw_map_data
         timings.total_ms = (time.perf_counter() - total_start) * 1000
 
@@ -337,12 +340,16 @@ class XiaomiCloudMapExtractorConnector:
         """Seconds until a download that keeps failing is tried again; None when the next update tries."""
         return self._policy.retry_after()
 
+    def restore_paused_map(self, data: XiaomiCloudMapExtractorData) -> None:
+        self._map_cache = data
+
     async def _decide(self: Self) -> UpdateDecision:
         """Whether this update downloads the map (`MapUpdatePolicy`), asking the vacuum what it needs."""
         vacuum = self._vacuum
         decision = self._policy.decide_before_status(
             has_map=vacuum is not None and self._map_cache.map_data is not None,
             auto_update=self._auto_update,
+            keep_map_when_paused=self.keep_map_when_paused,
             can_ask=vacuum is not None,
         )
         if decision is not None:

@@ -281,6 +281,8 @@ class XiaomiCloudMapExtractorSensorEntity(XiaomiCloudMapExtractorEntity, SensorE
 
     @property
     def native_value(self) -> StateType:
+        if (data := self._data()) and data.saved_sensors is not None:
+            return data.saved_sensors[self.entity_description.key][0]
         if (map_data := self._map_data()) is None:
             return None
         return self.entity_description.value_fn(map_data)
@@ -288,6 +290,8 @@ class XiaomiCloudMapExtractorSensorEntity(XiaomiCloudMapExtractorEntity, SensorE
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         attrs = super().extra_state_attributes
+        if (data := self._data()) and data.saved_sensors is not None:
+            return {**attrs, **data.saved_sensors[self.entity_description.key][1]}
         if (map_data := self._map_data()) is None:
             return attrs
         return {**attrs, **self.entity_description.attributes_fn(map_data)}

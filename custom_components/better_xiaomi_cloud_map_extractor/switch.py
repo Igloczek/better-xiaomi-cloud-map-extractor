@@ -11,9 +11,11 @@ from homeassistant.components.switch import (
 )
 from homeassistant.const import STATE_OFF, STATE_ON, EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er, restore_state
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoredExtraData, RestoreEntity
 
+from .const import DOMAIN
 from .coordinator import XiaomiCloudMapExtractorDataUpdateCoordinator
 from .entity import XiaomiCloudMapExtractorEntity
 from .types import XiaomiCloudMapExtractorConfigEntry
@@ -71,20 +73,8 @@ class XiaomiCloudMapExtractorSwitchEntity(XiaomiCloudMapExtractorEntity, SwitchE
     async def async_added_to_hass(self) -> None:
         """Keep the user's choice across restarts and reloads; anything unreadable means on."""
         await super().async_added_to_hass()
-        restored = await self._restored_value()
-        if restored is not None:
+        if (restored := restored_value(self.hass, self.entity_id)) is not None:
             await self.entity_description.set_fn(self.coordinator, restored)
-
-    async def _restored_value(self) -> bool | None:
-        # Saved apart from the state: the switch is unavailable while updates fail, and a restart
-        # then must not lose an "off".
-        if (extra := await self.async_get_last_extra_data()) is not None:
-            value = extra.as_dict().get(self.entity_description.key)
-            if isinstance(value, bool):
-                return value
-        if (last_state := await self.async_get_last_state()) is not None and last_state.state in (STATE_ON, STATE_OFF):
-            return last_state.state == STATE_ON
-        return None
 
     @property
     def extra_restore_state_data(self) -> ExtraStoredData:
@@ -103,3 +93,23 @@ class XiaomiCloudMapExtractorSwitchEntity(XiaomiCloudMapExtractorEntity, SwitchE
         await self.entity_description.set_fn(self.coordinator, False)
         self.async_write_ha_state()
         await self.coordinator.async_request_refresh()
+
+
+def restored_value(hass: HomeAssistant, entity_id: str) -> bool | None:
+    """Extra data survives an unavailable state during an outage."""
+    if (stored := restore_state.async_get(hass).last_states.get(entity_id)) is None:
+        return None
+    if stored.extra_data is not None:
+        value = stored.extra_data.as_dict().get("auto_update")
+        if isinstance(value, bool):
+            return value
+    if stored.state.state in (STATE_ON, STATE_OFF):
+        return stored.state.state == STATE_ON
+    return None
+
+
+def restored_off(hass: HomeAssistant, device_id: str) -> bool:
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(SWITCH_DOMAIN, DOMAIN, f"{device_id}_switch_auto_update")
+    return bool(entity_id and (entity := registry.async_get(entity_id)) and not entity.disabled
+                and restored_value(hass, entity_id) is False)

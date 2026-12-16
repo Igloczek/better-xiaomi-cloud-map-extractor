@@ -92,4 +92,7 @@ class XiaomiCloudMapExtractorMapEntity(XiaomiCloudMapExtractorEntity):
         if (map_data := self._map_data()) is not None:
             attrs["calibration_points"] = map_data.calibration()
             attrs["rooms"] = {k: v.as_dict() for k, v in (map_data.rooms or {}).items()}
+        elif (data := self._data()) and data.saved_sensors is not None:
+            attrs["calibration_points"] = data.saved_calibration
+            attrs["rooms"] = data.saved_sensors["rooms"][1]
         return attrs

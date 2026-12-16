@@ -164,7 +164,7 @@ def issue_ids(entry_id: str) -> list[str]:
         entry_issue_id(key, entry_id)
         for key in (
             WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, *UNSUPPORTED_ISSUES, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE,
-            CLOUD_REFUSED,
+            CLOUD_REFUSED, "paused_map",
         )
     ]
 

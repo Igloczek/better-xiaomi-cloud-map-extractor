@@ -82,3 +82,15 @@ async def test_room_id_that_is_no_number_shows_an_error_and_keeps_the_colours(ha
     assert result["step_id"] == "room_colors_step1"
     assert result["errors"] == {"room_color_ids": "some_room_ids_are_not_integers"}
     assert entry.options["room_colors"] == OPTIONS["room_colors"]
+
+
+async def test_alpha24_paused_map_migration(hass):
+    from custom_components.better_xiaomi_cloud_map_extractor import async_migrate_entry, paused_map
+
+    entry = _entry(hass)
+    assert await async_migrate_entry(hass, entry)
+    assert (entry.version, entry.minor_version) == (1, 2)
+    assert entry.options == OPTIONS
+    assert not paused_map.enabled(entry)
+    hass.config_entries.async_update_entry(entry, version=2)
+    assert not await async_migrate_entry(hass, entry)

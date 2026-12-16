@@ -138,7 +138,7 @@ class MapUpdatePolicy:
         return remaining if remaining > 0 else None
 
     def decide_before_status(
-        self: Self, *, has_map: bool, auto_update: bool, can_ask: bool = False
+        self: Self, *, has_map: bool, auto_update: bool, can_ask: bool = False, keep_map_when_paused: bool = False
     ) -> UpdateDecision | None:
         """The decision that needs nothing from the vacuum; None when it depends on whether it moves.
 
@@ -152,8 +152,8 @@ class MapUpdatePolicy:
             if can_ask and auto_update and self._ask_moving_in_backoff:
                 return None  # waiting, unless it started moving since (`decide`)
             return _skip("skipped_failure_backoff")
-        if not has_map and (auto_update or not self._tried):
-            # Without a map, auto update off still gets one try per setup; then only "Force map update".
+        if not has_map and (auto_update or (not self._tried and not keep_map_when_paused)):
+            # By default a paused vacuum still gets one try per setup. A saved pause waits for Force.
             return DOWNLOAD
         if not auto_update:
             return _skip("skipped_auto_update_off")

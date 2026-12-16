@@ -74,6 +74,15 @@ Installs alongside the original and keeps your login, entity IDs and dashboards:
   map update** button out of the box. Extra entities — a camera, robot and charger coordinates,
   current room, no-go and no-mop areas, and an auto-update switch — are available whenever you want
   to enable them.
+- **Keep a corrected map after a restart.** For each vacuum, open **Configure → Map updates**
+  and enable **Keep the map across restarts while updates are off**. Enable the **Update map**
+  switch on the device page, then turn it off when the right map is showing. Home Assistant
+  saves that image, calibration, rooms and map sensor data locally. Restarts and reloads
+  keep showing it without contacting the vacuum or cloud. **Force map update** replaces it
+  on success and applies any drawing changes. Use it if the saved map is missing or damaged.
+  Turning updates back on, disabling the switch or option, or removing the entry deletes
+  the local copy. Backups and downloaded diagnostics can contain your floor plan. By default,
+  even a paused vacuum downloads once at startup.
 - **Full visual customisation.** Change room and obstacle colours, choose which elements to draw,
   adjust icon sizes, rotate or trim the map right from **Configure**.
 - **Fit to the explored area (Ijai & Xiaomi S10/S12/S20).** Crops tiny 800×800 floor plans to the

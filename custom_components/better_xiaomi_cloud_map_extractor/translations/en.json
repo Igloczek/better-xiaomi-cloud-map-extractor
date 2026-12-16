@@ -163,10 +163,18 @@
         "description": "Choose parameters to configure.",
         "menu_options": {
           "image_config": "Image dimensions",
+          "map_updates": "Map updates",
           "colors": "Image colors",
           "room_colors_step1": "Room colors",
           "drawables": "Drawn map elements",
           "sizes": "Map elements' sizes"
+        }
+      },
+      "map_updates": {
+        "title": "Map updates",
+        "description": "On the vacuum’s device page, enable the disabled Update map switch and turn it off. Home Assistant then saves the displayed map and sensor data locally and shows them after restarts and reloads without downloading. Force map update replaces the copy on success. Resume updates or turn this option off to delete it. Backups and downloaded diagnostics may contain your floor plan.",
+        "data": {
+          "keep_map_when_paused": "Keep the map across restarts while updates are off"
         }
       },
       "image_config": {
@@ -743,6 +751,10 @@
     }
   },
   "issues": {
+    "paused_map": {
+      "title": "Check the saved map for {name}",
+      "description": "Home Assistant could not read, save or delete the local map. Check storage permissions and free space. If updates are paused, press Force map update on the device page to save a new map. To delete the copy, turn the option off and reload the integration."
+    },
     "deprecated_yaml": {
       "description": "Configuring {integration_title} using YAML is being removed.\n\nYour existing YAML configuration has been imported into the UI automatically.\n\nRemove the `{domain}` camera from your configuration.yaml file and restart Home Assistant to fix this issue.",
       "title": "The {integration_title} YAML configuration is being removed"

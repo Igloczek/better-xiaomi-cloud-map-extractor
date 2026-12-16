@@ -19,6 +19,7 @@ from vacuum_map_parser_base.config.size import Size, Sizes
 
 from .const import (
     CONF_IMAGE_CONFIG_SCALE,
+    CONF_MAP_UPDATES, CONF_KEEP_MAP,
     CONF_IMAGE_CONFIG_ROTATE,
     CONF_IMAGE_CONFIG_TRIM_LEFT,
     CONF_IMAGE_CONFIG_TRIM_RIGHT,
@@ -54,6 +55,7 @@ class XiaomiCloudMapExtractorOptionsFlowHandler(OptionsFlow):
             step_id="init",
             menu_options=[
                 "image_config",
+                "map_updates",
                 "colors",
                 "room_colors_step1",
                 "drawables",
@@ -233,3 +235,16 @@ class XiaomiCloudMapExtractorOptionsFlowHandler(OptionsFlow):
             **self._changed_options
         }
         return self.async_create_entry(title="", data=updated_options)
+
+    async def async_step_map_updates(self, user_input=None) -> ConfigFlowResult:
+        current = self.config_entry.options.get(CONF_MAP_UPDATES, {})
+        if user_input is not None:
+            self._changed_options[CONF_MAP_UPDATES] = {**current, **user_input}
+            return await self._update_entry()
+        return self.async_show_form(
+            step_id="map_updates",
+            data_schema=vol.Schema({
+                vol.Required(CONF_KEEP_MAP, default=current.get(CONF_KEEP_MAP, False)): BooleanSelector(),
+            }),
+            last_step=True,
+        )

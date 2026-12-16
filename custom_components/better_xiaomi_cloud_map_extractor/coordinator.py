@@ -35,6 +35,7 @@ from .connector.utils.exceptions import (
     VacuumUnreachableException,
 )
 from .const import DOMAIN, DEFAULT_UPDATE_INTERVAL
+from .paused_map import PausedMap
 from .issues import MAP_NOT_UPLOADED, async_check_map_format, async_report_update, entry_issue_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -123,6 +124,7 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             config_entry: ConfigEntry | None = None,
     ) -> None:
         self.connector = connector
+        self.paused_map: PausedMap | None = None
         self.auth_issue: AuthIssue | None = None
         # always_update=False: an update that brings the same map and status writes no state.
         super().__init__(
@@ -164,6 +166,11 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 retry_after=err.retry_after if isinstance(err, RetryLaterException) else self.connector.retry_after(),
             ) from err
         self.auth_issue = None
+        if self.paused_map and not self.is_auto_updating():
+            if not data.map_requested:
+                return data
+            if data.status is XiaomiCloudMapExtractorConnectorStatus.OK:
+                await self.paused_map.save(data)
         if self.config_entry is not None:
             async_check_map_format(self.hass, self.config_entry, data.status)
             async_report_update(self.hass, self.config_entry, data)
@@ -205,7 +212,14 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             )
 
     async def set_auto_updating(self, updating: bool) -> None:
+        if self.is_auto_updating() == updating:
+            return
         self.connector.set_auto_updating(updating)
+        if self.paused_map:
+            if updating:
+                await self.paused_map.remove()
+            elif self.data is not None:
+                await self.paused_map.save(self.data)
 
     def is_auto_updating(self) -> bool:
         return self.connector.is_auto_updating()
