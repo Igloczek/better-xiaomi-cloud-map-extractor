@@ -27,6 +27,14 @@
       "by": "workflow:db3a8be1cc6103f9566227bbb0027dde",
       "text": "Confirmed parser gap on the Jonr P20 (XTL): the parser never fills `rooms`, so `{}` is expected on 1.4.0-alpha.28.1. Room ids stay the grid values per the council decision. Filling `rooms` waits on a council choice between parsing fields[3]/fields[9] from an owner-supplied sample and an interim derived from the grid, and on the XTL parser from #28 landing. No build yet.",
       "evidence": "map_parser_xtl.py at #28 head 6ba5596 never sets MapData.rooms; entity/sensor export MapData.rooms directly. Council decision 2026-12-15-xtl-map-format-for-jonr-p20 defers rooms until a real fields[3] is understood. No fields[3]/fields[9] schema exists in our fixtures or in the source fork's notes. #28 is open, waiting for sdj60 confirmation. smitec11 observed rooms {} on alpha.28.1 and volunteered to test."
+    },
+    {
+      "at": "2026-12-17T07:16:19Z",
+      "by": "workflow:2d8505958219e75a6d0f7e4f13125bf9",
+      "text": "Confirmed parser gap on the Jonr P20 (XTL): the parser never fills `rooms`, so `{}` is expected on 1.4.0-alpha.28.1. Room ids stay the grid values. The design is now settled: each grid id of 3 or more becomes a room with inclusive bounds in the calibrated device-cell frame, with no guessed names, centres or polygons, and no new diagnostics or owner sample. Work starts only after the XTL parser from #28 lands. A hardware test on a Jonr P20 must show ids 3/4, highlights and tapping the intended room in the card. No build yet.",
+      "evidence": "map_parser_xtl.py at #28 head 6ba5596 colours grid values >=3 as rooms but never sets MapData.rooms, and a test asserts `rooms` is empty. The library Room only needs an id and x0/y0/x1/y1 bounds; name and centre are optional. #28 is still open, so the XTL parser is not on master. The recorded acceptance's \"sensible outline/centre\" must be reconciled with the reporter before bounds-only rooms are taken as meeting it.",
+      "newEvidence": "The XTL design council concluded: bounds-only rooms from the decoded grid (grid ids >=3, inclusive device-cell bounds). This supersedes only the earlier deferral that kept `rooms` empty until fields[3] was understood. #171 work is sequenced after #28 lands.",
+      "replaces": "Confirmed parser gap on the Jonr P20 (XTL): the parser never fills `rooms`, so `{}` is expected on 1.4.0-alpha.28.1. Room ids stay the grid values per the council decision. Filling `rooms` waits on a council choice between parsing fields[3]/fields[9] from an owner-supplied sample and an interim derived from the grid, and on the XTL parser from #28 landing. No build yet."
     }
   ],
   "flags": [],
@@ -52,6 +60,11 @@
       "at": "2026-12-17T07:14:45Z",
       "by": "workflow:2d8505958219e75a6d0f7e4f13125bf9",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-17T07:16:19Z",
+      "by": "workflow:2d8505958219e75a6d0f7e4f13125bf9",
+      "action": "position"
     }
   ]
 }
