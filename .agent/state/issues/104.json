@@ -23,7 +23,20 @@
     {
       "id": "upstream-746-gzip",
       "summary": "Upstream #746: Viomi maps served gzip-compressed are read in v1.3.1, so 'incorrect header check' is gone; newer-firmware grid + JSON layout still unsupported (unsupported_layout), so #746 is not fully fixed",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-17T07:15:31Z",
+        "by": "workflow:a6b721c956e24ba65d341e81ff944f64/agent",
+        "test": "tests/test_vacuum_viomi.py::test_map_in_zlib_or_gzip_is_read[gzip] (fails before PR #164 with 'incorrect header check', passes at v1.3.1)"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-17T07:15:31Z",
+          "by": "workflow:a6b721c956e24ba65d341e81ff944f64/agent",
+          "test": "tests/test_vacuum_viomi.py::test_map_in_zlib_or_gzip_is_read[gzip] (fails before PR #164 with 'incorrect header check', passes at v1.3.1)"
+        }
+      ]
     }
   ],
   "positions": [
@@ -116,6 +129,11 @@
       "at": "2026-12-17T07:15:28Z",
       "by": "workflow:a6b721c956e24ba65d341e81ff944f64/agent",
       "action": "item add upstream-746-gzip"
+    },
+    {
+      "at": "2026-12-17T07:15:31Z",
+      "by": "workflow:a6b721c956e24ba65d341e81ff944f64/agent",
+      "action": "item set upstream-746-gzip"
     }
   ]
 }
