@@ -172,6 +172,17 @@
       "at": "2026-12-17T07:21:30Z",
       "by": "workflow:db8f1189d4adfa6653594778154b6431",
       "action": "position"
+    },
+    {
+      "at": "2026-12-17T07:23:12Z",
+      "by": "workflow:db8f1189d4adfa6653594778154b6431",
+      "action": "about to post post"
     }
-  ]
+  ],
+  "pending": {
+    "db8f1189d4adfa6653594778154b6431:post": {
+      "hash": "2c7e7268f77760ae",
+      "at": "2026-12-17T07:23:11Z"
+    }
+  }
 }
