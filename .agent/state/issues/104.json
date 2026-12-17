@@ -27,6 +27,14 @@
       "by": "workflow:b7929cd5314c74daaf7c00918d6e9b63/agent",
       "text": "Tracker update: upstream #746 (Viomi S9 'incorrect header check', gzip-compressed cloud map) is fixed in stable v1.3.1; add its row (author lamsds) and mention lamsds and nerdinary once.",
       "evidence": "https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/746"
+    },
+    {
+      "at": "2026-12-17T07:08:25Z",
+      "by": "workflow:dacaf798021d241481b34b0fe64301d6",
+      "text": "Tracker update: upstream #746 (Viomi S9 'incorrect header check', gzip-compressed cloud map) is fixed in stable v1.3.1; its newer grid + JSON map layout is still unsupported (diagnostics name unsupported_layout). Post one #104 comment with the v1.3.1 release link, crediting reporter lamsds and cause finder nerdinary by plain name without @. The table row (author lamsds) needs a body edit by the maintainer or release owner.",
+      "evidence": "v1.3.1 is stable and on master, and its release notes link upstream #746. Fork PR #164 merged 2026-12-14. At the v1.3.1 tag, tests/test_vacuum_viomi.py reads the gzip map and expects the newer grid + JSON layout to fail with unsupported_layout. CHANGELOG 1.3.1 and TRIAGE row 746 match. #104 has no #746 row and no mention of either person.",
+      "newEvidence": "The critic rejected @-mentions of lamsds and nerdinary: neither has written in #104, and the shared comms rule (mention only people in the thread; credit others by name without @) overrides the local RELEASING.md @-mention step on this tracker. Investigation also confirmed that v1.3.1 does not support the newer grid + JSON layout, so the update names only the gzip fix.",
+      "replaces": "Tracker update: upstream #746 (Viomi S9 'incorrect header check', gzip-compressed cloud map) is fixed in stable v1.3.1; add its row (author lamsds) and mention lamsds and nerdinary once."
     }
   ],
   "flags": [
@@ -64,6 +72,11 @@
       "at": "2026-12-17T07:06:51Z",
       "by": "workflow:dacaf798021d241481b34b0fe64301d6",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-17T07:08:25Z",
+      "by": "workflow:dacaf798021d241481b34b0fe64301d6",
+      "action": "position"
     }
   ]
 }
