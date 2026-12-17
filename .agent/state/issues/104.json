@@ -95,7 +95,13 @@
       "detail": "REFUSED: a claim backed by a test names it: tests/test_vacuum_viomi.py::test_map_in_zlib_or_gzip_is_read[gzip] (fails before PR #164 with 'incorrect header check', passes at v1.3.1)"
     }
   ],
-  "comments": [],
+  "comments": [
+    {
+      "kind": "post",
+      "url": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/104#issuecomment-7798485654",
+      "at": "2026-12-17T07:23:15Z"
+    }
+  ],
   "closed": null,
   "history": [
     {
@@ -177,6 +183,11 @@
       "at": "2026-12-17T07:23:12Z",
       "by": "workflow:db8f1189d4adfa6653594778154b6431",
       "action": "about to post post"
+    },
+    {
+      "at": "2026-12-17T07:23:16Z",
+      "by": "workflow:db8f1189d4adfa6653594778154b6431",
+      "action": "post"
     }
   ],
   "pending": {
