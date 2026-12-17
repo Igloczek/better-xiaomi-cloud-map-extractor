@@ -55,6 +55,12 @@
       "evidence": "Release v1.3.2-alpha.169.1 = PR #170 head 8aca65a, CI green; tests/test_failure_backoff.py RETRY_ROBOROCKS includes rockrobo.vacuum.v1 (test_docked_roborock_without_a_map_is_asked_once_per_try, test_cleaning_roborock_without_a_map_is_asked_like_one_with_a_map); 373 passed in the 3 affected test files at the tag; no reporter reply yet",
       "newEvidence": "test build v1.3.2-alpha.169.1 (PR #170, 2026-12-15) adds the no-map retry handling for rockrobo.vacuum.v1, after our v1.3.0 request",
       "replaces": "Same cause as #135. v1.3.0 carries the change (a docked Roborock answering retry keeps its map without the download repair; a moving one or Force is asked again within seconds). It is not verified on the reporter's setup: ask @YanisKyr once to test on v1.3.0."
+    },
+    {
+      "at": "2026-12-17T15:17:02Z",
+      "by": "workflow:c0d0e64bada6a6734dbb3339406afef0",
+      "text": "Same cause as #135. v1.3.0 does not stop all the repeated asking: a Roborock without a map shown was still asked 4 times per try while docked. Test build v1.3.2-alpha.169.1 (PR #170) fixes that and covers rockrobo.vacuum.v1 in tests. While cleaning it is asked every update, then every 30 s once stuck. Not yet verified on the reporter's setup: ask @YanisKyr to test the alpha for a day or two, with diagnostics if the map stops.",
+      "evidence": "The reporter (comment 7810549242, 2026-12-17) installed v1.3.2-alpha.169.1 and will report in a couple of days. They say the repair stopped from v1.3.1 but the map may still not load, which is not a confirmation. PR #170 (head 8aca65a, CI green) is open and not in master or the v1.4.0 alphas."
     }
   ],
   "flags": [],
@@ -141,6 +147,11 @@
       "at": "2026-12-17T15:15:37Z",
       "by": "workflow:c0d0e64bada6a6734dbb3339406afef0",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-17T15:17:02Z",
+      "by": "workflow:c0d0e64bada6a6734dbb3339406afef0",
+      "action": "position"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
