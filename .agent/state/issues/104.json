@@ -67,6 +67,12 @@
       "evidence": "v1.3.1 is a stable release whose notes link upstream #746 and fork PR #164. Integration code and tests at the v1.3.1 tag match master. test_map_in_zlib_or_gzip_is_read[gzip] fails before PR #164 with 'incorrect header check' and passes at v1.3.1. Both cases of test_newer_grid_and_json_layout_is_an_unreadable_map_named_in_diagnostics pass, asserting failed/unsupported_layout. On upstream #746, nerdinary reports a second problem on the S9 (viomi.vacuum.v18), the grid + JSON layout. #104 has no #746 row and does not name either person.",
       "newEvidence": "Review found that the earlier position overclaimed. The S9 evidence on upstream #746 shows two problems, and v1.3.1 fixes only the gzip one. That S9 still gets no map, now failing with unsupported_layout. The position is narrowed to the gzip/header-check part. A red-first check also confirms the gzip test fails before the fix with the reported error and passes at v1.3.1.",
       "replaces": "Tracker update: upstream #746 (Viomi S9 'incorrect header check', gzip-compressed cloud map) is fixed in stable v1.3.1; its newer grid + JSON map layout is still unsupported (diagnostics name unsupported_layout). Post one #104 comment with the v1.3.1 release link, crediting reporter lamsds and cause finder nerdinary by plain name without @. The table row (author lamsds) needs a body edit by the maintainer or release owner."
+    },
+    {
+      "at": "2026-12-17T07:21:30Z",
+      "by": "workflow:db8f1189d4adfa6653594778154b6431",
+      "text": "Tracker update: stable v1.3.1 reads Viomi cloud maps served gzip-compressed, so the 'incorrect header check' error from upstream #746 (Viomi S9) is gone. Test: tests/test_vacuum_viomi.py::test_map_in_zlib_or_gzip_is_read[gzip]. A Viomi S9 on newer firmware still gets no map, because its grid + JSON layout is unsupported (diagnostics name unsupported_layout). #746 is therefore not fully fixed. Post one #104 comment with the v1.3.1 release link. Credit reporter lamsds and cause finder nerdinary by plain name without @. Claim no user confirmation. The tracker stays open. The table row (author lamsds) needs a body edit by the maintainer or release owner.",
+      "evidence": "v1.3.1 is a stable release on master, and its notes link upstream #746 and fork PR #164. The test fails before PR #164 with 'incorrect header check' and passes at v1.3.1. The newer grid + JSON layout tests assert unsupported_layout and pass. #104 has no #746 row and does not name lamsds or nerdinary, and no update has been posted yet."
     }
   ],
   "flags": [
@@ -161,6 +167,11 @@
       "at": "2026-12-17T07:17:33Z",
       "by": "workflow:db8f1189d4adfa6653594778154b6431",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-17T07:21:30Z",
+      "by": "workflow:db8f1189d4adfa6653594778154b6431",
+      "action": "position"
     }
   ]
 }
