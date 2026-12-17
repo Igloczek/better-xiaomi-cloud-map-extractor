@@ -43,6 +43,12 @@
       "by": "workflow:b7929cd5314c74daaf7c00918d6e9b63",
       "kind": "critic-rejected",
       "detail": "no draft passed the critic after 2 redrafts: - @-mentions lamsds, nerdinary, who never wrote in #104: credit by name without @\n- Follows RELEASING.md step 8 for the #104 tracker: the row is added, then one new comment @-mentions the upstream people who have not been mentioned in this issue before (GitHub notifies only on new comments). The earlier tracker comment set this precedent, so mentioning people who are not in the thread is the tracker's purpose here and not a comms violation.\n- Every claim is backed by the ledger position: upstream #746, Viomi S9 'incorrect header check', fixed in sta"
+    },
+    {
+      "at": "2026-12-17T07:10:23Z",
+      "by": "workflow:dacaf798021d241481b34b0fe64301d6",
+      "kind": "post-refused",
+      "detail": "REFUSED: the comment claims a result (\"fixed\") but no --claim-basis item is test-passing or reporter-confirmed: write 'this should fix it, please test' instead"
     }
   ],
   "comments": [],
@@ -77,6 +83,11 @@
       "at": "2026-12-17T07:08:25Z",
       "by": "workflow:dacaf798021d241481b34b0fe64301d6",
       "action": "position"
+    },
+    {
+      "at": "2026-12-17T07:10:23Z",
+      "by": "workflow:dacaf798021d241481b34b0fe64301d6",
+      "action": "flag post-refused"
     }
   ]
 }
