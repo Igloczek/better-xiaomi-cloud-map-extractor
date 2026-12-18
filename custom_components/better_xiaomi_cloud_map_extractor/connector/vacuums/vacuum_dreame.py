@@ -20,7 +20,12 @@ from .base.cloud_run_state import DREAME_RUN_STATES, CloudRunState
 from .base.interim_file import BaseInterimFileVacuum
 from .base.vacuum_base import MapDownload, MapUpdateTimings
 from ..utils.dict_operations import path_extractor
-from ..utils.exceptions import EncryptedMapUnsupportedException, FailedMapParseException
+from ..utils.exceptions import (
+    EncryptedMapUnsupportedException,
+    FailedLoginException,
+    FailedMapParseException,
+    RetryLaterException,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -63,6 +68,9 @@ _MAP_REQ_PIID = 2
 _FRAME_HEADER = struct.Struct("<hhB3h")
 _VACUUM_POSITION_OFFSET = 5
 _VACUUM_POSITION_END = _VACUUM_POSITION_OFFSET + 6
+# Failures of the live map's optional requests that are not the live map's to absorb: the cloud session
+# renews or reports them.
+_SESSION_ERRORS = (FailedLoginException, RetryLaterException)
 
 
 def has_known_iv(model: str) -> bool:
@@ -99,6 +107,10 @@ def live_map_key_from_history(response: Any) -> str | None:
     for slot, key in _history_entries(response):
         return key if slot == _LIVE_MAP_SLOT else None
     return None
+
+
+def _int_or_none(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _frame_header(unpacked: bytes) -> tuple[int, int, tuple[int, int, int]] | None:
@@ -161,9 +173,12 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         # A history answer the live map read in this update, handed to the saved-map fallback through
         # `get_map_name` (whose signature the base class fixes) so the cloud is asked only once.
         self._history_response: Any = None
+        # Whether this update already read the run state (`should_update_map`); "Force map update" skips it.
+        self._run_state_read = False
         self._dreame_vacuum = DreameVacuum(vacuum_config.host, vacuum_config.token, model=vacuum_config.model)
 
     async def should_update_map(self: Self) -> bool | None:
+        self._run_state_read = True
         return await self._run_state.should_update_map()
 
     @staticmethod
@@ -332,6 +347,8 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
 
     async def get_map(self: Self, *, map_needed: bool = False) -> MapDownload:
         try:
+            if self.model in OBJECT_NAME_HISTORY_MODELS and not self._run_state_read:
+                await self._run_state.refresh()
             if self.model in OBJECT_NAME_HISTORY_MODELS and self._run_state.is_moving:
                 try:
                     live = await self._get_live_map()
@@ -342,6 +359,7 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
             return await super().get_map(map_needed=map_needed)
         finally:
             self._history_response = None
+            self._run_state_read = False
 
     async def _get_live_map(self: Self) -> MapDownload | None:
         """While an md1808 cleans: its live slot-0 frame, drawn directly (an I-frame) or as the robot
@@ -371,7 +389,13 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
             cached = self._live_cache_hit(saved, timings, total_start)
             if cached is not None:
                 return cached
-        raw_live = await self.get_raw_map_data(_LIVE_MAP_SLOT)
+        try:
+            raw_live = await self.get_raw_map_data(_LIVE_MAP_SLOT)
+        except _SESSION_ERRORS:
+            raise
+        except Exception as err:  # an outage answer for an optional frame: the saved map is drawn
+            self._record_live_fallback("live_download_failed", error_type=type(err).__name__)
+            return None
         if raw_live is None:
             self._record_live_fallback("live_download_failed")
             return None
@@ -390,9 +414,9 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         if frame_type == FrameType.I_FRAME:
             frame, frame_name = unpacked_live, "I"
         elif frame_type == FrameType.P_FRAME:
-            saved_frame = await self._saved_frame_for(saved)
+            saved_frame, why = await self._saved_frame_for(saved)
             if saved_frame is None:
-                self._record_live_fallback("no_saved_frame_for_p_frame")
+                self._record_live_fallback("no_saved_frame_for_p_frame", **why)
                 return None
             frame = (
                 saved_frame[:_VACUUM_POSITION_OFFSET]
@@ -477,34 +501,49 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
                 self._client.get_api_url(self._server) + "/v2/miotspec/action",
                 {"data": json.dumps({"params": params}, separators=(",", ":"))},
             )
+        except _SESSION_ERRORS:
+            raise
         except Exception as err:  # the request is only a hint; the history read decides
             self._record_health(
                 "live_position", "degraded", "map_request_failed", {"error_type": type(err).__name__}
             )
             _LOGGER.debug("Live map request (A 23.1) failed (%s)", type(err).__name__)
             return
-        code = response.get("code") if isinstance(response, dict) else None
-        _LOGGER.debug("Live map request (A 23.1) answered code %s", code)
+        api_code = _int_or_none(path_extractor(response, "code"))
+        result_code = _int_or_none(path_extractor(response, "result.code"))
+        if api_code != 0 or (result_code is not None and result_code != 0):
+            self._record_health(
+                "live_position", "degraded", "map_request_refused", {"api_code": api_code, "result_code": result_code}
+            )
+        _LOGGER.debug("Live map request (A 23.1) answered code %s, result code %s", api_code, result_code)
 
-    async def _saved_frame_for(self: Self, saved: tuple[str, str] | None) -> bytes | None:
-        """The unpacked saved slot-1 I-frame, downloaded once per key; None when there is none to draw on."""
+    async def _saved_frame_for(
+        self: Self, saved: tuple[str, str] | None
+    ) -> tuple[bytes | None, dict[str, Any]]:
+        """The unpacked saved slot-1 I-frame, downloaded once per key; without one, why (redacted
+        primitives for the caller's health record)."""
         if saved is None:
-            return None
+            return None, {"why": "no_saved_map"}
         key = saved[1]
         if self._saved_frame is not None and self._saved_frame[0] == key:
-            return self._saved_frame[1]
-        raw_saved = await self.get_raw_map_data(_SAVED_MAP_SLOT)
+            return self._saved_frame[1], {}
+        try:
+            raw_saved = await self.get_raw_map_data(_SAVED_MAP_SLOT)
+        except _SESSION_ERRORS:
+            raise
+        except Exception as err:  # an outage answer: the caller records the fallback
+            return None, {"why": "saved_download_failed", "error_type": type(err).__name__}
         if raw_saved is None:
-            return None
+            return None, {"why": "saved_download_failed"}
         try:
             unpacked = await asyncio.to_thread(self.map_data_parser.unpack_map, raw_saved, enckey=key)
-        except Exception:  # the caller records the fallback
-            return None
+        except Exception as err:  # whatever the parser hits: the caller records the fallback
+            return None, {"why": "saved_unpack_failed", "error_type": type(err).__name__}
         header = _frame_header(unpacked)
         if header is None or header[1] != FrameType.I_FRAME:
-            return None
+            return None, {"why": "saved_not_an_i_frame"}
         self._saved_frame = (key, unpacked)
-        return unpacked
+        return unpacked, {}
 
     def additional_data(self: Self) -> dict[str, Any]:
         super_data = super().additional_data()

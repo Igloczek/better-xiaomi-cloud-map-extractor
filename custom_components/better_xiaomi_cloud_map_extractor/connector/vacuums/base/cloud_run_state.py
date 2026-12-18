@@ -139,6 +139,18 @@ class CloudRunState:
         )
         return True
 
+    async def refresh(self: Self) -> None:
+        """Read whether the vacuum moves now, for a download that skipped `should_update_map` ("Force map
+        update"); the off counter stays as it is."""
+        if self._prop is None:
+            self.is_moving = None
+            return
+        value = await self._read(self._prop)
+        if not isinstance(value, int) or isinstance(value, bool):
+            self.is_moving = None
+        else:
+            self.is_moving = value not in self._prop.idle_at
+
     async def _read(self: Self, prop: CloudRunStateProperty) -> Any:
         url = self._client.get_api_url(self._server) + "/v2/home/rpc/" + self._device_id
         params = {"data": json.dumps(prop.request(self._device_id), separators=(",", ":"))}

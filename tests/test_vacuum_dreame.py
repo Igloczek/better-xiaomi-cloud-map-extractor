@@ -29,9 +29,11 @@ from vacuum_map_parser_dreame.map_data_parser import DreameMapDataParser
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     EncryptedMapUnsupportedException,
+    FailedConnectionException,
     FailedMapDownloadException,
     FailedMapParseException,
     MapNotUploadedException,
+    SessionExpiredException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_dreame import (
@@ -282,19 +284,24 @@ def _md1808_cloud(
     history: dict,
     slots: dict[str, bytes | None],
     action_error: Exception | None = None,
+    action_answer: dict | None = None,
+    url_errors: dict[str, Exception] | None = None,
 ) -> dict[str, list]:
-    """A mocked Xiaomi cloud for an md1808; returns the calls it received, by kind."""
-    calls: dict[str, list] = {"action": [], "history": [], "downloads": []}
+    """A mocked Xiaomi cloud for an md1808; returns the calls it received, by kind. `calls["run_state"][0]`
+    is the run state the cloud reports; a test changes it when the vacuum starts or stops."""
+    calls: dict[str, list] = {"action": [], "history": [], "downloads": [], "run_state": [run_state]}
     vacuum._client.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
 
     async def encrypted(url: str, params: dict) -> dict:
         if url.endswith(f"/v2/home/rpc/{DEVICE_ID}"):
-            return {"code": 0, "result": [{"did": DEVICE_ID, "siid": 3, "piid": 2, "code": 0, "value": run_state}]}
+            return {"code": 0, "result": [
+                {"did": DEVICE_ID, "siid": 3, "piid": 2, "code": 0, "value": calls["run_state"][0]},
+            ]}
         if url.endswith("/v2/miotspec/action"):
             calls["action"].append(json.loads(params["data"]))
             if action_error is not None:
                 raise action_error
-            return {"code": 0, "result": {"code": 0}}
+            return action_answer if action_answer is not None else {"code": 0, "result": {"code": 0}}
         if url.endswith("/user/get_user_device_data"):
             calls["history"].append(json.loads(params["data"]))
             return history
@@ -303,6 +310,8 @@ def _md1808_cloud(
     async def call_api(url: str, params: dict) -> ApiReply:
         assert url.endswith("/v2/home/get_interim_file_url"), url
         slot = json.loads(params["data"])["obj_name"].rsplit("/", 1)[-1]
+        if url_errors and slot in url_errors:
+            raise url_errors[slot]
         return ApiReply({"code": 0, "result": {"url": f"https://maps.example.com/{slot}"}})
 
     async def download(url: str | None) -> FileDownload:
@@ -504,6 +513,8 @@ async def test_md1808_live_frame_that_cannot_be_drawn_says_why(
 
     live = health.as_dict()["stages"]["live_position"]
     assert (live["status"], live["reason"]) == ("degraded", reason)
+    assert live["detail"]["fallback"] == "saved_map"
+    assert all(isinstance(value, (str, int)) for value in live["detail"].values())
 
 
 @pytest.mark.parametrize("parsed", [ValueError("broken frame"), None], ids=["parser_raises", "nothing_parsed"])
@@ -640,3 +651,167 @@ async def test_md1808_history_error_after_a_saved_map_gives_no_map_name() -> Non
     vacuum._client.execute_api_call_encrypted = AsyncMock(return_value={"code": -1, "message": "error"})
 
     assert await vacuum.get_map_name() is None
+
+
+async def test_md1808_force_update_reads_whether_it_moves() -> None:
+    """"Force map update" downloads without the update's status read (with automatic updates off there is
+    none at all), so the md1808 reads its run state itself before choosing the live map: a clean started
+    since the last read draws the live frame, and one that ended sends no live map request."""
+    vacuum = dreame(MD1808, drawables=[Drawable.VACUUM_POSITION])
+    calls = _md1808_cloud(
+        vacuum, run_state=1, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)),
+        slots={"0": LIVE_P_FRAME, "1": SAVED_I_FRAME},
+    )
+
+    started = await vacuum.get_map(map_needed=True)
+
+    assert len(calls["action"]) == 1
+    assert started.map_data.vacuum_position == Point(1, 2, 3)
+
+    calls["run_state"][0] = 6  # docked since
+    docked = await vacuum.get_map(map_needed=True)
+
+    assert len(calls["action"]) == 1
+    assert docked.raw_map_data == SAVED_I_FRAME
+
+
+async def test_md1808_status_read_of_the_update_is_not_read_again() -> None:
+    """An update that read the run state (`should_update_map`) does not read it again for the map."""
+    vacuum = dreame(MD1808)
+    _md1808_cloud(
+        vacuum, run_state=1, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)),
+        slots={"0": LIVE_P_FRAME, "1": SAVED_I_FRAME},
+    )
+    rpc = f"/v2/home/rpc/{DEVICE_ID}"
+
+    assert await vacuum.should_update_map() is True
+    await vacuum.get_map()
+
+    reads = [c for c in vacuum._client.execute_api_call_encrypted.call_args_list if c.args[0].endswith(rpc)]
+    assert len(reads) == 1
+
+
+LIVE_URL_FAILURES = {
+    "live frame URL": (
+        {"0": FailedConnectionException("502")},
+        "live_download_failed",
+        {"fallback": "saved_map", "error_type": "FailedConnectionException"},
+    ),
+    "saved frame URL for a P-frame": (
+        {"1": FailedConnectionException("502")},
+        "no_saved_frame_for_p_frame",
+        {"fallback": "saved_map", "why": "saved_download_failed", "error_type": "FailedConnectionException"},
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("url_errors", "reason", "detail"), LIVE_URL_FAILURES.values(), ids=LIVE_URL_FAILURES.keys()
+)
+async def test_md1808_live_frame_the_cloud_fails_to_hand_out_falls_back_to_the_saved_map(
+    url_errors: dict[str, Exception], reason: str, detail: dict
+) -> None:
+    """A live-frame URL Xiaomi fails to hand out (an outage answer such as HTTP 502) is no reason to fail
+    the update: the saved map is drawn, from the cache when it is unchanged."""
+    health = HealthRecorder()
+    vacuum = dreame(MD1808, health=health)
+    calls = _md1808_cloud(
+        vacuum, run_state=6, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)),
+        slots={"0": LIVE_P_FRAME, "1": SAVED_I_FRAME},
+    )
+    await vacuum.should_update_map()
+    await vacuum.get_map()  # docked: the saved map is drawn and cached
+    downloads = list(calls["downloads"])
+    calls["run_state"][0] = 1
+    assert await vacuum.should_update_map() is True
+
+    async def call_api(url: str, params: dict) -> ApiReply:
+        slot = json.loads(params["data"])["obj_name"].rsplit("/", 1)[-1]
+        if slot in url_errors:
+            raise url_errors[slot]
+        return ApiReply({"code": 0, "result": {"url": f"https://maps.example.com/{slot}"}})
+
+    vacuum._client.call_api = AsyncMock(side_effect=call_api)
+    vacuum._saved_frame = None  # the saved frame has to be fetched for the P-frame
+
+    download = await vacuum.get_map()
+
+    assert download.raw_map_data == SAVED_I_FRAME
+    live = health.as_dict()["stages"]["live_position"]
+    # Download diagnostics says why, with primitives only: no URL, key or message text.
+    assert (live["status"], live["reason"], live["detail"]) == ("degraded", reason, detail)
+    assert calls["downloads"][: len(downloads)] == downloads
+
+
+SESSION_ERRORS_ON_THE_LIVE_MAP = {
+    "live frame URL": {"url_errors": {"0": SessionExpiredException()}},
+    "saved frame URL for a P-frame": {"url_errors": {"1": SessionExpiredException()}},
+    "live map request": {"action_error": SessionExpiredException()},
+}
+
+
+@pytest.mark.parametrize("failure", SESSION_ERRORS_ON_THE_LIVE_MAP.values(), ids=SESSION_ERRORS_ON_THE_LIVE_MAP.keys())
+async def test_md1808_session_error_on_the_live_frame_is_not_hidden(failure: dict) -> None:
+    """A refused session is for the session layer to renew, not a reason to draw the saved map."""
+    vacuum = dreame(MD1808)
+    _md1808_cloud(
+        vacuum, run_state=1, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)),
+        slots={"0": LIVE_P_FRAME, "1": SAVED_I_FRAME}, **failure,
+    )
+    assert await vacuum.should_update_map() is True
+
+    with pytest.raises(SessionExpiredException):
+        await vacuum.get_map()
+
+
+REFUSED_MAP_REQUESTS = {
+    "refused by the vacuum": ({"code": 0, "result": {"code": -704002000}}, 0, -704002000),
+    "refused by the cloud": ({"code": -8, "message": "refused"}, -8, None),
+}
+
+
+@pytest.mark.parametrize(
+    ("answer", "api_code", "result_code"), REFUSED_MAP_REQUESTS.values(), ids=REFUSED_MAP_REQUESTS.keys()
+)
+async def test_md1808_refused_live_map_request_is_recorded(answer: dict, api_code: int, result_code: int | None) -> None:
+    """A live map request (A 23.1) Xiaomi or the vacuum refuses is recorded with its codes; the history
+    still decides what is drawn."""
+    health = HealthRecorder()
+    vacuum = dreame(MD1808, health=health)
+    _md1808_cloud(
+        vacuum, run_state=1, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)),
+        slots={"0": LIVE_P_FRAME, "1": SAVED_I_FRAME}, action_answer=answer,
+    )
+    assert await vacuum.should_update_map() is True
+
+    download = await vacuum.get_map()
+
+    assert download.raw_map_data == LIVE_P_FRAME
+    events = [e for e in health.as_dict()["recent_events"] if e["stage"] == "live_position"]
+    assert events[0]["reason"] == "map_request_refused"
+    assert events[0]["detail"] == {"api_code": api_code, "result_code": result_code}
+
+
+async def test_md1808_force_update_without_a_readable_run_state_draws_the_saved_map() -> None:
+    """A forced update whose run state read gives no number does not guess a clean: the saved map."""
+    vacuum = dreame(MD1808)
+    calls = _md1808_cloud(
+        vacuum, run_state=1, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)),
+        slots={"0": LIVE_P_FRAME, "1": SAVED_I_FRAME},
+    )
+    calls["run_state"][0] = "unknown"
+
+    download = await vacuum.get_map(map_needed=True)
+
+    assert calls["action"] == []
+    assert download.raw_map_data == SAVED_I_FRAME
+    assert vacuum._run_state.is_moving is None
+
+
+async def test_force_update_of_a_model_without_a_run_state_reads_nothing() -> None:
+    """A model with no run state mapping has nothing to read before a forced download."""
+    vacuum = dreame("dreame.vacuum.made-up")
+
+    await vacuum._run_state.refresh()
+
+    assert vacuum._run_state.is_moving is None
