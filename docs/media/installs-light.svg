@@ -10,31 +10,33 @@
     <text x="18" y="24" fill="#1f2328" font-size="13.5" font-weight="600">Installs per release</text>
     <text x="18" y="40" fill="#656d76" font-size="11">Stable releases live ≥ 24h · updated daily</text>
     <rect x="507.2" y="13" width="164.8" height="22" rx="11" fill="#f6f8fa" stroke="#d0d7de" />
-    <text x="589.6" y="27.5" text-anchor="middle" fill="#0969da" font-size="11" font-weight="600">2,526 total downloads</text>
+    <text x="589.6" y="27.5" text-anchor="middle" fill="#0969da" font-size="11" font-weight="600">2,569 total downloads</text>
     <line x1="46" y1="178.0" x2="662" y2="178.0" stroke="#eaeef2" stroke-width="1" />
     <text x="38" y="181.5" text-anchor="end" fill="#656d76" font-size="10.5">0</text>
-    <line x1="46" y1="147.0" x2="662" y2="147.0" stroke="#eaeef2" stroke-width="1" />
-    <text x="38" y="150.5" text-anchor="end" fill="#656d76" font-size="10.5">100</text>
-    <line x1="46" y1="116.0" x2="662" y2="116.0" stroke="#eaeef2" stroke-width="1" />
-    <text x="38" y="119.5" text-anchor="end" fill="#656d76" font-size="10.5">200</text>
-    <line x1="46" y1="85.0" x2="662" y2="85.0" stroke="#eaeef2" stroke-width="1" />
-    <text x="38" y="88.5" text-anchor="end" fill="#656d76" font-size="10.5">300</text>
+    <line x1="46" y1="153.2" x2="662" y2="153.2" stroke="#eaeef2" stroke-width="1" />
+    <text x="38" y="156.7" text-anchor="end" fill="#656d76" font-size="10.5">100</text>
+    <line x1="46" y1="128.4" x2="662" y2="128.4" stroke="#eaeef2" stroke-width="1" />
+    <text x="38" y="131.9" text-anchor="end" fill="#656d76" font-size="10.5">200</text>
+    <line x1="46" y1="103.6" x2="662" y2="103.6" stroke="#eaeef2" stroke-width="1" />
+    <text x="38" y="107.1" text-anchor="end" fill="#656d76" font-size="10.5">300</text>
+    <line x1="46" y1="78.8" x2="662" y2="78.8" stroke="#eaeef2" stroke-width="1" />
+    <text x="38" y="82.3" text-anchor="end" fill="#656d76" font-size="10.5">400</text>
     <line x1="46" y1="54.0" x2="662" y2="54.0" stroke="#eaeef2" stroke-width="1" />
-    <text x="38" y="57.5" text-anchor="end" fill="#656d76" font-size="10.5">400</text>
-    <path d="M66.0,140.2 C85.2,138.4 142.8,135.9 181.2,129.6 C219.6,123.4 258.0,106.1 296.4,102.7 C334.8,99.2 373.2,110.7 411.6,108.9 C450.0,107.1 488.4,97.7 526.8,91.8 C565.2,86.0 622.8,76.8 642.0,73.8 L642.0,178.0 L66.0,178.0 Z" fill="url(#installs-grad-light)" />
-    <path d="M66.0,140.2 C85.2,138.4 142.8,135.9 181.2,129.6 C219.6,123.4 258.0,106.1 296.4,102.7 C334.8,99.2 373.2,110.7 411.6,108.9 C450.0,107.1 488.4,97.7 526.8,91.8 C565.2,86.0 622.8,76.8 642.0,73.8" fill="none" stroke="#0969da" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
-    <circle cx="66.0" cy="140.2" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
-    <text x="66.0" y="131.2" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">122</text>
-    <circle cx="181.2" cy="129.6" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
-    <text x="181.2" y="120.6" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">156</text>
-    <circle cx="296.4" cy="102.7" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
-    <text x="296.4" y="93.7" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">243</text>
-    <circle cx="411.6" cy="108.9" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
-    <text x="411.6" y="99.9" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">223</text>
-    <circle cx="526.8" cy="91.8" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
-    <text x="526.8" y="82.8" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">278</text>
-    <circle cx="642.0" cy="73.8" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
-    <text x="642.0" y="64.8" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">336</text>
+    <text x="38" y="57.5" text-anchor="end" fill="#656d76" font-size="10.5">500</text>
+    <path d="M66.0,147.7 C85.2,146.3 142.8,144.3 181.2,139.3 C219.6,134.3 258.0,120.5 296.4,117.7 C334.8,115.0 373.2,124.1 411.6,122.7 C450.0,121.2 488.4,115.5 526.8,109.1 C565.2,102.6 622.8,88.2 642.0,84.0 L642.0,178.0 L66.0,178.0 Z" fill="url(#installs-grad-light)" />
+    <path d="M66.0,147.7 C85.2,146.3 142.8,144.3 181.2,139.3 C219.6,134.3 258.0,120.5 296.4,117.7 C334.8,115.0 373.2,124.1 411.6,122.7 C450.0,121.2 488.4,115.5 526.8,109.1 C565.2,102.6 622.8,88.2 642.0,84.0" fill="none" stroke="#0969da" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
+    <circle cx="66.0" cy="147.7" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
+    <text x="66.0" y="138.7" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">122</text>
+    <circle cx="181.2" cy="139.3" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
+    <text x="181.2" y="130.3" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">156</text>
+    <circle cx="296.4" cy="117.7" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
+    <text x="296.4" y="108.7" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">243</text>
+    <circle cx="411.6" cy="122.7" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
+    <text x="411.6" y="113.7" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">223</text>
+    <circle cx="526.8" cy="109.1" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
+    <text x="526.8" y="100.1" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">278</text>
+    <circle cx="642.0" cy="84.0" r="4.2" fill="#0969da" stroke="#ffffff" stroke-width="1.8" />
+    <text x="642.0" y="75.0" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">379</text>
     <text x="66.0" y="195.0" text-anchor="middle" fill="#656d76" font-size="10.5">v1.0.7</text>
     <text x="66.0" y="208.0" text-anchor="middle" fill="#656d76" font-size="9.5" opacity="0.72">11-27</text>
     <text x="181.2" y="195.0" text-anchor="middle" fill="#656d76" font-size="10.5">v1.0.13</text>
