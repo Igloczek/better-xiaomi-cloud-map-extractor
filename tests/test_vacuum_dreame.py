@@ -864,6 +864,25 @@ async def test_md1808_saved_map_is_not_downloaded_again_after_a_clean() -> None:
     assert calls["downloads"] == ["0", "1"]
 
 
+@pytest.mark.parametrize("run_state", [6, 1], ids=["docked", "cleaning"])
+async def test_md1808_unreadable_saved_map_is_downloaded_again(run_state: int) -> None:
+    """A saved map file that cannot be read is not kept: once the cloud serves a readable one under the
+    same key, the next update downloads and draws it."""
+    vacuum = dreame(MD1808)
+    slots: dict[str, bytes | None] = {"0": LIVE_P_FRAME, "1": b"not-valid-base64***"}
+    _md1808_cloud(
+        vacuum, run_state=run_state, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)), slots=slots,
+    )
+    await vacuum.should_update_map()
+    with pytest.raises(FailedMapParseException):
+        await vacuum.get_map()
+    slots["1"] = SAVED_I_FRAME
+
+    download = await vacuum.get_map(map_needed=True)
+
+    assert download.raw_map_data == (LIVE_P_FRAME if run_state == 1 else SAVED_I_FRAME)
+
+
 async def test_md1808_live_map_request_refused_by_the_cloud_still_draws_the_map() -> None:
     """The live map request is optional: Xiaomi refusing it at the HTTP layer (which a refused
     session would do to the history read too) is recorded, and the history still decides."""

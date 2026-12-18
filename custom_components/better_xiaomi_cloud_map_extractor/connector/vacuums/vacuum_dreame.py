@@ -378,7 +378,11 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
                 if live is not None:
                     self._returned_enc_key = self._enc_key
                     return live
-            download = await super().get_map(map_needed=map_needed)
+            try:
+                download = await super().get_map(map_needed=map_needed)
+            except (FailedMapParseException, EncryptedMapUnsupportedException):
+                self._forget_saved_raw(self._enc_key)  # an unreadable file: the next update downloads it
+                raise
             self._returned_enc_key = self._enc_key
             return download
         finally:
@@ -577,9 +581,11 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         try:
             unpacked = await asyncio.to_thread(self.map_data_parser.unpack_map, raw_saved, enckey=key)
         except Exception as err:  # whatever the parser hits: the caller records the fallback
+            self._forget_saved_raw(key)
             return None, {"why": "saved_unpack_failed", "error_type": type(err).__name__}
         header = _frame_header(unpacked)
         if header is None or header[2] != FrameType.I_FRAME:
+            self._forget_saved_raw(key)
             return None, {"why": "saved_not_an_i_frame"}
         self._saved_frame = (key, unpacked)
         return unpacked, {}
@@ -591,6 +597,10 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         if self.model in OBJECT_NAME_HISTORY_MODELS and map_name == _SAVED_MAP_SLOT and self._enc_key:
             return await self._saved_raw_for(self._enc_key)
         return await super().get_raw_map_data(map_name)
+
+    def _forget_saved_raw(self: Self, key: str | None) -> None:
+        if self._saved_raw is not None and self._saved_raw[0] == key:
+            self._saved_raw = None
 
     async def _saved_raw_for(self: Self, key: str) -> bytes | None:
         """The saved map's file (slot 1) uploaded under `key`, downloaded once per key."""
