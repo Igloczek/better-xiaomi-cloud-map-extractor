@@ -7,8 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:c23de526b3984f0933c2712ee4357e36",
-    "since": "2026-12-18T16:06:26Z"
+    "name": "workflow:19bb926d2ae8411902170ab8dd44cd4b",
+    "since": "2026-12-18T16:10:23Z",
+    "from": "workflow:c23de526b3984f0933c2712ee4357e36"
   },
   "resolution": "fix",
   "problem": "Maintainer pull request (Refs #172): opt-in per vacuum to keep the displayed map, calibration, rooms and sensor readings across Home Assistant restarts while Update map is off. Asked to stay open until the #172 reporter confirmed both maps with their rooms survive a restart and manual refresh works.",
@@ -33,6 +34,11 @@
     {
       "at": "2026-12-18T16:06:26Z",
       "by": "workflow:c23de526b3984f0933c2712ee4357e36",
+      "action": "claim"
+    },
+    {
+      "at": "2026-12-18T16:10:23Z",
+      "by": "workflow:19bb926d2ae8411902170ab8dd44cd4b",
       "action": "claim"
     }
   ]
