@@ -35,6 +35,14 @@
       "evidence": "At 2a08098 (the tag of v1.4.0-alpha.172.1), switch.py reads RestoreStateData.last_states, which HA 2026.12 renamed. The reporter's traceback (config_entries.py:1017) matches HA 2026.12.2. v1.3.1 does not use last_states. The reporter's 12-17 comment says the rooms vanish in the device/cloud map itself and return only briefly after a device restart or zone clean. The Build #172 review kept the opt-in kept-map design, with PR #173 on hold until the crash and snapshot-safety blockers are fixed.",
       "newEvidence": "Since the 12-16 position: the reporter showed the loss happens at the source (device/cloud map), so diagnostics are no longer needed to move forward. Our test build v1.4.0-alpha.172.1 crashes setup on HA 2026.12 (RestoreStateData.last_states removed). Build #172's review accepted a per-vacuum opt-in kept map and put PR #173 on hold for a redesign.",
       "replaces": "Update map off stops subsequent automatic refreshes, but Home Assistant still downloads once at startup. The previous map is held in memory, so skipping that download alone would leave the card blank. Force map update works while the switch stays off. The cause of the missing rooms remains unknown. Request diagnostics from the affected vacuum with the corrected map and immediately after restart before further edits, and ask whether the rooms are missing on the same floor in Xiaomi Home, in the Home Assistant map entity, or only on the dashboard."
+    },
+    {
+      "at": "2026-12-18T15:50:23Z",
+      "by": "workflow:5b5c882f2b2c25d9463cab814760bfe8",
+      "text": "The need is real: rooms drop out of the reporter's map at the source (the Xiaomi device/cloud map), and they want the corrected map to survive Home Assistant restarts. We will not add an integration setting for this, and no reworked test build is coming. The integration can't tell a good map from a broken one, every Force map update (including the card's refresh button) would replace a saved copy, and a pin would mean storing floor plans on disk plus the startup code that crashed v1.4.0-alpha.172.1. The supported way is the map card's fixed-image mode (docs/FAQ.md#fixed-map). The card then shows a saved picture of a good map across restarts. Trade-offs: the picture never changes (no new obstacles or layout changes), the refresh button disappears, the steps must be redone after re-mapping, and the FAQ steps don't keep the live robot position. Whether room cleaning works for rooms that have dropped out of the vacuum's own map is unverified; only the reporter's vacuum can show it. The integration still downloads the cloud map at startup, so the recorded acceptance (no fetch at restart) can't be met as written. The reporter needs to say whether the fixed card map meets their need before the acceptance is restated. The cause of the room loss remains unknown.",
+      "evidence": "The 12-17 design review conditionally accepted an opt-in kept-map option and rejected a static card image as laborious and limiting. The 12-18 council verdict overrode it, for the reasons above. FAQ #fixed-map is live on master (6cfab42). Its integration-side steps match the code (image entity live_map exposes calibration_points). The card serves map_source.image verbatim with no refresh control (card master 0fc9880, map-refresh.ts:32-33, configuration.md:436-438). The card docs conflict on live paths over a static image (configuration.md:391 vs 541-560). __init__.py:171 still runs the first refresh at startup. Reply 7845413210 promised a reworked test build that won't come.",
+      "newEvidence": "Since the 12-18 15:43 position: the 12-18 council verdict overrode the 12-17 review's conditional acceptance of the per-vacuum option (PR #173 to close unmerged, no reworked test build), and the card-side fixed-map route was documented in docs/FAQ.md#fixed-map (6cfab42), with its trade-offs checked against the card's code and docs.",
+      "replaces": "The need is real. On the reporter's vacuum, rooms drop out of the map at the source (the Xiaomi device/cloud map), so only a map kept in Home Assistant across restarts meets their goal. Update map off plus Force map update does not survive a restart. We plan a per-vacuum option, off by default, that keeps the last manually refreshed map while Update map is off. Test build v1.4.0-alpha.172.1 is withdrawn for this purpose: on Home Assistant 2026.11 and later, setup fails when the Update map switch is enabled. The reporter should go back to v1.3.1 until a reworked test build is ready. The cause of the room loss remains unknown, and the fix does not depend on finding it."
     }
   ],
   "flags": [],
@@ -106,6 +114,11 @@
       "at": "2026-12-18T15:45:51Z",
       "by": "workflow:5b5c882f2b2c25d9463cab814760bfe8",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-18T15:50:23Z",
+      "by": "workflow:5b5c882f2b2c25d9463cab814760bfe8",
+      "action": "position"
     }
   ],
   "pending": {
