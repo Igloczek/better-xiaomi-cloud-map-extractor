@@ -27,6 +27,14 @@
       "by": "workflow:dc1b87310a0c033bebfc74dad0efd6bc/agent",
       "text": "Update map off stops subsequent automatic refreshes, but Home Assistant still downloads once at startup. The previous map is held in memory, so skipping that download alone would leave the card blank. Force map update works while the switch stays off. The cause of the missing rooms remains unknown. Request diagnostics from the affected vacuum with the corrected map and immediately after restart before further edits, and ask whether the rooms are missing on the same floor in Xiaomi Home, in the Home Assistant map entity, or only on the dashboard.",
       "evidence": "At 4bd5033 the integration matches stable v1.3.1. __init__.py:171-172 refreshes before switch setup. store.py saves the session and connector/vacuums/base/vacuum_base.py:87,414 caches MapData in memory. tests/test_update_cycle.py:1321-1345 asserts one startup download and manual refresh while off. 12 targeted cases passed on master. map_parse.rooms_count and entity.py:94 rooms can distinguish loss of parsed rooms from display problems. No reporter diagnostics or confirmation."
+    },
+    {
+      "at": "2026-12-18T15:43:21Z",
+      "by": "workflow:302b5314171d89571b9122fce0c73cb8",
+      "text": "The need is real. On the reporter's vacuum, rooms drop out of the map at the source (the Xiaomi device/cloud map), so only a map kept in Home Assistant across restarts meets their goal. Update map off plus Force map update does not survive a restart. We plan a per-vacuum option, off by default, that keeps the last manually refreshed map while Update map is off. Test build v1.4.0-alpha.172.1 is withdrawn for this purpose: on Home Assistant 2026.11 and later, setup fails when the Update map switch is enabled. The reporter should go back to v1.3.1 until a reworked test build is ready. The cause of the room loss remains unknown, and the fix does not depend on finding it.",
+      "evidence": "At 2a08098 (the tag of v1.4.0-alpha.172.1), switch.py reads RestoreStateData.last_states, which HA 2026.12 renamed. The reporter's traceback (config_entries.py:1017) matches HA 2026.12.2. v1.3.1 does not use last_states. The reporter's 12-17 comment says the rooms vanish in the device/cloud map itself and return only briefly after a device restart or zone clean. The Build #172 review kept the opt-in kept-map design, with PR #173 on hold until the crash and snapshot-safety blockers are fixed.",
+      "newEvidence": "Since the 12-16 position: the reporter showed the loss happens at the source (device/cloud map), so diagnostics are no longer needed to move forward. Our test build v1.4.0-alpha.172.1 crashes setup on HA 2026.12 (RestoreStateData.last_states removed). Build #172's review accepted a per-vacuum opt-in kept map and put PR #173 on hold for a redesign.",
+      "replaces": "Update map off stops subsequent automatic refreshes, but Home Assistant still downloads once at startup. The previous map is held in memory, so skipping that download alone would leave the card blank. Force map update works while the switch stays off. The cause of the missing rooms remains unknown. Request diagnostics from the affected vacuum with the corrected map and immediately after restart before further edits, and ask whether the rooms are missing on the same floor in Xiaomi Home, in the Home Assistant map entity, or only on the dashboard."
     }
   ],
   "flags": [],
@@ -73,6 +81,11 @@
       "at": "2026-12-18T15:40:41Z",
       "by": "workflow:302b5314171d89571b9122fce0c73cb8",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-18T15:43:21Z",
+      "by": "workflow:302b5314171d89571b9122fce0c73cb8",
+      "action": "position"
     }
   ],
   "pending": {
