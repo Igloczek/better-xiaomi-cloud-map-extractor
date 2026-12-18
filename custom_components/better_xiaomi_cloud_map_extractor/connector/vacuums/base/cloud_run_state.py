@@ -150,6 +150,8 @@ class CloudRunState:
             self.is_moving = None
             return
         self.is_moving = value not in self._prop.idle_at
+        if self.is_moving:
+            self._off_counter = 0  # as an update's read does: once it stops, the idle updates count again
         self._record(
             "ok",
             "ok",

@@ -592,6 +592,8 @@ async def test_md1808_cleaning_draws_the_live_robot_position(
     assert (data.vacuum_position.x, data.vacuum_position.y, data.vacuum_position.a) == (250, -150, 90)
     assert data.map_name == "1"
     assert [e.data["entity_id"] for e in changes].count(IMAGE) == 1
+    # Diagnostics name the key of the map file shown (redacted there).
+    assert vacuum.entry.runtime_data.coordinator.data.additional_vacuum_data["enc_key"] == live_key
 
     reads = len(vacuum.home.cloud.calls(history_url))
     vacuum.home.dock()

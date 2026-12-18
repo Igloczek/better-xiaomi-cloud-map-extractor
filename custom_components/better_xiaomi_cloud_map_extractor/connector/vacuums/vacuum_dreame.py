@@ -25,6 +25,7 @@ from ..utils.exceptions import (
     FailedLoginException,
     FailedMapParseException,
     RetryLaterException,
+    SessionRefusedException,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -169,8 +170,13 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
             self._dreame_map_data_parser._iv = extra_iv.encode("utf8")
         self._robot_stamp = 0
         self._enc_key = None
-        # The key of the map file last returned (diagnostics): a failed download keeps that map shown.
+        # The key of the map file last returned and of the one shown (diagnostics): a map that fails
+        # to download or to render keeps the shown one.
+        self._returned_enc_key: str | None = None
         self._shown_enc_key: str | None = None
+        # The newest saved map's file (slot 1) as (key, raw bytes): docked or under a clean's P-frames,
+        # it is downloaded once per key.
+        self._saved_raw: tuple[str, bytes] | None = None
         # The newest saved map (slot 1) seen in the object-name history, as (map name, key). The cloud
         # answers only the newest uploads, and a clean's live frames soon push slot 1 out of them.
         self._saved_entry: tuple[str, str] | None = None
@@ -370,10 +376,10 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
                 finally:
                     self._active_timings = None
                 if live is not None:
-                    self._shown_enc_key = self._enc_key
+                    self._returned_enc_key = self._enc_key
                     return live
             download = await super().get_map(map_needed=map_needed)
-            self._shown_enc_key = self._enc_key
+            self._returned_enc_key = self._enc_key
             return download
         finally:
             self._history_response, self._history_pending = None, False
@@ -427,7 +433,7 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         if header is None:
             self._record_live_fallback("live_header_too_short")
             return None
-        map_id, frame_id, frame_type, robot = header
+        map_id, frame_id, frame_type, _ = header
         saved_key: str | None = None
         if frame_type == FrameType.I_FRAME:
             frame, frame_name = unpacked_live, "I"
@@ -459,7 +465,8 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
             self._record_live_fallback("live_parse_failed", frame=frame_name)
             return None
         timings.parse_ms = (time.perf_counter() - parse_start) * 1000
-        _LOGGER.debug("Drew the %s live %s-frame %d (robot %s)", self.model, frame_name, frame_id, robot)
+        # The robot's pose is where someone's home is being cleaned: drawn, never logged.
+        _LOGGER.debug("Drew the %s live %s-frame %d", self.model, frame_name, frame_id)
         # `enc_key` is the key of the map file returned (the live frame); the map keeps the saved map's
         # name (slot 1) for the attributes, as the live frame only updates it.
         self._enc_key = live_key
@@ -523,6 +530,14 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
                 self._client.get_api_url(self._server) + "/v2/miotspec/action",
                 {"data": json.dumps({"params": params}, separators=(",", ":"))},
             )
+        except SessionRefusedException as err:
+            # Refused at the HTTP layer: perhaps only this optional action. A refused session refuses
+            # the history read too, which raises it for the session to recover.
+            self._record_health(
+                "live_position", "degraded", "map_request_failed", {"error_type": type(err).__name__}
+            )
+            _LOGGER.debug("Live map request (A 23.1) refused (%s)", type(err).__name__)
+            return
         except _SESSION_ERRORS:
             raise
         except Exception as err:  # the request is only a hint; the history read decides
@@ -551,18 +566,12 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         key = saved[1]
         if self._saved_frame is not None and self._saved_frame[0] == key:
             return self._saved_frame[1], {}
-        if (
-            self._last_raw_map_data is not None
-            and self._last_download_key == _history_download_key(_SAVED_MAP_SLOT, key)
-        ):
-            raw_saved: bytes | None = self._last_raw_map_data  # the saved map a docked update downloaded
-        else:
-            try:
-                raw_saved = await self.get_raw_map_data(_SAVED_MAP_SLOT)
-            except _SESSION_ERRORS:
-                raise
-            except Exception as err:  # an outage answer: the caller records the fallback
-                return None, {"why": "saved_download_failed", "error_type": type(err).__name__}
+        try:
+            raw_saved = await self._saved_raw_for(key)
+        except _SESSION_ERRORS:
+            raise
+        except Exception as err:  # an outage answer: the caller records the fallback
+            return None, {"why": "saved_download_failed", "error_type": type(err).__name__}
         if raw_saved is None:
             return None, {"why": "saved_download_failed"}
         try:
@@ -574,6 +583,23 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
             return None, {"why": "saved_not_an_i_frame"}
         self._saved_frame = (key, unpacked)
         return unpacked, {}
+
+    def map_shown(self: Self) -> None:
+        self._shown_enc_key = self._returned_enc_key
+
+    async def get_raw_map_data(self: Self, map_name: str | None) -> bytes | None:
+        if self.model in OBJECT_NAME_HISTORY_MODELS and map_name == _SAVED_MAP_SLOT and self._enc_key:
+            return await self._saved_raw_for(self._enc_key)
+        return await super().get_raw_map_data(map_name)
+
+    async def _saved_raw_for(self: Self, key: str) -> bytes | None:
+        """The saved map's file (slot 1) uploaded under `key`, downloaded once per key."""
+        if self._saved_raw is not None and self._saved_raw[0] == key:
+            return self._saved_raw[1]
+        raw = await super().get_raw_map_data(_SAVED_MAP_SLOT)
+        if raw is not None:
+            self._saved_raw = (key, raw)
+        return raw
 
     def additional_data(self: Self) -> dict[str, Any]:
         super_data = super().additional_data()

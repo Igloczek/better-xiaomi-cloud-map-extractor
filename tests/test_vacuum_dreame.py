@@ -34,6 +34,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     FailedMapParseException,
     MapNotUploadedException,
     SessionExpiredException,
+    SessionRefusedException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_dreame import (
@@ -373,7 +374,8 @@ async def test_md1808_cleaning_draws_a_live_i_frame(caplog: pytest.LogCaptureFix
     assert calls["downloads"] == ["0"]
     data = download.map_data
     assert data.map_name == "1"
-    assert vacuum.additional_data()["enc_key"] == live_key  # the key of the map file returned
+    vacuum.map_shown()
+    assert vacuum.additional_data()["enc_key"] == live_key  # the key of the map file shown
     assert (data.image.dimensions.width, data.image.dimensions.height) == (20, 15)
     assert data.vacuum_position == Point(350, -150, 90)
     assert download.raw_map_data == live_raw
@@ -414,6 +416,9 @@ async def test_md1808_cleaning_draws_a_live_p_frame_pose_on_the_saved_map(
     assert second.vacuum_position == Point(240, -40, 180)
     assert calls["downloads"] == ["0", "1", "0"]
     assert_no_secrets(caplog, {"p1 key": p1_key, "p2 key": p2_key, "saved key": MAP_KEY})
+    # Where the robot is indoors is drawn on the map, never logged by the integration.
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("custom_components.")]
+    assert not [m for m in ours if "120" in m or "240" in m]
 
 
 @pytest.mark.parametrize(
@@ -455,6 +460,7 @@ async def test_md1808_cleaning_without_a_usable_live_frame_draws_the_saved_map(
 LIVE_KEY = "made-up-live-key"
 SAVED_I_FRAME = encrypted_map(build_frame(width=14, height=10), MAP_KEY, MD1808_IV)
 LIVE_P_FRAME = encrypted_map(build_frame(frame_type=P_FRAME, vacuum_position=(1, 2, 3)), LIVE_KEY, MD1808_IV)
+LIVE_I_FRAME = encrypted_map(build_frame(width=4, height=4, vacuum_position=(1, 2, 3)), LIVE_KEY, MD1808_IV)
 # Live frames that cannot be drawn, by the reason recorded, and what the update then does: the saved map
 # is drawn (None), or the update fails as the saved map alone would.
 UNDRAWABLE_LIVE_FRAMES = {
@@ -631,6 +637,7 @@ async def test_md1808_unchanged_live_frame_is_not_downloaded_again() -> None:
     assert (second.timings.unchanged, second.timings.skipped_download, second.timings.skipped_parse) == (
         True, True, True,
     )
+    vacuum.map_shown()
     assert vacuum.additional_data()["enc_key"] == LIVE_KEY
     assert health.as_dict()["stages"]["map_download"]["counts"]["skipped"] == 1
 
@@ -801,12 +808,13 @@ async def test_md1808_failed_saved_map_keeps_the_key_of_the_map_shown() -> None:
     """A saved map that fails to download after a live map leaves the live map shown, and `enc_key`
     (diagnostics) stays the key of that map, not of the one that failed."""
     vacuum = dreame(MD1808)
-    slots: dict[str, bytes | None] = {"0": LIVE_P_FRAME, "1": SAVED_I_FRAME}
+    slots: dict[str, bytes | None] = {"0": LIVE_I_FRAME, "1": SAVED_I_FRAME}
     calls = _md1808_cloud(
         vacuum, run_state=1, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)), slots=slots,
     )
     assert await vacuum.should_update_map() is True
     await vacuum.get_map()
+    vacuum.map_shown()
     assert vacuum.additional_data()["enc_key"] == LIVE_KEY
     calls["run_state"][0] = 6
     slots["1"] = None
@@ -816,6 +824,79 @@ async def test_md1808_failed_saved_map_keeps_the_key_of_the_map_shown() -> None:
         await vacuum.get_map()
 
     assert vacuum.additional_data()["enc_key"] == LIVE_KEY
+
+
+async def test_md1808_map_returned_but_not_shown_keeps_the_key_of_the_map_shown() -> None:
+    """A map the connector could not show (its image failed to render, or the update was cancelled)
+    leaves `enc_key` the key of the map still shown."""
+    vacuum = dreame(MD1808)
+    calls = _md1808_cloud(
+        vacuum, run_state=6, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)),
+        slots={"0": LIVE_I_FRAME, "1": SAVED_I_FRAME},
+    )
+    await vacuum.should_update_map()
+    await vacuum.get_map()
+    vacuum.map_shown()
+    calls["run_state"][0] = 1
+    assert await vacuum.should_update_map() is True
+
+    await vacuum.get_map()  # the live frame, never shown
+
+    assert vacuum.additional_data()["enc_key"] == MAP_KEY
+
+
+async def test_md1808_saved_map_is_not_downloaded_again_after_a_clean() -> None:
+    """The saved map a clean's P-frames were drawn on is the one shown once it docks: it is not
+    downloaded again while its key stays the same."""
+    vacuum = dreame(MD1808)
+    calls = _md1808_cloud(
+        vacuum, run_state=1, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)),
+        slots={"0": LIVE_P_FRAME, "1": SAVED_I_FRAME},
+    )
+    assert await vacuum.should_update_map() is True
+    await vacuum.get_map()
+    calls["run_state"][0] = 6
+    await vacuum.should_update_map()
+
+    docked = await vacuum.get_map()
+
+    assert docked.raw_map_data == SAVED_I_FRAME
+    assert calls["downloads"] == ["0", "1"]
+
+
+async def test_md1808_live_map_request_refused_by_the_cloud_still_draws_the_map() -> None:
+    """The live map request is optional: Xiaomi refusing it at the HTTP layer (which a refused
+    session would do to the history read too) is recorded, and the history still decides."""
+    health = HealthRecorder()
+    vacuum = dreame(MD1808, health=health)
+    _md1808_cloud(
+        vacuum, run_state=1, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)),
+        slots={"0": LIVE_P_FRAME, "1": SAVED_I_FRAME}, action_error=SessionRefusedException(403),
+    )
+    assert await vacuum.should_update_map() is True
+
+    download = await vacuum.get_map()
+
+    assert download.raw_map_data == LIVE_P_FRAME
+    events = [e for e in health.as_dict()["recent_events"] if e["stage"] == "live_position"]
+    assert (events[0]["reason"], events[0]["detail"]) == (
+        "map_request_failed", {"error_type": "SessionRefusedException"},
+    )
+
+
+async def test_md1808_forced_read_of_a_clean_restarts_the_idle_count() -> None:
+    """A forced update that sees the vacuum clean restarts the idle count as an update's read does, so
+    once it docks the saved map is downloaded again before the idle updates stop."""
+    vacuum = dreame(MD1808)
+    calls = _md1808_cloud(vacuum, run_state=6, history=object_name_history(("1", MAP_KEY)), slots={})
+    for _ in range(10):
+        await vacuum.should_update_map()
+    calls["run_state"][0] = 1
+
+    await vacuum._run_state.refresh()
+    calls["run_state"][0] = 6
+
+    assert await vacuum.should_update_map() is True
 
 
 async def test_md1808_status_read_of_an_update_without_a_download_is_not_reused() -> None:

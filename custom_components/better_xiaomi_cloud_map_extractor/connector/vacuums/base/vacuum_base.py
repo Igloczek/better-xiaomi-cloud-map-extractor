@@ -295,6 +295,10 @@ class BaseXiaomiCloudVacuum(ABC):
         """Vendor hook called when get_map returns a cached MapData."""
         return None
 
+    def map_shown(self: Self) -> None:
+        """Connector hook: the map `get_map` last returned is stored with its image and shown."""
+        return None
+
     async def _ask_map_name(self: Self) -> tuple[str | None, MapNameAnswer]:
         """One map-name request, counted in the health record unless the vacuum said "not uploaded"
         (the caller counts that, knowing whether it is asked again or the shown map stays)."""
