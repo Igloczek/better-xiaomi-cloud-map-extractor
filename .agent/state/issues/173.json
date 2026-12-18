@@ -21,7 +21,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-18T16:12:09Z",
+      "by": "workflow:19bb926d2ae8411902170ab8dd44cd4b",
+      "text": "Dropped: the 2026-12-18 council decided there is no map-pin setting. PR #173 is closed unmerged and its pre-release v1.4.0-alpha.172.1 is withdrawn; the FAQ static-map answer and rollback steps cover affected users.",
+      "evidence": "PR #173 closed 2026-12-18T16:05:32Z, not merged; release and tag v1.4.0-alpha.172.1 are gone; the feature is not on master; docs/FAQ.md has #go-back-to-a-previous-version and #static-map."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -40,6 +47,11 @@
       "at": "2026-12-18T16:10:23Z",
       "by": "workflow:19bb926d2ae8411902170ab8dd44cd4b",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-18T16:12:09Z",
+      "by": "workflow:19bb926d2ae8411902170ab8dd44cd4b",
+      "action": "position"
     }
   ]
 }
