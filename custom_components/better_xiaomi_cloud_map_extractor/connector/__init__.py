@@ -354,7 +354,7 @@ class XiaomiCloudMapExtractorConnector:
             await self._read_map_signal(vacuum)
         return self._policy.decide(
             moving,
-            lan_reachable=self._map_cache.lan_reachable,
+            map_off_lan=vacuum.map_blocked_off_lan,
             last_failed=self._map_cache.status in (
                 XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD,
                 XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE,
@@ -398,11 +398,12 @@ class XiaomiCloudMapExtractorConnector:
         if changed is not None:
             self._download_worked(changed)
         else:
-            # A vacuum that did not answer on the LAN (a Roborock names its map only there) is asked again
-            # at every update, which the LAN repair counts. A cloud outage asked the cloud: it backs off.
+            # A vacuum whose map waits for the LAN (a Roborock the cloud could not reach either) is asked
+            # again at every update, which the LAN repair counts. A cloud outage asked the cloud: it backs off.
             self._policy.download_failed(
                 counted=self._map_cache.status is XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE
-                or self._map_cache.lan_reachable is not False,
+                or self._vacuum is None
+                or not self._vacuum.map_blocked_off_lan,
                 moving=self._moving,
                 not_uploaded=self._map_cache.map_not_uploaded_answer,
             )
@@ -521,7 +522,7 @@ class XiaomiCloudMapExtractorConnector:
             self._moving is False
             and self._map_cache.map_data is not None
             and self._vacuum is not None
-            and self._vacuum.lan_reachable is not False
+            and not self._vacuum.map_blocked_off_lan
         )
 
     def _create_device(

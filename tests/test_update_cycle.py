@@ -704,17 +704,54 @@ def _lan_issue(hass: HomeAssistant, entry_id: str) -> ir.IssueEntry | None:
 async def test_roborock_off_the_lan_is_not_checked_while_docked(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
-    """A Roborock names its current map only on the LAN: the minute check for a map edited while docked
-    must not turn a vacuum off the LAN into failed downloads (the LAN repair says what to do)."""
+    """A Roborock names its current map on the LAN, or through the cloud: when neither answers, the
+    minute check for a map edited while docked must not turn it into failed downloads (the LAN repair
+    says what to do)."""
     vendor = next(v for v in VENDORS if v.api == "ROBOROCK")
     vacuum = setup_vacuum(vendor)
     await vacuum.setup()
     vacuum.home.lan.reachable = False
+    vacuum.home.lan.online = False  # the cloud can't forward to it either
     before = vacuum.home.downloads
 
     await vacuum.cycles(freezer, DOCKED_MINUTES * CYCLES_PER_MINUTE, failing=False)
 
     assert vacuum.home.downloads == before
+
+
+async def test_roborock_off_the_lan_keeps_its_map_through_the_cloud(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """Upstream #601: a Roborock Home Assistant can't reach on the LAN (another network, VLAN) had no map
+    and was never followed while cleaning. The cloud forwards `get_status` and `get_map_v1` to it, so
+    the map shows, follows a clean, notices a switched map while docked, and the LAN repair still says
+    the LAN does not answer (the user can ignore it) without a "map download failing" repair."""
+    vacuum = setup_vacuum(ROBOROCK)
+    vacuum.home.lan.reachable = False
+    await vacuum.setup()
+    assert hass.states.get(IMAGE).state not in ("unavailable", "unknown")
+    await _settle_docked(vacuum, freezer)
+
+    vacuum.home.start_cleaning()
+    vacuum.home.map_version += 1
+    before = vacuum.home.downloads
+    await vacuum.cycles(freezer, 3)
+    assert vacuum.home.downloads - before == 3, "a clean is followed at every update"
+
+    vacuum.home.dock()
+    await _settle_docked(vacuum, freezer)
+    vacuum.home.lan.roborock_map_status = 7  # another map chosen in the app while docked
+    vacuum.home.map_version += 1
+    shown = hass.states.get(IMAGE).state
+    await vacuum.cycles(freezer, CYCLES_PER_MINUTE + 1)
+    assert hass.states.get(IMAGE).state != shown
+
+    await vacuum.cycles(freezer, LAN_UNREACHABLE_UPDATES)
+    methods = {call["method"] for call in vacuum.home.lan.cloud_calls}
+    assert methods == {"get_status", "get_map_v1"}
+    assert _lan_issue(hass, vacuum.entry.entry_id) is not None
+    raised = {issue.translation_key for (domain, _), issue in ir.async_get(hass).issues.items() if domain == DOMAIN}
+    assert raised == {"vacuum_unreachable"}
 
 
 @pytest.mark.parametrize("vendor", LAN_STATUS, ids=str)
@@ -1786,6 +1823,7 @@ async def test_roborock_off_the_lan_is_not_recorded_as_not_uploaded(
     vacuum has not uploaded" when it was unreachable. It is no answer, and counted as one."""
     vacuum = setup_vacuum(ROBOROCK)
     vacuum.home.lan.reachable = False
+    vacuum.home.lan.online = False  # the cloud can't forward to it either
     await vacuum.setup()
     await vacuum.cycles(freezer, 2, failing=None)
 

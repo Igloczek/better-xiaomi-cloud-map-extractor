@@ -27,7 +27,8 @@ from . import _LOGGER
 from .base import FlowBase, map_format_selector
 from .errors import device_list_error, valid_token
 from ..connector.vacuums.base.model import VacuumApi
-from ..connector.vacuums.vacuum_roborock import roborock_answers
+from ..connector.vacuums.vacuum_roborock import roborock_answers, roborock_answers_through_cloud
+from ..connector.utils.exceptions import VacuumUnreachableException
 from ..connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo, pick_listing
 from ..const import (
     CONF_USED_MAP_API,
@@ -199,10 +200,25 @@ class VacuumSteps(FlowBase):
             return True
         try:
             return await roborock_answers(host, token)
+        except VacuumUnreachableException as err:
+            if self._client is None or self._cloud_vacuum is None:
+                _LOGGER.warning("Could not validate the Roborock vacuum (%s)", type(err).__name__)
+                return False
+            _LOGGER.debug("The Roborock did not answer on the local network (%s), asking Xiaomi Cloud", err.error_type)
         except Exception as err:
-            # Log only the kind of failure: an unexpected error may name the vacuum's address.
+            # Log only the kind of failure: an unexpected error may name the vacuum's address. A refused
+            # token is the vacuum answering: the cloud can't fix that.
             _LOGGER.warning("Could not validate the Roborock vacuum (%s)", type(err).__name__)
             return False
+        # A vacuum on another network or VLAN: its map name and status come through the cloud then.
+        try:
+            if await roborock_answers_through_cloud(self._client, self._cloud_vacuum.server, self._cloud_vacuum.device_id):
+                return True
+        except Exception as err:  # reported as the form error
+            _LOGGER.debug("Xiaomi Cloud did not reach the Roborock either (%s)", type(err).__name__)
+            return False
+        _LOGGER.warning("The Roborock answers neither on the local network nor through Xiaomi Cloud")
+        return False
 
     def _unique_id_for(self: Self, entry: XiaomiCloudMapExtractorConfigEntry, unique_id: str) -> str | None:
         """Give an entry without unique_id (YAML import) the vacuum's MAC, unless another entry already uses it."""

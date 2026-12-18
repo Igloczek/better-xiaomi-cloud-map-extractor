@@ -34,6 +34,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.const import (
 )
 
 from .cloud import device_listing, list_devices_in
+from .fake_miio import FakeLanVacuum, lan_vacuum
 from .const import ENTRY_DATA, HOST, MAC, PASSWORD, TOKEN, USERNAME, VACUUM_DEVICE
 from .fake_xiaomi import C_USER_ID, PASS_TOKEN, SERVICE_LOGIN_AUTH2, USER_ID, FakeXiaomiCloud
 from .entries import make_device, OPTIONS
@@ -242,6 +243,37 @@ async def test_roborock_unreachable_shows_error(
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "invalid_vacuum"}
+
+
+@pytest.mark.parametrize(
+    ("lan", "accepted"),
+    [
+        ({"reachable": False}, True),
+        ({"reachable": False, "online": False}, False),
+        ({"token_refused": True}, False),
+    ],
+    ids=["off the LAN, the cloud reaches it", "neither answers", "token refused"],
+)
+async def test_roborock_off_the_lan_is_accepted_when_the_cloud_reaches_it(
+    hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, lan: dict, accepted: bool
+) -> None:
+    """Upstream #601: a Roborock on another network (VLAN, guest network) was refused at setup, since its
+    status was asked only on the LAN. The cloud forwards `get_status` to it (`/v2/home/rpc/<did>`). A
+    refused token is the vacuum answering on the LAN: the cloud is not asked, the token is the fix."""
+    vacuum = FakeLanVacuum(model="roborock.vacuum.s5", **lan)
+    flow_cloud.encrypted_rpc(f"/v2/home/rpc/{VACUUM_DEVICE['device_id']}", vacuum.cloud_rpc)
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+
+    with lan_vacuum(vacuum):
+        result = await _confirm(hass, result, used_map_api="ROBOROCK")
+
+    if accepted:
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+    else:
+        assert result["type"] is FlowResultType.FORM
+        assert result["errors"] == {"base": "invalid_vacuum"}
+    expected_cloud_calls = [] if lan.get("token_refused") else [{"method": "get_status", "params": []}]
+    assert vacuum.cloud_calls == expected_cloud_calls
 
 
 async def test_device_list_error_shows_retry_form(hass: HomeAssistant, cloud_connector: MagicMock) -> None:
