@@ -86,12 +86,21 @@
       "at": "2026-12-18T15:43:21Z",
       "by": "workflow:302b5314171d89571b9122fce0c73cb8",
       "action": "position"
+    },
+    {
+      "at": "2026-12-18T15:45:02Z",
+      "by": "workflow:302b5314171d89571b9122fce0c73cb8",
+      "action": "about to post post"
     }
   ],
   "pending": {
     "dc1b87310a0c033bebfc74dad0efd6bc:post": {
       "hash": "2bd81d2c5a891552",
       "at": "2026-12-16T17:37:26Z"
+    },
+    "302b5314171d89571b9122fce0c73cb8:post": {
+      "hash": "d0faaaa76943b60c",
+      "at": "2026-12-18T15:45:00Z"
     }
   }
 }
