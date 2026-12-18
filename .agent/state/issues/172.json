@@ -51,6 +51,12 @@
       "by": "workflow:5b5c882f2b2c25d9463cab814760bfe8",
       "kind": "post-refused",
       "detail": "REFUSED: the comment claims a result (\"fixed\") but no --claim-basis item is test-passing or reporter-confirmed: write 'this should fix it, please test' instead"
+    },
+    {
+      "at": "2026-12-18T15:56:39Z",
+      "by": "workflow:46fbc8f66f61091ffedcf865b0776fd7",
+      "kind": "research-incomplete",
+      "detail": "Research incomplete (46fbc8f66f61091ffedcf865b0776fd7). Sweep: assign the missing check and nudge on evidence. Most of the run checks out against its own tool activity and my re-checks. Thread workflow:f8d42afd… positions 11 and 13 and my own reads confirm: origin/master 6cfab42 __init__.py:171 runs async_config_entry_first_refresh at every setup; docs/FAQ.md has the <a id=\"fixed-map\"> section live; PR #173 is OPEN; pre-release v1.4.0-alpha.172.1 is still published and the latest stable release is v1.3.1. The run read the Build #172 thread mcp:ca2187a5 and Chief of staff items 4255 (15:45), 42"
     }
   ],
   "comments": [
@@ -136,6 +142,11 @@
       "at": "2026-12-18T15:52:59Z",
       "by": "workflow:46fbc8f66f61091ffedcf865b0776fd7",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-18T15:56:39Z",
+      "by": "workflow:46fbc8f66f61091ffedcf865b0776fd7",
+      "action": "flag research-incomplete"
     }
   ],
   "pending": {
