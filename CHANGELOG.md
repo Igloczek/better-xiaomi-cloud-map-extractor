@@ -8,8 +8,7 @@
   no map yet, a Roborock that answered "retry" was asked 4 times at every update for a whole clean
   (about 1000 requests), and 4 times at every try while docked. It is now asked whether it moves
   first: while cleaning it is asked like one with a map (every 30 s once the upload looks stuck after
-  10 minutes), and while docked once per try. A clean that starts while a vacuum without a map waits
-  between tries is now followed at once, for every vacuum that reports its state
+  10 minutes), and while docked once per try
   ([#169](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/169)).
 
 ## 1.3.1 - 2026-12-14
