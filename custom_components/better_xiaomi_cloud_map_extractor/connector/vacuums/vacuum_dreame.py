@@ -58,8 +58,8 @@ _OBJECT_NAME_HISTORY_LIMIT = 10
 _MAP_REQ_SIID = 23
 _MAP_REQ_AIID = 1
 _MAP_REQ_PIID = 2
-# DreameMapDataParser's 27-byte header: unknown int16, frame id int16, frame type byte, then the robot
-# (x, y, angle) as three signed little-endian int16 at offset 5.
+# The start of DreameMapDataParser's 27-byte header, little-endian: map id (int16, offset 0), frame id
+# (int16, offset 2), frame type (byte, offset 4), then the robot x, y and angle (three int16, offset 5).
 _FRAME_HEADER = struct.Struct("<hhB3h")
 _VACUUM_POSITION_OFFSET = 5
 _VACUUM_POSITION_END = _VACUUM_POSITION_OFFSET + 6
@@ -150,9 +150,16 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
             self._dreame_map_data_parser._iv = extra_iv.encode("utf8")
         self._robot_stamp = 0
         self._enc_key = None
+        # The newest saved map (slot 1) seen in the object-name history, as (map name, key). The cloud
+        # answers only the newest uploads, and a clean's live frames soon push slot 1 out of them.
+        self._saved_entry: tuple[str, str] | None = None
         # The saved slot-1 I-frame a live P-frame's robot pose is drawn onto: (key, unpacked frame).
         self._saved_frame: tuple[str, bytes] | None = None
-        # A history answer read for a live map, reused by the saved-map fallback in the same update.
+        # The last live map drawn, reused while the live frame and the saved map stay the same:
+        # ((live key, saved key or None), map, raw live frame).
+        self._last_live: tuple[tuple[str, str | None], MapData, bytes] | None = None
+        # A history answer the live map read in this update, handed to the saved-map fallback through
+        # `get_map_name` (whose signature the base class fixes) so the cloud is asked only once.
         self._history_response: Any = None
         self._dreame_vacuum = DreameVacuum(vacuum_config.host, vacuum_config.token, model=vacuum_config.model)
 
@@ -291,9 +298,20 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         }
         return await self._client.execute_api_call_encrypted(url, params)
 
+    def _saved_map(self: Self, response: Any) -> tuple[str, str] | None:
+        """The newest saved map in a history answer, or the last one seen when a valid answer no longer
+        reaches back to it (only newer uploads, such as a long clean's live frames, are in it)."""
+        saved = saved_map_from_history(response)
+        if saved is not None:
+            self._saved_entry = saved
+            return saved
+        if isinstance(path_extractor(response, "result"), list):
+            return self._saved_entry
+        return None
+
     async def _saved_map_name_from_history(self: Self) -> str | None:
         response = await self._fetch_object_name_history()
-        saved_map = saved_map_from_history(response)
+        saved_map = self._saved_map(response)
         if saved_map is None:
             self._record_health("map_name", "failed", "no_saved_map_in_history", {"mode": "history_23_3"})
             _LOGGER.debug("No saved map in the %s object-name history", self.model)
@@ -333,13 +351,26 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         self._active_timings = timings
         total_start = time.perf_counter()
         await self._request_live_map()
-        history = await self._fetch_object_name_history()
+        try:
+            history = await self._fetch_object_name_history()
+        except Exception as err:
+            # Raised as it is when docked (the coordinator says why); counted as an unanswered request.
+            self._record_health(
+                "live_position", "degraded", "history_failed", {"error_type": type(err).__name__}
+            )
+            if self._health is not None:
+                self._health.record_map_name_request("no_answer")
+            raise
         self._history_response = history
         live_key = live_map_key_from_history(history)
+        saved = self._saved_map(history)
         if live_key is None:
             self._record_live_fallback("no_live_frame")
             return None
-        saved = saved_map_from_history(history)
+        if self._last_live is not None and self._last_live[0][0] == live_key:
+            cached = self._live_cache_hit(saved, timings, total_start)
+            if cached is not None:
+                return cached
         raw_live = await self.get_raw_map_data(_LIVE_MAP_SLOT)
         if raw_live is None:
             self._record_live_fallback("live_download_failed")
@@ -355,6 +386,7 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
             self._record_live_fallback("live_header_too_short")
             return None
         frame_id, frame_type, robot = header
+        saved_key: str | None = None
         if frame_type == FrameType.I_FRAME:
             frame, frame_name = unpacked_live, "I"
         elif frame_type == FrameType.P_FRAME:
@@ -368,6 +400,7 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
                 + saved_frame[_VACUUM_POSITION_END:]
             )
             frame_name = "P"
+            saved_key = saved[1] if saved is not None else None
         else:
             self._record_live_fallback("live_frame_type_unsupported", frame_type=frame_type)
             return None
@@ -381,10 +414,11 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
             return None
         timings.parse_ms = (time.perf_counter() - parse_start) * 1000
         _LOGGER.debug("Drew the %s live %s-frame %d (robot %s)", self.model, frame_name, frame_id, robot)
-        if saved is not None:
-            self._enc_key = saved[1]
-        # The map stays the saved map (slot 1) for the attributes; the live frame only updates it.
+        # `enc_key` is the key of the map file returned (the live frame); the map keeps the saved map's
+        # name (slot 1) for the attributes, as the live frame only updates it.
+        self._enc_key = live_key
         map_data.map_name = _SAVED_MAP_SLOT
+        self._last_live = ((live_key, saved_key), map_data, raw_live)
         self._record_health("live_position", "ok", "ok", {"frame": frame_name})
         self._record_health("map_name", "ok", "ok", {"mode": "live_23_3", "frame": frame_name})
         if self._health is not None:
@@ -403,6 +437,26 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
                 **self._parse_health_detail(),
             },
         )
+        timings.total_ms = (time.perf_counter() - total_start) * 1000
+        return MapDownload(map_data, raw_live, timings)
+
+    def _live_cache_hit(
+        self: Self, saved: tuple[str, str] | None, timings: MapUpdateTimings, total_start: float
+    ) -> MapDownload | None:
+        """The last live map again when its live frame and the saved map it was drawn on are unchanged."""
+        assert self._last_live is not None
+        (live_key, saved_key), map_data, raw_live = self._last_live
+        if saved_key is not None and (saved is None or saved[1] != saved_key):
+            return None
+        _LOGGER.debug("The %s live frame is unchanged, skipping download and parse", self.model)
+        self._enc_key = live_key
+        timings.unchanged = timings.skipped_download = timings.skipped_parse = True
+        self._record_health("live_position", "ok", "ok", {"frame": "P" if saved_key is not None else "I"})
+        self._record_health("map_name", "ok", "ok", {"mode": "live_23_3"})
+        if self._health is not None:
+            self._health.record_map_name_request("named")
+        self._record_health("map_download", "skipped", "cache_hit")
+        self._record_health("map_parse", "skipped", "cache_hit")
         timings.total_ms = (time.perf_counter() - total_start) * 1000
         return MapDownload(map_data, raw_live, timings)
 

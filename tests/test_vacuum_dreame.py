@@ -339,8 +339,8 @@ async def test_md1808_docked_draws_the_saved_map_without_a_live_request() -> Non
 
 
 async def test_md1808_cleaning_draws_a_live_i_frame(caplog: pytest.LogCaptureFixture) -> None:
-    """Cleaning, the md1808 is asked for a live I-frame (A 23.1); one in slot 0 is drawn as it is, and the
-    map keeps its saved map's name and key for the attributes."""
+    """Cleaning, the md1808 is asked for a live I-frame (A 23.1); one in slot 0 is drawn as it is. The map
+    keeps its saved map's name; `enc_key` is the key of the live frame returned."""
     caplog.set_level(logging.DEBUG)
     live_key = "made-up-live-iframe-key"
     live_raw = encrypted_map(
@@ -362,7 +362,7 @@ async def test_md1808_cleaning_draws_a_live_i_frame(caplog: pytest.LogCaptureFix
     assert calls["downloads"] == ["0"]
     data = download.map_data
     assert data.map_name == "1"
-    assert vacuum.additional_data()["enc_key"] == MAP_KEY
+    assert vacuum.additional_data()["enc_key"] == live_key  # the key of the map file returned
     assert (data.image.dimensions.width, data.image.dimensions.height) == (20, 15)
     assert data.vacuum_position == Point(350, -150, 90)
     assert download.raw_map_data == live_raw
@@ -538,3 +538,105 @@ async def test_md1808_live_frame_the_parser_cannot_draw_falls_back_to_the_saved_
     assert download.raw_map_data == SAVED_I_FRAME
     live = health.as_dict()["stages"]["live_position"]
     assert (live["status"], live["reason"]) == ("degraded", "live_parse_failed")
+
+
+async def test_md1808_long_clean_keeps_the_saved_map_when_it_leaves_the_history() -> None:
+    """The cloud answers the newest 10 uploads of 23/3. A clean uploads a live frame every few seconds, so
+    the saved slot-1 map soon drops out of that answer: the last saved map seen is still the newest one,
+    so live P-frames keep being drawn on it and, back to the saved map, it is still named."""
+    health = HealthRecorder()
+    vacuum = dreame(MD1808, health=health)
+    history = object_name_history(("0", LIVE_KEY), ("1", MAP_KEY))
+    slots: dict[str, bytes | None] = {"0": LIVE_P_FRAME, "1": SAVED_I_FRAME}
+    calls = _md1808_cloud(vacuum, run_state=1, history=history, slots=slots)
+    assert await vacuum.should_update_map() is True
+    await vacuum.get_map()
+
+    later_keys = [f"made-up-live-key-{n}" for n in range(10)]
+    history["result"] = object_name_history(*(("0", key) for key in later_keys))["result"]
+    slots["0"] = encrypted_map(
+        build_frame(frame_type=P_FRAME, vacuum_position=(7, 8, 9)), later_keys[0], MD1808_IV,
+    )
+    download = await vacuum.get_map()
+
+    assert download.map_data.vacuum_position == Point(7, 8, 9)
+    assert calls["downloads"].count("1") == 1
+
+    # A newer live frame that cannot be downloaded: the saved map is drawn.
+    history["result"] = object_name_history(*(("0", f"made-up-newer-key-{n}") for n in range(10)))["result"]
+    slots["0"] = None
+    download = await vacuum.get_map()
+
+    assert download.raw_map_data == SAVED_I_FRAME
+    assert download.map_data.map_name == "1"
+
+
+async def test_md1808_history_the_cloud_does_not_answer_while_cleaning_says_why() -> None:
+    """A history read that fails while cleaning fails the update as it does when docked, and Download
+    diagnostics records it for the live map and counts the map-name request as unanswered."""
+    health = HealthRecorder()
+    vacuum = dreame(MD1808, health=health)
+    _md1808_cloud(vacuum, run_state=1, history={}, slots={})
+    assert await vacuum.should_update_map() is True
+    encrypted = vacuum._client.execute_api_call_encrypted.side_effect
+
+    async def history_fails(url: str, params: dict) -> Any:
+        if url.endswith("/user/get_user_device_data"):
+            raise TimeoutError
+        return await encrypted(url, params)
+
+    vacuum._client.execute_api_call_encrypted.side_effect = history_fails
+
+    with pytest.raises(TimeoutError):
+        await vacuum.get_map()
+
+    record = health.as_dict()
+    live = record["stages"]["live_position"]
+    assert (live["status"], live["reason"], live["detail"]["error_type"]) == (
+        "degraded", "history_failed", "TimeoutError",
+    )
+    assert record["map_name_requests"]["last_1h"]["no_answer"] == 1
+
+
+async def test_md1808_unchanged_live_frame_is_not_downloaded_again() -> None:
+    """While the newest live frame (and the saved map under it) stays the same, the next update reuses
+    the drawn map instead of asking for a URL, downloading and parsing it again; a new saved map under
+    the same live frame is drawn again."""
+    health = HealthRecorder()
+    vacuum = dreame(MD1808, health=health)
+    history = object_name_history(("0", LIVE_KEY), ("1", MAP_KEY))
+    slots: dict[str, bytes | None] = {"0": LIVE_P_FRAME, "1": SAVED_I_FRAME}
+    calls = _md1808_cloud(vacuum, run_state=1, history=history, slots=slots)
+    assert await vacuum.should_update_map() is True
+    first = await vacuum.get_map()
+
+    second = await vacuum.get_map()
+
+    assert calls["downloads"] == ["0", "1"]
+    assert second.map_data is first.map_data
+    assert second.raw_map_data == LIVE_P_FRAME
+    assert (second.timings.unchanged, second.timings.skipped_download, second.timings.skipped_parse) == (
+        True, True, True,
+    )
+    assert vacuum.additional_data()["enc_key"] == LIVE_KEY
+    assert health.as_dict()["stages"]["map_download"]["counts"]["skipped"] == 1
+
+    newer_key = "made-up-newer-saved-key"
+    history["result"] = object_name_history(("0", LIVE_KEY), ("1", newer_key))["result"]
+    slots["1"] = encrypted_map(build_frame(width=6, height=6), newer_key, MD1808_IV)
+    third = await vacuum.get_map()
+
+    assert calls["downloads"] == ["0", "1", "0", "1"]
+    assert (third.map_data.image.dimensions.width, third.map_data.image.dimensions.height) == (6, 6)
+
+
+async def test_md1808_history_error_after_a_saved_map_gives_no_map_name() -> None:
+    """Only a valid history answer falls back to the last saved map seen: an error answer is no map name."""
+    vacuum = dreame(MD1808)
+    vacuum._client.get_api_url = MagicMock(return_value="https://de.api.io.mi.com/app")
+    vacuum._client.execute_api_call_encrypted = AsyncMock(return_value=object_name_history(("1", MAP_KEY)))
+    assert await vacuum.get_map_name() == "1"
+
+    vacuum._client.execute_api_call_encrypted = AsyncMock(return_value={"code": -1, "message": "error"})
+
+    assert await vacuum.get_map_name() is None
