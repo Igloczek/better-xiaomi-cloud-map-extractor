@@ -11,8 +11,11 @@
                               latest Home Assistant (.venv) and on the minimum one
                               (.venv-ha-min), hassfest and the HACS checks (in their Docker
                               images). Both venvs are created and kept in step with the
-                              requirements as CI installs them (needs uv). A leg whose tool is
-                              missing is SKIPPED and the run is INCOMPLETE (exit 2), never green.
+                              requirements as CI installs them (needs uv). The latest leg also
+                              fails while PyPI has a newer stable pytest-homeassistant (Home
+                              Assistant's own test plugin) than requirements_test.txt pins. A leg
+                              whose tool is missing, or a PyPI that cannot be read, is SKIPPED and
+                              the run is INCOMPLETE (exit 2), never green.
 
 Tools come from VERIFY_VENV, else .venv/bin when it exists (see AGENTS.md "Checks"),
 else from PATH (CI). Extra arguments after "--" go to pytest. VERIFY_WORKERS overrides the xdist worker
@@ -25,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
+import json
 import os
 import re
 import shutil
@@ -33,6 +37,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,7 +66,12 @@ VENVS = {"latest": ".venv", "minimum": ".venv-ha-min"}
 HASSFEST_IMAGE = "ghcr.io/home-assistant/hassfest"  # what home-assistant/actions/hassfest runs
 HACS_IMAGE = "ghcr.io/hacs/action:main"  # what hacs/action@main runs
 INCOMPLETE = 2  # exit status of a --ci run with a skipped leg
-PHCC_PIN = "pytest-homeassistant-custom-component=="
+# The latest leg's harness: Home Assistant's own test plugin, released with each Home Assistant and
+# pinning it exactly. The minimum leg swaps this line for requirements_test_min.txt.
+HARNESS = "pytest-homeassistant"
+HARNESS_PIN = f"{HARNESS}=="
+PYPI = "https://pypi.org/pypi/{}/json"
+STABLE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
 # Selections smaller than this (bytes of test source) run serially: starting xdist
 # workers costs more than it saves for one or two small files.
@@ -227,7 +237,7 @@ def requirements(homeassistant: str) -> str:
     latest = (ROOT / "requirements_test.txt").read_text(encoding="utf-8")
     if homeassistant == "latest":
         return latest
-    kept = "".join(line for line in latest.splitlines(keepends=True) if not line.startswith(PHCC_PIN))
+    kept = "".join(line for line in latest.splitlines(keepends=True) if not line.startswith(HARNESS_PIN))
     return kept + (ROOT / "requirements_test_min.txt").read_text(encoding="utf-8")
 
 
@@ -262,9 +272,55 @@ def test_leg(homeassistant: str) -> Callable[[list[str]], int | str]:
         if isinstance(venv, str):
             return venv
         env = {**os.environ, "VERIFY_VENV": str(venv)}
-        return run([sys.executable, str(ROOT / "scripts" / "verify"), "--full", "--", *extra], env=env)
+        status = run([sys.executable, str(ROOT / "scripts" / "verify"), "--full", "--", *extra], env=env)
+        if status != 0 or homeassistant != "latest":
+            return status
+        return latest_pin_is_newest()
 
     return leg
+
+
+def newest_stable(package: str) -> str:
+    """The newest stable release of a package on PyPI; raises OSError or ValueError when unknown."""
+    with urllib.request.urlopen(PYPI.format(package), timeout=30) as response:
+        releases = json.load(response)["releases"]
+    stable = [version for version, files in releases.items() if STABLE.fullmatch(version) and files]
+    if not stable:
+        raise ValueError(f"no stable release of {package} on PyPI")
+    return max(stable, key=lambda version: tuple(int(part) for part in version.split(".")))
+
+
+def latest_pin_is_newest() -> int | str:
+    """0 when requirements_test.txt pins the newest stable harness, 1 when PyPI has a newer one.
+
+    A suite that passes on an older Home Assistant proves nothing about the release users run: a
+    removed internal breaks setup only there. A str (a skip) when PyPI cannot be read.
+    """
+    pins = [
+        line.removeprefix(HARNESS_PIN).split("#")[0].strip()
+        for line in (ROOT / "requirements_test.txt").read_text(encoding="utf-8").splitlines()
+        if line.startswith(HARNESS_PIN)
+    ]
+    if len(pins) != 1:
+        print(f"verify: requirements_test.txt must pin {HARNESS} exactly once", flush=True)
+        return 1
+    try:
+        newest = newest_stable(HARNESS)
+        homeassistant = newest_stable("homeassistant")
+    except (OSError, ValueError, KeyError) as err:
+        return f"cannot read the newest stable Home Assistant from PyPI: {err}"
+    if pins[0] != newest:
+        print(
+            f"verify: requirements_test.txt pins {HARNESS_PIN}{pins[0]}, but Home Assistant {newest} is out:"
+            f" pin {HARNESS_PIN}{newest}  # homeassistant=={newest} and run --ci again",
+            flush=True,
+        )
+        return 1
+    if homeassistant != newest:
+        # Home Assistant publishes both together; this window lasts only until its upload finishes.
+        print(f"verify: Home Assistant {homeassistant} is out, its {HARNESS} not yet; tested {newest}", flush=True)
+    print(f"verify: the latest leg ran the newest stable Home Assistant, {newest}", flush=True)
+    return 0
 
 
 def docker_image(image: str) -> str | None:

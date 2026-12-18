@@ -8,6 +8,9 @@ requires-python = ">=3.13"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# pytest-homeassistant: Home Assistant aliases httpx before respx imports it, so respx's own
+# plugin stays off (its mocks still work).
+addopts = "-p no:respx"
 
 [tool.ruff]
 target-version = "py313"

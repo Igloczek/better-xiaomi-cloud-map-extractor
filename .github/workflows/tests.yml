@@ -15,9 +15,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # latest: requirements_test.txt as pinned. minimum: the same requirements with the
-        # pytest-homeassistant-custom-component pin of requirements_test_min.txt, the oldest
-        # Home Assistant that hacs.json declares.
+        # latest: requirements_test.txt as pinned, the newest stable Home Assistant with its own
+        # pytest-homeassistant (scripts/verify --ci keeps the pin current). minimum: the same
+        # requirements with the pytest-homeassistant-custom-component pin of
+        # requirements_test_min.txt, the oldest Home Assistant that hacs.json declares.
         homeassistant: [latest, minimum]
     steps:
       - uses: actions/checkout@v7
@@ -31,7 +32,7 @@ jobs:
       - name: Install dependencies
         run: |
           if [ "${{ matrix.homeassistant }}" = minimum ]; then
-            grep -v '^pytest-homeassistant-custom-component==' requirements_test.txt > "$RUNNER_TEMP/requirements.txt"
+            grep -v '^pytest-homeassistant==' requirements_test.txt > "$RUNNER_TEMP/requirements.txt"
             cat requirements_test_min.txt >> "$RUNNER_TEMP/requirements.txt"
           else
             cp requirements_test.txt "$RUNNER_TEMP/requirements.txt"

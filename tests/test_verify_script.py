@@ -166,11 +166,11 @@ def test_minimum_requirements_are_composed_like_ci() -> None:
     minimum = (SCRIPT_PATH.parent.parent / "requirements_test_min.txt").read_text(encoding="utf-8")
     composed = verify.requirements("minimum").splitlines()
 
-    pins = [line for line in composed if line.startswith("pytest-homeassistant-custom-component==")]
+    pins = [line for line in composed if line.startswith("pytest-homeassistant")]
     assert len(pins) == 1
     assert pins[0] in minimum
     assert pins[0] not in latest
-    kept = [line for line in latest.splitlines() if not line.startswith("pytest-homeassistant-custom-component==")]
+    kept = [line for line in latest.splitlines() if not line.startswith("pytest-homeassistant==")]
     assert composed[: len(kept)] == kept
     assert verify.requirements("latest") == latest
 
@@ -218,3 +218,60 @@ def test_a_skipped_leg_is_never_green(monkeypatch: pytest.MonkeyPatch, capsys: p
 
     assert verify.main() == verify.INCOMPLETE
     assert "HACS: SKIPPED (docker is not available)" in capsys.readouterr().out
+
+
+def _pinned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pin: str, newest: dict[str, str] | Exception) -> None:
+    (tmp_path / "requirements_test.txt").write_text(f"pytest-homeassistant=={pin}  # homeassistant=={pin}\nruff\n")
+    monkeypatch.setattr(verify, "ROOT", tmp_path)
+
+    def newest_stable(package: str) -> str:
+        if isinstance(newest, Exception):
+            raise newest
+        return newest[package]
+
+    monkeypatch.setattr(verify, "newest_stable", newest_stable)
+
+
+def test_latest_leg_fails_while_a_newer_home_assistant_is_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """2026.11 removed an internal a test build used while the suite still ran 2026.10: never again."""
+    newest = {"pytest-homeassistant": "2026.12.2", "homeassistant": "2026.12.2"}
+    _pinned(tmp_path, monkeypatch, "2026.11.3", newest)
+
+    assert verify.latest_pin_is_newest() == 1
+    assert "pin pytest-homeassistant==2026.12.2" in capsys.readouterr().out
+
+
+def test_latest_leg_passes_on_the_newest_home_assistant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _pinned(tmp_path, monkeypatch, "2026.12.2", {"pytest-homeassistant": "2026.12.2", "homeassistant": "2026.12.2"})
+
+    assert verify.latest_pin_is_newest() == 0
+
+
+def test_an_unreadable_pypi_skips_the_latest_leg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _pinned(tmp_path, monkeypatch, "2026.12.2", OSError("offline"))
+
+    result = verify.latest_pin_is_newest()
+
+    assert isinstance(result, str) and "offline" in result
+
+
+def test_newest_stable_skips_prereleases_and_empty_releases(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    import json
+
+    releases = {"2026.9.0": [{}], "2026.12.1": [{}], "2026.12.10": [], "2027.1.0b0": [{}], "2026.12.2": [{}]}
+    body = io.BytesIO(json.dumps({"releases": releases}).encode())
+    monkeypatch.setattr(verify.urllib.request, "urlopen", lambda url, timeout: body)
+
+    assert verify.newest_stable("homeassistant") == "2026.12.2"
+
+
+@pytest.mark.parametrize(("homeassistant", "checked"), [("latest", True), ("minimum", False)])
+def test_only_the_latest_leg_checks_the_pin(monkeypatch: pytest.MonkeyPatch, homeassistant: str, checked: bool) -> None:
+    monkeypatch.setattr(verify, "ensure_venv", lambda _ha: Path("/venv"))
+    monkeypatch.setattr(verify, "run", lambda cmd, env=None: 0)
+    monkeypatch.setattr(verify, "latest_pin_is_newest", lambda: 1)
+
+    assert verify.test_leg(homeassistant)([]) == (1 if checked else 0)

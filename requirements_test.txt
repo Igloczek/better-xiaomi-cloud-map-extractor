@@ -1,6 +1,9 @@
 # Test and lint dependencies. Keep the integration's own requirements in sync with
 # custom_components/better_xiaomi_cloud_map_extractor/manifest.json.
-pytest-homeassistant-custom-component==0.13.375
+# Home Assistant's own test plugin, released with Home Assistant: the newest stable release
+# (scripts/verify --ci fails while a newer one exists).
+pytest-homeassistant==2026.12.2  # homeassistant==2026.12.2
+pytest-cov  # CI's coverage summary; the harness pins pytest itself
 pytest-xdist  # scripts/verify runs pytest -n auto; the harness pins its version
 ruff==0.17.7
 mypy==2.4.1  # scripts/verify type-checks the integration

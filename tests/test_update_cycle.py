@@ -30,14 +30,14 @@ from homeassistant.helpers.json import json_dumps
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
+from .harness import (
     async_capture_events,
     async_fire_time_changed,
     mock_restore_cache,
     mock_restore_cache_with_extra_data,
 )
-from pytest_homeassistant_custom_component.components.diagnostics import get_diagnostics_for_config_entry
-from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
+from .harness import get_diagnostics_for_config_entry
+from .harness import ClientSessionGenerator
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector import (
     FAILURE_BACKOFF,
