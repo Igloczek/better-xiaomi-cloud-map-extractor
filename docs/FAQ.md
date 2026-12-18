@@ -16,7 +16,7 @@ repeating the steps.
 - [Room taps, zones, zoom or the dashboard card don't work](#map-card)
 - [How do I switch from the original Xiaomi Cloud Map Extractor?](#switch-from-original)
 - [Is my issue from the original project fixed here?](#upstream-issue)
-- [Keep a fixed map when the cloud map keeps losing rooms](#fixed-map)
+- [Keep a static map when the cloud map keeps losing rooms](#static-map)
 
 ## How to update
 
@@ -106,9 +106,9 @@ Install this integration next to the original, then use **Import from Xiaomi Clo
 
 Every issue from the original project that a release of this fork fixes is listed in [Upstream issues fixed in this fork](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/104). The status of the others is in [TRIAGE.md](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/TRIAGE.md).
 
-<a id="fixed-map"></a>
+<a id="static-map"></a>
 
-## Keep a fixed map when the cloud map keeps losing rooms
+## Keep a static map when the cloud map keeps losing rooms
 
 When Xiaomi Home itself keeps dropping rooms, the [map card](https://github.com/Igloczek/lovelace-better-xiaomi-vacuum-map-card) can show a saved picture of a good map instead of the live one. These steps assume the card shows this integration's **Live map** image.
 
