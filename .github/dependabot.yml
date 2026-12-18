@@ -1,0 +1,12 @@
+# The latest test leg follows the newest stable Home Assistant: Dependabot opens the bump of Home
+# Assistant's own test plugin (requirements_test.txt), which pins homeassistant to the same version.
+# Only that package: the minimum leg (requirements_test_min.txt) stays on the oldest supported Home
+# Assistant, and the integration's requirements follow manifest.json.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: pytest-homeassistant

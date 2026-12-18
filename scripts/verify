@@ -12,8 +12,9 @@
                               (.venv-ha-min), hassfest and the HACS checks (in their Docker
                               images). Both venvs are created and kept in step with the
                               requirements as CI installs them (needs uv). The latest leg also
-                              fails while PyPI has a newer stable pytest-homeassistant (Home
-                              Assistant's own test plugin) than requirements_test.txt pins. A leg
+                              fails while PyPI has a newer monthly release of
+                              pytest-homeassistant (Home Assistant's own test plugin) than
+                              requirements_test.txt pins; a newer patch release warns. A leg
                               whose tool is missing, or a PyPI that cannot be read, is SKIPPED and
                               the run is INCOMPLETE (exit 2), never green.
 
@@ -291,36 +292,41 @@ def newest_stable(package: str) -> str:
 
 
 def latest_pin_is_newest() -> int | str:
-    """0 when requirements_test.txt pins the newest stable harness, 1 when PyPI has a newer one.
+    """0 when requirements_test.txt pins the newest stable monthly release; 1 when it is a month behind.
 
-    A suite that passes on an older Home Assistant proves nothing about the release users run: a
-    removed internal breaks setup only there. A str (a skip) when PyPI cannot be read.
+    A suite that passes on an older Home Assistant proves nothing about the release users run: 2026.11
+    removed an internal that broke setup only there. Internals change with the monthly releases
+    (YYYY.MM.0), so lagging one fails the leg; a newer patch release only warns (Dependabot opens its
+    bump). A str (a skip) when PyPI cannot be read.
     """
     pins = [
         line.removeprefix(HARNESS_PIN).split("#")[0].strip()
         for line in (ROOT / "requirements_test.txt").read_text(encoding="utf-8").splitlines()
         if line.startswith(HARNESS_PIN)
     ]
-    if len(pins) != 1:
-        print(f"verify: requirements_test.txt must pin {HARNESS} exactly once", flush=True)
+    if len(pins) != 1 or not STABLE.fullmatch(pins[0]):
+        print(f"verify: requirements_test.txt must pin one stable {HARNESS} release", flush=True)
         return 1
     try:
         newest = newest_stable(HARNESS)
-        homeassistant = newest_stable("homeassistant")
     except (OSError, ValueError, KeyError) as err:
         return f"cannot read the newest stable Home Assistant from PyPI: {err}"
-    if pins[0] != newest:
-        print(
-            f"verify: requirements_test.txt pins {HARNESS_PIN}{pins[0]}, but Home Assistant {newest} is out:"
-            f" pin {HARNESS_PIN}{newest}  # homeassistant=={newest} and run --ci again",
-            flush=True,
-        )
+    pinned = pins[0]
+    if pinned == newest:
+        print(f"verify: the latest leg ran the newest stable Home Assistant, {newest}", flush=True)
+        return 0
+    bump = f"pin {HARNESS_PIN}{newest} in requirements_test.txt"
+    if release_month(pinned) < release_month(newest):
+        print(f"verify: the latest leg ran Home Assistant {pinned}, but {newest} is out: {bump}", flush=True)
         return 1
-    if homeassistant != newest:
-        # Home Assistant publishes both together; this window lasts only until its upload finishes.
-        print(f"verify: Home Assistant {homeassistant} is out, its {HARNESS} not yet; tested {newest}", flush=True)
-    print(f"verify: the latest leg ran the newest stable Home Assistant, {newest}", flush=True)
+    print(f"verify: warning: Home Assistant {newest} is out, the latest leg ran {pinned}: {bump}", flush=True)
     return 0
+
+
+def release_month(version: str) -> tuple[int, int]:
+    """The monthly Home Assistant release (YYYY.MM) of a version, such as (2026, 12) for 2026.12.2."""
+    year, month, _patch = version.split(".")
+    return int(year), int(month)
 
 
 def docker_image(image: str) -> str | None:

@@ -24,6 +24,13 @@ scripts/verify --ci   # everything CI checks: ruff, mypy and the tests on the la
                       # oldest supported Home Assistant, hassfest and the HACS checks
 ```
 
+The tests run on Home Assistant's own test plugin, `pytest-homeassistant`, pinned in
+`requirements_test.txt` to the newest stable Home Assistant (`scripts/verify --ci` fails once a newer
+monthly release is out). The oldest supported Home Assistant predates that plugin, so its leg uses
+`pytest-homeassistant-custom-component` (`requirements_test_min.txt`). Import test helpers such as
+`MockConfigEntry` from `tests/harness.py`, which works on both. The integration may use only public
+Home Assistant API (`tests/test_private_homeassistant_api.py`).
+
 Every bug fix starts with a failing test (red first) that reproduces the bug and closes the gap in
 the test suite. See [`docs/architecture.md`](docs/architecture.md) for the project map, [`AGENTS.md`](AGENTS.md)
 for the compatibility rules and checks, and [`RELEASING.md`](RELEASING.md) for releases.

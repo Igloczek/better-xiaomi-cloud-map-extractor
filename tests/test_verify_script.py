@@ -220,31 +220,41 @@ def test_a_skipped_leg_is_never_green(monkeypatch: pytest.MonkeyPatch, capsys: p
     assert "HACS: SKIPPED (docker is not available)" in capsys.readouterr().out
 
 
-def _pinned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pin: str, newest: dict[str, str] | Exception) -> None:
-    (tmp_path / "requirements_test.txt").write_text(f"pytest-homeassistant=={pin}  # homeassistant=={pin}\nruff\n")
+def _pinned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pin: str, newest: str | Exception) -> None:
+    (tmp_path / "requirements_test.txt").write_text(f"pytest-homeassistant=={pin}\nruff\n")
     monkeypatch.setattr(verify, "ROOT", tmp_path)
 
     def newest_stable(package: str) -> str:
+        assert package == "pytest-homeassistant"
         if isinstance(newest, Exception):
             raise newest
-        return newest[package]
+        return newest
 
     monkeypatch.setattr(verify, "newest_stable", newest_stable)
 
 
-def test_latest_leg_fails_while_a_newer_home_assistant_is_out(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(("pin", "newest"), [("2026.10.4", "2026.11.0"), ("2026.11.3", "2026.12.2"), ("2026.12.2", "2027.1.0")])
+def test_latest_leg_fails_a_monthly_release_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pin: str, newest: str
 ) -> None:
     """2026.11 removed an internal a test build used while the suite still ran 2026.10: never again."""
-    newest = {"pytest-homeassistant": "2026.12.2", "homeassistant": "2026.12.2"}
-    _pinned(tmp_path, monkeypatch, "2026.11.3", newest)
+    _pinned(tmp_path, monkeypatch, pin, newest)
 
     assert verify.latest_pin_is_newest() == 1
-    assert "pin pytest-homeassistant==2026.12.2" in capsys.readouterr().out
+    assert f"pin pytest-homeassistant=={newest}" in capsys.readouterr().out
+
+
+def test_latest_leg_warns_a_patch_release_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _pinned(tmp_path, monkeypatch, "2026.12.1", "2026.12.2")
+
+    assert verify.latest_pin_is_newest() == 0
+    assert "warning: Home Assistant 2026.12.2 is out" in capsys.readouterr().out
 
 
 def test_latest_leg_passes_on_the_newest_home_assistant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _pinned(tmp_path, monkeypatch, "2026.12.2", {"pytest-homeassistant": "2026.12.2", "homeassistant": "2026.12.2"})
+    _pinned(tmp_path, monkeypatch, "2026.12.2", "2026.12.2")
 
     assert verify.latest_pin_is_newest() == 0
 
@@ -255,6 +265,15 @@ def test_an_unreadable_pypi_skips_the_latest_leg(tmp_path: Path, monkeypatch: py
     result = verify.latest_pin_is_newest()
 
     assert isinstance(result, str) and "offline" in result
+
+
+def test_dependabot_bumps_only_the_latest_harness() -> None:
+    import yaml
+
+    config = yaml.safe_load((SCRIPT_PATH.parent.parent / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    (pip,) = [update for update in config["updates"] if update["package-ecosystem"] == "pip"]
+    assert pip["allow"] == [{"dependency-name": verify.HARNESS}]
+    assert verify.HARNESS_PIN in (SCRIPT_PATH.parent.parent / "requirements_test.txt").read_text(encoding="utf-8")
 
 
 def test_newest_stable_skips_prereleases_and_empty_releases(monkeypatch: pytest.MonkeyPatch) -> None:
