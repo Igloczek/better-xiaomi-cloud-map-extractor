@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 173,
+  "title": "Maintainer pull request (Refs #172): opt-in per vacuum to keep the displayed map, calibration, rooms and sensor readings across Home Assistant restarts while Update map is off. Asked to stay open until the #172 reporter confirmed both maps with their rooms survive a restart and manual refresh works.",
+  "kind": "pr",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Maintainer pull request (Refs #172): opt-in per vacuum to keep the displayed map, calibration, rooms and sensor readings across Home Assistant restarts while Update map is off. Asked to stay open until the #172 reporter confirmed both maps with their rooms survive a restart and manual refresh works.",
+  "acceptance": "Uncertain, superseded: the 2026-12-18 council decided there is no map-pin setting; this PR is closed unmerged and its pre-release (it crashes setup on current Home Assistant) is withdrawn. Done when the PR stays closed unmerged and no tester is left on the withdrawn pre-release without the rollback path (FAQ).",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Maintainer pull request (Refs #172): opt-in per vacuum to keep the displayed map, calibration, rooms and sensor readings across Home Assistant restarts while Update map is off. Asked to stay open until the #172 reporter confirmed both maps with their rooms survive a restart and manual refresh works.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-18T16:06:09Z",
+      "by": "workflow:c23de526b3984f0933c2712ee4357e36/agent",
+      "action": "init"
+    }
+  ]
+}
