@@ -72,7 +72,8 @@ scripts/guard <base>         # before every alpha (origin/master) and release (l
   leg's freshness check) is not.
 - Legs: latest runs the newest stable Home Assistant on its own `pytest-homeassistant`
   (`requirements_test.txt`); `--ci` fails it a monthly release behind and warns on a patch, and
-  Dependabot opens the bump. Minimum runs `hacs.json`'s version on `pytest-homeassistant-custom-component`
+  Dependabot opens the bump daily. When `--ci` flags the pin, bump it first (merge Dependabot's or
+  your own pull request, with any fixes the new Home Assistant needs), then rebase the work on it. Minimum runs `hacs.json`'s version on `pytest-homeassistant-custom-component`
   (`requirements_test_min.txt`). Tests import the harness from `tests/harness.py`.
 - Only public Home Assistant API: `tests/test_private_homeassistant_api.py` fails on private names and
   `restore_state` internals; its allowlist takes a name only with the documentation that makes it public.

@@ -2,7 +2,7 @@
 # custom_components/better_xiaomi_cloud_map_extractor/manifest.json.
 # Home Assistant's own test plugin, released with Home Assistant and pinning the same homeassistant
 # version: the newest stable release. scripts/verify --ci fails while a newer monthly release is out
-# and warns on a newer patch release; Dependabot opens the bump (.github/dependabot.yml).
+# and warns on a newer patch release; Dependabot opens the bump daily (.github/dependabot.yml).
 pytest-homeassistant==2026.12.2
 pytest-cov  # CI's coverage summary; the harness pins pytest itself
 pytest-xdist  # scripts/verify runs pytest -n auto; the harness pins its version

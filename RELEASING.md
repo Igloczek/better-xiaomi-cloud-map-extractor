@@ -16,7 +16,10 @@ steps specific to this repository.
    upstream pull requests with their authors) and sets `manifest.json` `version` to `X.Y.Z`
    (`tests/test_manifest_version.py` fails otherwise).
 4. On that exact commit, with a clean tree: `scripts/verify --ci` ends with `verify: --ci passed`,
-   and `scripts/guard <last stable tag>` passes. Then push it to `master`.
+   and `scripts/guard <last stable tag>` passes. Then push it to `master`. When `--ci` fails the
+   latest leg because a newer monthly Home Assistant is out, merge the `pytest-homeassistant` bump
+   (Dependabot's pull request, or your own) first and release on top of it: a release must have run
+   on the Home Assistant its users get.
 5. Check the tag is free (`git ls-remote --tags origin vX.Y.Z`), push it by name
    (`git push origin vX.Y.Z`) and publish:
    `gh release create vX.Y.Z -R Igloczek/better-xiaomi-cloud-map-extractor --verify-tag --title vX.Y.Z --notes-file <notes>`.
@@ -36,7 +39,8 @@ steps specific to this repository.
 ## Alpha `vX.Y.Z-alpha.<issue>.<n>`
 
 On the unmerged pull request head, with a clean tree: `scripts/verify --ci` and
-`scripts/guard origin/master` pass. Check the tag is free, push it by name, then
+`scripts/guard origin/master` pass (a newer monthly Home Assistant: merge the
+`pytest-homeassistant` bump first and rebase the pull request on it). Check the tag is free, push it by name, then
 `gh release create <tag> -R Igloczek/better-xiaomi-cloud-map-extractor --prerelease --latest=false --verify-tag`.
 The release workflow attaches the zip with the alpha's version in `manifest.json`: download it and
 check it carries the change. Home Assistant loads such versions and offers the next stable over

@@ -285,7 +285,12 @@ def newest_stable(package: str) -> str:
     """The newest stable release of a package on PyPI; raises OSError or ValueError when unknown."""
     with urllib.request.urlopen(PYPI.format(package), timeout=30) as response:
         releases = json.load(response)["releases"]
-    stable = [version for version, files in releases.items() if STABLE.fullmatch(version) and files]
+    # A release with no files, or only yanked ones, cannot be installed.
+    stable = [
+        version
+        for version, files in releases.items()
+        if STABLE.fullmatch(version) and any(not file.get("yanked") for file in files)
+    ]
     if not stable:
         raise ValueError(f"no stable release of {package} on PyPI")
     return max(stable, key=lambda version: tuple(int(part) for part in version.split(".")))

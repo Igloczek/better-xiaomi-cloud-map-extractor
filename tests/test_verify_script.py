@@ -166,7 +166,7 @@ def test_minimum_requirements_are_composed_like_ci() -> None:
     minimum = (SCRIPT_PATH.parent.parent / "requirements_test_min.txt").read_text(encoding="utf-8")
     composed = verify.requirements("minimum").splitlines()
 
-    pins = [line for line in composed if line.startswith("pytest-homeassistant")]
+    pins = [line for line in composed if line.startswith("pytest-homeassistant-custom-component==")]
     assert len(pins) == 1
     assert pins[0] in minimum
     assert pins[0] not in latest
@@ -280,7 +280,14 @@ def test_newest_stable_skips_prereleases_and_empty_releases(monkeypatch: pytest.
     import io
     import json
 
-    releases = {"2026.9.0": [{}], "2026.12.1": [{}], "2026.12.10": [], "2027.1.0b0": [{}], "2026.12.2": [{}]}
+    releases = {
+        "2026.9.0": [{}],
+        "2026.12.1": [{}],
+        "2026.12.10": [],
+        "2026.12.3": [{"yanked": True}, {"yanked": True}],
+        "2027.1.0b0": [{}],
+        "2026.12.2": [{"yanked": True}, {"yanked": False}],
+    }
     body = io.BytesIO(json.dumps({"releases": releases}).encode())
     monkeypatch.setattr(verify.urllib.request, "urlopen", lambda url, timeout: body)
 
