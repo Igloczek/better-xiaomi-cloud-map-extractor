@@ -66,7 +66,14 @@
       "replaces": "No test build is available: v1.1.0-beta.16 (release and tag) was deleted 2026-12-13, yet our last comment still offers it. Latest stable is v1.3.0. PR head ba06546 (checks green) conflicts with master (90 commits behind), so a fresh alpha v1.3.0-alpha.68.<n> needs a rebase and is built only on request. Tester GabrielGGuerreiro has not replied since 2026-12-07; nothing confirmed."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-18T16:33:28Z",
+      "by": "workflow:1200e19a37a2b39bcdfc342e718aba46",
+      "kind": "critic-rejected",
+      "detail": "no draft passed the critic after 2 redrafts: - @-mentions gabrielgguerreiro, already mentioned by us (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/68#issuecomment-7480138340): a person outside the thread is mentioned once, ever; credit by name without @\n- Timely: test build v1.4.0-alpha.68.1 is published (tag = PR head 3280612, on v1.3.1), and our last comment (2026-12-14) pointed only to v1.3.0, which lacks the change, so the tester has no build to try. Acceptance can only be checked on GabrielGGuerreiro's md1808, which blocks the next step, so asking now is justified.\n-"
+    }
+  ],
   "comments": [
     {
       "kind": "post",
@@ -130,6 +137,11 @@
       "at": "2026-12-18T16:30:57Z",
       "by": "workflow:1200e19a37a2b39bcdfc342e718aba46",
       "action": "position"
+    },
+    {
+      "at": "2026-12-18T16:33:28Z",
+      "by": "workflow:1200e19a37a2b39bcdfc342e718aba46",
+      "action": "flag critic-rejected"
     }
   ],
   "pending": {
