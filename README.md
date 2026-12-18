@@ -72,8 +72,9 @@ Installs alongside the original and keeps your login, entity IDs and dashboards:
 
 - **Live map & optional entities.** Creates a ready-to-use **Live map** image entity and a **Force
   map update** button out of the box. Extra entities — a camera, robot and charger coordinates,
-  current room, no-go and no-mop areas, and an auto-update switch — are available whenever you want
-  to enable them.
+  current room, no-go and no-mop areas, and an **Update map** switch — are available whenever you
+  want to enable them. With **Update map** off, the map is still downloaded once when Home Assistant
+  starts (it is kept only in memory), and **Force map update** downloads it at once.
 - **Full visual customisation.** Change room and obstacle colours, choose which elements to draw,
   adjust icon sizes, rotate or trim the map right from **Configure**.
 - **Fit to the explored area (Ijai & Xiaomi S10/S12/S20).** Crops tiny 800×800 floor plans to the
