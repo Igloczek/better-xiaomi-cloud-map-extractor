@@ -45,7 +45,14 @@
       "replaces": "The need is real. On the reporter's vacuum, rooms drop out of the map at the source (the Xiaomi device/cloud map), so only a map kept in Home Assistant across restarts meets their goal. Update map off plus Force map update does not survive a restart. We plan a per-vacuum option, off by default, that keeps the last manually refreshed map while Update map is off. Test build v1.4.0-alpha.172.1 is withdrawn for this purpose: on Home Assistant 2026.11 and later, setup fails when the Update map switch is enabled. The reporter should go back to v1.3.1 until a reworked test build is ready. The cause of the room loss remains unknown, and the fix does not depend on finding it."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-18T15:52:30Z",
+      "by": "workflow:5b5c882f2b2c25d9463cab814760bfe8",
+      "kind": "post-refused",
+      "detail": "REFUSED: the comment claims a result (\"fixed\") but no --claim-basis item is test-passing or reporter-confirmed: write 'this should fix it, please test' instead"
+    }
+  ],
   "comments": [
     {
       "kind": "post",
@@ -119,6 +126,11 @@
       "at": "2026-12-18T15:50:23Z",
       "by": "workflow:5b5c882f2b2c25d9463cab814760bfe8",
       "action": "position"
+    },
+    {
+      "at": "2026-12-18T15:52:30Z",
+      "by": "workflow:5b5c882f2b2c25d9463cab814760bfe8",
+      "action": "flag post-refused"
     }
   ],
   "pending": {
