@@ -56,6 +56,14 @@
       "evidence": "gh release view v1.1.0-beta.16: not found; gh release list: v1.3.0 Latest; git merge-tree origin/master origin/feat/dreame-md1808-live-map: conflict",
       "newEvidence": "v1.3.0 released 2026-12-13T20:43Z after the previous position (which named v1.2.0); branch now 90 commits behind origin/master db9e07d",
       "replaces": "No test build is available: v1.1.0-beta.16 release and tag are gone (deleted 2026-12-13, ordered below stable v1.2.0). PR head ba06546 (2026-12-07, checks green) is 83 commits behind master and conflicts with it, so a fresh alpha on the latest stable needs a rebase first; built on request. Tester GabrielGGuerreiro (reporter of #66) has not replied since 2026-12-07. No live Build thread for #68."
+    },
+    {
+      "at": "2026-12-18T16:30:57Z",
+      "by": "workflow:1200e19a37a2b39bcdfc342e718aba46",
+      "text": "Test build v1.4.0-alpha.68.1 (pre-release, built from PR head 3280612 on top of stable v1.3.1) carries the md1808 live-map change and is ready to test. Nothing is confirmed yet: acceptance (on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks) can only be checked on their device. The PR's tests use synthetic data and do not prove it. Waiting for the tester's result; Download diagnostics if it does not work.",
+      "evidence": "gh release view v1.4.0-alpha.68.1: pre-release 2026-12-18T16:22Z; tag commit = PR head 3280612, contains v1.3.1; zip manifest version 1.4.0-alpha.68.1; PR checks green; ledger item original = fix-in-build 1.4.0-alpha.68.1",
+      "newEvidence": "Test build v1.4.0-alpha.68.1 was published 2026-12-18 from rebased PR head 3280612 (on v1.3.1). The recorded position said no test build existed and the branch conflicted with master.",
+      "replaces": "No test build is available: v1.1.0-beta.16 (release and tag) was deleted 2026-12-13, yet our last comment still offers it. Latest stable is v1.3.0. PR head ba06546 (checks green) conflicts with master (90 commits behind), so a fresh alpha v1.3.0-alpha.68.<n> needs a rebase and is built only on request. Tester GabrielGGuerreiro has not replied since 2026-12-07; nothing confirmed."
     }
   ],
   "flags": [],
@@ -117,6 +125,11 @@
       "at": "2026-12-18T16:28:23Z",
       "by": "workflow:1200e19a37a2b39bcdfc342e718aba46",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-18T16:30:57Z",
+      "by": "workflow:1200e19a37a2b39bcdfc342e718aba46",
+      "action": "position"
     }
   ],
   "pending": {
