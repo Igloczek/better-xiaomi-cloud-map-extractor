@@ -148,8 +148,13 @@ class CloudRunState:
         value = await self._read(self._prop)
         if not isinstance(value, int) or isinstance(value, bool):
             self.is_moving = None
-        else:
-            self.is_moving = value not in self._prop.idle_at
+            return
+        self.is_moving = value not in self._prop.idle_at
+        self._record(
+            "ok",
+            "ok",
+            {"source": "cloud", "moving": self.is_moving, "status_code": value, "lan_reachable": None},
+        )
 
     async def _read(self: Self, prop: CloudRunStateProperty) -> Any:
         url = self._client.get_api_url(self._server) + "/v2/home/rpc/" + self._device_id

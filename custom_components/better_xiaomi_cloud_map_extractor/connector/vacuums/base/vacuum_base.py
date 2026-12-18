@@ -435,5 +435,9 @@ class BaseXiaomiCloudVacuum(ABC):
             self._active_timings.download_ms += (t2 - t1) * 1000
         return raw
 
+    def begin_update(self: Self) -> None:
+        """A connector update starts: what the vacuum said in the last one no longer holds."""
+        self.lan_reachable = None  # unknown until this update asks the LAN
+
     def additional_data(self: Self) -> dict[str, Any]:
         return {}

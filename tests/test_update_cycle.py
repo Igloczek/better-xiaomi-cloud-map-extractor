@@ -602,6 +602,21 @@ async def test_md1808_cleaning_draws_the_live_robot_position(
     data = vacuum.entry.runtime_data.coordinator.data.map_data
     assert (data.vacuum_position.x, data.vacuum_position.y, data.vacuum_position.a) == (0, 0, 0)
 
+    # "Force map update" skips the update's status read: the idle read of the last docked update, which
+    # downloaded nothing, does not decide it, so a clean started since draws the live position.
+    await vacuum.cycles(freezer, 6)
+    downloads = len(vacuum.home.cloud.calls(f"{MAP_URL}/1"))
+    await vacuum.cycles(freezer, 1)
+    assert len(vacuum.home.cloud.calls(f"{MAP_URL}/1")) == downloads  # an update that only read the status
+    vacuum.home.start_cleaning()
+    with lan_vacuum(vacuum.home.lan):
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+        await hass.async_block_till_done()
+
+    assert len(vacuum.home.cloud.calls(action_url)) == 2
+    data = vacuum.entry.runtime_data.coordinator.data.map_data
+    assert (data.vacuum_position.x, data.vacuum_position.y, data.vacuum_position.a) == (250, -150, 90)
+
 # --- times ----------------------------------------------------------------------------------------
 
 # How the map card reads the download times (map-refresh-button.ts `timestampMs`).
