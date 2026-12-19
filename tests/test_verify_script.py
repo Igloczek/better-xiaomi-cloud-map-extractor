@@ -276,6 +276,14 @@ def test_dependabot_bumps_only_the_latest_harness() -> None:
     assert verify.HARNESS_PIN in (SCRIPT_PATH.parent.parent / "requirements_test.txt").read_text(encoding="utf-8")
 
 
+def test_a_truncated_pypi_answer_skips_the_latest_leg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import http.client
+
+    _pinned(tmp_path, monkeypatch, "2026.12.2", http.client.IncompleteRead(b"{", 100))
+
+    assert isinstance(verify.latest_pin_is_newest(), str)
+
+
 def test_newest_stable_skips_prereleases_and_empty_releases(monkeypatch: pytest.MonkeyPatch) -> None:
     import io
     import json

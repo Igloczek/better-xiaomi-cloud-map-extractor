@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
+import http.client
 import json
 import os
 import re
@@ -314,8 +315,8 @@ def latest_pin_is_newest() -> int | str:
         return 1
     try:
         newest = newest_stable(HARNESS)
-    except (OSError, ValueError, KeyError) as err:
-        return f"cannot read the newest stable Home Assistant from PyPI: {err}"
+    except (OSError, ValueError, KeyError, http.client.HTTPException) as err:  # HTTPException: a truncated answer
+        return f"cannot read the newest stable Home Assistant from PyPI: {err!r}"
     pinned = pins[0]
     if pinned == newest:
         print(f"verify: the latest leg ran the newest stable Home Assistant, {newest}", flush=True)

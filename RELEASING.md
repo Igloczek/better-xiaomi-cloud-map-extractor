@@ -19,7 +19,8 @@ steps specific to this repository.
    and `scripts/guard <last stable tag>` passes. Then push it to `master`. When `--ci` fails the
    latest leg because a newer monthly Home Assistant is out, merge the `pytest-homeassistant` bump
    (Dependabot's pull request, or your own) first and release on top of it: a release must have run
-   on the Home Assistant its users get.
+   on the Home Assistant its users get. That freshness is checked by this `--ci` run, not again by
+   the release workflow: if a new monthly Home Assistant ships before step 5, run `--ci` again first.
 5. Check the tag is free (`git ls-remote --tags origin vX.Y.Z`), push it by name
    (`git push origin vX.Y.Z`) and publish:
    `gh release create vX.Y.Z -R Igloczek/better-xiaomi-cloud-map-extractor --verify-tag --title vX.Y.Z --notes-file <notes>`.

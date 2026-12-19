@@ -5,7 +5,8 @@ Home Assistant changes its internals in any release, with no deprecation: 2026.1
 Home Assistant. This check reads the integration's source and fails on:
 
 - an underscored attribute (also through `getattr`, `hasattr`, `setattr` or `delattr` with a constant
-  name) other than on `self` or `cls` for a member the integration's own classes define: Home
+  name) other than on `self` or `cls` for a member the enclosing class or one of its integration-owned
+  bases defines: Home
   Assistant's private attributes and methods (`hass._x`, `store._data`, an inherited
   `self._async_write_ha_state()`). Home Assistant's documented `_attr_*` entity attributes and the
   names in `ALLOWED`, each with its reason, are exempt.
@@ -17,8 +18,9 @@ Home Assistant. This check reads the integration's source and fails on:
 - a `hass.data` key that is not the integration's own: a constant the integration defines or a string
   starting with its domain. Other keys are Home Assistant's internal stores (`hass.data["restore_state"]`).
 
-Not covered: attribute names computed at runtime, `hass.data` reached through another variable, and
-public-looking internals of modules not listed in `INTERNAL_MODULES`.
+Not covered: attribute names computed at runtime, `hass.data` reached through another variable,
+public-looking internals of modules not listed in `INTERNAL_MODULES`, and aliases bound in one scope
+and used in another (bindings are read by line, not by scope).
 """
 
 from __future__ import annotations
@@ -85,22 +87,68 @@ def private(name: str) -> bool:
     return name.startswith("_") and not (name.startswith("__") and name.endswith("__"))
 
 
-def own_members(trees: dict[str, ast.Module]) -> set[str]:
-    """Underscored members of the integration's own classes: methods, class attributes, self./cls. stores."""
-    names: set[str] = set()
+Bindings = dict[str, list[tuple[int, str | None]]]
+
+
+def class_members(trees: dict[str, ast.Module]) -> dict[str, set[str]]:
+    """Underscored members each of the integration's classes defines itself, with those of its own bases.
+
+    Members are methods, class attributes and self./cls. stores. A class's bases count only when they
+    are integration classes too (matched by name); a Home Assistant base contributes nothing.
+    """
+    own: dict[str, set[str]] = {}
+    bases: dict[str, list[str]] = {}
     for tree in trees.values():
         for cls in (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)):
-            for item in cls.body:
+            names = own.setdefault(cls.name, set())
+            for item in class_statements(cls.body):
                 if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
                     names.add(item.name)
                 elif isinstance(item, ast.Assign | ast.AnnAssign):
                     targets = item.targets if isinstance(item, ast.Assign) else [item.target]
                     names |= {target.id for target in targets if isinstance(target, ast.Name)}
-            for node in ast.walk(cls):
+            for node in in_class(cls):
                 if (isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store)
                         and isinstance(node.value, ast.Name) and node.value.id in ("self", "cls")):
                     names.add(node.attr)
-    return {name for name in names if private(name)}
+            bases.setdefault(cls.name, []).extend(
+                base.id if isinstance(base, ast.Name) else base.attr
+                for base in cls.bases if isinstance(base, ast.Name | ast.Attribute)
+            )
+
+    def members(name: str, seen: frozenset[str] = frozenset()) -> set[str]:
+        found = {member for member in own.get(name, set()) if private(member)}
+        for base in bases.get(name, []):
+            if base in own and base not in seen:
+                found |= members(base, seen | {name})
+        return found
+
+    return {name: members(name) for name in own}
+
+
+def class_statements(body: list[ast.stmt]) -> list[ast.stmt]:
+    """A class body's statements, also those under if/try/with (such as `if TYPE_CHECKING:` declarations)."""
+    found: list[ast.stmt] = []
+    for item in body:
+        found.append(item)
+        if isinstance(item, ast.If | ast.With):
+            found += class_statements(item.body) + class_statements(getattr(item, "orelse", []))
+        elif isinstance(item, ast.Try):
+            found += class_statements(item.body + item.orelse + item.finalbody)
+            for handler in item.handlers:
+                found += class_statements(handler.body)
+    return found
+
+
+def in_class(cls: ast.ClassDef) -> list[ast.AST]:
+    """The nodes of a class body, without those of classes nested in it."""
+    found: list[ast.AST] = []
+    pending: list[ast.AST] = list(cls.body)
+    while pending:
+        node = pending.pop()
+        found.append(node)
+        pending.extend(child for child in ast.iter_child_nodes(node) if not isinstance(child, ast.ClassDef))
+    return found
 
 
 def own_constants(trees: dict[str, ast.Module]) -> set[str]:
@@ -114,63 +162,85 @@ def own_constants(trees: dict[str, ast.Module]) -> set[str]:
     return names
 
 
-def attribute_uses(tree: ast.Module) -> list[tuple[ast.expr, str, int]]:
-    """(receiver, attribute name, line) of every attribute access, getattr & co. with a constant name included."""
-    uses: list[tuple[ast.expr, str, int]] = []
+def attribute_uses(tree: ast.Module) -> list[tuple[ast.expr, str, int, str | None]]:
+    """(receiver, attribute name, line, enclosing class) of every attribute access.
+
+    getattr, hasattr, setattr and delattr with a constant name count as one.
+    """
+    uses: list[tuple[ast.expr, str, int, str | None]] = []
+    classes = [node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
+    owner = {id(node): cls.name for cls in classes for node in in_class(cls)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute):
-            uses.append((node.value, node.attr, node.lineno))
-        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ATTRIBUTE_FUNCTIONS
-              and len(node.args) >= 2 and isinstance(node.args[1], ast.Constant)
-              and isinstance(node.args[1].value, str)):
-            uses.append((node.args[0], node.args[1].value, node.lineno))
+            uses.append((node.value, node.attr, node.lineno, owner.get(id(node))))
+        elif constant_getattr(node, ATTRIBUTE_FUNCTIONS):
+            assert isinstance(node, ast.Call)
+            name = node.args[1]
+            assert isinstance(name, ast.Constant)
+            uses.append((node.args[0], name.value, node.lineno, owner.get(id(node))))
     return uses
 
 
-def homeassistant_names(tree: ast.Module) -> dict[str, str]:
-    """Local names bound to a Home Assistant module or object, as dotted paths ("helpers" -> "homeassistant.helpers")."""
-    bound: dict[str, str] = {}
+def constant_getattr(node: ast.AST, functions: set[str]) -> bool:
+    """A call such as getattr(x, "name") or getattr(x, "name", default)."""
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in functions
+            and len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str))
+
+
+def homeassistant_names(tree: ast.Module) -> Bindings:
+    """Where each local name is bound to a Home Assistant module or object, by line.
+
+    Imports bind "helpers" to "homeassistant.helpers"; plain assignments ("x = restore_state") bind
+    an alias, and rebinding to anything else unbinds it. Bindings are read in source order, one pass.
+    """
+    bound: Bindings = {}
+
+    def bind(name: str, line: int, path: str | None) -> None:
+        bound.setdefault(name, []).append((line, path))
+
+    events: list[tuple[int, int, ast.AST]] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            if node.module.split(".")[0] == "homeassistant":
+        if isinstance(node, ast.ImportFrom | ast.Import | ast.Assign):
+            events.append((node.lineno, node.col_offset, node))
+    for _line, _col, node in sorted(events, key=lambda event: (event[0], event[1])):
+        if isinstance(node, ast.ImportFrom):
+            if node.module and node.level == 0 and node.module.split(".")[0] == "homeassistant":
                 for alias in node.names:
-                    bound[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+                    bind(alias.asname or alias.name, node.lineno, f"{node.module}.{alias.name}")
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name.split(".")[0] == "homeassistant":
-                    if alias.asname:
-                        bound[alias.asname] = alias.name
-                    else:
-                        bound["homeassistant"] = "homeassistant"
-    # Plain aliases ("x = restore_state"), until nothing new binds.
-    assignments = [
-        node for node in ast.walk(tree)
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-    ]
-    changed = True
-    while changed:
-        changed = False
-        for node in assignments:
-            target = node.targets[0]
-            assert isinstance(target, ast.Name)
-            path = dotted(node.value, bound)
-            if path is not None and bound.get(target.id) != path:
-                bound[target.id] = path
-                changed = True
+                    bind(alias.asname or "homeassistant", node.lineno, alias.name if alias.asname else "homeassistant")
+        elif isinstance(node, ast.Assign):
+            path = dotted(node.value, bound, node.lineno, before=True)
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    bind(target.id, node.lineno, path)
     return bound
 
 
-def dotted(node: ast.expr, bound: dict[str, str]) -> str | None:
+def lookup(bound: Bindings, name: str, line: int, before: bool = False) -> str | None:
+    """The binding of a name in force at a line: the last one above it (or on it, for a use)."""
+    path = None
+    for bound_line, bound_path in bound.get(name, []):
+        if bound_line < line or (bound_line == line and not before):
+            path = bound_path
+    return path
+
+
+def dotted(node: ast.expr, bound: Bindings, line: int, before: bool = False) -> str | None:
     """The Home Assistant path an expression names (helpers.restore_state -> homeassistant.helpers.restore_state)."""
     if isinstance(node, ast.Name):
-        return bound.get(node.id)
+        return lookup(bound, node.id, line, before)
     if isinstance(node, ast.Attribute):
-        parent = dotted(node.value, bound)
+        parent = dotted(node.value, bound, line, before)
         return None if parent is None else f"{parent}.{node.attr}"
-    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
-            and len(node.args) == 2 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)):
-        parent = dotted(node.args[0], bound)
-        return None if parent is None else f"{parent}.{node.args[1].value}"
+    if constant_getattr(node, {"getattr"}):
+        assert isinstance(node, ast.Call)
+        name = node.args[1]
+        assert isinstance(name, ast.Constant)
+        parent = dotted(node.args[0], bound, line, before)
+        return None if parent is None else f"{parent}.{name.value}"
     return None
 
 
@@ -194,7 +264,7 @@ def own_key(key: ast.expr, constants: set[str]) -> bool:
     return False
 
 
-def internal_uses(path: str, tree: ast.Module, members: set[str], constants: set[str]) -> list[Use]:
+def internal_uses(path: str, tree: ast.Module, members: dict[str, set[str]], constants: set[str]) -> list[Use]:
     uses: list[Use] = []
     file = path.removeprefix(f"custom_components/{DOMAIN}/")
     bound = homeassistant_names(tree)
@@ -229,14 +299,14 @@ def internal_uses(path: str, tree: ast.Module, members: set[str], constants: set
               and isinstance(node.ops[0], ast.In | ast.NotIn) and not own_key(node.left, constants)):
             uses.append(Use(path, node.lineno, f"checks {ast.unparse(node.left)} in hass.data, not the integration's key"))
 
-    for receiver, name, line in attribute_uses(tree):
+    for receiver, name, line, owner in attribute_uses(tree):
         on_self = isinstance(receiver, ast.Name) and receiver.id in ("self", "cls")
         allowed = name in ALLOWED and ALLOWED[name][1] in (None, file)
-        if (private(name) and not name.startswith("_attr_") and not allowed
-                and not (on_self and name in members)):
+        own = on_self and owner is not None and name in members.get(owner, set())
+        if private(name) and not name.startswith("_attr_") and not allowed and not own:
             where = "on self" if on_self else f"on {ast.unparse(receiver)}"
             uses.append(Use(path, line, f"uses the private name {name} {where}, which the integration does not own"))
-        module = dotted(receiver, bound)
+        module = dotted(receiver, bound, line)
         if module is not None:
             check_internal(module, name, line)
     return uses
@@ -244,7 +314,7 @@ def internal_uses(path: str, tree: ast.Module, members: set[str], constants: set
 
 def scan(sources: dict[str, str]) -> list[Use]:
     trees = {path: ast.parse(source, filename=path) for path, source in sources.items()}
-    members, constants = own_members(trees), own_constants(trees)
+    members, constants = class_members(trees), own_constants(trees)
     return sorted(
         (use for path, tree in trees.items() for use in internal_uses(path, tree, members, constants)),
         key=lambda use: (use.file, use.line, use.what),
@@ -267,7 +337,7 @@ def test_allowed_names_are_used() -> None:
     used = {
         name
         for source in integration_sources().values()
-        for _receiver, name, _line in attribute_uses(ast.parse(source))
+        for _receiver, name, _line, _owner in attribute_uses(ast.parse(source))
     }
     assert ALLOWED.keys() <= used, f"no longer used, remove from ALLOWED: {sorted(ALLOWED.keys() - used)}"
 
@@ -305,6 +375,16 @@ def test_allowed_names_are_used() -> None:
         "def restored(hass):\n    return 'restore_state' in hass.data\n",
         # an allowance scoped to one file does not reach another
         "def session(client):\n    return client._session\n",
+        "from homeassistant import helpers\ngetattr(helpers, 'restore_state', None).async_get(None)\n",
+        "from homeassistant import helpers\nrs = getattr(helpers, 'restore_state', None)\nrs.async_get(None)\n",
+        # an unrelated class's member does not make an inherited Home Assistant private name own
+        "class Local:\n    _async_write_ha_state = None\n"
+        "class Sensor:\n    def update(self):\n        self._async_write_ha_state()\n",
+        "class Local:\n    def __init__(self):\n        self._hidden = 1\n"
+        "class Other:\n    def read(self):\n        return self._hidden\n",
+        # a rebound alias is resolved where it is used
+        "from homeassistant.helpers import restore_state\nx = restore_state.RestoreEntity\nx = restore_state\n"
+        "x.async_get(None)\n",
     ],
 )
 def test_internals_are_caught(source: str) -> None:
@@ -327,6 +407,14 @@ def test_internals_are_caught(source: str) -> None:
         "class Base:\n    def __init__(self):\n        self._lock = None\nclass Child(Base):\n"
         "    def run(self):\n        return self._lock\n",
         "def entry_runtime(entry):\n    return getattr(entry, 'runtime_data', None)\n",
+        # rebinding an alias terminates and is resolved where it is used
+        "from homeassistant.helpers import restore_state\nx = restore_state.RestoreEntity\n"
+        "x = restore_state.ExtraStoredData\n",
+        "from homeassistant.helpers import restore_state\nx = restore_state\nx = 1\nx.async_get\n",
+        "from typing import TYPE_CHECKING\nclass Base:\n    if TYPE_CHECKING:\n        def _after(self): ...\n"
+        "class Steps(Base):\n    def run(self):\n        return self._after()\n",
+        "class Grand:\n    def __init__(self):\n        self._lock = None\nclass Base(Grand):\n    pass\n"
+        "class Child(Base):\n    def run(self):\n        return self._lock\n",
     ],
 )
 def test_public_api_and_own_names_pass(source: str) -> None:
