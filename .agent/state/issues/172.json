@@ -58,7 +58,12 @@
       "at": "2026-12-18T15:52:30Z",
       "by": "workflow:5b5c882f2b2c25d9463cab814760bfe8",
       "kind": "post-refused",
-      "detail": "REFUSED: the comment claims a result (\"fixed\") but no --claim-basis item is test-passing or reporter-confirmed: write 'this should fix it, please test' instead"
+      "detail": "REFUSED: the comment claims a result (\"fixed\") but no --claim-basis item is test-passing or reporter-confirmed: write 'this should fix it, please test' instead",
+      "resolved": {
+        "at": "2026-12-19T08:18:36Z",
+        "by": "Build #68",
+        "evidence": "The refused comment's 'fixed' came from the FAQ anchor #fixed-map; the anchor was renamed to #static-map on master (d731e6b) and the correction posted through the gate: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/172#issuecomment-7845903653"
+      }
     },
     {
       "at": "2026-12-18T15:56:39Z",
@@ -185,6 +190,11 @@
       "at": "2026-12-18T16:04:47Z",
       "by": "workflow:6589be038676a128a1bdcdf640d3e83f",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-19T08:18:36Z",
+      "by": "Build #68",
+      "action": "resolve flag post-refused"
     }
   ],
   "pending": {
