@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Triplehxh",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:bc167b5f53c8fab80eeddba80da6207b",
+    "since": "2026-12-19T10:32:16Z"
+  },
   "resolution": "fix",
   "problem": "Roborock (roborock.vacuum.a65 / roborock.vacuum.s5): map name is always \"0\", map download always fails. For both Roborock vacuums (S7 MaxV Ultra, S5; cloud server de; bound to Xiaomi Home, map visible there, reachable on the LAN) the map never loads on v1.3.1 and v1.3.2-alpha.169.1. The debug log shows vacuums.base.vacuum_base resolving the map name to \"0\" without asking the vacuum; get_interim_file_url_pro returns HTTP 200 but no map, FailedMapDownloadException follows, Force map update says the map could not be downloaded, image.*_live_map stays unknown, and the map_download_failing repair appears for both devices. Reporter guesses (unverified) these models fall back to the base class instead of the Roborock vacuum class. Requested: the map name is requested from the vacuum (get_map_v1) and the map is downloaded.",
   "acceptance": "On the reporter's roborock.vacuum.a65 and roborock.vacuum.s5 (cloud server de), Force map update downloads the map and image.*_live_map shows it, while cleaning and while docked, and the map_download_failing repair no longer appears. (Means such as using the Roborock class / get_map_v1 are the reporter's proposal, not a requirement.)",
@@ -26,6 +29,11 @@
       "at": "2026-12-19T10:31:59Z",
       "by": "workflow:bc167b5f53c8fab80eeddba80da6207b/agent",
       "action": "init"
+    },
+    {
+      "at": "2026-12-19T10:32:16Z",
+      "by": "workflow:bc167b5f53c8fab80eeddba80da6207b",
+      "action": "claim"
     }
   ]
 }
