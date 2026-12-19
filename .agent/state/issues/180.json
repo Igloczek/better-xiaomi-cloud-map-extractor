@@ -113,12 +113,21 @@
       "at": "2026-12-19T21:21:42Z",
       "by": "workflow:4e3e49e81fcfea1fadcf3a8ba4ed1576/agent",
       "action": "item add format-hint-on-download-failure"
+    },
+    {
+      "at": "2026-12-19T21:22:00Z",
+      "by": "workflow:4e3e49e81fcfea1fadcf3a8ba4ed1576",
+      "action": "about to post split-format-hint-on-download-failure"
     }
   ],
   "pending": {
     "bc167b5f53c8fab80eeddba80da6207b:post": {
       "hash": "49692f0436d2de72",
       "at": "2026-12-19T10:38:11Z"
+    },
+    "4e3e49e81fcfea1fadcf3a8ba4ed1576:split-format-hint-on-download-failure": {
+      "hash": "b58ca2cea4b2220a",
+      "at": "2026-12-19T21:21:59Z"
     }
   }
 }
