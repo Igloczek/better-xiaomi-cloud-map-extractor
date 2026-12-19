@@ -171,10 +171,11 @@ class XiaomiCloudMapExtractorConnector:
         async with self._lock:
             # Whether the vacuum answered on the LAN during this update; None when it was not asked.
             self._map_cache.lan_reachable = None
+            self._map_cache.lan_explains_map_failure = False
             self._map_cache.map_requested = False
             self._moving = None
             if self._vacuum is not None:
-                self._vacuum.lan_reachable = None
+                self._vacuum.begin_update()
             if self._used_api is VacuumApi.UNSUPPORTED:
                 await self._show_placeholder()
                 return dataclasses.replace(self._map_cache)
@@ -350,11 +351,12 @@ class XiaomiCloudMapExtractorConnector:
         assert vacuum is not None  # without a vacuum the policy decides on its own
         moving = self._moving = await vacuum.should_update_map()
         self._map_cache.lan_reachable = vacuum.lan_reachable
+        self._map_cache.lan_explains_map_failure = vacuum.lan_explains_map_failure
         if moving is False and self._policy.start_signal_check():
             await self._read_map_signal(vacuum)
         return self._policy.decide(
             moving,
-            lan_reachable=self._map_cache.lan_reachable,
+            map_off_lan=vacuum.map_blocked_off_lan,
             last_failed=self._map_cache.status in (
                 XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD,
                 XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE,
@@ -398,11 +400,12 @@ class XiaomiCloudMapExtractorConnector:
         if changed is not None:
             self._download_worked(changed)
         else:
-            # A vacuum that did not answer on the LAN (a Roborock names its map only there) is asked again
-            # at every update, which the LAN repair counts. A cloud outage asked the cloud: it backs off.
+            # A vacuum whose map waits for the LAN (a Roborock the cloud could not reach either) is asked
+            # again at every update, which the LAN repair counts. A cloud outage asked the cloud: it backs off.
             self._policy.download_failed(
                 counted=self._map_cache.status is XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE
-                or self._map_cache.lan_reachable is not False,
+                or self._vacuum is None
+                or not self._vacuum.map_blocked_off_lan,
                 moving=self._moving,
                 not_uploaded=self._map_cache.map_not_uploaded_answer,
             )
@@ -421,7 +424,7 @@ class XiaomiCloudMapExtractorConnector:
             "keeps failing, and logging further failures at debug level",
             self._config.model,
             self._map_cache.status.name.lower(),
-            ", the vacuum does not answer on the local network" if self._map_cache.lan_reachable is False else "",
+            ", the vacuum does not answer on the local network" if self._map_cache.lan_explains_map_failure else "",
         )
 
     def _download_worked(self: Self, changed: bool) -> None:
@@ -462,7 +465,7 @@ class XiaomiCloudMapExtractorConnector:
                 _LOGGER.debug("Hash not changed: '%s'", self._last_hash)
 
         except Exception as err:
-            if isinstance(err, MapNotUploadedException) and self._idle_map_is_current():
+            if isinstance(err, MapNotUploadedException) and self._idle_map_is_current(err):
                 kept_idle_map = True
                 self._keep_idle_map(err, was_not_uploaded)
                 raise _IdleMapKept() from err
@@ -494,6 +497,7 @@ class XiaomiCloudMapExtractorConnector:
                 # is never asked whether it moves, and a failed download is then the LAN repair's to explain.
                 if self._vacuum.lan_reachable is not None:
                     self._map_cache.lan_reachable = self._vacuum.lan_reachable
+                    self._map_cache.lan_explains_map_failure = self._vacuum.lan_explains_map_failure
         return changed
 
     def _record_not_uploaded(self: Self, err: MapNotUploadedException) -> None:
@@ -513,15 +517,17 @@ class XiaomiCloudMapExtractorConnector:
         if err.explicit:
             self._health.record_map_name_request("not_uploaded_idle")
 
-    def _idle_map_is_current(self: Self) -> bool:
+    def _idle_map_is_current(self: Self, err: MapNotUploadedException) -> bool:
         """Whether a vacuum that named no map (it has not uploaded a new one: a Roborock's "retry", a
         Dreame's empty map key) leaves the shown map current: it said it is idle, and answered. A vacuum
-        without a map, or one that moves, fails as before."""
+        without a map, or one that moves, fails as before. Off the LAN only the vacuum's own "not
+        uploaded" through the cloud counts as an answer; a cloud reply without a name is a failure."""
+        vacuum = self._vacuum
         return (
             self._moving is False
             and self._map_cache.map_data is not None
-            and self._vacuum is not None
-            and self._vacuum.lan_reachable is not False
+            and vacuum is not None
+            and (vacuum.lan_reachable is not False or (err.explicit and not vacuum.map_blocked_off_lan))
         )
 
     def _create_device(

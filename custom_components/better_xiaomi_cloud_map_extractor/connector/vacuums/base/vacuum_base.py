@@ -70,8 +70,9 @@ class BaseXiaomiCloudVacuum(ABC):
     lan_reachable: bool | None = None
     # Whether the vendor reads a map signal (`map_signal`); its empty read is then recorded as degraded.
     has_map_signal: bool = False
-    # Whether the map needs the vacuum on the local network (a Roborock names its map only there): a
-    # status read the LAN cannot answer is then a failure and the map waits, instead of following the cloud.
+    # Whether the map needs the vacuum on the local network (a Roborock names its map there, or through
+    # the cloud when that answers instead): a status read the LAN cannot answer is then a failure and
+    # the map waits, instead of following the cloud.
     map_needs_lan: bool = False
 
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
@@ -94,6 +95,23 @@ class BaseXiaomiCloudVacuum(ABC):
         self._idle = IdleDebounce()
         # Whether the vendor recorded the map name's outcome during the current `get_map`.
         self._map_name_recorded = False
+
+    @property
+    def map_blocked_off_lan(self: Self) -> bool:
+        """The vacuum did not answer on the local network during this update and its map needs it: the
+        map waits (no download while idle, failures left to the LAN repair)."""
+        return self.map_needs_lan and self.lan_reachable is False
+
+    def begin_update(self: Self) -> None:
+        """Forgets what the last update learned about how the vacuum is reached (the connector calls it
+        at the start of every update, forced ones too)."""
+        self.lan_reachable = None
+
+    @property
+    def lan_explains_map_failure(self: Self) -> bool:
+        """A failed download during this update is the LAN repair's to explain (issues.py, coordinator.py):
+        the vacuum did not answer on the local network."""
+        return self.lan_reachable is False
 
     def _loggable(self: Self, text: Any) -> str:
         """`text` for a log line: users paste debug logs into public issues, so without the device id."""

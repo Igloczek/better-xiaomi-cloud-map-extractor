@@ -1,6 +1,7 @@
 """After logging in: the device list, choosing the vacuum, confirming its settings, creating the entry."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Self
 
 import voluptuous as vol
@@ -27,7 +28,8 @@ from . import _LOGGER
 from .base import FlowBase, map_format_selector
 from .errors import device_list_error, valid_token
 from ..connector.vacuums.base.model import VacuumApi
-from ..connector.vacuums.vacuum_roborock import roborock_answers
+from ..connector.vacuums.vacuum_roborock import roborock_answers, roborock_answers_through_cloud
+from ..connector.utils.exceptions import VacuumUnreachableException
 from ..connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo, pick_listing
 from ..const import (
     CONF_USED_MAP_API,
@@ -36,6 +38,16 @@ from ..const import (
 from ..defaults import default_options
 from ..store import save_connector_config
 from ..types import XiaomiCloudMapExtractorConfigEntry
+
+
+def _names_vacuum(data: Mapping[str, Any], vacuum: XiaomiCloudDeviceInfo) -> bool:
+    """Whether an entry's data names this cloud vacuum: its device id, or, when it has none (a YAML
+    import the cloud could not match), the token Xiaomi lists for it. Not the token the user typed: that
+    proves nothing when only the cloud reached the vacuum."""
+    if (entry_device_id := data.get(CONF_DEVICE_ID)) is not None:
+        return str(entry_device_id) == str(vacuum.device_id)
+    entry_token = str(data.get(CONF_TOKEN) or "").strip().lower()
+    return bool(vacuum.token) and entry_token == str(vacuum.token).strip().lower()
 
 
 # noinspection PyTypeChecker,PyBroadException
@@ -148,10 +160,14 @@ class VacuumSteps(FlowBase):
 
                 await self.async_set_unique_id(unique_id, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
-                # Entries imported from YAML have no unique_id; adopt the one with the same host.
+                # Entries imported from YAML have no unique_id; adopt the one with the same host. A vacuum
+                # that answered only through the cloud did not prove it is the one at that host: then the
+                # entry must also name this vacuum (its device id, or its token when it has none).
                 existing_entry = next(
                     filter(
-                        lambda entry: entry.unique_id is None and entry.data.get(CONF_HOST) == host,
+                        lambda entry: entry.unique_id is None
+                        and entry.data.get(CONF_HOST) == host
+                        and (self._answered_on_lan or _names_vacuum(entry.data, vacuum)),
                         self._async_current_entries(include_ignore=False),
                     ),
                     None,
@@ -195,14 +211,31 @@ class VacuumSteps(FlowBase):
         )
 
     async def _validate_vacuum(self: Self, host: str, token: str, used_map_api: VacuumApi) -> bool:
+        self._answered_on_lan = True
         if used_map_api != VacuumApi.ROBOROCK:
             return True
         try:
             return await roborock_answers(host, token)
+        except VacuumUnreachableException as err:
+            if self._client is None or self._cloud_vacuum is None:
+                _LOGGER.warning("Could not validate the Roborock vacuum (%s)", type(err).__name__)
+                return False
+            _LOGGER.debug("The Roborock did not answer on the local network (%s), asking Xiaomi Cloud", err.error_type)
         except Exception as err:
-            # Log only the kind of failure: an unexpected error may name the vacuum's address.
+            # Log only the kind of failure: an unexpected error may name the vacuum's address. A refused
+            # token is the vacuum answering: the cloud can't fix that.
             _LOGGER.warning("Could not validate the Roborock vacuum (%s)", type(err).__name__)
             return False
+        # A vacuum on another network or VLAN: its map name and status come through the cloud then.
+        self._answered_on_lan = False
+        try:
+            if await roborock_answers_through_cloud(self._client, self._cloud_vacuum.server, self._cloud_vacuum.device_id):
+                return True
+        except Exception as err:  # reported as the form error
+            _LOGGER.debug("Xiaomi Cloud did not reach the Roborock either (%s)", type(err).__name__)
+            return False
+        _LOGGER.warning("The Roborock answers neither on the local network nor through Xiaomi Cloud")
+        return False
 
     def _unique_id_for(self: Self, entry: XiaomiCloudMapExtractorConfigEntry, unique_id: str) -> str | None:
         """Give an entry without unique_id (YAML import) the vacuum's MAC, unless another entry already uses it."""
