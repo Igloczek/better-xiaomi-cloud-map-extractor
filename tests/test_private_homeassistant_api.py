@@ -87,7 +87,8 @@ def private(name: str) -> bool:
     return name.startswith("_") and not (name.startswith("__") and name.endswith("__"))
 
 
-Bindings = dict[str, list[tuple[int, str | None]]]
+Position = tuple[int, int]
+Bindings = dict[str, list[tuple[Position, str | None]]]
 
 
 def class_members(trees: dict[str, ast.Module]) -> dict[str, set[str]]:
@@ -188,58 +189,63 @@ def constant_getattr(node: ast.AST, functions: set[str]) -> bool:
 
 
 def homeassistant_names(tree: ast.Module) -> Bindings:
-    """Where each local name is bound to a Home Assistant module or object, by line.
+    """Where each local name is bound to a Home Assistant module or object, by source position.
 
-    Imports bind "helpers" to "homeassistant.helpers"; plain assignments ("x = restore_state") bind
-    an alias, and rebinding to anything else unbinds it. Bindings are read in source order, one pass.
+    Imports bind "helpers" to "homeassistant.helpers"; assignments ("x = restore_state", annotated
+    ones with a value too) bind an alias, and rebinding to anything else unbinds it. A binding takes
+    effect where its statement ends, so the statement's own right-hand side reads the one before.
+    Bindings are read in source order, one pass.
     """
     bound: Bindings = {}
 
-    def bind(name: str, line: int, path: str | None) -> None:
-        bound.setdefault(name, []).append((line, path))
+    def bind(name: str, node: ast.stmt, path: str | None) -> None:
+        end = (node.end_lineno or node.lineno, node.end_col_offset or 0)
+        bound.setdefault(name, []).append((end, path))
 
-    events: list[tuple[int, int, ast.AST]] = []
+    events: list[tuple[int, int, ast.stmt]] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom | ast.Import | ast.Assign):
+        if isinstance(node, ast.ImportFrom | ast.Import | ast.Assign | ast.AnnAssign):
             events.append((node.lineno, node.col_offset, node))
     for _line, _col, node in sorted(events, key=lambda event: (event[0], event[1])):
         if isinstance(node, ast.ImportFrom):
             if node.module and node.level == 0 and node.module.split(".")[0] == "homeassistant":
                 for alias in node.names:
-                    bind(alias.asname or alias.name, node.lineno, f"{node.module}.{alias.name}")
+                    bind(alias.asname or alias.name, node, f"{node.module}.{alias.name}")
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name.split(".")[0] == "homeassistant":
-                    bind(alias.asname or "homeassistant", node.lineno, alias.name if alias.asname else "homeassistant")
+                    bind(alias.asname or "homeassistant", node, alias.name if alias.asname else "homeassistant")
         elif isinstance(node, ast.Assign):
-            path = dotted(node.value, bound, node.lineno, before=True)
+            path = dotted(node.value, bound)
             for target in node.targets:
                 if isinstance(target, ast.Name):
-                    bind(target.id, node.lineno, path)
+                    bind(target.id, node, path)
+        elif isinstance(node, ast.AnnAssign) and node.value is not None and isinstance(node.target, ast.Name):
+            bind(node.target.id, node, dotted(node.value, bound))
     return bound
 
 
-def lookup(bound: Bindings, name: str, line: int, before: bool = False) -> str | None:
-    """The binding of a name in force at a line: the last one above it (or on it, for a use)."""
+def lookup(bound: Bindings, name: ast.Name) -> str | None:
+    """The binding in force where a name is read: the last one whose statement ended before it."""
     path = None
-    for bound_line, bound_path in bound.get(name, []):
-        if bound_line < line or (bound_line == line and not before):
+    for end, bound_path in bound.get(name.id, []):
+        if end <= (name.lineno, name.col_offset):
             path = bound_path
     return path
 
 
-def dotted(node: ast.expr, bound: Bindings, line: int, before: bool = False) -> str | None:
+def dotted(node: ast.expr, bound: Bindings) -> str | None:
     """The Home Assistant path an expression names (helpers.restore_state -> homeassistant.helpers.restore_state)."""
     if isinstance(node, ast.Name):
-        return lookup(bound, node.id, line, before)
+        return lookup(bound, node)
     if isinstance(node, ast.Attribute):
-        parent = dotted(node.value, bound, line, before)
+        parent = dotted(node.value, bound)
         return None if parent is None else f"{parent}.{node.attr}"
     if constant_getattr(node, {"getattr"}):
         assert isinstance(node, ast.Call)
         name = node.args[1]
         assert isinstance(name, ast.Constant)
-        parent = dotted(node.args[0], bound, line, before)
+        parent = dotted(node.args[0], bound)
         return None if parent is None else f"{parent}.{name.value}"
     return None
 
@@ -306,7 +312,7 @@ def internal_uses(path: str, tree: ast.Module, members: dict[str, set[str]], con
         if private(name) and not name.startswith("_attr_") and not allowed and not own:
             where = "on self" if on_self else f"on {ast.unparse(receiver)}"
             uses.append(Use(path, line, f"uses the private name {name} {where}, which the integration does not own"))
-        module = dotted(receiver, bound, line)
+        module = dotted(receiver, bound)
         if module is not None:
             check_internal(module, name, line)
     return uses
@@ -333,13 +339,30 @@ def test_integration_uses_only_public_homeassistant_api() -> None:
     assert not uses, "\n".join(["Private Home Assistant API in the integration:", *map(str, uses), HOW_TO_FIX])
 
 
-def test_allowed_names_are_used() -> None:
+def unused_allowances(sources: dict[str, str]) -> list[str]:
+    """ALLOWED names not used where their allowance applies: in their file, or anywhere if global."""
     used = {
-        name
-        for source in integration_sources().values()
+        (name, path.removeprefix(f"custom_components/{DOMAIN}/"))
+        for path, source in sources.items()
         for _receiver, name, _line, _owner in attribute_uses(ast.parse(source))
     }
-    assert ALLOWED.keys() <= used, f"no longer used, remove from ALLOWED: {sorted(ALLOWED.keys() - used)}"
+    return sorted(
+        name for name, (_reason, file) in ALLOWED.items()
+        if not any(used_name == name and file in (None, used_file) for used_name, used_file in used)
+    )
+
+
+def test_allowed_names_are_used() -> None:
+    unused = unused_allowances(integration_sources())
+    assert not unused, f"no longer used, remove from ALLOWED: {unused}"
+
+
+def test_an_allowance_counts_only_in_its_file() -> None:
+    sources = integration_sources()
+    client = f"custom_components/{DOMAIN}/connector/xiaomi_cloud/client.py"
+    sources[client] = sources[client].replace("._session", ".renamed_session")
+    assert "_session" in unused_allowances(sources)
+    assert unused_allowances(integration_sources()) == []
 
 
 @pytest.mark.parametrize(
@@ -385,6 +408,12 @@ def test_allowed_names_are_used() -> None:
         # a rebound alias is resolved where it is used
         "from homeassistant.helpers import restore_state\nx = restore_state.RestoreEntity\nx = restore_state\n"
         "x.async_get(None)\n",
+        # an annotated assignment binds an alias; a bare annotation keeps it
+        "from homeassistant import helpers\nrs: object = helpers.restore_state\nrs.async_get(None)\n",
+        "from homeassistant.helpers import restore_state\nrs: object = restore_state\nrs: object\nrs.async_get(None)\n",
+        # an assignment's right-hand side reads the binding before it
+        "def restored(hass):\n    from homeassistant.helpers import restore_state\n"
+        "    restore_state = restore_state.async_get(hass)\n    return restore_state.last_states\n",
     ],
 )
 def test_internals_are_caught(source: str) -> None:
@@ -415,6 +444,7 @@ def test_internals_are_caught(source: str) -> None:
         "class Steps(Base):\n    def run(self):\n        return self._after()\n",
         "class Grand:\n    def __init__(self):\n        self._lock = None\nclass Base(Grand):\n    pass\n"
         "class Child(Base):\n    def run(self):\n        return self._lock\n",
+        "from homeassistant.helpers import restore_state\nrs: object = restore_state\nrs: int = 1\nrs.async_get\n",
     ],
 )
 def test_public_api_and_own_names_pass(source: str) -> None:
