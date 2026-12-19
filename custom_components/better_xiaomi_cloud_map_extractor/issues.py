@@ -3,6 +3,9 @@
 - `wrong_map_format`: a vacuum whose map fails in the Xiaomi format gets its vendor's format.
 - `map_format_upgrade`: a vacuum added while its model was unsupported gets the format this version
   reads it in. Checked at every setup, so it shows up right after the update that adds the format.
+- `map_format_corrected`: a vacuum stored with a format an earlier release detected for its model
+  that can never read its maps (`SUPERSEDED_FORMATS`) gets the format detected now. Checked at every
+  setup, not only after a failed map: the wrong format may already fail the download.
 - `device_not_found`, `vacuum_token`, `map_download_failing`: the same failure FAILURE_THRESHOLD map
   updates in a row. The fix looks the vacuum up in every Xiaomi region with the stored session and
   offers what the cloud knows (region, IP address, token); a login is asked for only when the
@@ -69,7 +72,7 @@ from .connector.utils.exceptions import (
     MapSavingDisabledException,
     RetryLaterException,
 )
-from .connector.vacuums.base.model import UnsupportedCause, VacuumApi, unsupported_cause
+from .connector.vacuums.base.model import SUPERSEDED_FORMATS, UnsupportedCause, VacuumApi, unsupported_cause
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN, NAME
 
 # Logged under the repairs module's name, as before the split, so logger settings keep applying.
@@ -77,6 +80,7 @@ _LOGGER = logging.getLogger(f"{__package__}.repairs")
 
 WRONG_MAP_FORMAT = "wrong_map_format"
 MAP_FORMAT_UPGRADE = "map_format_upgrade"
+MAP_FORMAT_CORRECTED = "map_format_corrected"
 DEVICE_NOT_FOUND = "device_not_found"
 VACUUM_TOKEN = "vacuum_token"
 MAP_DOWNLOAD_FAILING = "map_download_failing"
@@ -163,8 +167,8 @@ def issue_ids(entry_id: str) -> list[str]:
     return [
         entry_issue_id(key, entry_id)
         for key in (
-            WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, *UNSUPPORTED_ISSUES, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE,
-            CLOUD_REFUSED,
+            WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, MAP_FORMAT_CORRECTED, *UNSUPPORTED_ISSUES, *PERSISTENT_FAILURES,
+            CLOUD_UNAVAILABLE, CLOUD_REFUSED,
         )
     ]
 
@@ -407,6 +411,7 @@ def async_check_map_format(hass: HomeAssistant, entry: ConfigEntry, status: Stat
     is never touched.
     """
     async_check_format_upgrade(hass, entry)
+    async_check_format_corrected(hass, entry)
     issue_id = wrong_map_format_issue_id(entry.entry_id)
     if status is Status.OK:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
@@ -529,4 +534,48 @@ def async_check_unsupported(hass: HomeAssistant, entry: ConfigEntry) -> None:
         translation_key=raised,
         translation_placeholders=placeholders,
         data={"entry_id": entry.entry_id},
+    )
+
+
+def corrected_format(entry: ConfigEntry) -> tuple[VacuumApi, VacuumApi] | None:
+    """(stored, detected) when the stored format is one an earlier release detected wrongly."""
+    stored = entry.data.get(CONF_USED_MAP_API)
+    model = entry.data.get(CONF_MODEL, "")
+    used = VacuumApi.known(stored) if stored else None
+    if used is None or used not in SUPERSEDED_FORMATS.get(model, ()):
+        return None
+    detected = VacuumApi.detect(model)
+    if detected in (None, used, VacuumApi.UNSUPPORTED):
+        return None
+    return used, detected
+
+
+@callback
+def async_check_format_corrected(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Offer the right format to a vacuum stored with one that can't read its model's maps."""
+    issue_id = entry_issue_id(MAP_FORMAT_CORRECTED, entry.entry_id)
+    if (formats := corrected_format(entry)) is None:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    used, detected = formats
+    if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
+        _LOGGER.warning(
+            "%s (%s) is set to the %s map format, which can't read this model's maps; it uses the %s "
+            "format. Open Settings → Repairs to switch it.",
+            vacuum_name(entry), entry.data[CONF_MODEL], used.title(), detected.title(),
+        )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=MAP_FORMAT_CORRECTED,
+        translation_placeholders={
+            "name": vacuum_name(entry),
+            "model": entry.data[CONF_MODEL],
+            "used_api": used.title(),
+            "detected_api": detected.title(),
+        },
+        data={"entry_id": entry.entry_id, "detected_api": detected.value},
     )

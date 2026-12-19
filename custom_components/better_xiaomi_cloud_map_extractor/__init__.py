@@ -72,6 +72,7 @@ from .migration import (
 )
 from .original_yaml import async_check_original_yaml, async_find_original_yaml, original_yaml_issue_id
 from .issues import (
+    async_check_format_corrected,
     async_check_format_upgrade,
     async_check_unsupported,
     async_clear_entry_state,
@@ -141,6 +142,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     _async_enable_force_update_button(hass, entry)
     async_warn_unknown_format(hass, entry)
     async_check_format_upgrade(hass, entry)
+    async_check_format_corrected(hass, entry)
     async_check_unsupported(hass, entry)
     xcme_configuration = to_configuration(entry)
     # Only a YAML import the cloud lookup failed for lacks the MAC, and to_configuration starts reauth for it.

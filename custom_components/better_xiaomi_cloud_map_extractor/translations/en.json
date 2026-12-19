@@ -781,6 +781,20 @@
         }
       }
     },
+    "map_format_corrected": {
+      "title": "{name}: switch to the {detected_api} map format to show its map",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch {name} to the {detected_api} map format",
+            "description": "{name} ({model}) is set to the {used_api} map format, which can't read this model's maps. They are in the {detected_api} format.\n\nSelect **Submit** to switch to the {detected_api} map format and reload the integration. Your entities, options and login stay as they are."
+          }
+        },
+        "abort": {
+          "format_changed": "The map format of this vacuum was changed since this repair was raised, so nothing was changed. If its map still doesn't show, open **Reconfigure** on the integration's entry and pick the map format."
+        }
+      }
+    },
     "device_not_found": {
       "title": "{name} is not in the {server} Xiaomi Cloud region",
       "fix_flow": {
