@@ -86,7 +86,12 @@
       "at": "2026-12-14T08:03:38Z",
       "by": "workflow:408b12a66aae80267f3a364bf8091130/agent",
       "kind": "acceptance-not-restated",
-      "detail": "The map-retry split to #158 ran before v1.4.0, so #75 acceptance still says \"and the map keeps downloading\" (the moved problem). Restated without it: after re-adding with de, the entry stays on de (diagnostics server: de) and no longer flips to cn. The 12-06 reporter comment confirms exactly that (\"The region fix holds... it has stayed on de; diagnostics show server: \\\"de\\\"... No more flips to cn.\"). No CLI path restates acceptance after a split; later steps should judge the final against the restated check."
+      "detail": "The map-retry split to #158 ran before v1.4.0, so #75 acceptance still says \"and the map keeps downloading\" (the moved problem). Restated without it: after re-adding with de, the entry stays on de (diagnostics server: de) and no longer flips to cn. The 12-06 reporter comment confirms exactly that (\"The region fix holds... it has stayed on de; diagnostics show server: \\\"de\\\"... No more flips to cn.\"). No CLI path restates acceptance after a split; later steps should judge the final against the restated check.",
+      "resolved": {
+        "at": "2026-12-19T08:26:24Z",
+        "by": "Chief of staff",
+        "evidence": "Ledger closed 2026-12-14 (final, v1.0.14); the check stays as the final comment quoted it. The original item (region stays on de) is reporter-confirmed: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/75#issuecomment-7462929176. The map-retry problem moved to #158 (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/158)."
+      }
     }
   ],
   "comments": [
@@ -195,6 +200,11 @@
       "at": "2026-12-14T08:05:42Z",
       "by": "workflow:408b12a66aae80267f3a364bf8091130",
       "action": "closed at"
+    },
+    {
+      "at": "2026-12-19T08:26:24Z",
+      "by": "Chief of staff",
+      "action": "resolve flag acceptance-not-restated"
     }
   ],
   "pending": {
