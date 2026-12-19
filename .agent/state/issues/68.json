@@ -76,6 +76,14 @@
       "by": "workflow:e294b938a4150782b94d705bd994bbbb",
       "text": "Test build v1.4.0-alpha.68.1 (pre-release, built from PR head 3280612 on top of stable v1.3.1) carries the md1808 live-map change and is ready to test. Nothing is confirmed yet: acceptance (on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks) can only be checked on their device. The PR's tests use synthetic data and do not prove it. Waiting for the tester's result; Download diagnostics if it does not work.",
       "evidence": "gh release view v1.4.0-alpha.68.1: pre-release 2026-12-18T16:22Z; tag commit = PR head 3280612 on v1.3.1; PR checks green; ledger item original = fix-in-build 1.4.0-alpha.68.1; no tester reply since 2026-12-07"
+    },
+    {
+      "at": "2026-12-19T00:54:12Z",
+      "by": "workflow:0f27bab592fc2b9c703f74f520c88531",
+      "text": "Test build v1.4.0-alpha.68.2 (pre-release, built from PR head 5cd2b88 on top of stable v1.3.1) carries the md1808 live-map change and replaces the deleted v1.4.0-alpha.68.1. Nothing is confirmed yet: acceptance (on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks) can only be checked on their device. The PR's tests use synthetic data and do not prove it. Waiting for the tester's result; Download diagnostics if it does not work.",
+      "evidence": "gh release view v1.4.0-alpha.68.2: pre-release 2026-12-19T00:48Z; tag commit = PR head 5cd2b88, contains v1.3.1; v1.4.0-alpha.68.1 release not found; PR checks green; no tester reply since 2026-12-07",
+      "newEvidence": "v1.4.0-alpha.68.1 was deleted and replaced by v1.4.0-alpha.68.2 from PR head 5cd2b88 (was 3280612).",
+      "replaces": "Test build v1.4.0-alpha.68.1 (pre-release, built from PR head 3280612 on top of stable v1.3.1) carries the md1808 live-map change and is ready to test. Nothing is confirmed yet: acceptance (on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks) can only be checked on their device. The PR's tests use synthetic data and do not prove it. Waiting for the tester's result; Download diagnostics if it does not work."
     }
   ],
   "flags": [
@@ -189,6 +197,11 @@
       "at": "2026-12-19T00:52:30Z",
       "by": "workflow:0f27bab592fc2b9c703f74f520c88531",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-19T00:54:12Z",
+      "by": "workflow:0f27bab592fc2b9c703f74f520c88531",
+      "action": "position"
     }
   ],
   "pending": {
