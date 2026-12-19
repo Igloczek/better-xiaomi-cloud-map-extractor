@@ -90,6 +90,14 @@
       "evidence": "gh release view v1.4.0-alpha.68.2: pre-release 2026-12-19T00:48Z; tag commit = PR head 5cd2b88, contains v1.3.1; v1.4.0-alpha.68.1 release not found; PR checks green; no tester reply since 2026-12-07",
       "newEvidence": "v1.4.0-alpha.68.1 was deleted and replaced by v1.4.0-alpha.68.2 from PR head 5cd2b88 (was 3280612).",
       "replaces": "Test build v1.4.0-alpha.68.1 (pre-release, built from PR head 3280612 on top of stable v1.3.1) carries the md1808 live-map change and is ready to test. Nothing is confirmed yet: acceptance (on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks) can only be checked on their device. The PR's tests use synthetic data and do not prove it. Waiting for the tester's result; Download diagnostics if it does not work."
+    },
+    {
+      "at": "2026-12-19T04:29:52Z",
+      "by": "workflow:d739da2b55c6350e220220a853b42cd6",
+      "text": "Test build v1.4.0-alpha.68.3 (pre-release, built from PR head 1950190 on top of stable v1.3.1) carries the md1808 live-map change and replaces the deleted v1.4.0-alpha.68.2. Nothing is confirmed yet: acceptance (on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks) can only be checked on their device. The PR's tests use synthetic data and do not prove it. Waiting for the tester's result; Download diagnostics if it does not work.",
+      "evidence": "gh release view v1.4.0-alpha.68.3: pre-release 2026-12-19T04:22Z; tag commit = PR head 1950190, contains v1.3.1; zip manifest version 1.4.0-alpha.68.3; v1.4.0-alpha.68.2 release and tag not found; PR checks green; no tester reply since 2026-12-07",
+      "newEvidence": "Test build v1.4.0-alpha.68.3 was published 2026-12-19 from PR head 1950190. That commit addresses CodeRabbit's stale unpacked saved-map finding on 5cd2b88. v1.4.0-alpha.68.2, which the recorded position and our last comment name, has been deleted.",
+      "replaces": "Test build v1.4.0-alpha.68.2 (pre-release, built from PR head 5cd2b88 on top of stable v1.3.1) carries the md1808 live-map change and replaces the deleted v1.4.0-alpha.68.1. Nothing is confirmed yet: acceptance (on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks) can only be checked on their device. The PR's tests use synthetic data and do not prove it. Waiting for the tester's result; Download diagnostics if it does not work."
     }
   ],
   "flags": [
@@ -233,6 +241,11 @@
       "at": "2026-12-19T04:27:30Z",
       "by": "workflow:d739da2b55c6350e220220a853b42cd6",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-19T04:29:52Z",
+      "by": "workflow:d739da2b55c6350e220220a853b42cd6",
+      "action": "position"
     }
   ],
   "pending": {
