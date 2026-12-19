@@ -604,8 +604,11 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         return await super().get_raw_map_data(map_name)
 
     def _forget_saved_raw(self: Self, key: str | None) -> None:
+        """Drop the saved map uploaded under `key`, downloaded and unpacked: it could not be read."""
         if self._saved_raw is not None and self._saved_raw[0] == key:
             self._saved_raw = None
+        if self._saved_frame is not None and self._saved_frame[0] == key:
+            self._saved_frame = None
 
     async def _saved_raw_for(self: Self, key: str) -> bytes | None:
         """The saved map's file (slot 1) uploaded under `key`, downloaded once per key."""

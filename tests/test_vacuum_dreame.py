@@ -9,6 +9,7 @@ and the key of its saved map from the cloud's object-name history.
 from __future__ import annotations
 
 import json
+import struct
 from typing import Any
 
 import base64
@@ -881,6 +882,24 @@ async def test_md1808_unreadable_saved_map_is_downloaded_again(run_state: int) -
     download = await vacuum.get_map(map_needed=True)
 
     assert download.raw_map_data == (LIVE_P_FRAME if run_state == 1 else SAVED_I_FRAME)
+
+
+async def test_md1808_saved_map_unreadable_past_its_header_is_unpacked_again() -> None:
+    """A saved map whose header reads but whose body does not is dropped whole: once the cloud serves a
+    readable one under the same key, the live position is drawn on it again."""
+    vacuum = dreame(MD1808)
+    good = build_frame(width=14, height=10)
+    broken = encrypted_map(good[:struct.calcsize("<hhB3h3h5h") + 3], MAP_KEY, MD1808_IV)
+    slots: dict[str, bytes | None] = {"0": LIVE_P_FRAME, "1": broken}
+    _md1808_cloud(vacuum, run_state=1, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)), slots=slots)
+    await vacuum.should_update_map()
+    with pytest.raises(FailedMapParseException):
+        await vacuum.get_map()
+    slots["1"] = SAVED_I_FRAME
+
+    download = await vacuum.get_map(map_needed=True)
+
+    assert download.raw_map_data == LIVE_P_FRAME
 
 
 async def test_md1808_live_map_request_refused_by_the_cloud_still_draws_the_map() -> None:
