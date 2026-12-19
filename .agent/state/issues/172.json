@@ -69,7 +69,12 @@
       "at": "2026-12-18T15:56:39Z",
       "by": "workflow:46fbc8f66f61091ffedcf865b0776fd7",
       "kind": "research-incomplete",
-      "detail": "Research incomplete (46fbc8f66f61091ffedcf865b0776fd7). Sweep: assign the missing check and nudge on evidence. Most of the run checks out against its own tool activity and my re-checks. Thread workflow:f8d42afd… positions 11 and 13 and my own reads confirm: origin/master 6cfab42 __init__.py:171 runs async_config_entry_first_refresh at every setup; docs/FAQ.md has the <a id=\"fixed-map\"> section live; PR #173 is OPEN; pre-release v1.4.0-alpha.172.1 is still published and the latest stable release is v1.3.1. The run read the Build #172 thread mcp:ca2187a5 and Chief of staff items 4255 (15:45), 42"
+      "detail": "Research incomplete (46fbc8f66f61091ffedcf865b0776fd7). Sweep: assign the missing check and nudge on evidence. Most of the run checks out against its own tool activity and my re-checks. Thread workflow:f8d42afd… positions 11 and 13 and my own reads confirm: origin/master 6cfab42 __init__.py:171 runs async_config_entry_first_refresh at every setup; docs/FAQ.md has the <a id=\"fixed-map\"> section live; PR #173 is OPEN; pre-release v1.4.0-alpha.172.1 is still published and the latest stable release is v1.3.1. The run read the Build #172 thread mcp:ca2187a5 and Chief of staff items 4255 (15:45), 42",
+      "resolved": {
+        "at": "2026-12-19T08:18:39Z",
+        "by": "Build #68",
+        "evidence": "Superseded by later work: run bad32bd3 recorded a fresh position at 2026-12-18T16:01:44Z with current evidence (master d731e6b, #static-map, PR #173 and alpha.172.1 handled), and the correction posted at 16:04: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/172#issuecomment-7845903653. Since then PR #173 is closed unmerged (16:05:33Z) and release and tag v1.4.0-alpha.172.1 are deleted. No check outstanding."
+      }
     }
   ],
   "comments": [
@@ -195,6 +200,11 @@
       "at": "2026-12-19T08:18:36Z",
       "by": "Build #68",
       "action": "resolve flag post-refused"
+    },
+    {
+      "at": "2026-12-19T08:18:39Z",
+      "by": "Build #68",
+      "action": "resolve flag research-incomplete"
     }
   ],
   "pending": {
