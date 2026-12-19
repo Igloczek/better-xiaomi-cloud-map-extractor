@@ -60,7 +60,14 @@
       "replaces": "Most likely, both entries are stored in a non-Roborock map format, so the integration never asks the vacuum for its map name. Switching the map format to Roborock in Reconfigure should make the map load; this is unconfirmed until the reporter checks the stored format or sends diagnostics. Separately, no repair offers this switch when a Roborock in another format fails to download: that is a product gap, held until the cause is confirmed and the maintainer decides."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-19T21:22:18Z",
+      "by": "workflow:4e3e49e81fcfea1fadcf3a8ba4ed1576",
+      "kind": "final-refused",
+      "detail": "REFUSED: a fixed issue closes only with the stable release that carries the fix: pass --release"
+    }
+  ],
   "comments": [
     {
       "kind": "post",
@@ -124,6 +131,11 @@
       "at": "2026-12-19T21:22:05Z",
       "by": "workflow:4e3e49e81fcfea1fadcf3a8ba4ed1576",
       "action": "split format-hint-on-download-failure to #182"
+    },
+    {
+      "at": "2026-12-19T21:22:18Z",
+      "by": "workflow:4e3e49e81fcfea1fadcf3a8ba4ed1576",
+      "action": "flag final-refused"
     }
   ],
   "pending": {
