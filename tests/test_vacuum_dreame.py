@@ -903,6 +903,26 @@ async def test_md1808_live_map_request_refused_by_the_cloud_still_draws_the_map(
     )
 
 
+async def test_md1808_live_frame_refused_by_the_cloud_draws_the_saved_map() -> None:
+    """The live frame is optional: Xiaomi refusing its URL at the HTTP layer (a refused session would
+    refuse the saved map's too, which raises it) draws the saved map from the history already read."""
+    health = HealthRecorder()
+    vacuum = dreame(MD1808, health=health)
+    _md1808_cloud(
+        vacuum, run_state=1, history=object_name_history(("0", LIVE_KEY), ("1", MAP_KEY)),
+        slots={"0": LIVE_P_FRAME, "1": SAVED_I_FRAME}, url_errors={"0": SessionRefusedException(403)},
+    )
+    assert await vacuum.should_update_map() is True
+
+    download = await vacuum.get_map()
+
+    assert download.raw_map_data == SAVED_I_FRAME
+    live = health.as_dict()["stages"]["live_position"]
+    assert (live["status"], live["reason"], live["detail"]) == (
+        "degraded", "live_download_failed", {"fallback": "saved_map", "error_type": "SessionRefusedException"},
+    )
+
+
 async def test_md1808_forced_read_of_a_clean_restarts_the_idle_count() -> None:
     """A forced update that sees the vacuum clean restarts the idle count as an update's read does, so
     once it docks the saved map is downloaded again before the idle updates stop."""

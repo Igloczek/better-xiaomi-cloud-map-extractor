@@ -419,6 +419,11 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
                 return cached
         try:
             raw_live = await self.get_raw_map_data(_LIVE_MAP_SLOT)
+        except SessionRefusedException as err:
+            # Refused at the HTTP layer: perhaps only this optional frame. A refused session refuses the
+            # saved map's URL too, which raises it for the session to recover.
+            self._record_live_fallback("live_download_failed", error_type=type(err).__name__)
+            return None
         except _SESSION_ERRORS:
             raise
         except Exception as err:  # an outage answer for an optional frame: the saved map is drawn
