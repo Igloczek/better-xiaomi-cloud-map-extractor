@@ -102,6 +102,11 @@ class BaseXiaomiCloudVacuum(ABC):
         map waits (no download while idle, failures left to the LAN repair)."""
         return self.map_needs_lan and self.lan_reachable is False
 
+    def begin_update(self: Self) -> None:
+        """Forgets what the last update learned about how the vacuum is reached (the connector calls it
+        at the start of every update, forced ones too)."""
+        self.lan_reachable = None
+
     @property
     def lan_explains_map_failure(self: Self) -> bool:
         """A failed download during this update is the LAN repair's to explain (issues.py, coordinator.py):

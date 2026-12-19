@@ -133,8 +133,11 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         # Once the cloud took over, a failed download is a map failure, not the LAN's.
         return self.map_blocked_off_lan
 
-    async def should_update_map(self: Self) -> bool | None:
+    def begin_update(self: Self) -> None:
+        super().begin_update()
         self._cloud_answered = False
+
+    async def should_update_map(self: Self) -> bool | None:
         try:
             status = await self._lan_status(self._lan(self._vacuum.status))
         except VacuumUnreachableException:
@@ -211,7 +214,8 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         """The map's object name: one `get_map_v1` request, on the LAN or through the cloud.
 
         The LAN first, unless the vacuum did not answer there during this update; a LAN that does not
-        answer hands over to the cloud right away. "retry" means its upload is under way: when a map is
+        answer hands over to the cloud right away. When the LAN was skipped and the cloud has no name,
+        the LAN is asked once more, as before the cloud took over. "retry" means its upload is under way: when a map is
         needed, `get_map` asks again within a few seconds (`NOT_UPLOADED_REASK`), then the download
         fails as not uploaded and the update policy asks at the next update (`MapUpdatePolicy`). When
         neither answers it gives None (no answer, not "not uploaded") and is not asked again either:
@@ -228,7 +232,23 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
                 _LOGGER.debug("The vacuum did not give the map name over the local network (%s)", exc.error_type)
                 return await self._map_name_from_cloud(exc.error_type)
             return self._named(map_name, None)
-        return await self._map_name_from_cloud(None)
+        map_name = await self._map_name_from_cloud(None)
+        if map_name is None:
+            # The LAN did not answer this update's status read, but it may answer now (as it was asked
+            # before the cloud took over): a pending map refresh is not left to the cloud alone.
+            return await self._map_name_from_lan_again()
+        return map_name
+
+    async def _map_name_from_lan_again(self: Self) -> str | None:
+        try:
+            map_name = (await self._lan(self._vacuum.map))[0]
+        except InvalidDeviceTokenException:
+            self._record_health("map_name", "failed", "invalid_token")
+            raise
+        except VacuumUnreachableException as exc:
+            _LOGGER.debug("Nor over the local network (%s)", exc.error_type)
+            return None  # the cloud's failure record stays
+        return self._named(map_name, None)
 
     async def _map_name_from_cloud(self: Self, lan_error_type: str | None) -> str | None:
         # A failed cloud call raises: the connector renews the session or reports the outage, as for

@@ -276,22 +276,31 @@ async def test_roborock_off_the_lan_is_accepted_when_the_cloud_reaches_it(
     assert vacuum.cloud_calls == expected_cloud_calls
 
 
+OTHER_TOKEN = "f" * 32
+
+
 @pytest.mark.parametrize(
-    ("yaml_data", "adopted"),
+    ("yaml_data", "submitted_token", "adopted"),
     [
-        ({"device_id": "987654321", "token": "f" * 32}, False),
-        ({}, True),
-        ({"device_id": None}, True),
+        ({"device_id": "987654321", "token": OTHER_TOKEN}, TOKEN, False),
+        ({}, TOKEN, True),
+        ({"device_id": None}, TOKEN, True),
+        ({"device_id": None, "token": OTHER_TOKEN}, OTHER_TOKEN, False),
     ],
-    ids=["another vacuum's entry", "this vacuum's entry", "this vacuum's token, no device id"],
+    ids=[
+        "another vacuum's entry", "this vacuum's entry", "this vacuum's token, no device id",
+        "another vacuum's token typed in",
+    ],
 )
 async def test_roborock_reached_only_through_the_cloud_adopts_only_its_own_yaml_entry(
-    hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, map_connector: MagicMock, yaml_data: dict, adopted: bool
+    hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, map_connector: MagicMock, yaml_data: dict,
+    submitted_token: str, adopted: bool,
 ) -> None:
     """A YAML-imported entry has no unique id, so its host ties it to the vacuum: a vacuum that answers
     there proves it is the one. A vacuum reached only through the cloud does not, so an entry of another
     vacuum that kept this address was taken over with this vacuum's id and session. Without the LAN the
-    entry must also name this vacuum."""
+    entry must also name this vacuum: its device id, or the token Xiaomi lists for it (not one typed in,
+    which the cloud never checks)."""
     entry = _yaml_imported_entry(host=HOST, used_map_api="ROBOROCK", **yaml_data)
     entry.add_to_hass(hass)
     vacuum = FakeLanVacuum(model="roborock.vacuum.s5", reachable=False)
@@ -299,7 +308,9 @@ async def test_roborock_reached_only_through_the_cloud_adopts_only_its_own_yaml_
     result = await _submit_credentials(hass, await _start_credentials_login(hass))
 
     with lan_vacuum(vacuum):
-        result = await _confirm(hass, result, used_map_api="ROBOROCK")
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": HOST, "token": submitted_token, CONF_USED_MAP_API: "ROBOROCK"}
+        )
     await hass.async_block_till_done()
 
     if adopted:
@@ -309,7 +320,7 @@ async def test_roborock_reached_only_through_the_cloud_adopts_only_its_own_yaml_
     else:
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert result["result"].unique_id == MAC
-        assert (entry.unique_id, entry.data["device_id"]) == (None, "987654321")
+        assert (entry.unique_id, entry.data["device_id"]) == (None, yaml_data["device_id"])
 
 
 async def test_device_list_error_shows_retry_form(hass: HomeAssistant, cloud_connector: MagicMock) -> None:

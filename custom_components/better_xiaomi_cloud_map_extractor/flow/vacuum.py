@@ -40,12 +40,14 @@ from ..store import save_connector_config
 from ..types import XiaomiCloudMapExtractorConfigEntry
 
 
-def _names_vacuum(data: Mapping[str, Any], device_id: str, token: str) -> bool:
-    """Whether an entry's data names this vacuum: its device id, or its token when it has none (a YAML
-    import the cloud could not match)."""
+def _names_vacuum(data: Mapping[str, Any], vacuum: XiaomiCloudDeviceInfo) -> bool:
+    """Whether an entry's data names this cloud vacuum: its device id, or, when it has none (a YAML
+    import the cloud could not match), the token Xiaomi lists for it. Not the token the user typed: that
+    proves nothing when only the cloud reached the vacuum."""
     if (entry_device_id := data.get(CONF_DEVICE_ID)) is not None:
-        return str(entry_device_id) == str(device_id)
-    return str(data.get(CONF_TOKEN, "")).strip().lower() == token.lower()
+        return str(entry_device_id) == str(vacuum.device_id)
+    entry_token = str(data.get(CONF_TOKEN) or "").strip().lower()
+    return bool(vacuum.token) and entry_token == str(vacuum.token).strip().lower()
 
 
 # noinspection PyTypeChecker,PyBroadException
@@ -165,7 +167,7 @@ class VacuumSteps(FlowBase):
                     filter(
                         lambda entry: entry.unique_id is None
                         and entry.data.get(CONF_HOST) == host
-                        and (self._answered_on_lan or _names_vacuum(entry.data, vacuum.device_id, token)),
+                        and (self._answered_on_lan or _names_vacuum(entry.data, vacuum)),
                         self._async_current_entries(include_ignore=False),
                     ),
                     None,

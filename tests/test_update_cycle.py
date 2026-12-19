@@ -780,6 +780,36 @@ async def test_roborock_off_the_lan_renews_a_rejected_session(
     assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
 
 
+async def test_roborock_off_the_lan_without_a_map_name_through_the_cloud_does_not_keep_a_changed_map(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """Docked, the cloud reports another map chosen, then gives no map name. Only the vacuum's own "not
+    uploaded" leaves the shown map current: a reply without a name kept it as current, consumed the
+    changed signal and left the old map up for an hour. It is a failed download, retried soon."""
+    vacuum = setup_vacuum(ROBOROCK)
+    vacuum.home.lan.reachable = False
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    lan = vacuum.home.lan
+
+    def no_map_name(request: dict) -> dict:
+        if request["method"] == "get_map_v1":
+            lan.cloud_calls.append(request)
+            return {"code": -2, "message": "device offline"}
+        return lan.cloud_rpc(request)
+
+    vacuum.home.cloud.encrypted_rpc(f"/v2/home/rpc/{DEVICE_ID}", no_map_name)
+    lan.roborock_map_status = 7  # another map chosen in the app while docked
+    vacuum.home.map_version += 1
+    await vacuum.cycles(freezer, CYCLES_PER_MINUTE + 1, failing=None)
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == "FAILED_MAP_DOWNLOAD"
+
+    vacuum.home.cloud.encrypted_rpc(f"/v2/home/rpc/{DEVICE_ID}", lan.cloud_rpc)
+    shown = hass.states.get(IMAGE).state
+    await vacuum.cycles(freezer, int(FAILURE_BACKOFF[-1] / DEFAULT_UPDATE_INTERVAL) + 1, failing=None)
+    assert hass.states.get(IMAGE).state != shown, "retried before the hourly check"
+
+
 async def test_roborock_off_the_lan_whose_map_the_cloud_names_gets_the_download_repair(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:

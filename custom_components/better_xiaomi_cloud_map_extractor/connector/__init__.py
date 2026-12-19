@@ -175,7 +175,7 @@ class XiaomiCloudMapExtractorConnector:
             self._map_cache.map_requested = False
             self._moving = None
             if self._vacuum is not None:
-                self._vacuum.lan_reachable = None
+                self._vacuum.begin_update()
             if self._used_api is VacuumApi.UNSUPPORTED:
                 await self._show_placeholder()
                 return dataclasses.replace(self._map_cache)
@@ -465,7 +465,7 @@ class XiaomiCloudMapExtractorConnector:
                 _LOGGER.debug("Hash not changed: '%s'", self._last_hash)
 
         except Exception as err:
-            if isinstance(err, MapNotUploadedException) and self._idle_map_is_current():
+            if isinstance(err, MapNotUploadedException) and self._idle_map_is_current(err):
                 kept_idle_map = True
                 self._keep_idle_map(err, was_not_uploaded)
                 raise _IdleMapKept() from err
@@ -517,15 +517,17 @@ class XiaomiCloudMapExtractorConnector:
         if err.explicit:
             self._health.record_map_name_request("not_uploaded_idle")
 
-    def _idle_map_is_current(self: Self) -> bool:
+    def _idle_map_is_current(self: Self, err: MapNotUploadedException) -> bool:
         """Whether a vacuum that named no map (it has not uploaded a new one: a Roborock's "retry", a
         Dreame's empty map key) leaves the shown map current: it said it is idle, and answered. A vacuum
-        without a map, or one that moves, fails as before."""
+        without a map, or one that moves, fails as before. Off the LAN only the vacuum's own "not
+        uploaded" through the cloud counts as an answer; a cloud reply without a name is a failure."""
+        vacuum = self._vacuum
         return (
             self._moving is False
             and self._map_cache.map_data is not None
-            and self._vacuum is not None
-            and not self._vacuum.map_blocked_off_lan
+            and vacuum is not None
+            and (vacuum.lan_reachable is not False or (err.explicit and not vacuum.map_blocked_off_lan))
         )
 
     def _create_device(

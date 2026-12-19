@@ -207,18 +207,53 @@ async def test_map_name_missing_after_the_cloud_gave_the_state_is_a_map_failure(
     lan = FakeLanVacuum(model=MODEL, reachable=False, roborock_state=5)
     vacuum = _vacuum(cloud=lan)
 
-    async def partial(device_id: str, method: str, params: list, server: str) -> dict:
-        if method == "get_map_v1":
-            return {"code": -2, "message": "device offline"}
-        return lan.cloud_rpc({"method": method, "params": params})
-
-    vacuum._client.call_device_rpc = AsyncMock(side_effect=partial)
+    vacuum._client.call_device_rpc = _partial_cloud(lan)
     with lan_vacuum(lan):
         assert await vacuum.should_update_map() is True
         assert await vacuum.get_map_name() is None
 
     assert not vacuum.map_blocked_off_lan
     assert not vacuum.lan_explains_map_failure
+
+
+def _partial_cloud(lan: FakeLanVacuum) -> AsyncMock:
+    """The cloud forwards `get_status`, but `get_map_v1` gets no answer through it."""
+
+    async def partial(device_id: str, method: str, params: list, server: str) -> dict:
+        if method == "get_map_v1":
+            return {"code": -2, "message": "device offline"}
+        return lan.cloud_rpc({"method": method, "params": params})
+
+    return AsyncMock(side_effect=partial)
+
+
+async def test_lan_is_asked_for_the_map_name_when_the_cloud_has_none() -> None:
+    """The LAN missed this update's status read and the cloud then gives no name: the LAN, which may
+    answer again, is asked as before the cloud took over, so a pending map refresh is not lost."""
+    lan = FakeLanVacuum(model=MODEL, reachable=False)
+    vacuum = _vacuum(cloud=lan)
+    vacuum._client.call_device_rpc = _partial_cloud(lan)
+
+    with lan_vacuum(lan):
+        await vacuum.should_update_map()
+        lan.reachable = True
+        assert await vacuum.get_map_name() == ROBOROCK_MAP_NAME
+
+
+async def test_cloud_answer_of_an_earlier_update_does_not_explain_this_one() -> None:
+    """A forced update skips the status read: an earlier update's cloud answer must not make a failure
+    to reach the vacuum now look like a map failure."""
+    lan = FakeLanVacuum(model=MODEL, reachable=False)
+    vacuum = _vacuum(cloud=lan)
+
+    with lan_vacuum(lan):
+        await vacuum.should_update_map()
+        assert not vacuum.lan_explains_map_failure
+        vacuum.begin_update()
+        lan.online = False
+        assert await vacuum.get_map_name() is None
+
+    assert vacuum.lan_explains_map_failure
 
 
 async def test_cloud_session_failure_for_the_map_name_is_raised() -> None:
