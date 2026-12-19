@@ -19,7 +19,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 import custom_components.better_xiaomi_cloud_map_extractor as integration
 from custom_components.better_xiaomi_cloud_map_extractor import issues
@@ -35,6 +34,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_USED_
 from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config
 
 from .const import ENTRY_DATA, MAC
+from .harness import MockConfigEntry
 
 V62 = "roidmi.vacuum.v62"
 
