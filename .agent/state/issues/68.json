@@ -7,9 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:0f27bab592fc2b9c703f74f520c88531",
-    "since": "2026-12-19T00:52:30Z",
-    "from": "workflow:e294b938a4150782b94d705bd994bbbb"
+    "name": "workflow:d739da2b55c6350e220220a853b42cd6",
+    "since": "2026-12-19T04:27:30Z",
+    "from": "workflow:0f27bab592fc2b9c703f74f520c88531"
   },
   "resolution": "fix",
   "problem": "Dreame Vacuum-Mop 2C (dreame.vacuum.md1808): the map does not update live while it cleans and does not pause while docked",
@@ -228,6 +228,11 @@
       "at": "2026-12-19T04:26:29Z",
       "by": "Build #68",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-19T04:27:30Z",
+      "by": "workflow:d739da2b55c6350e220220a853b42cd6",
+      "action": "claim"
     }
   ],
   "pending": {
