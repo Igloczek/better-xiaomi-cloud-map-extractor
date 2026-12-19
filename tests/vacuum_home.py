@@ -175,8 +175,9 @@ MD1808_MAP_KEY = "made-up-md1808-map-key"
 
 
 # Upstream #450, #757, #772: the md1808 map, encrypted with its plugin's IV and the key of its saved map.
+# Its run state is MIoT 3/2 (6 Charging while docked, 1 Sweeping while cleaning), read through the cloud.
 MD1808 = Vendor(
-    "dreame.vacuum.md1808", "DREAME", {}, {},
+    "dreame.vacuum.md1808", "DREAME", {(3, 2): 6}, {(3, 2): 1},
     lambda version: encrypted_map(build_frame(map_id=version), MD1808_MAP_KEY, MD1808_IV),
 )
 
