@@ -168,23 +168,57 @@ async def test_docked_through_the_cloud_stops_following_after_the_last_updates()
     assert moving == [True, True, True, False, False]  # OFF_UPDATES draw the way back to the dock
 
 
-@pytest.mark.parametrize("fault", ["offline", "session expired"])
-async def test_state_unknown_when_neither_the_lan_nor_the_cloud_answers(fault: str) -> None:
-    """Without an answer the map waits as before (the LAN repair says what to do); a cloud failure is
-    left to the map download, which renews the session or reports the outage."""
-    lan = FakeLanVacuum(model=MODEL, reachable=False, online=fault != "offline")
+async def test_map_waits_when_neither_the_lan_nor_the_cloud_reaches_the_vacuum() -> None:
+    """Without an answer the map waits as before; the LAN repair says what to do."""
+    lan = FakeLanVacuum(model=MODEL, reachable=False, online=False)
     health = HealthRecorder()
     vacuum = _vacuum(health, cloud=lan)
-    if fault == "session expired":
-        vacuum._client.call_device_rpc = AsyncMock(side_effect=SessionExpiredException())
 
     with lan_vacuum(lan):
         assert await vacuum.should_update_map() is False
 
     assert vacuum.map_blocked_off_lan
+    assert vacuum.lan_explains_map_failure
     assert await vacuum.map_signal() is None
     run_state = health.as_dict()["stages"]["run_state"]
     assert (run_state["status"], run_state["detail"]["source"]) == ("failed", "cloud")
+
+
+async def test_cloud_session_failure_for_the_state_is_left_to_the_map_download() -> None:
+    """A session Xiaomi rejects is not the LAN's to explain: the state is unknown, so the update downloads
+    the map, and that download (in the connector's session handling) renews the session. A map that
+    waited for the LAN instead never reached the renewal."""
+    lan = FakeLanVacuum(model=MODEL, reachable=False)
+    health = HealthRecorder()
+    vacuum = _vacuum(health, cloud=lan)
+    vacuum._client.call_device_rpc = AsyncMock(side_effect=SessionExpiredException())
+
+    with lan_vacuum(lan):
+        assert await vacuum.should_update_map() is None
+
+    assert not vacuum.map_blocked_off_lan
+    run_state = health.as_dict()["stages"]["run_state"]
+    assert (run_state["status"], run_state["detail"]["source"]) == ("failed", "cloud")
+
+
+async def test_map_name_missing_after_the_cloud_gave_the_state_is_a_map_failure() -> None:
+    """The cloud answered for the vacuum this update, so a map name it then does not give is a failed
+    download the connector counts and backs off, not one the LAN explains (which repeats at every update)."""
+    lan = FakeLanVacuum(model=MODEL, reachable=False, roborock_state=5)
+    vacuum = _vacuum(cloud=lan)
+
+    async def partial(device_id: str, method: str, params: list, server: str) -> dict:
+        if method == "get_map_v1":
+            return {"code": -2, "message": "device offline"}
+        return lan.cloud_rpc({"method": method, "params": params})
+
+    vacuum._client.call_device_rpc = AsyncMock(side_effect=partial)
+    with lan_vacuum(lan):
+        assert await vacuum.should_update_map() is True
+        assert await vacuum.get_map_name() is None
+
+    assert not vacuum.map_blocked_off_lan
+    assert not vacuum.lan_explains_map_failure
 
 
 async def test_cloud_session_failure_for_the_map_name_is_raised() -> None:

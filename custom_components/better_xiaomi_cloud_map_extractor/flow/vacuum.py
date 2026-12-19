@@ -1,6 +1,7 @@
 """After logging in: the device list, choosing the vacuum, confirming its settings, creating the entry."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Self
 
 import voluptuous as vol
@@ -37,6 +38,14 @@ from ..const import (
 from ..defaults import default_options
 from ..store import save_connector_config
 from ..types import XiaomiCloudMapExtractorConfigEntry
+
+
+def _names_vacuum(data: Mapping[str, Any], device_id: str, token: str) -> bool:
+    """Whether an entry's data names this vacuum: its device id, or its token when it has none (a YAML
+    import the cloud could not match)."""
+    if (entry_device_id := data.get(CONF_DEVICE_ID)) is not None:
+        return str(entry_device_id) == str(device_id)
+    return str(data.get(CONF_TOKEN, "")).strip().lower() == token.lower()
 
 
 # noinspection PyTypeChecker,PyBroadException
@@ -149,10 +158,14 @@ class VacuumSteps(FlowBase):
 
                 await self.async_set_unique_id(unique_id, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
-                # Entries imported from YAML have no unique_id; adopt the one with the same host.
+                # Entries imported from YAML have no unique_id; adopt the one with the same host. A vacuum
+                # that answered only through the cloud did not prove it is the one at that host: then the
+                # entry must also name this vacuum (its device id, or its token when it has none).
                 existing_entry = next(
                     filter(
-                        lambda entry: entry.unique_id is None and entry.data.get(CONF_HOST) == host,
+                        lambda entry: entry.unique_id is None
+                        and entry.data.get(CONF_HOST) == host
+                        and (self._answered_on_lan or _names_vacuum(entry.data, vacuum.device_id, token)),
                         self._async_current_entries(include_ignore=False),
                     ),
                     None,
@@ -196,6 +209,7 @@ class VacuumSteps(FlowBase):
         )
 
     async def _validate_vacuum(self: Self, host: str, token: str, used_map_api: VacuumApi) -> bool:
+        self._answered_on_lan = True
         if used_map_api != VacuumApi.ROBOROCK:
             return True
         try:
@@ -211,6 +225,7 @@ class VacuumSteps(FlowBase):
             _LOGGER.warning("Could not validate the Roborock vacuum (%s)", type(err).__name__)
             return False
         # A vacuum on another network or VLAN: its map name and status come through the cloud then.
+        self._answered_on_lan = False
         try:
             if await roborock_answers_through_cloud(self._client, self._cloud_vacuum.server, self._cloud_vacuum.device_id):
                 return True

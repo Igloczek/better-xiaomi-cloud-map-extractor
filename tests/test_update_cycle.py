@@ -62,6 +62,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.issues import (
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import OFF_UPDATES
 
+from .cloud import pass_token_renewals
 from .const import HOST, MAC
 from .fake_miio import ROBOROCK_MAP_NAME, lan_vacuum
 from .dreame_map import object_name_history
@@ -754,6 +755,53 @@ async def test_roborock_off_the_lan_keeps_its_map_through_the_cloud(
     assert raised == {"vacuum_unreachable"}
 
 
+async def test_roborock_off_the_lan_renews_a_rejected_session(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """Xiaomi rejects the session while a Roborock off the LAN shows a cached map. Its state comes only
+    through the cloud then, so taking the failed status read for "waits for the LAN" kept every update
+    from the download that renews the session: the map froze until Force map update."""
+    vacuum = setup_vacuum(ROBOROCK)
+    vacuum.home.lan.reachable = False
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    cloud = vacuum.home.cloud
+    cloud.valid_service_tokens.clear()  # Xiaomi stops honouring the stored session (401)
+    cloud.pass_token_login()
+    cloud.sts_issuing("renewed-service-token")
+    vacuum.home.start_cleaning()
+    vacuum.home.map_version += 1
+    shown = hass.states.get(IMAGE).state
+
+    await vacuum.cycles(freezer, 2, failing=None)
+
+    assert pass_token_renewals(cloud) == 1
+    assert hass.states.get(IMAGE).state != shown
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
+
+
+async def test_roborock_off_the_lan_whose_map_the_cloud_names_gets_the_download_repair(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """Once the cloud names the map, a download that then fails is a map failure: it backs off and
+    raises "map download failing", and Force map update says the download failed, instead of blaming
+    the LAN the cloud stands in for."""
+    vacuum = setup_vacuum(ROBOROCK)
+    vacuum.home.lan.reachable = False
+    await vacuum.setup()
+    vacuum.home.cloud.encrypted_rpc("/home/getmapfileurl", lambda _data: {"code": 0, "result": {}})
+    vacuum.home.start_cleaning()
+
+    for _ in range(CYCLES_PER_MINUTE * 120):
+        await vacuum.cycles(freezer, 1, failing=None)
+        if _download_issue(hass, vacuum.entry.entry_id) is not None:
+            break
+    assert _download_issue(hass, vacuum.entry.entry_id) is not None
+    assert vacuum.home.cloud.calls(f"{API}/home/getmapfileurl")
+    err = await _force_update_failure(hass, vacuum)
+    assert err.translation_key == "map_download_failed"
+
+
 @pytest.mark.parametrize("vendor", LAN_STATUS, ids=str)
 async def test_vacuum_unreachable_on_the_lan_raises_a_repair_until_it_answers(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
@@ -839,6 +887,7 @@ async def test_roborock_without_a_map_name_does_not_ask_the_cloud_for_a_url(
     vacuum = setup_vacuum(vendor)
     vacuum.home.lan.roborock_map_name = "retry"
     vacuum.home.lan.reachable = lan_reachable
+    vacuum.home.lan.online = lan_reachable  # off the LAN, the cloud does not reach it either
     updates = LAN_UNREACHABLE_UPDATES if not lan_reachable else FAILURE_THRESHOLD
     await vacuum.setup()
     await vacuum.cycles(freezer, updates - 1, failing=None)
@@ -1102,21 +1151,22 @@ async def _force_update_failure(hass: HomeAssistant, vacuum: "AsyncVacuum") -> H
 
 
 @pytest.mark.parametrize(
-    ("lan_reachable", "expected_key"),
-    [(True, "map_not_uploaded"), (False, "vacuum_unreachable")],
-    ids=["map not uploaded", "off the LAN"],
+    ("lan_reachable", "online", "expected_key"),
+    [(True, True, "map_not_uploaded"), (False, True, "map_not_uploaded"), (False, False, "vacuum_unreachable")],
+    ids=["map not uploaded", "through the cloud", "off the LAN"],
 )
 async def test_force_update_of_a_roborock_without_a_map_name_says_why(
-    hass: HomeAssistant, setup_vacuum, lan_reachable: bool, expected_key: str
+    hass: HomeAssistant, setup_vacuum, lan_reachable: bool, online: bool, expected_key: str
 ) -> None:
     """#75: a Roborock that answers on the LAN but only ever says "retry" has not uploaded a map to
     Xiaomi Cloud (usually it lost its own cloud connection). Force map update said only "could not be
-    downloaded, retried on the next update", with no cause and nothing to do. Off the LAN, the cause
-    is the LAN."""
+    downloaded, retried on the next update", with no cause and nothing to do. Off the LAN with the
+    cloud answering for it, the "retry" is the cause too; with neither answering, the LAN is."""
     vendor = next(v for v in VENDORS if v.api == "ROBOROCK")
     vacuum = setup_vacuum(vendor)
     vacuum.home.lan.roborock_map_name = "retry"
     vacuum.home.lan.reachable = lan_reachable
+    vacuum.home.lan.online = online
     await vacuum.setup()
     err = await _force_update_failure(hass, vacuum)
 
@@ -1896,6 +1946,30 @@ async def test_roborock_without_a_map_that_never_uploads_gets_its_repair(
     vacuum.home.lan.roborock_map_name = ROBOROCK_MAP_NAME
     await vacuum.cycles(freezer, int(FAILURE_BACKOFF[-1] / DEFAULT_UPDATE_INTERVAL) + 1, failing=None)
     assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
+    assert _not_uploaded_issue(hass, entry_id) is None
+
+
+async def test_roborock_off_the_lan_that_names_its_map_again_clears_the_not_uploaded_repair(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """Off the LAN the cloud forwards the vacuum's "retry", so the not-uploaded repair comes as on the
+    LAN. Once the vacuum names a map through the cloud it uploads again, even if the download then
+    fails: the repair goes, as on the LAN, instead of staying while the LAN is down."""
+    vacuum = setup_vacuum(ROBOROCK)
+    vacuum.home.lan.reachable = False
+    vacuum.home.lan.roborock_map_name = "retry"
+    await vacuum.setup()
+    entry_id = vacuum.entry.entry_id
+    await vacuum.cycles(
+        freezer, int(NOT_UPLOADED_REPAIR_AFTER / DEFAULT_UPDATE_INTERVAL) + NOT_UPLOADED_CYCLES, failing=None
+    )
+    assert _not_uploaded_issue(hass, entry_id) is not None
+
+    vacuum.home.lan.roborock_map_name = ROBOROCK_MAP_NAME
+    vacuum.home.cloud.encrypted_rpc("/home/getmapfileurl", lambda _data: {"code": 0, "result": {}})
+    await vacuum.cycles(freezer, int(FAILURE_BACKOFF[-1] / DEFAULT_UPDATE_INTERVAL) + 1, failing=None)
+
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == "FAILED_MAP_DOWNLOAD"
     assert _not_uploaded_issue(hass, entry_id) is None
 
 

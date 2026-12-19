@@ -276,6 +276,42 @@ async def test_roborock_off_the_lan_is_accepted_when_the_cloud_reaches_it(
     assert vacuum.cloud_calls == expected_cloud_calls
 
 
+@pytest.mark.parametrize(
+    ("yaml_data", "adopted"),
+    [
+        ({"device_id": "987654321", "token": "f" * 32}, False),
+        ({}, True),
+        ({"device_id": None}, True),
+    ],
+    ids=["another vacuum's entry", "this vacuum's entry", "this vacuum's token, no device id"],
+)
+async def test_roborock_reached_only_through_the_cloud_adopts_only_its_own_yaml_entry(
+    hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, map_connector: MagicMock, yaml_data: dict, adopted: bool
+) -> None:
+    """A YAML-imported entry has no unique id, so its host ties it to the vacuum: a vacuum that answers
+    there proves it is the one. A vacuum reached only through the cloud does not, so an entry of another
+    vacuum that kept this address was taken over with this vacuum's id and session. Without the LAN the
+    entry must also name this vacuum."""
+    entry = _yaml_imported_entry(host=HOST, used_map_api="ROBOROCK", **yaml_data)
+    entry.add_to_hass(hass)
+    vacuum = FakeLanVacuum(model="roborock.vacuum.s5", reachable=False)
+    flow_cloud.encrypted_rpc(f"/v2/home/rpc/{VACUUM_DEVICE['device_id']}", vacuum.cloud_rpc)
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+
+    with lan_vacuum(vacuum):
+        result = await _confirm(hass, result, used_map_api="ROBOROCK")
+    await hass.async_block_till_done()
+
+    if adopted:
+        assert (result["type"], result["reason"]) == (FlowResultType.ABORT, "reauth_successful")
+        assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+        assert entry.unique_id == MAC
+    else:
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["result"].unique_id == MAC
+        assert (entry.unique_id, entry.data["device_id"]) == (None, "987654321")
+
+
 async def test_device_list_error_shows_retry_form(hass: HomeAssistant, cloud_connector: MagicMock) -> None:
     """Never "Unknown error" (more cases in tests/test_actionable_failures.py)."""
     cloud_connector.get_devices.side_effect = RuntimeError("boom")

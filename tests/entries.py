@@ -97,6 +97,7 @@ def failing_extractor(*, moving: bool | None = None) -> XiaomiCloudMapExtractorC
     vacuum.should_update_map = AsyncMock(return_value=moving)
     vacuum.lan_reachable = None
     vacuum.map_blocked_off_lan = False
+    vacuum.lan_explains_map_failure = False
     extractor._vacuum = vacuum
     return extractor
 

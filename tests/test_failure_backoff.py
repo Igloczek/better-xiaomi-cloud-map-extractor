@@ -176,6 +176,7 @@ async def test_idle_vacuum_without_a_new_upload_keeps_its_map(
     async def no_map_name(**_kwargs: object) -> None:
         vacuum.lan_reachable = lan_reachable  # a Roborock asks the map name on the LAN too
         vacuum.map_blocked_off_lan = lan_reachable is False  # ...and the cloud did not answer either
+        vacuum.lan_explains_map_failure = lan_reachable is False
         raise MapNotUploadedException()
 
     vacuum.get_map = AsyncMock(side_effect=no_map_name)
@@ -287,6 +288,7 @@ async def test_vacuum_off_the_lan_is_asked_at_every_update(
     async def off_the_lan(**_kwargs: object) -> None:
         vacuum.lan_reachable = False
         vacuum.map_blocked_off_lan = True
+        vacuum.lan_explains_map_failure = True
         raise FailedMapDownloadException()
 
     vacuum.get_map = AsyncMock(side_effect=off_the_lan)

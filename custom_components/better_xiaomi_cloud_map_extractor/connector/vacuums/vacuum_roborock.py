@@ -104,7 +104,9 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         )
         self._vacuum = RoborockVacuum(vacuum_config.host, vacuum_config.token)
         self._map_status: int | None = None
-        # Whether the cloud answered for the vacuum during this update, after the LAN did not.
+        # Whether this update reached Xiaomi Cloud for the vacuum after the LAN did not answer: the cloud
+        # answered for it, or the cloud call itself failed (a session the connector renews). Either way the
+        # map is not waiting for the LAN.
         self._cloud_answered = False
 
     async def get_map_url(self: Self, map_name: str) -> str | None:
@@ -126,6 +128,11 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
     def map_blocked_off_lan(self: Self) -> bool:
         return self.lan_reachable is False and not self._cloud_answered
 
+    @property
+    def lan_explains_map_failure(self: Self) -> bool:
+        # Once the cloud took over, a failed download is a map failure, not the LAN's.
+        return self.map_blocked_off_lan
+
     async def should_update_map(self: Self) -> bool | None:
         self._cloud_answered = False
         try:
@@ -137,15 +144,20 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         _LOGGER.debug("Vacuum status: %d", code)
         return self._moving_from_status(code, idle=code not in MOVING_STATES)
 
-    async def _should_update_from_cloud(self: Self) -> bool:
-        """The LAN did not answer: `get_status` through the cloud. False (the map waits) when that fails too."""
+    async def _should_update_from_cloud(self: Self) -> bool | None:
+        """The LAN did not answer: `get_status` through the cloud. False (the map waits) when the cloud has
+        no answer from the vacuum either; None (it cannot tell) when the cloud call itself fails."""
         self._map_status = None
         try:
             response = await self._cloud_rpc("get_status")
-        except Exception as err:  # the map download that may follow handles the session and reports failures
+        except Exception as err:
+            # Not the LAN's to explain, so the map is not blocked: as for a cloud run state that fails
+            # (CloudRunState), the download that follows renews a rejected session, or reports the outage
+            # and backs off.
             _LOGGER.debug("Could not read the state through the cloud (%s)", type(err).__name__)
-            self._record_cloud_run_state("failed", "cloud_error", error_type=type(err).__name__)
-            return False
+            self._cloud_answered = True
+            self._record_cloud_run_state("failed", "cloud_error", moving=None, error_type=type(err).__name__)
+            return None
         status = roborock_cloud_status(response)
         if status is None:
             code = _api_code(response)
@@ -223,7 +235,6 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         # the map download that would follow.
         response = await self._cloud_rpc("get_map_v1")
         map_name = roborock_cloud_map_name(response)
-        self._cloud_answered = map_name is not None
         if map_name is None:
             code = _api_code(response)
             _LOGGER.debug("No map name through the cloud either (code %s)", code)
@@ -231,7 +242,8 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
             if lan_error_type is not None:
                 detail["error_type"] = lan_error_type
             self._record_health("map_name", "failed", "lan_unreachable", detail)
-            return None
+            return None  # blocked unless the cloud gave the state this update: then a counted failure
+        self._cloud_answered = True
         return self._named(map_name, "cloud")
 
     def _named(self: Self, map_name: str, source: str | None) -> str:

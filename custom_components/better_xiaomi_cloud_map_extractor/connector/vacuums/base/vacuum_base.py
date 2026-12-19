@@ -102,6 +102,12 @@ class BaseXiaomiCloudVacuum(ABC):
         map waits (no download while idle, failures left to the LAN repair)."""
         return self.map_needs_lan and self.lan_reachable is False
 
+    @property
+    def lan_explains_map_failure(self: Self) -> bool:
+        """A failed download during this update is the LAN repair's to explain (issues.py, coordinator.py):
+        the vacuum did not answer on the local network."""
+        return self.lan_reachable is False
+
     def _loggable(self: Self, text: Any) -> str:
         """`text` for a log line: users paste debug logs into public issues, so without the device id."""
         return redact_device_id(str(text), self._device_id)

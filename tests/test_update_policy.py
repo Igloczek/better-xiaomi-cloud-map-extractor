@@ -401,6 +401,7 @@ async def test_autumn_clock_change_does_not_stretch_the_retry(monkeypatch: pytes
     vacuum.map_signal = AsyncMock(return_value=3)  # the same map all along
     vacuum.lan_reachable = True
     vacuum.map_blocked_off_lan = False
+    vacuum.lan_explains_map_failure = False
     extractor._vacuum = vacuum
     extractor._map_cache.map_data = MagicMock(name="map shown")
 

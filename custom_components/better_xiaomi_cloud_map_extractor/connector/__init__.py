@@ -171,6 +171,7 @@ class XiaomiCloudMapExtractorConnector:
         async with self._lock:
             # Whether the vacuum answered on the LAN during this update; None when it was not asked.
             self._map_cache.lan_reachable = None
+            self._map_cache.lan_explains_map_failure = False
             self._map_cache.map_requested = False
             self._moving = None
             if self._vacuum is not None:
@@ -350,6 +351,7 @@ class XiaomiCloudMapExtractorConnector:
         assert vacuum is not None  # without a vacuum the policy decides on its own
         moving = self._moving = await vacuum.should_update_map()
         self._map_cache.lan_reachable = vacuum.lan_reachable
+        self._map_cache.lan_explains_map_failure = vacuum.lan_explains_map_failure
         if moving is False and self._policy.start_signal_check():
             await self._read_map_signal(vacuum)
         return self._policy.decide(
@@ -422,7 +424,7 @@ class XiaomiCloudMapExtractorConnector:
             "keeps failing, and logging further failures at debug level",
             self._config.model,
             self._map_cache.status.name.lower(),
-            ", the vacuum does not answer on the local network" if self._map_cache.lan_reachable is False else "",
+            ", the vacuum does not answer on the local network" if self._map_cache.lan_explains_map_failure else "",
         )
 
     def _download_worked(self: Self, changed: bool) -> None:
@@ -495,6 +497,7 @@ class XiaomiCloudMapExtractorConnector:
                 # is never asked whether it moves, and a failed download is then the LAN repair's to explain.
                 if self._vacuum.lan_reachable is not None:
                     self._map_cache.lan_reachable = self._vacuum.lan_reachable
+                    self._map_cache.lan_explains_map_failure = self._vacuum.lan_explains_map_failure
         return changed
 
     def _record_not_uploaded(self: Self, err: MapNotUploadedException) -> None:
