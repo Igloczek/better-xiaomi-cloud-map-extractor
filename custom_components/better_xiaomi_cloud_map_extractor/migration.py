@@ -99,8 +99,7 @@ def importable_original_entries(hass: HomeAssistant) -> list[ConfigEntry]:
 def unknown_map_format(entry: ConfigEntry) -> str | None:
     """The map format an original entry stores when this version can't read it, else None.
 
-    Another fork of the original (the Jonr P20 one stores XTL) or a newer release writes formats this
-    version doesn't know. Importing such an entry would disable a map that works in the original for
+    Another fork of the original or a newer release can write formats this version doesn't know. Importing such an entry would disable a map that works in the original for
     one shown as unsupported here, so it is not offered.
     """
     stored = entry.data.get(CONF_USED_MAP_API)

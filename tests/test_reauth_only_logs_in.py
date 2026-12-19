@@ -362,16 +362,16 @@ async def test_reconfigure_saves_an_unreachable_roborock_when_asked(
 async def test_reconfigure_offers_a_supported_format_for_an_unknown_stored_one(
     hass: HomeAssistant, map_connector: MagicMock
 ) -> None:
-    """Another fork stores XTL: shown, a supported format preselected, nothing changed yet."""
-    entry = _entry(used_map_api="XTL", model="viomi.vacuum.v8")
+    """Another fork stores a format this version doesn't know: shown, a supported format preselected, nothing changed yet."""
+    entry = _entry(used_map_api="NO_SUCH_FORMAT", model="viomi.vacuum.v8")
     entry.add_to_hass(hass)
 
     result = await _reconfigure(hass, entry)
 
     assert result["errors"] == {"base": "unknown_map_format"}
-    assert result["description_placeholders"]["map_format"] == "XTL"
+    assert result["description_placeholders"]["map_format"] == "NO_SUCH_FORMAT"
     assert _defaults(result)["used_map_api"] == "VIOMI"
-    assert entry.data["used_map_api"] == "XTL"
+    assert entry.data["used_map_api"] == "NO_SUCH_FORMAT"
 
 
 async def test_reconfigure_clears_failures_counted_with_the_old_settings(
@@ -406,14 +406,14 @@ async def test_reconfigure_clears_failures_counted_with_the_old_settings(
             "unsupported_model",
             {"name": "Living room vacuum", "model": "viomi.vacuum.v8", "issues_url": "x", "request_url": "x"},
         ),
-        ("unknown_map_format", {"name": "Living room vacuum", "model": "viomi.vacuum.v8", "stored": "XTL"}),
+        ("unknown_map_format", {"name": "Living room vacuum", "model": "viomi.vacuum.v8", "stored": "NO_SUCH_FORMAT"}),
     ],
 )
 async def test_reconfigure_clears_the_unsupported_format_issue_of_an_entry_that_does_not_set_up(
     hass: HomeAssistant, map_connector: MagicMock, key: str, placeholders: dict
 ) -> None:
     """A disabled entry doesn't set up again, so nothing else would withdraw the issue the old format raised."""
-    entry = _entry(used_map_api="XTL", model="viomi.vacuum.v8")
+    entry = _entry(used_map_api="NO_SUCH_FORMAT", model="viomi.vacuum.v8")
     entry.add_to_hass(hass)
     ir.async_create_issue(
         hass, DOMAIN, f"{key}_{entry.entry_id}", is_fixable=False,

@@ -34,7 +34,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.defaults import default
 from .const import ENTRY_DATA, MAC
 from .logs import integration_records
 
-# Supported today; stands in for a model whose format a release has just added (XTL in PR #28).
+# Supported today; stands in for a model whose format a release has just added (as XTL did for the Jonr P20).
 IJAI = "ijai.vacuum.v19"
 
 

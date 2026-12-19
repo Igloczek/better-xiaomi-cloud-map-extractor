@@ -40,7 +40,18 @@ class VacuumApi(StrEnum):
     DREAME = "DREAME"
     IJAI = "IJAI"
     XIAOMI = "XIAOMI"
+    XTL = "XTL"
     UNSUPPORTED = "UNSUPPORTED"
+
+    @property
+    def label(self) -> str:
+        """The name shown in the map format selector, repairs and log lines; the stored value stays."""
+        return _LABELS.get(self, self.value.title())
+
+    @property
+    def manufacturer(self) -> str:
+        """The device's manufacturer in the device registry."""
+        return _MANUFACTURERS.get(self, self.value.title())
 
     @staticmethod
     def configured(used_map_api: str | None, vacuum_model: str) -> VacuumApi:
@@ -55,7 +66,7 @@ class VacuumApi(StrEnum):
     @staticmethod
     def known(used_map_api: str) -> VacuumApi | None:
         """A stored format, or None when this version doesn't know it: written by another fork of the
-        original (the Jonr P20 one stores XTL) or by a newer release before a downgrade."""
+        original or by a newer release before a downgrade."""
         try:
             return VacuumApi(used_map_api.upper())
         except ValueError:
@@ -113,4 +124,10 @@ API_EXCEPTIONS = {
     "xiaomi.vacuum.b106eu": VacuumApi.IJAI,
     "xiaomi.vacuum.c103": VacuumApi.IJAI,
     "xiaomi.vacuum.d106gl": VacuumApi.IJAI,
+    # Jonr P20 (upstream #621). Other xtl.vacuum models may use another format: unsupported until seen.
+    "xtl.vacuum.xm2216": VacuumApi.XTL,
 }
+
+# XTL is the cloud vendor prefix (`xtl.vacuum.`); the vacuums are sold as Jonr.
+_LABELS = {VacuumApi.XTL: "XTL (Jonr)"}
+_MANUFACTURERS = {VacuumApi.XTL: "Jonr"}

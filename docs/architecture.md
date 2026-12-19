@@ -63,7 +63,8 @@ kept so users' logger settings keep working. The session is persisted per MAC by
 `connector/vacuums/vacuum_*.py` download the map. Every vendor but Roborock asks for its map URL
 through `base/interim_file.py` (`BaseInterimFileVacuum`); the map connector holds the vendor
 instance as `_vacuum`. Parsing and drawing live in the external `vacuum-map-parser-*` packages
-pinned in `manifest.json`.
+pinned in `manifest.json`, except the XTL format (Jonr P20): `vacuum_xtl.py` downloads it and the
+in-tree `connector/vacuums/map_parser_xtl.py` parses it.
 
 Vendors that ask the vacuum on the local network (Roborock, Ijai, Xiaomi) reach python-miio only
 through `connector/vacuums/base/lan.py` (`call_lan`: a refused token is
