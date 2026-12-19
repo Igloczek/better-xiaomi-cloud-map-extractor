@@ -80,6 +80,7 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
         # The serial tried first (the one that decrypted the last map), then the fallbacks.
         self._wifi_info_sn: str | None = None
         self._wifi_info_sn_fallbacks: tuple[str, ...] = ()
+        self._wifi_info_sn_provisional = False  # only 15-character LAN values: the cloud gave no serial
         # Position of the serial that decrypted the last map among the candidates of the lookup.
         self._serial_index: int | None = None
         # (owner id, device id, hex key) the last map was encrypted with; tried first next time.
@@ -192,6 +193,7 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
         return list(dict.fromkeys(sn for sn in (self._wifi_info_sn, *self._wifi_info_sn_fallbacks) if sn))
 
     async def _resolve_wifi_info_sn(self) -> list[str]:
+        self._wifi_info_sn_provisional = False
         # Ask the vacuum on the local network first; when it cannot be reached (another network,
         # VLAN isolation, no host configured) or reports only a 15-character fallback value, read the
         # same properties through the cloud, as before fallback values were tried.
@@ -240,6 +242,8 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
 
     def _lan_fallbacks_only(self, lan_fallbacks: list[str], detail: dict[str, Any]) -> list[str]:
         # The cloud gave no serial: the 15-character values the vacuum reported locally are all there is.
+        # They are dropped if none decrypts the map, so the next download asks the cloud again.
+        self._wifi_info_sn_provisional = True
         self._record_health(
             "wifi_sn_lookup", "degraded", "fallback_serial_only",
             {"source": "lan", "length": len(lan_fallbacks[0]), "candidates": len(lan_fallbacks), **detail},
@@ -375,8 +379,11 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
                 "error_type": type(last_error).__name__ if last_error is not None else None,
                 "serial_candidates": len(serials),
                 "serial_lengths": ",".join(str(len(serial)) for serial in serials),
+                "serial_lookup_retry": self._wifi_info_sn_provisional,
             },
         )
+        if self._wifi_info_sn_provisional:
+            self._wifi_info_sn, self._wifi_info_sn_fallbacks = None, ()
         _LOGGER.debug(
             "Failed to decrypt the %s map with any known key (%s)",
             self.model,
@@ -386,6 +393,7 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
 
     def decode_and_parse(self, raw_map: bytes) -> MapData:
         decoded_map, serial, owner_id, device_id, hex_key = self._decrypt(raw_map)
+        self._wifi_info_sn_provisional = False
         if serial != self._wifi_info_sn:
             # Tried first from now on; the order of the lookup stays in the health record.
             serials = self._wifi_info_sn_candidates()

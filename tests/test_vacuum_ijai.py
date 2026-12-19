@@ -999,6 +999,37 @@ async def test_a_15_character_lan_value_is_used_when_the_cloud_lookup_fails(ijai
     assert lookup["detail"] == {"source": "lan", "length": 15, "candidates": 1, "cloud_error": "RuntimeError"}
 
 
+@pytest.mark.parametrize("first_cloud_answer", [RuntimeError("cloud down"), {"code": 0, "result": []}])
+async def test_15_character_lan_values_that_do_not_decrypt_ask_the_cloud_again(ijai, first_cloud_answer) -> None:
+    """Values kept only because the cloud gave no serial are dropped when no serial decrypts the map."""
+    lan = _properties(V62_DEVICE_SN, V62_SN, None)
+    cloud = _properties(V62_DEVICE_SN, V62_SN, f'["1","{WIFI_SN}","0"]')
+    vacuum, fake = ijai("ijai.vacuum.v3", encrypt_map("ijai.vacuum.v3"), local=lan)
+    answers = [first_cloud_answer, {"code": 0, "result": [answer[0] for answer in cloud.values()]}]
+    lookups = 0
+    other_calls = fake.connector.call_device_rpc.side_effect
+
+    async def call_device_rpc(device_id: str, method: str, parameters: list[dict[str, Any]]) -> Any:
+        nonlocal lookups
+        if {(p["siid"], p["piid"]) for p in parameters} != {(1, 3), (1, 5), (7, 45)}:
+            return await other_calls(device_id, method, parameters)
+        answer = answers[lookups]
+        lookups += 1
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    fake.connector.call_device_rpc.side_effect = call_device_rpc
+
+    with pytest.raises(FailedMapParseException):
+        await vacuum.get_map()
+    map_data = (await vacuum.get_map()).map_data
+
+    assert map_data.image is not None
+    assert vacuum._wifi_info_sn == WIFI_SN
+    assert lookups == 2
+
+
 @pytest.mark.parametrize("value", ["A1B2C3D4E5F6G7h", "A1B2C3D4E5F6G7", "A1B2C3D4E5/6G7H"])
 async def test_only_15_uppercase_letters_and_digits_are_a_fallback_serial(ijai, value: str) -> None:
     vacuum, _ = ijai(V62, local=_properties(V62_DEVICE_SN, value, '["1","0"]'), cloud_properties=CLOUD["get_properties_unknown"])
