@@ -68,7 +68,15 @@ scripts/verify --ci          # before EVERY push: both Home Assistant legs, hass
 scripts/guard <base>         # before every alpha (origin/master) and release (last stable tag)
 ```
 
-- Only `verify: --ci passed` is green; `INCOMPLETE` (a skipped leg) is not.
+- Only `verify: --ci passed` is green; `INCOMPLETE` (a skipped leg, or PyPI unreadable for the latest
+  leg's freshness check) is not.
+- Legs: latest runs the newest stable Home Assistant on its own `pytest-homeassistant`
+  (`requirements_test.txt`); `--ci` fails it a monthly release behind and warns on a patch, and
+  Dependabot opens the bump daily. When `--ci` flags the pin, bump it first (merge Dependabot's or
+  your own pull request, with any fixes the new Home Assistant needs), then rebase the work on it. Minimum runs `hacs.json`'s version on `pytest-homeassistant-custom-component`
+  (`requirements_test_min.txt`). Tests import the harness from `tests/harness.py`.
+- Only public Home Assistant API: `tests/test_private_homeassistant_api.py` fails on private names and
+  `restore_state` internals; its allowlist takes a name only with the documentation that makes it public.
 - Fix type errors with narrowing or annotations, not ignores. Code may only use Home Assistant APIs
   of the minimum in `hacs.json`; raising it changes `hacs.json`, `requirements_test_min.txt` and the
   README together. Keep `requirements_test.txt` in step with `manifest.json`.

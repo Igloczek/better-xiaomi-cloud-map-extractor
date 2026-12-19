@@ -343,7 +343,7 @@ async def test_map_saving_off_says_what_to_do(hass: HomeAssistant) -> None:
 
 
 async def _reauth_with_saved_credentials(hass: HomeAssistant) -> dict:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from .harness import MockConfigEntry
 
     from .const import ENTRY_DATA, MAC
 

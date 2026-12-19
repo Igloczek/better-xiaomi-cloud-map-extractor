@@ -25,7 +25,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry, MockModule, mock_integration, mock_platform
+from .harness import MockConfigEntry, MockModule, mock_integration, mock_platform
 
 from custom_components.better_xiaomi_cloud_map_extractor.const import ORIGINAL_DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config
@@ -264,5 +264,6 @@ def install_original(hass: HomeAssistant) -> None:
     mock_integration(
         hass,
         MockModule(ORIGINAL_DOMAIN, async_setup_entry=async_setup_entry, async_unload_entry=async_unload_entry),
+        built_in=False,  # a custom integration, like the original: it may still return a boolean
     )
     mock_platform(hass, f"{ORIGINAL_DOMAIN}.config_flow")
