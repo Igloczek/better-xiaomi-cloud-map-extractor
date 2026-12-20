@@ -189,6 +189,11 @@
       "at": "2026-12-20T08:19:55Z",
       "by": "workflow:6dca981ff9886d2da71bef2cc7b95fa2",
       "action": "position"
+    },
+    {
+      "at": "2026-12-20T08:20:25Z",
+      "by": "workflow:6dca981ff9886d2da71bef2cc7b95fa2",
+      "action": "final mode"
     }
   ],
   "pending": {
@@ -200,5 +205,8 @@
       "hash": "b58ca2cea4b2220a",
       "at": "2026-12-19T21:21:59Z"
     }
+  },
+  "finalMode": {
+    "reporterClosedAt": "2026-12-19T21:18:22Z"
   }
 }
