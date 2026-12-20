@@ -72,6 +72,12 @@
       "by": "workflow:4e3e49e81fcfea1fadcf3a8ba4ed1576",
       "kind": "final-refused",
       "detail": "REFUSED: a fixed issue closes only with the stable release that carries the fix: pass --release"
+    },
+    {
+      "at": "2026-12-20T08:09:48Z",
+      "by": "workflow:db762b8534bd39d140c963867196993e/agent",
+      "kind": "resolution-mismatch",
+      "detail": "Confirmed configuration answer (issuecomment-7874877791), but the ledger was created with resolution=fix and no oss_issue.ts command changes it, so final --no-release is refused ('pass --release'). Maintainer via Chief of staff: correct resolution to answer, add a supported command, or leave it. Then this issue's workflow reruns final --no-release."
     }
   ],
   "comments": [
@@ -152,6 +158,11 @@
       "at": "2026-12-20T08:09:22Z",
       "by": "workflow:db762b8534bd39d140c963867196993e",
       "action": "position"
+    },
+    {
+      "at": "2026-12-20T08:09:48Z",
+      "by": "workflow:db762b8534bd39d140c963867196993e/agent",
+      "action": "flag resolution-mismatch"
     }
   ],
   "pending": {
