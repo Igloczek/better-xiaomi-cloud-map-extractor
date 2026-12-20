@@ -64,6 +64,12 @@
       "by": "workflow:db762b8534bd39d140c963867196993e",
       "text": "Both entries had the Xiaomi map format stored, so the integration never asked the vacuum for its map name and the download failed. Switching both to the Roborock map format in Reconfigure fixed it: the reporter confirmed both maps load and the map_download_failing repairs are gone. This was a configuration answer and needs no code change or release. Separately, Home Assistant gave no hint about the format: the map_download_failing repair says the settings are fine. That gap moves to its own issue (format-hint-on-download-failure), where it gets its own decision.",
       "evidence": "Reporter's comment 7874877791: both entries were set to Xiaomi. After switching to Roborock via Reconfigure and pressing Force map update on v1.3.2-alpha.169.1, both maps load, rooms are detected and the repairs are gone. The cause, the stored map format, does not depend on the vacuum's state, so the confirmation also covers the reported 'while cleaning and while docked'. The format-hint gap is in #182 (open). The reporter closed the issue as completed."
+    },
+    {
+      "at": "2026-12-20T08:19:55Z",
+      "by": "workflow:6dca981ff9886d2da71bef2cc7b95fa2",
+      "text": "Both entries had the Xiaomi map format stored, so the integration never asked the vacuum for its map name and the download failed. Switching both to the Roborock map format in Reconfigure fixed it: the reporter confirmed both maps load and the map_download_failing repairs are gone. This was a configuration answer and needs no code change or release. Separately, Home Assistant gave no hint about the format: the map_download_failing repair says the settings are fine. That gap moves to its own issue (format-hint-on-download-failure), where it gets its own decision.",
+      "evidence": "Reporter's comment 7874877791: both entries were set to Xiaomi. After switching to Roborock via Reconfigure and pressing Force map update on v1.3.2-alpha.169.1, both maps load, rooms are detected and the repairs are gone. The cause, the stored map format, does not depend on the vacuum's state, so the confirmation also covers the reported 'while cleaning and while docked'. The format-hint gap is in #182 (open). The reporter closed the issue as completed."
     }
   ],
   "flags": [
@@ -178,6 +184,11 @@
       "at": "2026-12-20T08:18:11Z",
       "by": "workflow:6dca981ff9886d2da71bef2cc7b95fa2",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-20T08:19:55Z",
+      "by": "workflow:6dca981ff9886d2da71bef2cc7b95fa2",
+      "action": "position"
     }
   ],
   "pending": {
