@@ -40,6 +40,12 @@
       "by": "workflow:edbf7ed838866083e8a2310bf76eb865",
       "text": "Confirmed: all three scanner gaps from the #179 review are real on master. A constant set to a Home Assistant key, a same-named class in another module, and a nested class's self._x stores each give 0 findings where the matching control is caught. Nothing in the integration code hits them today. This is test hardening for Build, one problem with three parts, with no reporter input needed.",
       "evidence": "Probes of scan() on master 702f657: each of the three bad inputs gave 0 findings and each control gave 1. Code trace: own_constants ignores constant values, class_members keys by bare class name across files, and in_class seeds its walk with the whole class body. integration_sources() scans clean: no duplicate class names, no nested classes, no such constants."
+    },
+    {
+      "at": "2026-12-20T08:19:07Z",
+      "by": "workflow:162b20b84feb5d0e406159a68214f0a8",
+      "text": "Confirmed: all three scanner gaps from the #179 review are real on master. A constant set to a Home Assistant key, a same-named class in another module, and a nested class's self._x stores each give 0 findings where the matching control is caught. Nothing in the integration code hits them today. This is test hardening for Build, one problem with three parts, with no reporter input needed.",
+      "evidence": "Probes of scan() on master 702f657: each of the three bad inputs gave 0 findings and each control gave 1. Code trace: own_constants ignores constant values, class_members keys by bare class name across files, and in_class seeds its walk with the whole class body. integration_sources() scans clean: no duplicate class names, no nested classes, no such constants."
     }
   ],
   "flags": [],
@@ -70,6 +76,11 @@
       "at": "2026-12-20T08:16:46Z",
       "by": "workflow:162b20b84feb5d0e406159a68214f0a8",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-20T08:19:07Z",
+      "by": "workflow:162b20b84feb5d0e406159a68214f0a8",
+      "action": "position"
     }
   ]
 }
