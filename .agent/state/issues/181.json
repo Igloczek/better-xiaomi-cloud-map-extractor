@@ -66,7 +66,14 @@
       "evidence": "Probes of scan() on master give 0 findings for each of the three cases. PR #183 (e6cfb21, test file only) gives 1 for each and still allows domain-prefixed keys. The integration code scans clean on both. Its test module passes (64 tests), and CI is green on both Home Assistant legs and validate."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-20T09:32:47Z",
+      "by": "workflow:d867e7e51e6432444551cd4a3ff7ba1d",
+      "kind": "research-incomplete",
+      "detail": "Research incomplete (d867e7e51e6432444551cd4a3ff7ba1d). Sweep: assign the missing check and nudge on evidence. The facts check out. The ledger for #181 (oss_issue.ts show 181) has the original item test-passing via test_internals_are_caught. Item scanner-resolution-edge-cases is moved to #184, recorded in history at 09:28:41Z after 'about to post split-scanner-resolution-edge-cases' at 09:28:36Z. #184 is OPEN. Its body carries the marker oss:run=b4eb438ab739da892144fb5c3775ba4b:split-scanner-resolution-edge-cases:c85f97402a717de9, 'Refs #181, #183.' and 'Split from #181, reported by @Igloczek."
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -139,6 +146,11 @@
       "at": "2026-12-20T09:29:54Z",
       "by": "workflow:d867e7e51e6432444551cd4a3ff7ba1d",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-20T09:32:47Z",
+      "by": "workflow:d867e7e51e6432444551cd4a3ff7ba1d",
+      "action": "flag research-incomplete"
     }
   ],
   "pending": {
