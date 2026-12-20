@@ -7,9 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:2fbef760bfa58f381f247fb77976ce82",
-    "since": "2026-12-20T08:20:31Z",
-    "from": "workflow:162b20b84feb5d0e406159a68214f0a8"
+    "name": "workflow:b4eb438ab739da892144fb5c3775ba4b",
+    "since": "2026-12-20T09:22:51Z",
+    "from": "workflow:2fbef760bfa58f381f247fb77976ce82"
   },
   "resolution": "fix",
   "problem": "Private-API test scanner edge cases from the #179 review: tests/test_private_homeassistant_api.py misses three cases. (1) A module constant whose value is a Home Assistant key (e.g. RESTORE = \"restore_state\"; hass.data[RESTORE].last_states) passes, because own_constants accepts every module-level name regardless of value. (2) Class ownership is keyed by bare class name, so two modules defining the same class name share one member set and a private member in one exempts self. uses in the other. (3) in_class seeds its walk with all of cls.body, so a directly nested class's self._x stores count as the outer class's members. No integration code hit these when #179 merged; requested to tighten the scanner.",
@@ -97,6 +97,11 @@
       "at": "2026-12-20T08:24:23Z",
       "by": "workflow:2fbef760bfa58f381f247fb77976ce82",
       "action": "position"
+    },
+    {
+      "at": "2026-12-20T09:22:51Z",
+      "by": "workflow:b4eb438ab739da892144fb5c3775ba4b",
+      "action": "claim"
     }
   ]
 }
