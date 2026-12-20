@@ -58,6 +58,12 @@
       "evidence": "Reporter's comment 7874877791: both entries were set to Xiaomi. After switching to Roborock via Reconfigure and pressing Force map update on v1.3.2-alpha.169.1, both maps load, rooms are detected and the repairs are gone. Code: setup pre-selects and marks the detected format, so the auto-detection the reporter asked for already exists. The wrong_map_format repair fires only on parse failures (issues.py; tests/test_map_format_repair.py excludes download failures), and the map_download_failing repair checks only region, IP and token.",
       "newEvidence": "The reporter confirmed the stored format was Xiaomi and that switching to Roborock fixed both vacuums (issuecomment-7874877791). The previously unconfirmed cause is now confirmed, and the product gap becomes a split item.",
       "replaces": "Most likely, both entries are stored in a non-Roborock map format, so the integration never asks the vacuum for its map name. Switching the map format to Roborock in Reconfigure should make the map load; this is unconfirmed until the reporter checks the stored format or sends diagnostics. Separately, no repair offers this switch when a Roborock in another format fails to download: that is a product gap, held until the cause is confirmed and the maintainer decides."
+    },
+    {
+      "at": "2026-12-20T08:09:22Z",
+      "by": "workflow:db762b8534bd39d140c963867196993e",
+      "text": "Both entries had the Xiaomi map format stored, so the integration never asked the vacuum for its map name and the download failed. Switching both to the Roborock map format in Reconfigure fixed it: the reporter confirmed both maps load and the map_download_failing repairs are gone. This was a configuration answer and needs no code change or release. Separately, Home Assistant gave no hint about the format: the map_download_failing repair says the settings are fine. That gap moves to its own issue (format-hint-on-download-failure), where it gets its own decision.",
+      "evidence": "Reporter's comment 7874877791: both entries were set to Xiaomi. After switching to Roborock via Reconfigure and pressing Force map update on v1.3.2-alpha.169.1, both maps load, rooms are detected and the repairs are gone. The cause, the stored map format, does not depend on the vacuum's state, so the confirmation also covers the reported 'while cleaning and while docked'. The format-hint gap is in #182 (open). The reporter closed the issue as completed."
     }
   ],
   "flags": [
@@ -141,6 +147,11 @@
       "at": "2026-12-20T08:06:17Z",
       "by": "workflow:db762b8534bd39d140c963867196993e",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-20T08:09:22Z",
+      "by": "workflow:db762b8534bd39d140c963867196993e",
+      "action": "position"
     }
   ],
   "pending": {
