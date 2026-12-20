@@ -52,6 +52,12 @@
       "by": "workflow:2fbef760bfa58f381f247fb77976ce82",
       "text": "Confirmed: all three scanner gaps from the #179 review are real on master. A constant set to a Home Assistant key, a same-named class in another module, and a nested class's self._x stores each give 0 findings where the matching control is caught. Nothing in the integration code hits them today. This is test hardening for Build, one problem with three parts, with no reporter input needed.",
       "evidence": "Probes of scan() on master give 0 findings for each of the three cases. PR #183 (e6cfb21, test file only) gives 1 for each and still allows domain-prefixed keys. Its test module passes (64 tests), and CI is green on both Home Assistant legs and validate."
+    },
+    {
+      "at": "2026-12-20T09:28:00Z",
+      "by": "workflow:b4eb438ab739da892144fb5c3775ba4b",
+      "text": "Confirmed: all three scanner gaps from the #179 review are real on master. A constant set to a Home Assistant key, a same-named class in another module, and a nested class's self._x stores each give 0 findings where the matching control is caught. Nothing in the integration code hits them today. This is test hardening for Build, one problem with three parts, with no reporter input needed.",
+      "evidence": "Probes of scan() on master give 0 findings for each of the three cases. PR #183 (e6cfb21, test file only) gives 1 for each and still allows domain-prefixed keys. The integration code scans clean on both. Its test module passes (64 tests), and CI is green on both Home Assistant legs and validate."
     }
   ],
   "flags": [],
@@ -102,6 +108,11 @@
       "at": "2026-12-20T09:22:51Z",
       "by": "workflow:b4eb438ab739da892144fb5c3775ba4b",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-20T09:28:00Z",
+      "by": "workflow:b4eb438ab739da892144fb5c3775ba4b",
+      "action": "position"
     }
   ]
 }
