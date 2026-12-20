@@ -32,6 +32,11 @@
           "test": "tests/test_private_homeassistant_api.py::test_internals_are_caught (RESTORE constant, same-named class in another module, nested class cases)"
         }
       ]
+    },
+    {
+      "id": "scanner-resolution-edge-cases",
+      "summary": "Five resolution edge cases in the scanner logic PR #183 adds (found in its CodeRabbit review on e6cfb21, each reproduced with scan() probes against controls). Missed uses: a relative-import alias rebound to a Home Assistant class, a format spec that strips an own key, and any call on an own key. Valid code rejected: a base class reached through a module re-export, and a self-referencing constant. Master handles all five correctly, and the integration code has none of these patterns. Distinct from #181's three cases; reviewed for a split into its own issue.",
+      "status": "open"
     }
   ],
   "positions": [
@@ -113,6 +118,11 @@
       "at": "2026-12-20T09:28:00Z",
       "by": "workflow:b4eb438ab739da892144fb5c3775ba4b",
       "action": "position"
+    },
+    {
+      "at": "2026-12-20T09:28:19Z",
+      "by": "workflow:b4eb438ab739da892144fb5c3775ba4b/agent",
+      "action": "item add scanner-resolution-edge-cases"
     }
   ]
 }
