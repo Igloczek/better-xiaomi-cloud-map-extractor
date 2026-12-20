@@ -65,6 +65,14 @@
       "by": "workflow:b4eb438ab739da892144fb5c3775ba4b",
       "text": "Confirmed: all three scanner gaps from the #179 review are real on master. A constant set to a Home Assistant key, a same-named class in another module, and a nested class's self._x stores each give 0 findings where the matching control is caught. Nothing in the integration code hits them today. This is test hardening for Build, one problem with three parts, with no reporter input needed.",
       "evidence": "Probes of scan() on master give 0 findings for each of the three cases. PR #183 (e6cfb21, test file only) gives 1 for each and still allows domain-prefixed keys. The integration code scans clean on both. Its test module passes (64 tests), and CI is green on both Home Assistant legs and validate."
+    },
+    {
+      "at": "2026-12-20T11:28:19Z",
+      "by": "workflow:d9b8e26dfb816a658c51c2a3e08163cc",
+      "text": "Confirmed: all three scanner gaps from the #179 review were real, and the fix is now on master as 7248fd3 (PR #183). A constant set to a Home Assistant key, a same-named class in another module, and a nested class's self._x stores each give 0 findings on the old scanner and 1 on the merged one. Domain-prefixed keys and a class's own private members are still allowed. Nothing in the integration code hits these patterns. The change is test-only, so no release is needed. The proof is complete once master CI on 7248fd3 passes, and closing is the maintainer's call.",
+      "evidence": "Probes of scan() for the three cases: 0 findings each on 702f657, 1 each on 7248fd3; the controls give 0 on both. The merged test module passes (64 tests), including the integration-code scan. Tests and integration code in 7248fd3 are identical to PR head e6cfb21, whose CI passed both Home Assistant legs and validate. On master, validate passed and both Lint and test legs were still running.",
+      "newEvidence": "PR #183 was squash-merged to master as 7248fd3 with no closing keyword. The merged test was checked red-first against the pre-fix scanner (702f657).",
+      "replaces": "Confirmed: all three scanner gaps from the #179 review are real on master. A constant set to a Home Assistant key, a same-named class in another module, and a nested class's self._x stores each give 0 findings where the matching control is caught. Nothing in the integration code hits them today. This is test hardening for Build, one problem with three parts, with no reporter input needed."
     }
   ],
   "flags": [
@@ -162,6 +170,11 @@
       "at": "2026-12-20T11:25:48Z",
       "by": "workflow:d9b8e26dfb816a658c51c2a3e08163cc",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-20T11:28:19Z",
+      "by": "workflow:d9b8e26dfb816a658c51c2a3e08163cc",
+      "action": "position"
     }
   ],
   "pending": {
