@@ -31,7 +31,8 @@
           "by": "workflow:edbf7ed838866083e8a2310bf76eb865/agent",
           "test": "tests/test_private_homeassistant_api.py::test_internals_are_caught (RESTORE constant, same-named class in another module, nested class cases)"
         }
-      ]
+      ],
+      "commit": "7248fd3d1a4e76f7706582d7d7ddeea043946fd6"
     },
     {
       "id": "scanner-resolution-edge-cases",
@@ -151,6 +152,11 @@
       "at": "2026-12-20T09:32:47Z",
       "by": "workflow:d867e7e51e6432444551cd4a3ff7ba1d",
       "action": "flag research-incomplete"
+    },
+    {
+      "at": "2026-12-20T11:24:48Z",
+      "by": "workflow:edbf7ed838866083e8a2310bf76eb865/agent",
+      "action": "item commit original"
     }
   ],
   "pending": {
