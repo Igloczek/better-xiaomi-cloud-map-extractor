@@ -11,7 +11,7 @@
     "since": "2026-12-20T08:06:17Z",
     "from": "workflow:4e3e49e81fcfea1fadcf3a8ba4ed1576"
   },
-  "resolution": "fix",
+  "resolution": "answer",
   "problem": "Roborock (roborock.vacuum.a65 / roborock.vacuum.s5): map name is always \"0\", map download always fails. For both Roborock vacuums (S7 MaxV Ultra, S5; cloud server de; bound to Xiaomi Home, map visible there, reachable on the LAN) the map never loads on v1.3.1 and v1.3.2-alpha.169.1. The debug log shows vacuums.base.vacuum_base resolving the map name to \"0\" without asking the vacuum; get_interim_file_url_pro returns HTTP 200 but no map, FailedMapDownloadException follows, Force map update says the map could not be downloaded, image.*_live_map stays unknown, and the map_download_failing repair appears for both devices. Reporter guesses (unverified) these models fall back to the base class instead of the Roborock vacuum class. Requested: the map name is requested from the vacuum (get_map_v1) and the map is downloaded.",
   "acceptance": "On the reporter's roborock.vacuum.a65 and roborock.vacuum.s5 (cloud server de), Force map update downloads the map and image.*_live_map shows it, while cleaning and while docked, and the map_download_failing repair no longer appears. (Means such as using the Roborock class / get_map_v1 are the reporter's proposal, not a requirement.)",
   "items": [
@@ -77,7 +77,12 @@
       "at": "2026-12-20T08:09:48Z",
       "by": "workflow:db762b8534bd39d140c963867196993e/agent",
       "kind": "resolution-mismatch",
-      "detail": "Confirmed configuration answer (issuecomment-7874877791), but the ledger was created with resolution=fix and no oss_issue.ts command changes it, so final --no-release is refused ('pass --release'). Maintainer via Chief of staff: correct resolution to answer, add a supported command, or leave it. Then this issue's workflow reruns final --no-release."
+      "detail": "Confirmed configuration answer (issuecomment-7874877791), but the ledger was created with resolution=fix and no oss_issue.ts command changes it, so final --no-release is refused ('pass --release'). Maintainer via Chief of staff: correct resolution to answer, add a supported command, or leave it. Then this issue's workflow reruns final --no-release.",
+      "resolved": {
+        "at": "2026-12-20T08:17:19Z",
+        "by": "Chief of staff",
+        "evidence": "resolution fix -> answer: configuration answer: the reporter confirmed Reconfigure to Roborock fixed both vacuums (issuecomment-7874877791); the product gap moved to #182"
+      }
     }
   ],
   "comments": [
@@ -163,6 +168,11 @@
       "at": "2026-12-20T08:09:48Z",
       "by": "workflow:db762b8534bd39d140c963867196993e/agent",
       "action": "flag resolution-mismatch"
+    },
+    {
+      "at": "2026-12-20T08:17:19Z",
+      "by": "Chief of staff",
+      "action": "resolution -> answer (configuration answer: the reporter confirmed Reconfigure to Roborock fixed both vacuums (issuecomment-7874877791); the product gap moved to #182)"
     }
   ],
   "pending": {
