@@ -23,6 +23,7 @@ from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
 
+from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
 from custom_components.better_xiaomi_cloud_map_extractor.connector.platforms import vacuum_class
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import FailedMapParseException
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi, VacuumConfig
@@ -191,7 +192,7 @@ def test_only_the_c102gl_stored_as_xiaomi_is_read_the_dreame_way() -> None:
 # --- the vacuum class ---------------------------------------------------------------------------------
 
 
-def c102gl(client: MagicMock | None = None) -> XiaomiDreameCloudVacuum:
+def c102gl(client: MagicMock | None = None, health: HealthRecorder | None = None) -> XiaomiDreameCloudVacuum:
     device_info = XiaomiCloudDeviceInfo(
         device_id=DEVICE_ID, name="Vacuum", model=C102GL, token=TOKEN, spec_type="", local_ip="192.0.2.10",
         mac="aa:bb:cc:dd:ee:01", server="de", home_id=1, user_id=int(USER_ID),
@@ -200,6 +201,7 @@ def c102gl(client: MagicMock | None = None) -> XiaomiDreameCloudVacuum:
         client=client or MagicMock(spec=XiaomiCloudClient), device_info=device_info, server="de",
         device_id=DEVICE_ID, host="192.0.2.10", token=TOKEN, model=C102GL,
         palette=ColorsPalette(), drawables=[], image_config=ImageConfig(), sizes=Sizes({}), texts=[],
+        health=health,
     )
     return XiaomiDreameCloudVacuum(config)
 
@@ -220,12 +222,21 @@ def test_unencrypted_map_is_drawn() -> None:
     assert (data.image.dimensions.width, data.image.dimensions.height) == (4, 2)
 
 
-def test_map_with_the_wrong_key_is_a_parse_failure_not_an_unsupported_model() -> None:
-    vacuum = c102gl()
-    vacuum._enc_key = "another-key"
+@pytest.mark.parametrize("wrong", ["key", "iv"])
+def test_map_that_cannot_be_decrypted_is_a_parse_failure_with_its_reason(wrong: str) -> None:
+    """A wrong key, or a wrong IV in the table (not checked against the plugin), is an unreadable map
+    with a reason in Download diagnostics, never a crash or "cannot be decrypted yet"."""
+    health = HealthRecorder()
+    vacuum = c102gl(health=health)
+    vacuum._enc_key = "another-key" if wrong == "key" else MAP_KEY
+    raw = c102gl_map(0) if wrong == "key" else encrypted_map(build_frame(), MAP_KEY, "0123456789abcdef")
 
     with pytest.raises(FailedMapParseException):
-        vacuum.decode_and_parse(c102gl_map(0))
+        vacuum.decode_and_parse(raw)
+
+    stage = health.as_dict()["stages"]["map_parse"]
+    assert (stage["status"], stage["reason"]) == ("failed", "unpack_failed")
+    assert stage["detail"]["iv_source"] == "xiaomi_dreame"
 
 
 async def test_map_request_names_the_map_when_the_history_has_none() -> None:

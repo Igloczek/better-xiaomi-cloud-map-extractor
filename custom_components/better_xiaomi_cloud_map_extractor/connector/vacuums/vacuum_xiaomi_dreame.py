@@ -33,9 +33,10 @@ from ..utils.exceptions import XiaomiCloudMapExtractorException
 
 _LOGGER = logging.getLogger(__name__)
 
-# AES IVs of the Dreame-built Xiaomi models. The c102gl one is the one other open decoders use for it,
-# and a c102gl owner reports that it opens the model's map (#188). It is the same for every vacuum of
-# the model, like the parser's own table.
+# AES IVs of the Dreame-built Xiaomi models, the same for every vacuum of a model. The c102gl one comes from
+# public decoders and has not been checked against its Xiaomi Home plugin (`global.Const.AES_IV`); a
+# reporter's confirmation of the #188 alpha settles it. A wrong IV is a map that cannot be unpacked:
+# `map_parse` `unpack_failed` with `iv_source` `xiaomi_dreame`, never a crash.
 XIAOMI_DREAME_IVS: Final[dict[str, str]] = {
     "xiaomi.vacuum.c102gl": "OFULk9To37qRdXY3",
 }

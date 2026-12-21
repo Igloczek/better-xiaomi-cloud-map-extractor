@@ -11,7 +11,7 @@ Since #188 the entry keeps `XIAOMI` and `connector/platforms.py` `vacuum_class` 
 `XiaomiDreameCloudVacuum`. It reads the 6/3 history (`/user/get_user_device_data`, key `6.3`), else
 the map-req action. The map is a Dreame I-frame, AES-CBC with key sha256(key)[:32].
 
-**Where the IV came from:** `OFULk9To37qRdXY3`. The model's Xiaomi Home plugin was not read: the
+**Where the IV came from:** `OFULk9To37qRdXY3`, from public decoders, not checked against the plugin (Chief of staff accepted that for the #188 alpha). The model's Xiaomi Home plugin was not read: the
 download needs a signed-in account, and home.miot-spec.com no longer links plugins. Several
 independent open decoders use this value for c102gl, and the same value for c102cn, d103cn, d110ch
 and dreame r2210. A c102gl owner reports that it opens the map with rooms
