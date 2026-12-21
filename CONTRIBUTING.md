@@ -15,6 +15,10 @@ uv pip install -p .venv -r requirements_test.txt
 
 Keep `requirements_test.txt` in step with `custom_components/better_xiaomi_cloud_map_extractor/manifest.json`.
 
+`scripts/verify` rebuilds this venv the way CI installs it: a second pass within the installed Home
+Assistant's `package_constraints.txt`, which pins the libraries its integrations use (habluetooth,
+bleak and the like) that would otherwise float to versions the test harness does not know.
+
 ## Local checks
 
 Run this before every push (it needs [uv](https://docs.astral.sh/uv/) and Docker):
