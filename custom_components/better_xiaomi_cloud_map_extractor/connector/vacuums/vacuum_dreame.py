@@ -91,6 +91,11 @@ def _looks_encrypted(raw_map: bytes) -> bool:
     return len(decoded) >= _AES_BLOCK and len(decoded) % _AES_BLOCK == 0 and decoded[0] != _ZLIB_CMF
 
 
+def set_parser_iv(parser: DreameMapDataParser, iv: str) -> None:
+    """Sets the AES IV of a model the parser's table does not have (it reads the table only in __init__)."""
+    parser._iv = iv.encode("utf8")
+
+
 class DreameCloudVacuum(BaseInterimFileVacuum):
     _dreame_map_data_parser: DreameMapDataParser
     _robot_stamp: int
@@ -143,7 +148,7 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         try:
             decoded_map = self.map_data_parser.unpack_map(raw_map, enckey=self._enc_key)
         except (zlib.error, binascii.Error, ValueError) as err:
-            if not has_known_iv(self.model) and _looks_encrypted(raw_map):
+            if self._iv_source() == "none" and _looks_encrypted(raw_map):
                 failure = EncryptedMapUnsupportedException(self.model)
                 self._record_health(
                     "map_parse", "failed", "encrypted_unsupported", {"iv_source": "none", "looks_encrypted": True}

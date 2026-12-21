@@ -1,7 +1,7 @@
 """The map update: downloading the map, and what its status is.
 
 When to download is decided by `update_policy.MapUpdatePolicy`. The cloud session it downloads with is kept working by `cloud_session.CloudSession`; the vendor class
-that downloads and parses the map is picked from `platforms.AVAILABLE_VACUUM_PLATFORMS`.
+that downloads and parses the map is picked from `platforms.vacuum_class`.
 """
 import asyncio
 import dataclasses
@@ -23,7 +23,7 @@ from .model import (
     XiaomiCloudMapExtractorConnectorConfiguration,
     XiaomiCloudMapExtractorConnectorStatus
 )
-from .platforms import AVAILABLE_VACUUM_PLATFORMS
+from .platforms import vacuum_class
 from .utils import to_image
 from .utils.exceptions import (
     CaptchaRequiredException,
@@ -58,7 +58,7 @@ from .update_policy import (
     UpdateDecision,
 )
 from .vacuums.base.vacuum_base import BaseXiaomiCloudVacuum, MapDownload
-from .vacuums.vacuum_unsupported import UnsupportedCloudVacuum, placeholder_map
+from .vacuums.vacuum_unsupported import placeholder_map
 from .xiaomi_cloud.client import (
     XiaomiCloudClient,
     XiaomiCloudClientConfig,
@@ -565,8 +565,7 @@ class XiaomiCloudMapExtractorConnector:
             fit_to_explored=self._config.fit_to_explored,
             health=self._health,
         )
-        vacuum_class = AVAILABLE_VACUUM_PLATFORMS.get(self._used_api, UnsupportedCloudVacuum)
-        return vacuum_class(vacuum_config)
+        return vacuum_class(self._used_api, self._config.model)(vacuum_config)
 
     def force_refresh(self):
         self._policy.force()

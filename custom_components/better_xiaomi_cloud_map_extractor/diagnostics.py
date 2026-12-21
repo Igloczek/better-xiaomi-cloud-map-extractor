@@ -22,6 +22,7 @@ from homeassistant.loader import async_get_integration
 
 from .connector.health import HealthRecorder
 from .connector.utils.exceptions import redact_device_id
+from .connector.platforms import vacuum_class
 from .connector.vacuums.base.model import VacuumApi
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .issues import DATA_FAILURES
@@ -143,7 +144,8 @@ async def async_get_config_entry_diagnostics(
     configured_api = entry.data.get(CONF_USED_MAP_API)
     effective_api = VacuumApi.configured(configured_api, model)
     detected_api = VacuumApi.detect(model)
-    parser_package = _PARSER_PACKAGES.get(effective_api)
+    # The class that reads the map: a Dreame-built Xiaomi model keeps the Xiaomi format (#188).
+    parser_package = _PARSER_PACKAGES.get(vacuum_class(effective_api, model).vacuum_platform())
 
     integration_version = await _async_integration_version(hass)
     parser_version = await _async_parser_version(hass, parser_package)
