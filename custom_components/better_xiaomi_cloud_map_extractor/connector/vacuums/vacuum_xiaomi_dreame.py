@@ -54,6 +54,9 @@ _OBJECT_NAME_HISTORY_LIMIT = 5
 # Lookup answers that say there is no upload, rather than that the lookup failed: an empty history,
 # or a map request answered without an object name.
 _NO_UPLOAD_ANSWERS: Final = frozenset({"empty", "no_object_name"})
+# An upload was named in a form `parse_object_name` does not know: whatever the other lookup says,
+# never "not uploaded", so diagnostics show it.
+_UNREADABLE_NAME: Final = "unreadable_name"
 # What `get_map_name` returns when the vacuum itself answered the map request without an object name
 # (`missing_map_names`): the update asks again while a map is needed, and the `map_not_uploaded`
 # repair counts it. Never a real name: those are the last segment of a "<uid>/<did>/<name>" path.
@@ -99,12 +102,17 @@ def object_name_from_history(response: Any) -> tuple[str, str | None] | None:
 
 def object_name_from_map_request(response: Any) -> tuple[str, str | None] | None:
     """The object name among the out properties of a map-req answer."""
+    return parse_object_name(_map_request_object_name(response))
+
+
+def _map_request_object_name(response: Any) -> Any:
+    """The object-name value of a map-req answer as sent, or None."""
     out = path_extractor(response, "result.out")
     if not isinstance(out, list):
         return None
     for item in out:
         if isinstance(item, dict) and item.get("piid") == _OBJECT_NAME_PIID:
-            return parse_object_name(item.get("value"))
+            return item.get("value")
     return None
 
 
@@ -139,8 +147,9 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             mode = "action_6_1"
         if named is None:
             reasons = {"history": history_reason, "map_request": request_reason}
-            if history_reason not in _NO_UPLOAD_ANSWERS and request_reason not in _NO_UPLOAD_ANSWERS:
-                # Neither lookup answered: a failed download, retried as one, not "no map uploaded".
+            answers = {history_reason, request_reason}
+            if _UNREADABLE_NAME in answers or not answers & _NO_UPLOAD_ANSWERS:
+                # Neither lookup answered, or one named an upload we cannot read: a failed download, retried as one, not "no map uploaded".
                 self._record_health("map_name", "failed", "lookup_failed", reasons)
                 _LOGGER.debug("The %s map name could not be looked up (history: %s, map request: %s)",
                               self.model, history_reason, request_reason)
@@ -188,7 +197,9 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         if named is not None:
             return "ok", named
         entries = path_extractor(response, "result")
-        return ("empty" if entries == [] else "unreadable"), None
+        if not isinstance(entries, list):
+            return "unreadable", None
+        return (_UNREADABLE_NAME if entries else "empty"), None
 
     async def _object_name_from_map_request(self: Self) -> tuple[str, tuple[str, str | None] | None]:
         parameters = {
@@ -214,7 +225,7 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             return "unreadable", None  # no action result ("device offline"): not the vacuum's answer
         if code != 0:
             return f"result_code_{code}", None
-        return "no_object_name", None
+        return (_UNREADABLE_NAME if _map_request_object_name(response) else "no_object_name"), None
 
     async def get_map_url(self: Self, map_name: str) -> str | None:
         """The signed URL of the object at the path the vacuum named (its uid may not be the account's)."""

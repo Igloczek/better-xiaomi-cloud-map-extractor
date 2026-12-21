@@ -419,10 +419,15 @@ async def test_an_answer_without_a_map_is_no_map_name(
         (ApiReply(None, -8), {"code": 0, "result": None}, {"history": "api_code_-8", "map_request": "unreadable"}),
         (ApiReply(None, -8), {"code": 0, "result": {"out": []}},
          {"history": "api_code_-8", "map_request": "unreadable"}),
+        (ApiReply({"code": 0, "result": []}), {"code": 0, "result": {"code": 0, "out": [{"piid": 3, "value": "7"}]}},
+         {"history": "empty", "map_request": "unreadable_name"}),
+        (ApiReply(history("7")), {"code": 0, "result": {"code": 0, "out": []}},
+         {"history": "unreadable_name", "map_request": "no_object_name"}),
     ],
     ids=["history times out, no response", "history refused, request fails", "nothing readable",
          "request answers nothing", "vacuum offline", "history fails",
-         "request result is null", "request result has no code"],
+         "request result is null", "request result has no code",
+         "request names an unknown form", "history names an unknown form"],
 )
 async def test_a_failed_lookup_is_a_download_failure_not_no_map(
     history_answer: Any, request_answer: Any, expected: dict[str, str]
