@@ -29,7 +29,11 @@ from .base.model import VacuumConfig
 from .vacuum_dreame import DreameCloudVacuum, set_parser_iv
 from .xiaomi_miot import layout_for
 from ..utils.dict_operations import path_extractor
-from ..utils.exceptions import FailedMapDownloadException, XiaomiCloudMapExtractorException
+from ..utils.exceptions import (
+    FailedConnectionException,
+    FailedMapDownloadException,
+    XiaomiCloudMapExtractorException,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,6 +54,10 @@ _OBJECT_NAME_HISTORY_LIMIT = 5
 # Lookup answers that say there is no upload, rather than that the lookup failed: an empty history,
 # or a map request answered without an object name.
 _NO_UPLOAD_ANSWERS: Final = frozenset({"empty", "no_object_name"})
+# What `get_map_name` returns when the vacuum itself answered the map request without an object name
+# (`missing_map_names`): the update asks again while a map is needed, and the `map_not_uploaded`
+# repair counts it. Never a real name: those are the last segment of a "<uid>/<did>/<name>" path.
+NOT_UPLOADED: Final = "<not uploaded>"
 # Asks for a full map (I-frame) upload, as the Xiaomi Home app does.
 _MAP_REQUEST = '{"req_type":1,"frame_type":"I","force_type":1}'
 
@@ -103,6 +111,8 @@ def object_name_from_map_request(response: Any) -> tuple[str, str | None] | None
 class XiaomiDreameCloudVacuum(DreameCloudVacuum):
     """A Dreame-built Xiaomi vacuum (`XIAOMI_DREAME_IVS`), stored with the Xiaomi map format."""
 
+    missing_map_names = frozenset({NOT_UPLOADED})
+
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
         super().__init__(vacuum_config)
         set_parser_iv(self.map_data_parser, XIAOMI_DREAME_IVS[self.model])
@@ -139,7 +149,8 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             self._record_health("map_name", "failed", "no_object_name", reasons)
             _LOGGER.debug("The %s names no map object (history: %s, map request: %s)",
                           self.model, history_reason, request_reason)
-            return None
+            # Only the vacuum's own answer says it has not uploaded; an empty history alone does not.
+            return NOT_UPLOADED if request_reason == "no_object_name" else None
         self._object_path, self._enc_key = named
         detail: dict[str, Any] = {"mode": mode, "encrypted": self._enc_key is not None}
         if mode == "action_6_1":
@@ -161,6 +172,10 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         }
         try:
             reply = await self._client.call_api(url, params)
+        except FailedConnectionException as err:  # the map request may still get through
+            _LOGGER.debug("Could not reach the %s object-name history (%s)",
+                          self.model, type(err.base_exception).__name__)
+            return f"error_{type(err.base_exception).__name__}", None
         except XiaomiCloudMapExtractorException:
             raise  # the session renews or reports it
         except Exception as err:  # the map request is asked instead
@@ -185,7 +200,7 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         try:
             response = await self._client.call_device_rpc(str(self._device_id), "action", parameters=parameters)
         except XiaomiCloudMapExtractorException:
-            raise
+            raise  # Xiaomi out of reach keeps the shown map; the session renews or reports the rest
         except Exception as err:  # no map name: the caller records why
             _LOGGER.debug("The %s map request failed (%s)", self.model, type(err).__name__)
             return f"error_{type(err).__name__}", None
@@ -194,6 +209,8 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         named = object_name_from_map_request(response)
         if named is not None:
             return "ok", named
+        if not isinstance(response, dict) or "result" not in response:
+            return "unreadable", None
         code = path_extractor(response, "result.code")
         if isinstance(code, int) and not isinstance(code, bool) and code != 0:
             return f"result_code_{code}", None
