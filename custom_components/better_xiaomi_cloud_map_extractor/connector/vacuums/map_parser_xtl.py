@@ -10,7 +10,6 @@ at every update. The format is described in `tests/xtl_map.py`.
 import base64
 import json
 import logging
-import math
 import struct
 from typing import Any, TypeGuard
 
@@ -23,6 +22,12 @@ from vacuum_map_parser_base.map_data_parser import MapDataParser
 _LOGGER = logging.getLogger(__name__)
 
 
+# The most one block may decode to, whatever it declares. A P20 map is at most 800 x 800 cells
+# (`totalWidth`, `totalHeight`), 640,000 bytes; this leaves room for 2048 x 2048 and long traces,
+# and bounds the work a corrupt map can cause in Home Assistant's process.
+MAX_DECODED_BYTES = 4 * 1024 * 1024
+
+
 def lz4_decompress_block(src: bytes, uncompressed_size: int) -> bytes:
     """Decompress an LZ4 *block* (not frame) in pure Python.
 
@@ -31,6 +36,8 @@ def lz4_decompress_block(src: bytes, uncompressed_size: int) -> bytes:
     implements decompression only (literal/match sequences), which is all we
     need. Verified byte-for-byte against the `lz4` library on real device data.
     """
+    if not 0 <= uncompressed_size <= MAX_DECODED_BYTES:
+        raise ValueError(f"LZ4 block declared size {uncompressed_size} is outside 0..{MAX_DECODED_BYTES}")
     out = bytearray()
     i, n = 0, len(src)
     while i < n:
@@ -89,9 +96,20 @@ def decode_field0(outer_json: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
 _CENTIDEGREES_PER_DEGREE = 100
 
 
+# Positions are device cells (hundreds) and headings centi-degrees (up to 36000).
+_MAX_POSITION_VALUE = 1e9
+
+
 def _is_number(value: Any) -> TypeGuard[float]:
-    """A finite JSON number: int or float, not a bool (a bool is an int in Python), NaN or infinity."""
-    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+    """A JSON number of a sane size: int or float, not a bool (a bool is an int in Python).
+
+    The range check also refuses NaN and infinity, and compares a huge int exactly, without
+    converting it to a float (which raises OverflowError).
+    """
+    return (
+        isinstance(value, int | float) and not isinstance(value, bool)
+        and -_MAX_POSITION_VALUE < value < _MAX_POSITION_VALUE
+    )
 
 # fields[1] trace records: x int16, y int16, angle int16, flags uint8.
 _TRACE_RECORD_SIZE = 7

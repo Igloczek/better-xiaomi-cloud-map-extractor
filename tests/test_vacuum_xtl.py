@@ -279,8 +279,12 @@ BAD_POSITIONS = [
     json.dumps({"x": 400, "y": 485, "a": [1]}),
     '{"x": NaN, "y": 485}',
     '{"x": 400, "y": Infinity}',
+    json.dumps({"x": 10**400, "y": 485}),
+    json.dumps({"x": 400, "y": 485, "a": -(10**400)}),
 ]
-BAD_POSITION_IDS = ["text-heading", "null-x", "text-x", "bool-x", "list-heading", "nan-x", "infinite-y"]
+BAD_POSITION_IDS = [
+    "text-heading", "null-x", "text-x", "bool-x", "list-heading", "nan-x", "infinite-y", "huge-x", "huge-heading",
+]
 
 
 @pytest.mark.parametrize(
@@ -398,3 +402,31 @@ def test_lz4_rejects_a_match_longer_than_the_declared_size_before_copying_it() -
     # Literals past the declared size are refused the same way.
     with pytest.raises(ValueError, match="longer than its declared size"):
         lz4_decompress_block(b"\x50ABCDE", 3)
+
+
+def test_lz4_refuses_a_declared_size_past_any_real_map_before_decoding() -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.map_parser_xtl import (
+        MAX_DECODED_BYTES,
+        lz4_decompress_block,
+    )
+
+    data = b"A" * 300
+    assert lz4_decompress_block(lz4_block(data), len(data)) == data
+    for size in (MAX_DECODED_BYTES + 1, -1):
+        with pytest.raises(ValueError, match="declared size"):
+            lz4_decompress_block(lz4_block(data), size)
+
+
+async def test_a_grid_declared_past_any_real_map_fails_to_parse() -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.map_parser_xtl import MAX_DECODED_BYTES
+
+    outer = json.loads(xtl_map())
+    meta = json.loads(base64.b64decode(outer["fields"][0]))
+    meta["lz4Len"] = MAX_DECODED_BYTES + 1
+    outer["fields"][0] = base64.b64encode(json.dumps(meta).encode()).decode()
+    vacuum, _ = make_vacuum(json.dumps(outer).encode())
+
+    with pytest.raises(FailedMapParseException):
+        await get_map(vacuum)
+
+    assert health_stage(vacuum, "map_parse")["reason"] == "parse_failed"
