@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 186,
+  "title": "feliperesilva (sdj60 owner) on v1.0.1-beta.3: integration conflicted with the vacuum, robot stopped working even in the app; uninstalled (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/29#issuecomment-7167375022). Later builds state sdj60 is map download only, no commands; unverified on hardware",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "feliperesilva (sdj60 owner) on v1.0.1-beta.3: integration conflicted with the vacuum, robot stopped working even in the app; uninstalled (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/29#issuecomment-7167375022). Later builds state sdj60 is map download only, no commands; unverified on hardware",
+  "acceptance": "An owner of a roidmi.vacuum.sdj60 runs a current pre-release with the sdj60 configured through a cleaning run, and the vacuum keeps working normally, including in the Xiaomi Home app.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "feliperesilva (sdj60 owner) on v1.0.1-beta.3: integration conflicted with the vacuum, robot stopped working even in the app; uninstalled (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/29#issuecomment-7167375022). Later builds state sdj60 is map download only, no commands; unverified on hardware",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-21T08:23:36Z",
+      "by": "workflow:ae287328b45bf239111f07e266e199d4",
+      "action": "init"
+    }
+  ]
+}
