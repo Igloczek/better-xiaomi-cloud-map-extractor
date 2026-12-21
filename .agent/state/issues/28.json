@@ -127,7 +127,14 @@
       "replaces": "Real, with a test build out: 1.4.0-alpha.28.1 is PR #28's head (6ba5596) on current master, and CI and the XTL and sdj60 tests pass. The PR merges only after a Jonr P20 owner (smitec11) and a roidmi.vacuum.sdj60 owner confirm on that build: the map renders with the dock and robot in place, calibration_points are set, and there is no unknown_map_format repair. XTL rooms stay empty here and are tracked in #171."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-21T20:09:02Z",
+      "by": "workflow:42b929402e3d05f9d3a40a23ecbba36c",
+      "kind": "research-incomplete",
+      "detail": "Research incomplete (42b929402e3d05f9d3a40a23ecbba36c). Sweep: assign the missing check and nudge on evidence. Verified: the ledger (show 28) still has the P20+sdj60 acceptance, roidmi-sdj60 at fix-in-build and import-cleanup-before-successor open. smitec11's confirmation of v1.4.0-alpha.28.1 is in the thread (issuecomment-7738061276). The PR body says the head changed the XTL parser after that confirmation and needs a new alpha and a new confirmation. CodeRabbit review 6447491735 covers 8172df9 (sourceCommitId and coveredCommitId 8172df9, 'Low merge risk'). In its full findings CodeRabbit say"
+    }
+  ],
   "comments": [
     {
       "kind": "post",
@@ -296,6 +303,11 @@
       "at": "2026-12-21T20:03:41Z",
       "by": "workflow:42b929402e3d05f9d3a40a23ecbba36c",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-21T20:09:02Z",
+      "by": "workflow:42b929402e3d05f9d3a40a23ecbba36c",
+      "action": "flag research-incomplete"
     }
   ],
   "pending": {
