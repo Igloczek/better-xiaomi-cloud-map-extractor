@@ -44,17 +44,17 @@ whose fix shipped to *fixed*. Update this header's date and counts and the ROADM
 | Status | Count |
 | --- | ---: |
 | planned | 6 |
-| needs a capture | 19 |
+| needs a capture | 20 |
 | feature request kept | 12 |
 | deferred | 2 |
-| fixed | 68 |
+| fixed | 69 |
 | duplicate | 12 |
 | not planned | 18 |
 | v2-only / obsolete on v3 | 38 |
-| **Total** | **174** |
+| **Total** | **176** |
 
-All 68 fixed items are released (0.1.0 to 1.0.10). Five planned items are built in fork PRs #22 and
-#28 and wait for owners to confirm their pre-releases; #806 (added 2026-12-14) waits for its ROADMAP item.
+All 69 fixed items are released (0.1.0 to 1.0.10). Five planned items are built in fork PRs #22 and
+#28 and wait for owners to confirm their pre-releases; #806 (added 2026-12-14) waits for its ROADMAP item. #807 and #808 were added on 2026-12-21.
 
 ## All items
 
@@ -86,6 +86,7 @@ All 68 fixed items are released (0.1.0 to 1.0.10). Five planned items are built 
 | [751](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/751) | Please support the Xiaomi Vacuum Robot 5 | issue | needs a capture | A debug log from the fork for xiaomi.vacuum.ov31gl (ov31cn works). | 1 |
 | [424](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/424) | Xiaomi Mop 2 Pro+ (dreame.vacuum.p2041o) has NULL value attributes | issue | needs a capture | Diagnostics from the fork while a p2041o cleans. | 0 |
 | [710](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/710) | Please support the map extraction for Roidmi EVA | issue | needs a capture | A raw roidmi.vacuum.v66 map. | 0 |
+| [807](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/807) | [Ijai] ijai.vacuum.v19 — Live map unavailable: “Padding is incorrect” (firmware 4.3.3_0081) | issue | needs a capture | Reported on v3.0.0-alpha-24, not on the fork. The v19 is on the hex-key list of both parser versions, so the key type is not the cause; the fork also tries the index device ids ("0" to "9"), the logged-in account's uid, the cloud serial lookup, and says when map saving is off (the known causes, 0.1.0 to 0.1.4). Missing: diagnostics from the fork after a failed v19 update, whose `map_parse` reason (`decrypt_failed` or `map_saving_disabled`) and `wifi_sn_lookup` (source, length) say which is left. A `decrypt_failed` there points at the serial: the fork, like alpha-24, decrypts with one serial, so the raw shapes (lengths, owner entry) of properties 1/3, 1/5 and 7/45 would be needed. Added 2026-12-21. | 0 |
 | [67](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/67) | Mullti-Floor Support | issue | feature request kept | Multi-floor maps. | 25 |
 | [419](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/419) | Add Lydsto W2 path support | issue | feature request kept | Lydsto W2 path (path index from the device plugin). | 18 |
 | [303](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/303) | Rockrobo v1 random map rotation | issue | feature request kept | Auto-rotate a map the vacuum flips by 180°. | 13 |
@@ -111,6 +112,7 @@ All 68 fixed items are released (0.1.0 to 1.0.10). Five planned items are built 
 | [781](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/781) | b108gl (S20+): refresh map while cleaning + show path and robot | PR | fixed | 1.0.2 (fork PR #18: S20+ map refresh while cleaning, path and robot) | 0 |
 | [802](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/802) | SERVICETOKEN_EXPIRED is reported as 'Failed to retrieve model' and retried forever (no reauth) | issue | fixed | 0.1.0 (fork PR #2): the 200 `SERVICETOKEN_EXPIRED` answer is an expired session, renewed with the passToken, then a login the user can act on; tested with the captured answer since fork PR #98. The stale IP address: the `vacuum_unreachable` repair (0.1.4) offers the one Xiaomi lists. The session is not logged (0.1.0). | 0 |
 | [803](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/803) | Fix SERVICETOKEN_EXPIRED handling and stale vacuum LAN host | PR | fixed | Same as #802. Its silent switch to the cloud's `localip` is not taken: the IP address the user set stays until they accept the repair's offer. | 0 |
+| [808](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/808) | Fix reauthentication when a vacuum changes IP address | PR | fixed | 0.1.0 (reauth target, fork PR #1, as #754): reauth uses its own entry and finds the vacuum by device id, then MAC, then token (v2 YAML); `reauth_wrong_vacuum` for another MAC; the user flow adopts by host only an entry without `unique_id`. Tested: changed host, wrong MAC, an IP reused by another vacuum. Nothing to import. Added 2026-12-21. | 0 |
 | [801](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/801) | ijai vacuums fail with "Neither the class nor the parameter defines the mapping" / "Padding is incorrect" on HA 2026.12.0 | issue | fixed | 0.1.4 (`MiotDevice` gets `mapping={}`, #791); the serial is read through the cloud when the LAN can't give it, and a vacuum with no serial fails with that reason instead of "Padding is incorrect". | 0 |
 | [799](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/799) | Fix Xiaomi email 2FA login in the v3 config flow | PR | fixed | 1.0.0 (fork PR #26): email or SMS from the identity list, verify's location followed, the link shown in the flow, failures kept on the form. | 0 |
 | [450](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/450) | Please add support for dreame.vacuum.md1808 | issue | fixed | 1.0.10 (fork PR #66): the md1808's saved map decrypts and shows from cloud history. The live map while cleaning is not available: the vacuum only uploads partial frames to the live slot. | 1 |
