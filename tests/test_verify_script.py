@@ -175,6 +175,48 @@ def test_minimum_requirements_are_composed_like_ci() -> None:
     assert verify.requirements("latest") == latest
 
 
+def test_both_installs_honour_home_assistant_constraints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every workflow install and scripts/verify reinstall within Home Assistant's pins (habluetooth et al.)."""
+    installing: dict[str, list[str]] = {}
+    for name, workflow in _workflows().items():
+        for job in workflow["jobs"].values():
+            for step in job["steps"]:
+                active = [line.strip() for line in step.get("run", "").splitlines() if not line.strip().startswith("#")]
+                # pip, python -m pip and uv pip alike; not the constraints-path lookup.
+                installs = [line for line in active if "pip install" in line]
+                if installs:
+                    assert name not in installing, f"{name}: one install step"
+                    installing[name] = active
+                    # The bootstrap that brings in Home Assistant, then the same set within its pins.
+                    assert len(installs) == 2, f"{name}: {installs}"
+                    assert installs[1] == f'{installs[0]} -c "$constraints"'
+                    found = f"constraints=$(python -c '{verify.HA_CONSTRAINTS_PATH.replace(chr(39), chr(34))}')"
+                    assert active.index(found) < active.index(installs[1])
+    assert set(installing) == {"tests.yml", "release.yaml"}
+
+    calls: list[list[str]] = []
+    monkeypatch.setattr(verify, "ROOT", tmp_path)
+    (tmp_path / ".python-version").write_text("3.14\n")
+    (tmp_path / "requirements_test.txt").write_text("pytest-homeassistant==1.0.0\n")
+    monkeypatch.setattr(verify.shutil, "which", lambda _name: "/uv")
+
+    def fake_run(cmd: list[str], env: dict[str, str] | None = None) -> int:
+        calls.append(cmd)
+        (tmp_path / ".venv" / "bin").mkdir(parents=True, exist_ok=True)  # what "uv venv" makes
+        return 0
+
+    monkeypatch.setattr(verify, "run", fake_run)
+    found = subprocess.CompletedProcess([], 0, stdout="/site/homeassistant/package_constraints.txt\n", stderr="")
+    monkeypatch.setattr(verify.subprocess, "run", lambda *_a, **_k: found)
+
+    assert verify.ensure_venv("latest") == tmp_path / ".venv"
+    # The bootstrap install brings in Home Assistant, whose constraints the second install then honours.
+    bootstrap, constrained = calls[-2:]
+    assert bootstrap[:3] == ["/uv", "pip", "install"] and "-c" not in bootstrap
+    assert constrained == [*bootstrap, "-c", "/site/homeassistant/package_constraints.txt"]
+    assert "# constraints" in (tmp_path / ".venv" / "verify-requirements.txt").read_text(encoding="utf-8")
+
+
 def test_tool_uses_the_selected_venv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "bin").mkdir()
     (tmp_path / "bin" / "pytest").touch()
