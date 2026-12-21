@@ -29,7 +29,7 @@ from .base.model import VacuumConfig
 from .vacuum_dreame import DreameCloudVacuum, set_parser_iv
 from .xiaomi_miot import layout_for
 from ..utils.dict_operations import path_extractor
-from ..utils.exceptions import XiaomiCloudMapExtractorException
+from ..utils.exceptions import FailedMapDownloadException, XiaomiCloudMapExtractorException
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,6 +47,9 @@ _FRAME_INFO_PIID = 2
 _OBJECT_NAME_PIID = 3
 _OBJECT_NAME_PROPERTY = f"{_MAP_SIID}.{_OBJECT_NAME_PIID}"
 _OBJECT_NAME_HISTORY_LIMIT = 5
+# Lookup answers that say there is no upload, rather than that the lookup failed: an empty history,
+# or a map request answered without an object name.
+_NO_UPLOAD_ANSWERS: Final = frozenset({"empty", "no_object_name"})
 # Asks for a full map (I-frame) upload, as the Xiaomi Home app does.
 _MAP_REQUEST = '{"req_type":1,"frame_type":"I","force_type":1}'
 
@@ -125,10 +128,15 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             request_reason, named = await self._object_name_from_map_request()
             mode = "action_6_1"
         if named is None:
-            # Neither the cloud nor the vacuum names a map: the vacuum has not uploaded one.
-            self._record_health(
-                "map_name", "failed", "no_object_name", {"history": history_reason, "map_request": request_reason}
-            )
+            reasons = {"history": history_reason, "map_request": request_reason}
+            if history_reason not in _NO_UPLOAD_ANSWERS and request_reason not in _NO_UPLOAD_ANSWERS:
+                # Neither lookup answered: a failed download, retried as one, not "no map uploaded".
+                self._record_health("map_name", "failed", "lookup_failed", reasons)
+                _LOGGER.debug("The %s map name could not be looked up (history: %s, map request: %s)",
+                              self.model, history_reason, request_reason)
+                raise FailedMapDownloadException()
+            # The cloud or the vacuum answered and names no map: the vacuum has not uploaded one.
+            self._record_health("map_name", "failed", "no_object_name", reasons)
             _LOGGER.debug("The %s names no map object (history: %s, map request: %s)",
                           self.model, history_reason, request_reason)
             return None

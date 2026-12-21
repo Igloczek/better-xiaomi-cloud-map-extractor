@@ -27,7 +27,9 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.health import
 from custom_components.better_xiaomi_cloud_map_extractor.connector.platforms import vacuum_class
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     FailedLoginException,
+    FailedMapDownloadException,
     FailedMapParseException,
+    MapNotUploadedException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi, VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import XiaomiCloudVacuum
@@ -306,14 +308,13 @@ def lookup_client(history_answer: Any, request_answer: Any) -> MagicMock:
 @pytest.mark.parametrize(
     ("history_answer", "request_answer", "expected"),
     [
-        (TimeoutError(), None, {"history": "error_TimeoutError", "map_request": "no_response"}),
-        (ApiReply(None, -8), TimeoutError(), {"history": "api_code_-8", "map_request": "error_TimeoutError"}),
-        (ApiReply({"code": 0}), {"code": 0, "result": {"code": -2}},
-         {"history": "unreadable", "map_request": "result_code_-2"}),
+        (TimeoutError(), {"code": 0, "result": {"code": 0, "out": []}},
+         {"history": "error_TimeoutError", "map_request": "no_object_name"}),
+        (ApiReply({"code": 0, "result": []}), TimeoutError(), {"history": "empty", "map_request": "error_TimeoutError"}),
     ],
-    ids=["history times out", "history refused, request times out", "nothing readable"],
+    ids=["history times out, vacuum names none", "history empty, request times out"],
 )
-async def test_no_map_name_records_why_from_both_sources(
+async def test_an_answer_without_a_map_is_no_map_name(
     history_answer: Any, request_answer: Any, expected: dict[str, str]
 ) -> None:
     health = HealthRecorder()
@@ -322,6 +323,31 @@ async def test_no_map_name_records_why_from_both_sources(
     assert await vacuum.get_map_name() is None
     stage = health.as_dict()["stages"]["map_name"]
     assert (stage["status"], stage["reason"], stage["detail"]) == ("failed", "no_object_name", expected)
+
+
+@pytest.mark.parametrize(
+    ("history_answer", "request_answer", "expected"),
+    [
+        (TimeoutError(), None, {"history": "error_TimeoutError", "map_request": "no_response"}),
+        (ApiReply(None, -8), TimeoutError(), {"history": "api_code_-8", "map_request": "error_TimeoutError"}),
+        (ApiReply({"code": 0}), {"code": 0, "result": {"code": -2}},
+         {"history": "unreadable", "map_request": "result_code_-2"}),
+    ],
+    ids=["history times out, no response", "history refused, request times out", "nothing readable"],
+)
+async def test_a_failed_lookup_is_a_download_failure_not_no_map(
+    history_answer: Any, request_answer: Any, expected: dict[str, str]
+) -> None:
+    """CodeRabbit on #191: a lookup that failed must not read as "no map uploaded", which keeps an idle
+    vacuum's shown map without counting a failure."""
+    health = HealthRecorder()
+    vacuum = c102gl(lookup_client(history_answer, request_answer), health=health)
+
+    with pytest.raises(FailedMapDownloadException) as raised:
+        await vacuum.get_map_name()
+    assert not isinstance(raised.value, MapNotUploadedException)
+    stage = health.as_dict()["stages"]["map_name"]
+    assert (stage["status"], stage["reason"], stage["detail"]) == ("failed", "lookup_failed", expected)
 
 
 @pytest.mark.parametrize("where", ["history", "map request"])
