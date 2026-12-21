@@ -61,6 +61,12 @@
       "by": "workflow:c0d0e64bada6a6734dbb3339406afef0",
       "text": "Same cause as #135. v1.3.0 does not stop all the repeated asking: a Roborock without a map shown was still asked 4 times per try while docked. Test build v1.3.2-alpha.169.1 (PR #170) fixes that and covers rockrobo.vacuum.v1 in tests. While cleaning it is asked every update, then every 30 s once stuck. Not yet verified on the reporter's setup: ask @YanisKyr to test the alpha for a day or two, with diagnostics if the map stops.",
       "evidence": "The reporter (comment 7810549242, 2026-12-17) installed v1.3.2-alpha.169.1 and will report in a couple of days. They say the repair stopped from v1.3.1 but the map may still not load, which is not a confirmation. PR #170 (head 8aca65a, CI green) is open and not in master or the v1.4.0 alphas."
+    },
+    {
+      "at": "2026-12-21T08:07:29Z",
+      "by": "workflow:3c0bf3be8e117650c3ca8b71f5a1c689",
+      "text": "Same cause as #135. v1.3.0 does not stop all the repeated asking: a Roborock without a map shown was still asked 4 times per try while docked. Test build v1.3.2-alpha.169.1 (PR #170) fixes that and covers rockrobo.vacuum.v1 in tests. While cleaning it is asked every update, then every 30 s once stuck. Not yet verified on the reporter's setup: ask @YanisKyr to test the alpha for a day or two, with diagnostics if the map stops.",
+      "evidence": "No reply since the reporter's comment 7810549242 (2026-12-17), in which they installed v1.3.2-alpha.169.1 and said they would report back in a couple of days. PR #170 is open with CI green; its head 563f46f differs from the alpha tag (8aca65a) only in CHANGELOG.md and FORK.md. The rockrobo.vacuum.v1 tests are in tests/test_update_cycle.py (RETRY_ROBOROCKS, line 1920). Not merged into master or a stable release."
     }
   ],
   "flags": [],
@@ -157,6 +163,11 @@
       "at": "2026-12-21T08:05:21Z",
       "by": "workflow:3c0bf3be8e117650c3ca8b71f5a1c689",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-21T08:07:29Z",
+      "by": "workflow:3c0bf3be8e117650c3ca8b71f5a1c689",
+      "action": "position"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
