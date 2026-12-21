@@ -47,6 +47,14 @@
       "by": "workflow:730664e4caa2b38ff9bd11236fb04f49/agent",
       "text": "Jonr P20 and Roidmi sdj60 map support (PR #28) is in test build v1.4.0-alpha.28.1. It needs an owner of each model to confirm the map is drawn. The sdj60 path only reads the map from Xiaomi Cloud and sends nothing to the vacuum (code review, not tested on hardware).",
       "evidence": "release v1.4.0-alpha.28.1 = PR #28 head 6ba5596 on master; 73 Roidmi/XTL tests pass; vacuum_roidmi.py uses only get_interim_file_url_pro/get_interim_file_url"
+    },
+    {
+      "at": "2026-12-21T08:22:15Z",
+      "by": "workflow:ae287328b45bf239111f07e266e199d4",
+      "text": "The Jonr P20 map (XTL format, PR #28) is confirmed by an owner on test build v1.4.0-alpha.28.1. It ships on its own once PR #28 merges and is released. Two Roidmi sdj60 items get their own issues and wait for an sdj60 owner to test: the sdj60 map, and the earlier report that the vacuum stopped working. The sdj60 path only reads the map from Xiaomi Cloud and sends nothing to the vacuum (code review, not tested on hardware).",
+      "evidence": "PR #28 comment 7738061276: smitec11 (xtl.vacuum.xm2216) on 1.4.0-alpha.28.1 reports the map renders, dock and robot in place, calibration_points set. No sdj60 owner has reported since 7736075452. feliperesilva's 7167375022 concerns v1.0.1-beta.3. On feat/roidmi-sdj60 the sdj60 requests only map URLs and the map file, and the Roidmi cloud status poll covers only roidmi.vacuum.v60. The split rule in alphas.md 'Several models in one pull request' applies.",
+      "newEvidence": "smitec11 confirmed the P20 half on 1.4.0-alpha.28.1 (PR #28 comment 7738061276), so the sdj60 map and the sdj60-stops-vacuum report are split into their own issues under alphas.md 'Several models in one pull request'.",
+      "replaces": "Jonr P20 and Roidmi sdj60 map support (PR #28) is in test build v1.4.0-alpha.28.1. It needs an owner of each model to confirm the map is drawn. The sdj60 path only reads the map from Xiaomi Cloud and sends nothing to the vacuum (code review, not tested on hardware)."
     }
   ],
   "flags": [
@@ -120,6 +128,11 @@
       "at": "2026-12-21T08:16:31Z",
       "by": "workflow:ae287328b45bf239111f07e266e199d4",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-21T08:22:15Z",
+      "by": "workflow:ae287328b45bf239111f07e266e199d4",
+      "action": "position"
     }
   ],
   "pending": {
