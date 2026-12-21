@@ -39,6 +39,11 @@
       "id": "sdj60-stops-vacuum",
       "summary": "feliperesilva (sdj60 owner) on v1.0.1-beta.3: integration conflicted with the vacuum, robot stopped working even in the app; uninstalled (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/29#issuecomment-7167375022). Later builds state sdj60 is map download only, no commands; unverified on hardware",
       "status": "open"
+    },
+    {
+      "id": "roidmi-sdj60-map",
+      "summary": "Roidmi sdj60 (roidmi.vacuum.sdj60) shows no map; map from get_interim_file_url_pro kept on branch feat/roidmi-sdj60; in pre-release 1.4.0-alpha.28.1, untested by an sdj60 owner",
+      "status": "open"
     }
   ],
   "positions": [
@@ -133,6 +138,11 @@
       "at": "2026-12-21T08:22:15Z",
       "by": "workflow:ae287328b45bf239111f07e266e199d4",
       "action": "position"
+    },
+    {
+      "at": "2026-12-21T08:22:44Z",
+      "by": "workflow:ae287328b45bf239111f07e266e199d4/agent",
+      "action": "item add roidmi-sdj60-map"
     }
   ],
   "pending": {
