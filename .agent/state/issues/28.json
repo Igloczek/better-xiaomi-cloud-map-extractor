@@ -44,11 +44,11 @@
     {
       "id": "xtl",
       "summary": "Jonr P20 (xtl.vacuum.xm2216): XTL map format renders",
-      "status": "test-passing",
+      "status": "fix-in-build",
       "evidence": {
-        "at": "2026-12-21T08:07:55Z",
+        "at": "2026-12-21T20:11:58Z",
         "by": "Build #28",
-        "test": "tests/test_vacuum_xtl.py"
+        "version": "1.4.0-alpha.28.2"
       },
       "log": [
         {
@@ -62,6 +62,12 @@
           "at": "2026-12-21T08:07:55Z",
           "by": "Build #28",
           "test": "tests/test_vacuum_xtl.py"
+        },
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-21T20:11:58Z",
+          "by": "Build #28",
+          "version": "1.4.0-alpha.28.2"
         }
       ]
     },
@@ -319,6 +325,11 @@
       "at": "2026-12-21T20:11:55Z",
       "by": "Build #28",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-21T20:11:58Z",
+      "by": "Build #28",
+      "action": "item set xtl"
     }
   ],
   "pending": {
