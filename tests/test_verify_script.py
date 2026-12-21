@@ -182,7 +182,8 @@ def test_both_installs_honour_home_assistant_constraints(tmp_path: Path, monkeyp
         for job in workflow["jobs"].values():
             for step in job["steps"]:
                 active = [line.strip() for line in step.get("run", "").splitlines() if not line.strip().startswith("#")]
-                installs = [line for line in active if line.startswith("pip install")]
+                # pip, python -m pip and uv pip alike; not the constraints-path lookup.
+                installs = [line for line in active if "pip install" in line]
                 if installs:
                     assert name not in installing, f"{name}: one install step"
                     installing[name] = active
@@ -209,8 +210,10 @@ def test_both_installs_honour_home_assistant_constraints(tmp_path: Path, monkeyp
     monkeypatch.setattr(verify.subprocess, "run", lambda *_a, **_k: found)
 
     assert verify.ensure_venv("latest") == tmp_path / ".venv"
-    assert calls[-1][-2:] == ["-c", "/site/homeassistant/package_constraints.txt"]
-    assert calls[-2][-2:] != ["-c", "/site/homeassistant/package_constraints.txt"]
+    # The bootstrap install brings in Home Assistant, whose constraints the second install then honours.
+    bootstrap, constrained = calls[-2:]
+    assert bootstrap[:3] == ["/uv", "pip", "install"] and "-c" not in bootstrap
+    assert constrained == [*bootstrap, "-c", "/site/homeassistant/package_constraints.txt"]
     assert "# constraints" in (tmp_path / ".venv" / "verify-requirements.txt").read_text(encoding="utf-8")
 
 
