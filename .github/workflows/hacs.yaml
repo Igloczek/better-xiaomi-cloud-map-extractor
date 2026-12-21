@@ -1,8 +1,31 @@
 name: Validate HACS
 
+# Changes that touch no code run nothing here: the same paths-ignore as tests.yml.
 on:
   push:
+    branches:
+      - master
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
 
 jobs:
   validate:

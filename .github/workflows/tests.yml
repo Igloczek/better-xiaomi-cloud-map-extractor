@@ -1,12 +1,37 @@
 name: Tests
 
+# Changes that touch no code run nothing here (.agent/oss/topics/engineering.md, "Changes"): docs,
+# agent notes and memory, triage, README.md and CHANGELOG.md. They go straight to master after
+# scripts/verify --ci, which runs the tests that read README and CHANGELOG and HACS's README check.
+# hacs.yaml and hassfest.yaml keep the same list; tests/test_verify_script.py checks that no code
+# or CI config file falls under it.
 on:
   push:
     branches:
       - master
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches:
       - master
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
 
 jobs:
   tests:
