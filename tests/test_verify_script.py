@@ -254,6 +254,13 @@ def _runs(path: str) -> bool:
     return not any(_github_glob(pattern).fullmatch(path) for pattern in _non_code_filter())
 
 
+def test_pushes_run_the_checks_only_on_master() -> None:
+    """A branch push already runs them as its pull request; a second run on push is waste."""
+    assert {name: _workflows()[name][True]["push"].get("branches") for name in verify.CI_WORKFLOWS} == {
+        name: ["master"] for name in verify.CI_WORKFLOWS
+    }
+
+
 def _tracked() -> list[str]:
     root = SCRIPT_PATH.parent.parent
     return subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True).stdout.split("\0")

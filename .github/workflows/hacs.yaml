@@ -3,6 +3,8 @@ name: Validate HACS
 # Changes that touch no code run nothing here: the same paths-ignore as tests.yml.
 on:
   push:
+    branches:
+      - master
     paths-ignore:
       - '*.md'
       - 'LICENSE'
