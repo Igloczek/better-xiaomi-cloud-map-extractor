@@ -78,8 +78,11 @@ scripts/guard <base>         # before every alpha (origin/master) and release (l
   of the minimum in `hacs.json`; raising it changes `hacs.json`, `requirements_test_min.txt` and the
   README together. Keep `requirements_test.txt` in step with `manifest.json`.
 - Tests mock the Xiaomi cloud and the vacuum; never a real account, token, IP or map.
-- Markdown-only edits go straight to `master` without a pull request; `README.md` runs
-  `scripts/verify --ci` first (HACS reads it).
+- Non-code changes: `scripts/verify --ci`, then
+  [straight to `master`](.agent/oss/topics/engineering.md#changes) with `[skip ci]`.
+- Never `watch_pull_request` our own pull requests: webhooks deliver reviews and comments. They don't
+  deliver CI results or CodeRabbit quota resets: check CI before merging, and
+  [schedule gate reruns](.agent/knowledge/coderabbit-gate-queue-forgets-after-45-minutes.md).
 - Host: never `docker system df` (the rootless daemon); big scratch files go to `$TMPDIR`, not
   `/tmp`.
 
