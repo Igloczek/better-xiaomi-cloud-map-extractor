@@ -46,8 +46,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.
     XiaomiCloudClient,
     XiaomiCloudDeviceInfo,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
-from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_THRESHOLD
+from custom_components.better_xiaomi_cloud_map_extractor.const import DEFAULT_UPDATE_INTERVAL, DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_THRESHOLD, NOT_UPLOADED_REPAIR_AFTER
 
 from .const import TOKEN
 from .dreame_map import build_frame, encrypted_map, plain_map
@@ -223,6 +223,36 @@ async def test_c102gl_offline_is_not_a_map_not_uploaded(hass: HomeAssistant, set
     assert health["map_name"]["detail"] == {"history": "unreadable", "map_request": "unreadable"}
 
 
+async def test_c102gl_failed_lookup_keeps_the_not_uploaded_repair(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """CodeRabbit on #191: a lookup nothing answered cleared the repair as if the vacuum had named a map."""
+    vacuum = c102gl_home(setup_vacuum, {"code": 0, "message": "ok", "result": []})
+    await vacuum.setup()
+    issue_id = f"map_not_uploaded_{vacuum.entry.entry_id}"
+
+    def repair() -> ir.IssueEntry | None:
+        return ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+
+    # 30 minutes of answers, plus the wait for the first one past them.
+    await vacuum.cycles(freezer, int(NOT_UPLOADED_REPAIR_AFTER * 1.2 / DEFAULT_UPDATE_INTERVAL), failing=None)
+    assert repair() is not None
+
+    connector = vacuum.entry.runtime_data.coordinator.connector
+    vacuum.home.cloud.encrypted_api("/user/get_user_device_data", {"code": 0, "message": "ok", "result": "unexpected"})
+    vacuum.home.lan.online = False
+    await vacuum.cycles(freezer, int(NOT_UPLOADED_REPAIR_AFTER / 5 / DEFAULT_UPDATE_INTERVAL), failing=None)
+    assert connector.health.as_dict()["stages"]["map_name"]["reason"] == "lookup_failed"
+    assert repair() is not None
+
+    vacuum.home.lan.online = True
+    vacuum.home.cloud.encrypted_api("/user/get_user_device_data", history(f"{OBJECT_NAME},{MAP_KEY}"))
+    with lan_vacuum(vacuum.home.lan):
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+    await hass.async_block_till_done()
+    assert repair() is None, "the vacuum named a map"
+
+
 # --- routing ------------------------------------------------------------------------------------------
 
 
@@ -386,9 +416,13 @@ async def test_an_answer_without_a_map_is_no_map_name(
         (ApiReply(None, -8), {"code": -2, "message": "device offline"},
          {"history": "api_code_-8", "map_request": "unreadable"}),
         (RuntimeError(), None, {"history": "error_RuntimeError", "map_request": "no_response"}),
+        (ApiReply(None, -8), {"code": 0, "result": None}, {"history": "api_code_-8", "map_request": "unreadable"}),
+        (ApiReply(None, -8), {"code": 0, "result": {"out": []}},
+         {"history": "api_code_-8", "map_request": "unreadable"}),
     ],
     ids=["history times out, no response", "history refused, request fails", "nothing readable",
-         "request answers nothing", "vacuum offline", "history fails"],
+         "request answers nothing", "vacuum offline", "history fails",
+         "request result is null", "request result has no code"],
 )
 async def test_a_failed_lookup_is_a_download_failure_not_no_map(
     history_answer: Any, request_answer: Any, expected: dict[str, str]

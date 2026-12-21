@@ -31,7 +31,7 @@ from .xiaomi_miot import layout_for
 from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import (
     FailedConnectionException,
-    FailedMapDownloadException,
+    MapNameLookupFailedException,
     XiaomiCloudMapExtractorException,
 )
 
@@ -144,7 +144,7 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
                 self._record_health("map_name", "failed", "lookup_failed", reasons)
                 _LOGGER.debug("The %s map name could not be looked up (history: %s, map request: %s)",
                               self.model, history_reason, request_reason)
-                raise FailedMapDownloadException()
+                raise MapNameLookupFailedException()
             # The cloud or the vacuum answered and names no map: the vacuum has not uploaded one.
             self._record_health("map_name", "failed", "no_object_name", reasons)
             _LOGGER.debug("The %s names no map object (history: %s, map request: %s)",
@@ -209,10 +209,10 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         named = object_name_from_map_request(response)
         if named is not None:
             return "ok", named
-        if not isinstance(response, dict) or "result" not in response:
-            return "unreadable", None
         code = path_extractor(response, "result.code")
-        if isinstance(code, int) and not isinstance(code, bool) and code != 0:
+        if not isinstance(code, int) or isinstance(code, bool):
+            return "unreadable", None  # no action result ("device offline"): not the vacuum's answer
+        if code != 0:
             return f"result_code_{code}", None
         return "no_object_name", None
 
