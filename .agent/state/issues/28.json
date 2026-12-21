@@ -375,6 +375,11 @@
       "at": "2026-12-21T21:31:40Z",
       "by": "workflow:002cb86c8f9e986961aad3421ddead7a/agent",
       "action": "resolve flag research-incomplete"
+    },
+    {
+      "at": "2026-12-21T21:31:56Z",
+      "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
+      "action": "about to post split-import-cleanup-before-successor"
     }
   ],
   "pending": {
@@ -393,6 +398,10 @@
     "305361f092c163250352598957e7bd9b:post": {
       "hash": "da22ff275ca3bd66",
       "at": "2026-12-15T14:24:28Z"
+    },
+    "002cb86c8f9e986961aad3421ddead7a:split-import-cleanup-before-successor": {
+      "hash": "df7cb94c70d3aef4",
+      "at": "2026-12-21T21:31:54Z"
     }
   }
 }
