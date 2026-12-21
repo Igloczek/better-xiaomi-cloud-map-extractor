@@ -6,6 +6,7 @@ from importlib.machinery import SourceFileLoader
 import importlib.util
 import os
 from pathlib import Path
+import re
 import subprocess
 
 import pytest
@@ -118,9 +119,55 @@ def test_verify_type_checks_the_integration_before_the_tests(monkeypatch) -> Non
     monkeypatch.setattr(verify, "run", lambda cmd, env=None: ran.append(Path(cmd[0]).name) or 0)
     monkeypatch.setattr(verify, "pytest", lambda tests, extra: ran.append("pytest") or 0)
     monkeypatch.setattr("sys.argv", ["verify", "--full"])
+    monkeypatch.setenv("VERIFY_VENV", "/venv")
+    monkeypatch.setattr(verify, "tool", lambda name: name)
 
     assert verify.main() == 0
     assert ran == ["ruff", "mypy", "pytest"]
+
+
+@pytest.mark.parametrize("mode", ["--full", "--changed"])
+def test_a_local_run_builds_the_venv_ci_would_install(monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
+    """Without a given venv, --full and --changed test in .venv as ensure_venv builds it, never a stale one."""
+    ran: list[str] = []
+    monkeypatch.delenv("VERIFY_VENV", raising=False)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(verify, "ensure_venv", lambda ha: ran.append(f"ensure_venv {ha}") or verify.ROOT / ".venv")
+    monkeypatch.setattr(verify, "tool", lambda name: name)
+    monkeypatch.setattr(verify, "run", lambda cmd, env=None: ran.append(Path(cmd[0]).name) or 0)
+    monkeypatch.setattr(verify, "select_tests", list)
+    monkeypatch.setattr(verify, "pytest", lambda tests, extra: ran.append("pytest") or 0)
+    monkeypatch.setattr("sys.argv", ["verify", mode])
+
+    assert verify.main() == 0
+    assert ran[:3] == ["ensure_venv latest", "ruff", "mypy"]
+
+
+@pytest.mark.parametrize("given", [{"VERIFY_VENV": "/venv"}, {"CI": "true"}])
+def test_a_given_venv_or_ci_is_used_as_it_is(monkeypatch: pytest.MonkeyPatch, given: dict[str, str]) -> None:
+    """--ci's legs pass their venv in VERIFY_VENV; CI installs its own environment."""
+    monkeypatch.delenv("VERIFY_VENV", raising=False)
+    monkeypatch.delenv("CI", raising=False)
+    for name, value in given.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(verify, "ensure_venv", lambda _ha: pytest.fail("built a venv"))
+    monkeypatch.setattr(verify, "tool", lambda name: name)
+    monkeypatch.setattr(verify, "run", lambda cmd, env=None: 0)
+    monkeypatch.setattr(verify, "pytest", lambda tests, extra: 0)
+    monkeypatch.setattr("sys.argv", ["verify", "--full"])
+
+    assert verify.main() == 0
+
+
+def test_a_venv_that_cannot_be_built_fails_the_run(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    monkeypatch.delenv("VERIFY_VENV", raising=False)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(verify, "ensure_venv", lambda _ha: "uv is not installed, so .venv cannot match")
+    monkeypatch.setattr(verify, "run", lambda cmd, env=None: pytest.fail("ran a tool"))
+    monkeypatch.setattr("sys.argv", ["verify", "--changed"])
+
+    assert verify.main() == 1
+    assert "verify: uv is not installed" in capsys.readouterr().out
 
 
 def test_a_type_error_fails_verify_without_running_the_tests(monkeypatch) -> None:
@@ -130,6 +177,8 @@ def test_a_type_error_fails_verify_without_running_the_tests(monkeypatch) -> Non
     )
     monkeypatch.setattr(verify, "pytest", lambda tests, extra: ran.append("pytest") or 0)
     monkeypatch.setattr("sys.argv", ["verify", "--full"])
+    monkeypatch.setenv("VERIFY_VENV", "/venv")
+    monkeypatch.setattr(verify, "tool", lambda name: name)
 
     assert verify.main() == 1
     assert "pytest" not in ran
@@ -175,6 +224,27 @@ def test_minimum_requirements_are_composed_like_ci() -> None:
     assert verify.requirements("latest") == latest
 
 
+# An executable pip install: pip, pip3, python -m pip or uv pip, however spaced; quoted text is not one.
+PIP_INSTALL = re.compile(r"(?:^|[;&|(]\s*)(?:(?:python3?\s+-m\s+)|(?:uv\s+))?pip3?\s+install\b")
+QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
+
+
+@pytest.mark.parametrize(
+    ("line", "installs"),
+    [
+        ("pip install -r requirements.txt", True),
+        ("pip3  install -U habluetooth", True),
+        ("python -m pip install habluetooth", True),
+        ("uv pip install -r requirements.txt", True),
+        ("cd x && pip install y", True),
+        ('echo "pip install"', False),
+        ("constraints=$(python -c 'import homeassistant')", False),
+    ],
+)
+def test_the_install_guard_recognises_pip_invocations(line: str, installs: bool) -> None:
+    assert bool(PIP_INSTALL.search(QUOTED.sub("", line))) is installs
+
+
 def test_both_installs_honour_home_assistant_constraints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Every workflow install and scripts/verify reinstall within Home Assistant's pins (habluetooth et al.)."""
     installing: dict[str, list[str]] = {}
@@ -182,16 +252,15 @@ def test_both_installs_honour_home_assistant_constraints(tmp_path: Path, monkeyp
         for job in workflow["jobs"].values():
             for step in job["steps"]:
                 active = [line.strip() for line in step.get("run", "").splitlines() if not line.strip().startswith("#")]
-                # pip, python -m pip and uv pip alike; not the constraints-path lookup.
-                installs = [line for line in active if "pip install" in line]
+                installs = [line for line in active if PIP_INSTALL.search(QUOTED.sub("", line))]
                 if installs:
                     assert name not in installing, f"{name}: one install step"
                     installing[name] = active
                     # The bootstrap that brings in Home Assistant, then the same set within its pins.
                     assert len(installs) == 2, f"{name}: {installs}"
                     assert installs[1] == f'{installs[0]} -c "$constraints"'
-                    found = f"constraints=$(python -c '{verify.HA_CONSTRAINTS_PATH.replace(chr(39), chr(34))}')"
-                    assert active.index(found) < active.index(installs[1])
+                    lookup = [line for line in active if line.startswith("constraints=") and "package_constraints.txt" in line]
+                    assert len(lookup) == 1 and active.index(lookup[0]) < active.index(installs[1])
     assert set(installing) == {"tests.yml", "release.yaml"}
 
     calls: list[list[str]] = []
@@ -206,8 +275,7 @@ def test_both_installs_honour_home_assistant_constraints(tmp_path: Path, monkeyp
         return 0
 
     monkeypatch.setattr(verify, "run", fake_run)
-    found = subprocess.CompletedProcess([], 0, stdout="/site/homeassistant/package_constraints.txt\n", stderr="")
-    monkeypatch.setattr(verify.subprocess, "run", lambda *_a, **_k: found)
+    monkeypatch.setattr(verify, "homeassistant_constraints", lambda _venv: "/site/homeassistant/package_constraints.txt")
 
     assert verify.ensure_venv("latest") == tmp_path / ".venv"
     # The bootstrap install brings in Home Assistant, whose constraints the second install then honours.

@@ -62,7 +62,7 @@ machine-readable reason (redacted primitives only) in `HealthRecorder` (`connect
 ## Checks
 
 ```sh
-uv python install 3.14 && scripts/verify --ci   # once: builds .venv as CI installs it (CONTRIBUTING.md)
+uv python install 3.14       # once; every scripts/verify mode builds .venv as CI installs it
 scripts/verify --changed     # ruff + mypy + tests related to changes vs origin/master
 scripts/verify --ci          # before EVERY push: both Home Assistant legs, hassfest, HACS
 scripts/guard <base>         # before every alpha (origin/master) and release (last stable tag)
