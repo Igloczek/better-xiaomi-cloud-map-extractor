@@ -153,7 +153,12 @@
       "at": "2026-12-21T20:09:02Z",
       "by": "workflow:42b929402e3d05f9d3a40a23ecbba36c",
       "kind": "research-incomplete",
-      "detail": "Research incomplete (42b929402e3d05f9d3a40a23ecbba36c). Sweep: assign the missing check and nudge on evidence. Verified: the ledger (show 28) still has the P20+sdj60 acceptance, roidmi-sdj60 at fix-in-build and import-cleanup-before-successor open. smitec11's confirmation of v1.4.0-alpha.28.1 is in the thread (issuecomment-7738061276). The PR body says the head changed the XTL parser after that confirmation and needs a new alpha and a new confirmation. CodeRabbit review 6447491735 covers 8172df9 (sourceCommitId and coveredCommitId 8172df9, 'Low merge risk'). In its full findings CodeRabbit say"
+      "detail": "Research incomplete (42b929402e3d05f9d3a40a23ecbba36c). Sweep: assign the missing check and nudge on evidence. Verified: the ledger (show 28) still has the P20+sdj60 acceptance, roidmi-sdj60 at fix-in-build and import-cleanup-before-successor open. smitec11's confirmation of v1.4.0-alpha.28.1 is in the thread (issuecomment-7738061276). The PR body says the head changed the XTL parser after that confirmation and needs a new alpha and a new confirmation. CodeRabbit review 6447491735 covers 8172df9 (sourceCommitId and coveredCommitId 8172df9, 'Low merge risk'). In its full findings CodeRabbit say",
+      "resolved": {
+        "at": "2026-12-21T21:31:40Z",
+        "by": "workflow:002cb86c8f9e986961aad3421ddead7a/agent",
+        "evidence": "Re-investigated in run 002cb86c: split item verified on origin/master (flow/original.py:136-137, migration.py:116-124, __init__.py:140/171), alpha.28.2 tag = PR head 8172df9, 28.1 deleted, sdj60 tracked in #185"
+      }
     },
     {
       "at": "2026-12-21T21:31:25Z",
@@ -365,6 +370,11 @@
       "at": "2026-12-21T21:31:25Z",
       "by": "workflow:002cb86c8f9e986961aad3421ddead7a/agent",
       "action": "flag acceptance-gap"
+    },
+    {
+      "at": "2026-12-21T21:31:40Z",
+      "by": "workflow:002cb86c8f9e986961aad3421ddead7a/agent",
+      "action": "resolve flag research-incomplete"
     }
   ],
   "pending": {
