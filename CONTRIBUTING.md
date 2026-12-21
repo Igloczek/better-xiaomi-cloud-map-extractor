@@ -11,13 +11,16 @@ requirements:
 ```sh
 uv venv -p 3.14 .venv
 uv pip install -p .venv -r requirements_test.txt
+uv pip install -p .venv -r requirements_test.txt -c "$(.venv/bin/python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).with_name("package_constraints.txt"))')"
 ```
 
-Keep `requirements_test.txt` in step with `custom_components/better_xiaomi_cloud_map_extractor/manifest.json`.
+The second install keeps the libraries Home Assistant's integrations use (habluetooth, bleak and
+the like) at the versions in the installed Home Assistant's `package_constraints.txt`. Without it
+they float to releases the test harness does not know, and every test errors at setup. CI installs
+the same way, and so does `scripts/verify --ci` when it builds `.venv` and `.venv-ha-min`.
+`--changed` and `--full` use `.venv` as it is.
 
-`scripts/verify` rebuilds this venv the way CI installs it: a second pass within the installed Home
-Assistant's `package_constraints.txt`, which pins the libraries its integrations use (habluetooth,
-bleak and the like) that would otherwise float to versions the test harness does not know.
+Keep `requirements_test.txt` in step with `custom_components/better_xiaomi_cloud_map_extractor/manifest.json`.
 
 ## Local checks
 
