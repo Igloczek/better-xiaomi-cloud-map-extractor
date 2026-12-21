@@ -9,8 +9,9 @@
     "feliperesilva"
   ],
   "owner": {
-    "name": "workflow:730664e4caa2b38ff9bd11236fb04f49",
-    "since": "2026-12-15T13:09:06Z"
+    "name": "workflow:d085ab4b2e88b1cb8b30962db4f7c5f5",
+    "since": "2026-12-21T07:23:29Z",
+    "from": "workflow:730664e4caa2b38ff9bd11236fb04f49"
   },
   "resolution": "fix",
   "problem": "Jonr P20 (xtl.vacuum.xm2216) and Roidmi sdj60 show no map",
@@ -97,6 +98,11 @@
       "at": "2026-12-15T13:11:17Z",
       "by": "workflow:730664e4caa2b38ff9bd11236fb04f49",
       "action": "post"
+    },
+    {
+      "at": "2026-12-21T07:23:29Z",
+      "by": "workflow:d085ab4b2e88b1cb8b30962db4f7c5f5",
+      "action": "claim"
     }
   ],
   "pending": {
