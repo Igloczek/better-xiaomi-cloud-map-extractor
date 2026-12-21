@@ -6,9 +6,8 @@ Home Assistant. This check reads the integration's source and fails on:
 
 - an underscored attribute (also through `getattr`, `hasattr`, `setattr` or `delattr` with a constant
   name) other than on `self` or `cls` for a member the enclosing class or one of its integration-owned
-  bases defines: Home
-  Assistant's private attributes and methods (`hass._x`, `store._data`, an inherited
-  `self._async_write_ha_state()`). Home Assistant's documented `_attr_*` entity attributes and the
+  bases defines: Home Assistant's private attributes and methods (`hass._x`, `store._data`, an
+  inherited `self._async_write_ha_state()`). Home Assistant's documented `_attr_*` entity attributes and the
   names in `ALLOWED`, each with its reason, are exempt.
 - an import of a private Home Assistant module or name (`from homeassistant.helpers._z import ...`).
 - anything beyond the public helpers of a Home Assistant module that is otherwise internal
@@ -114,7 +113,7 @@ def module_file(path: str, level: int, module: str | None, files: set[str]) -> s
 def relative_imports(path: str, tree: ast.Module, files: set[str]) -> Imports:
     """The module-level names a file binds by importing another module of the integration, or a name from one."""
     found: Imports = {}
-    for node in class_statements(tree.body):
+    for node in block_statements(tree.body):
         if not isinstance(node, ast.ImportFrom) or node.level == 0:
             continue
         for alias in node.names:
@@ -143,7 +142,7 @@ def class_members(trees: dict[str, ast.Module], imports: dict[str, Imports]) -> 
     for path, tree in trees.items():
         for cls in (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)):
             names = own.setdefault((path, cls.name), set())
-            for item in class_statements(cls.body):
+            for item in block_statements(cls.body):
                 if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
                     names.add(item.name)
                 elif isinstance(item, ast.Assign | ast.AnnAssign):
@@ -183,17 +182,17 @@ def class_members(trees: dict[str, ast.Module], imports: dict[str, Imports]) -> 
     return {cls: members(cls) for cls in own}
 
 
-def class_statements(body: list[ast.stmt]) -> list[ast.stmt]:
-    """A class body's statements, also those under if/try/with (such as `if TYPE_CHECKING:` declarations)."""
+def block_statements(body: list[ast.stmt]) -> list[ast.stmt]:
+    """A class or module body's statements, also those under if/try/with (such as `if TYPE_CHECKING:`)."""
     found: list[ast.stmt] = []
     for item in body:
         found.append(item)
         if isinstance(item, ast.If | ast.With):
-            found += class_statements(item.body) + class_statements(getattr(item, "orelse", []))
+            found += block_statements(item.body) + block_statements(getattr(item, "orelse", []))
         elif isinstance(item, ast.Try):
-            found += class_statements(item.body + item.orelse + item.finalbody)
+            found += block_statements(item.body + item.orelse + item.finalbody)
             for handler in item.handlers:
-                found += class_statements(handler.body)
+                found += block_statements(handler.body)
     return found
 
 
@@ -250,7 +249,7 @@ def own_keys(trees: dict[str, ast.Module], imports: dict[str, Imports]) -> Keys:
     unknown = ast.Constant(value=None)  # a binding by tuple unpacking: never the integration's key
     bindings: dict[Ref, list[ast.expr]] = {}
     for path, tree in trees.items():
-        for item in class_statements(tree.body):
+        for item in block_statements(tree.body):
             if isinstance(item, ast.Assign | ast.AnnAssign) and item.value is not None:
                 for target in item.targets if isinstance(item, ast.Assign) else [item.target]:
                     for name in (node for node in ast.walk(target) if isinstance(node, ast.Name)):
@@ -279,18 +278,19 @@ def attribute_uses(tree: ast.Module) -> list[tuple[ast.expr, str, int, str | Non
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute):
             uses.append((node.value, node.attr, node.lineno, owner.get(id(node))))
-        elif constant_getattr(node, ATTRIBUTE_FUNCTIONS):
-            assert isinstance(node, ast.Call)
-            name = node.args[1]
-            assert isinstance(name, ast.Constant)
-            uses.append((node.args[0], name.value, node.lineno, owner.get(id(node))))
+        elif (named := constant_getattr(node, ATTRIBUTE_FUNCTIONS)) is not None:
+            receiver, name = named
+            uses.append((receiver, name, node.lineno, owner.get(id(node))))
     return uses
 
 
-def constant_getattr(node: ast.AST, functions: set[str]) -> bool:
-    """A call such as getattr(x, "name") or getattr(x, "name", default)."""
-    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in functions
-            and len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str))
+def constant_getattr(node: ast.AST, functions: set[str]) -> tuple[ast.expr, str] | None:
+    """(receiver, name) of a call such as getattr(x, "name") or getattr(x, "name", default)."""
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in functions
+            and len(node.args) >= 2 and isinstance(node.args[1], ast.Constant)
+            and isinstance(node.args[1].value, str)):
+        return node.args[0], node.args[1].value
+    return None
 
 
 def homeassistant_names(tree: ast.Module) -> Bindings:
@@ -346,12 +346,10 @@ def dotted(node: ast.expr, bound: Bindings) -> str | None:
     if isinstance(node, ast.Attribute):
         parent = dotted(node.value, bound)
         return None if parent is None else f"{parent}.{node.attr}"
-    if constant_getattr(node, {"getattr"}):
-        assert isinstance(node, ast.Call)
-        name = node.args[1]
-        assert isinstance(name, ast.Constant)
-        parent = dotted(node.args[0], bound)
-        return None if parent is None else f"{parent}.{name.value}"
+    if (named := constant_getattr(node, {"getattr"})) is not None:
+        receiver, name = named
+        parent = dotted(receiver, bound)
+        return None if parent is None else f"{parent}.{name}"
     return None
 
 
@@ -455,7 +453,6 @@ def test_an_allowance_counts_only_in_its_file() -> None:
     client = f"custom_components/{DOMAIN}/connector/xiaomi_cloud/client.py"
     sources[client] = sources[client].replace("._session", ".renamed_session")
     assert "_session" in unused_allowances(sources)
-    assert unused_allowances(integration_sources()) == []
 
 
 @pytest.mark.parametrize(

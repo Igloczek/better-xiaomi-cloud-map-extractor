@@ -14,3 +14,9 @@ string). The parser fails with "magic check failed". No raw map of it exists in 
 is no parser for it: it stays the translated `map_parse_failed`, with health `map_parse` failed
 `unsupported_layout`, `layout: grid_json`. The commenter's description and stop-gap patch are on
 the upstream issue; a capture (scrubbed) is what support for it needs.
+
+The inflate has no output-size bound, like the parser's `unpack_map` it replaced and every other
+vendor's `zlib.decompress` (iJai, MIoT, Xiaomi). The 2026-12-21 refactor round left it so: the map
+comes from the Xiaomi cloud's signed storage over HTTPS, and a bound for one vendor only would be
+a new failure mode with no report behind it. A bound belongs in all vendors at once, with a limit
+taken from real map sizes and its own health reason.

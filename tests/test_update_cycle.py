@@ -36,8 +36,7 @@ from .harness import (
     mock_restore_cache,
     mock_restore_cache_with_extra_data,
 )
-from .harness import get_diagnostics_for_config_entry
-from .harness import ClientSessionGenerator
+from .harness import ClientSessionGenerator, get_diagnostics_for_config_entry
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector import (
     FAILURE_BACKOFF,

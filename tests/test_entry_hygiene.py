@@ -18,9 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from vacuum_map_parser_base.map_data import MapData, Room
-from .harness import MockConfigEntry
-from .harness import get_diagnostics_for_config_entry
-from .harness import ClientSessionGenerator
+from .harness import ClientSessionGenerator, get_diagnostics_for_config_entry, MockConfigEntry
 
 from custom_components.better_xiaomi_cloud_map_extractor import to_configuration
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
