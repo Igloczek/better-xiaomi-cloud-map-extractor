@@ -7,7 +7,6 @@ import importlib.util
 import os
 import re
 from pathlib import Path
-import re
 import subprocess
 
 import pytest
