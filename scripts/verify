@@ -73,6 +73,12 @@ INCOMPLETE = 2  # exit status of a --ci run with a skipped leg
 HARNESS = "pytest-homeassistant"
 HARNESS_PIN = f"{HARNESS}=="
 PYPI = "https://pypi.org/pypi/{}/json"
+# The pins Home Assistant itself installs with; both test legs install within them (tests.yml too).
+HA_CONSTRAINTS = "homeassistant/package_constraints.txt"
+HA_CONSTRAINTS_PATH = (
+    "import homeassistant, pathlib; "
+    "print(pathlib.Path(homeassistant.__file__).with_name('package_constraints.txt'))"
+)
 STABLE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
 # Selections smaller than this (bytes of test source) run serially: starting xdist
@@ -243,13 +249,32 @@ def requirements(homeassistant: str) -> str:
     return kept + (ROOT / "requirements_test_min.txt").read_text(encoding="utf-8")
 
 
+def constrain_to_homeassistant(uv: str, venv: Path, requested: Path) -> int:
+    """Reinstall within the pins Home Assistant installs with, as CI's second pip pass does.
+
+    Home Assistant pins its integrations' libraries (habluetooth, bleak and the like) only in
+    package_constraints.txt, not in its package metadata, so they float without it and break the
+    harness's fixtures when a new major version lands.
+    """
+    python = venv / "bin" / "python"
+    found = subprocess.run(
+        [str(python), "-c", HA_CONSTRAINTS_PATH], capture_output=True, text=True, check=False
+    )
+    if found.returncode != 0:
+        print(found.stderr, end="", flush=True)
+        return found.returncode
+    constraints = found.stdout.strip()
+    return run([uv, "pip", "install", "-q", "-p", str(venv), "-r", str(requested), "-c", constraints])
+
+
 def ensure_venv(homeassistant: str) -> Path | str:
     """The venv for one test leg, (re)built when the requirements changed; a str is a skip reason."""
     venv = ROOT / VENVS[homeassistant]
     python = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
     wanted = requirements(homeassistant)
     stamp = venv / "verify-requirements.txt"
-    marker = f"# python {python}\n{wanted}"
+    # The constraints line also rebuilds venvs from before the second, constrained pass.
+    marker = f"# python {python}\n# constraints {HA_CONSTRAINTS}\n{wanted}"
     if stamp.is_file() and stamp.read_text(encoding="utf-8") == marker and (venv / "bin" / "pytest").exists():
         return venv
     uv = shutil.which("uv")
@@ -262,6 +287,8 @@ def ensure_venv(homeassistant: str) -> Path | str:
         requested = venv / "requirements.txt"
         requested.write_text(wanted, encoding="utf-8")
         status = run([uv, "pip", "install", "-q", "-p", str(venv), "-r", str(requested)])
+    if status == 0:
+        status = constrain_to_homeassistant(uv, venv, requested)
     if status != 0:
         return f"installing the requirements into {VENVS[homeassistant]} failed (exit {status})"
     stamp.write_text(marker, encoding="utf-8")

@@ -38,6 +38,11 @@ jobs:
             cp requirements_test.txt "$RUNNER_TEMP/requirements.txt"
           fi
           pip install -r "$RUNNER_TEMP/requirements.txt"
+          # Home Assistant pins its integrations' libraries (habluetooth, bleak and the like) only
+          # in package_constraints.txt; without it they float to releases the harness's fixtures
+          # do not know. scripts/verify installs the same way.
+          constraints=$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).with_name("package_constraints.txt"))')
+          pip install -r "$RUNNER_TEMP/requirements.txt" -c "$constraints"
           python -c 'from homeassistant.const import __version__; print("Home Assistant", __version__)'
 
       # The same entrypoint agents run locally: ruff check ., mypy and the full pytest suite on
