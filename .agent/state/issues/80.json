@@ -91,6 +91,12 @@
       "evidence": "git tag --contains 83152f0 -> v1.3.0, v1.3.1 (both stable); https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80#issuecomment-7678925415; .agent/oss/topics/reported-fixes.md:21-26",
       "newEvidence": "Playbook v1.5.0 (synced in fadab7a, #168) reported-fixes rule: a 'seems to work, I see the path now; will check again during the week' reply counts as confirmed and a casual promised recheck does not hold; v1.3.1 stable published 2026-12-14T09:12:53Z containing 83152f0",
       "replaces": "The S40 Pro path fix is in stable v1.3.0, and the reporter's first look on v1.3.0-alpha.80.1 showed the path. That alpha was removed, so one line points them to v1.3.0. The final comment waits for the re-check they promised during the week."
+    },
+    {
+      "at": "2026-12-21T07:25:21Z",
+      "by": "workflow:5dee685428101741e158f68bfe0fa044",
+      "text": "The S40 Pro path fix is in stable v1.3.1 (and v1.3.0), and the reporter confirmed the path shows on v1.3.0-alpha.80.1, which carried the same fix. Their casual promised re-check does not hold the final under the reported-fixes rule. Final comment naming v1.3.1, then close.",
+      "evidence": "git tag --contains 83152f0 -> v1.3.0, v1.3.1 (v1.3.1 is Latest); confirmation https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80#issuecomment-7678925415 answering our request to check the map during a clean; installed reported-fixes v1.23.0 lines 31-36 name this exact reply as confirmed"
     }
   ],
   "flags": [
@@ -246,6 +252,11 @@
       "at": "2026-12-21T07:23:23Z",
       "by": "workflow:5dee685428101741e158f68bfe0fa044",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-21T07:25:21Z",
+      "by": "workflow:5dee685428101741e158f68bfe0fa044",
+      "action": "position"
     }
   ],
   "pending": {
