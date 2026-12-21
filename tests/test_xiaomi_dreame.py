@@ -25,7 +25,10 @@ from vacuum_map_parser_base.config.size import Sizes
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
 from custom_components.better_xiaomi_cloud_map_extractor.connector.platforms import vacuum_class
-from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import FailedMapParseException
+from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
+    FailedLoginException,
+    FailedMapParseException,
+)
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi, VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import XiaomiCloudVacuum
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi_dreame import (
@@ -283,3 +286,50 @@ def test_newest_readable_upload_in_the_history_is_taken() -> None:
 def test_map_request_answer_without_an_object_name() -> None:
     assert object_name_from_map_request({"result": {"code": 0, "out": [{"piid": 1, "value": "x"}]}}) is None
     assert object_name_from_map_request({"result": {"code": -1}}) is None
+
+
+def lookup_client(history_answer: Any, request_answer: Any) -> MagicMock:
+    """A cloud whose history read and map request answer (or raise) as given."""
+    client = MagicMock(spec=XiaomiCloudClient)
+    client.get_api_url.return_value = API
+    client.call_api = AsyncMock(
+        side_effect=history_answer if isinstance(history_answer, Exception) else None,
+        return_value=history_answer,
+    )
+    client.call_device_rpc = AsyncMock(
+        side_effect=request_answer if isinstance(request_answer, Exception) else None,
+        return_value=request_answer,
+    )
+    return client
+
+
+@pytest.mark.parametrize(
+    ("history_answer", "request_answer", "expected"),
+    [
+        (TimeoutError(), None, {"history": "error_TimeoutError", "map_request": "no_response"}),
+        (ApiReply(None, -8), TimeoutError(), {"history": "api_code_-8", "map_request": "error_TimeoutError"}),
+        (ApiReply({"code": 0}), {"code": 0, "result": {"code": -2}},
+         {"history": "unreadable", "map_request": "result_code_-2"}),
+    ],
+    ids=["history times out", "history refused, request times out", "nothing readable"],
+)
+async def test_no_map_name_records_why_from_both_sources(
+    history_answer: Any, request_answer: Any, expected: dict[str, str]
+) -> None:
+    health = HealthRecorder()
+    vacuum = c102gl(lookup_client(history_answer, request_answer), health=health)
+
+    assert await vacuum.get_map_name() is None
+    stage = health.as_dict()["stages"]["map_name"]
+    assert (stage["status"], stage["reason"], stage["detail"]) == ("failed", "no_object_name", expected)
+
+
+@pytest.mark.parametrize("where", ["history", "map request"])
+async def test_a_session_failure_is_left_to_the_session(where: str) -> None:
+    """An expired session is renewed or reported by the cloud session, not taken for "no map"."""
+    failure = FailedLoginException()
+    client = lookup_client(failure if where == "history" else ApiReply({"code": 0, "result": []}),
+                           failure if where == "map request" else None)
+
+    with pytest.raises(FailedLoginException):
+        await c102gl(client).get_map_name()
