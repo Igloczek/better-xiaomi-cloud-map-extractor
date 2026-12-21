@@ -137,6 +137,14 @@
       "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#issuecomment-7738061276; PR head 6ba5596 MERGEABLE, 8/8 checks green; pytest tests/test_vacuum_xtl.py tests/test_vacuum_roidmi.py: 45 passed",
       "newEvidence": "smitec11 tested 1.4.0-alpha.28.1 on a Jonr P20 Pro and reported all three acceptance points pass (comment 7738061276)",
       "replaces": "Real, with a test build out: 1.4.0-alpha.28.1 is PR #28's head (6ba5596) on current master, and CI and the XTL and sdj60 tests pass. The PR merges only after a Jonr P20 owner (smitec11) and a roidmi.vacuum.sdj60 owner confirm on that build: the map renders with the dock and robot in place, calibration_points are set, and there is no unknown_map_format repair. XTL rooms stay empty here and are tracked in #171."
+    },
+    {
+      "at": "2026-12-21T21:30:54Z",
+      "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
+      "text": "Real, P20 half awaiting re-confirmation. This PR now carries only the Jonr P20 (XTL) map. smitec11 confirmed it on 1.4.0-alpha.28.1, but the XTL parser was then hardened against malformed maps, so the confirmation has to be repeated on 1.4.0-alpha.28.2, which is built from the PR head 8172df9 and replaces the deleted 28.1. That check is already requested on #29. The PR merges after it. Roidmi sdj60 left this PR and is tracked in #185. XTL rooms are tracked in #171. The import cleanup-repair timing found in review is a separate problem on master and is being split into its own issue.",
+      "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/releases/tag/v1.4.0-alpha.28.2 (tag = PR head 8172df9); 1.4.0-alpha.28.1 release deleted; PR body: parser changed after the 7738061276 confirmation, sdj60 moved to branch feat/roidmi-sdj60; https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/29#issuecomment-7925315302 (28.2 check requested); #185 open; code on master: flow/original.py raises the original_left repair before the imported entry's first map refresh",
+      "newEvidence": "1.4.0-alpha.28.1 was deleted and replaced by 1.4.0-alpha.28.2 from PR head 8172df9. The XTL parser changed after smitec11's confirmation, so it must be repeated, and that has been requested on #29. sdj60 was removed from this PR and is tracked in #185. Review found a separate import cleanup-repair problem on master.",
+      "replaces": "Real, XTL half owner-verified: smitec11 (Jonr P20 Pro) ran 1.4.0-alpha.28.1 (PR head 6ba5596) and reports the map renders with dock and robot in place, calibration_points set (consistent with the parser's position mapping), no unknown_map_format repair or new errors. The Roidmi sdj60 half is still unverified by an owner; the PR merges only after an sdj60 owner confirms on that build. XTL rooms stay empty here, tracked in #171."
     }
   ],
   "flags": [
@@ -335,6 +343,11 @@
       "at": "2026-12-21T21:15:00Z",
       "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-21T21:30:54Z",
+      "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
+      "action": "position"
     }
   ],
   "pending": {
