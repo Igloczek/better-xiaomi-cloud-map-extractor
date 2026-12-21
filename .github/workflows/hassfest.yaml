@@ -1,15 +1,29 @@
 name: Validate with hassfest
 
-# hassfest reads only the integration under custom_components.
+# Changes that touch no code run nothing here: the same paths-ignore as tests.yml.
 on:
   push:
-    paths:
-      - 'custom_components/**'
-      - '.github/workflows/hassfest.yaml'
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
-    paths:
-      - 'custom_components/**'
-      - '.github/workflows/hassfest.yaml'
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
 
 jobs:
   validate:

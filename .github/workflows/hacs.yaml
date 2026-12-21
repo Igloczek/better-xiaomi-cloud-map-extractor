@@ -1,18 +1,29 @@
 name: Validate HACS
 
-# HACS also reads README.md (it must have an image); scripts/verify --ci runs that check locally
-# before every push, so a README-only change needs no run here.
+# Changes that touch no code run nothing here: the same paths-ignore as tests.yml.
 on:
   push:
-    paths:
-      - 'hacs.json'
-      - 'custom_components/**'
-      - '.github/workflows/hacs.yaml'
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
-    paths:
-      - 'hacs.json'
-      - 'custom_components/**'
-      - '.github/workflows/hacs.yaml'
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
 
 jobs:
   validate:

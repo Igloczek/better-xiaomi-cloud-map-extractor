@@ -211,10 +211,10 @@ def test_ci_legs_cover_the_tests_matrix() -> None:
     assert [leg for leg in verify.CI_WORKFLOWS["tests.yml"]] == [f"Home Assistant {name}" for name in matrix]
 
 
-# Path filters: a change to files that are not code or CI config runs no workflow (scripts/verify
-# --ci still runs every leg locally before a push).
+# Path filters: a change that touches no code runs no workflow (.agent/oss/topics/engineering.md,
+# "Changes"); scripts/verify --ci still runs every leg locally before its direct push.
 
-# Code and CI config: every tracked file here must run the Tests workflow. The report-problem skill
+# Code and CI config: every tracked file here must run every workflow (Tests, hassfest, HACS). The report-problem skill
 # is prose, but tests/test_agent_report.py checks it as a contract.
 CODE_AND_CI_CONFIG = re.compile(
     r"(custom_components|tests|scripts|\.github/workflows)/.*"
@@ -230,23 +230,26 @@ NON_CODE = [
 
 
 def _github_glob(pattern: str) -> re.Pattern[str]:
-    """A GitHub Actions path filter: '**' crosses directories, '*' and '?' stay within one."""
-    parts = re.split(r"(\*\*|\*|\?)", pattern)
-    wildcards = {"**": ".*", "*": "[^/]*", "?": "[^/]"}
-    return re.compile("".join(wildcards.get(part, re.escape(part)) for part in parts))
+    """A GitHub Actions path filter: '**' crosses directories, '*' stays within one."""
+    assert not re.search(r"[?+\[\]!]", pattern), f"{pattern}: a filter character this emulation lacks"
+    parts = re.split(r"(\*\*|\*)", pattern)
+    return re.compile("".join({"**": ".*", "*": "[^/]*"}.get(part, re.escape(part)) for part in parts))
 
 
-def _filter(workflow: str, key: str) -> list[re.Pattern[str]]:
-    events = _workflows()[workflow][True]
-    assert events["push"][key] == events["pull_request"][key], f"{workflow}: push and pull_request differ"
-    return [_github_glob(pattern) for pattern in events["push"][key]]
+def _non_code_filter() -> list[str]:
+    """The one paths-ignore every workflow that checks a push or pull request keeps."""
+    filters = set()
+    for name in verify.CI_WORKFLOWS:
+        events = _workflows()[name][True]
+        for event in ("push", "pull_request"):
+            assert "paths" not in events[event], f"{name}: {event} lists paths; non-code changes go in paths-ignore"
+            filters.add(tuple(events[event].get("paths-ignore", ())))
+    assert len(filters) == 1, f"the workflows' paths-ignore lists differ: {filters}"
+    return list(filters.pop())
 
 
-def _runs(workflow: str, path: str) -> bool:
-    events = _workflows()[workflow][True]["push"]
-    if "paths" in events:
-        return any(pattern.fullmatch(path) for pattern in _filter(workflow, "paths"))
-    return not any(pattern.fullmatch(path) for pattern in _filter(workflow, "paths-ignore"))
+def _runs(path: str) -> bool:
+    return not any(_github_glob(pattern).fullmatch(path) for pattern in _non_code_filter())
 
 
 def _tracked() -> list[str]:
@@ -254,23 +257,17 @@ def _tracked() -> list[str]:
     return subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True).stdout.split("\0")
 
 
-def test_every_code_and_ci_config_file_runs_the_tests() -> None:
+def test_every_code_and_ci_config_file_runs_every_workflow() -> None:
     code = [path for path in _tracked() if CODE_AND_CI_CONFIG.fullmatch(path)]
     assert len(code) > 100  # the listing worked
-    assert [path for path in code if not _runs("tests.yml", path)] == []
+    assert [path for path in code if not _runs(path)] == []
 
 
 @pytest.mark.parametrize("path", NON_CODE)
 def test_non_code_changes_run_no_workflow(path: str) -> None:
     assert not CODE_AND_CI_CONFIG.fullmatch(path)
-    assert [name for name in verify.CI_WORKFLOWS if _runs(name, path)] == []
+    assert not _runs(path)
 
-
-def test_validators_run_on_what_they_read() -> None:
-    integration = [path for path in _tracked() if path.startswith("custom_components/")]
-    assert integration
-    for name, reads in [("hassfest.yaml", integration), ("hacs.yaml", [*integration, "hacs.json"])]:
-        assert [path for path in [*reads, f".github/workflows/{name}"] if not _runs(name, path)] == []
 
 
 def test_minimum_requirements_are_composed_like_ci() -> None:
