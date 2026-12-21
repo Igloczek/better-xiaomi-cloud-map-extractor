@@ -6,6 +6,7 @@ from importlib.machinery import SourceFileLoader
 import importlib.util
 import os
 from pathlib import Path
+import re
 import subprocess
 
 import pytest
@@ -176,11 +177,18 @@ def test_minimum_requirements_are_composed_like_ci() -> None:
 
 
 def test_both_installs_honour_home_assistant_constraints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """CI and scripts/verify reinstall within the pins Home Assistant installs with (habluetooth et al.)."""
-    steps = _workflows()["tests.yml"]["jobs"]["tests"]["steps"]
-    install = next(step["run"] for step in steps if step.get("name") == "Install dependencies")
-    assert verify.HA_CONSTRAINTS_PATH.replace("'", '"') in install
-    assert 'pip install -r "$RUNNER_TEMP/requirements.txt" -c "$constraints"' in install
+    """Every workflow install and scripts/verify reinstall within Home Assistant's pins (habluetooth et al.)."""
+    installs = [
+        step["run"]
+        for workflow in _workflows().values()
+        for job in workflow["jobs"].values()
+        for step in job["steps"]
+        if "pip install -r" in step.get("run", "")
+    ]
+    assert len(installs) >= 2  # tests.yml and release.yaml
+    for install in installs:
+        assert verify.HA_CONSTRAINTS_PATH.replace("'", '"') in install
+        assert re.search(r'pip install -r \S+ -c "\$constraints"', install)
 
     calls: list[list[str]] = []
     monkeypatch.setattr(verify, "ROOT", tmp_path)
