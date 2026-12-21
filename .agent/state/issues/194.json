@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 194,
+  "title": "Import: the 'original entry disabled and no longer needed, delete it' Repairs issue is raised right after the import confirms, before the imported entry has loaded and shown a map. If that first map fails, the owner may already have deleted the original (re-enabling it does not get the entity ids back). Same for every map format, not only XTL. Found by CodeRabbit on PR #28 (review 6447491735).",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Import: the 'original entry disabled and no longer needed, delete it' Repairs issue is raised right after the import confirms, before the imported entry has loaded and shown a map. If that first map fails, the owner may already have deleted the original (re-enabling it does not get the entity ids back). Same for every map format, not only XTL. Found by CodeRabbit on PR #28 (review 6447491735).",
+  "acceptance": "After an import, the advice to delete the original entry appears only once the imported entry has produced a map. Until then, the original's disabled entry is described as kept.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Import: the 'original entry disabled and no longer needed, delete it' Repairs issue is raised right after the import confirms, before the imported entry has loaded and shown a map. If that first map fails, the owner may already have deleted the original (re-enabling it does not get the entity ids back). Same for every map format, not only XTL. Found by CodeRabbit on PR #28 (review 6447491735).",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-21T21:32:08Z",
+      "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
+      "action": "init"
+    }
+  ]
+}
