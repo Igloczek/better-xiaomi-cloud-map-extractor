@@ -15,7 +15,7 @@
   },
   "resolution": "fix",
   "problem": "Jonr P20 (xtl.vacuum.xm2216, upstream #621) and Roidmi sdj60 (roidmi.vacuum.sdj60, upstream #572 / PR #768) show no map; this PR adds the XTL map format and the sdj60 map from get_interim_file_url_pro. Both need an owner to confirm on a pre-release before merging.",
-  "acceptance": "An owner of each vacuum (a P20 and an sdj60) reports, on a pre-release built from this PR's branch on current master, that the live map renders with the dock and robot in the right place and calibration_points set, without the unknown_map_format repair or new errors.",
+  "acceptance": "A Jonr P20 owner reports, on a pre-release built from this PR's current head on master, that the live map renders with the dock and robot in the right place and calibration_points set, without the unknown_map_format repair or new errors. (sdj60 is tracked in #185.)",
   "items": [
     {
       "id": "original",
@@ -105,7 +105,8 @@
     {
       "id": "import-cleanup-before-successor",
       "summary": "Import: the 'original entry disabled and no longer needed, delete it' Repairs issue is raised right after the import confirms, before the imported entry has loaded and shown a map. If that first map fails, the owner may already have deleted the original (re-enabling it does not get the entity ids back). Same for every map format, not only XTL. Found by CodeRabbit on PR #28 (review 6447491735).",
-      "status": "open"
+      "status": "moved",
+      "movedTo": 194
     }
   ],
   "positions": [
@@ -380,6 +381,16 @@
       "at": "2026-12-21T21:31:56Z",
       "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
       "action": "about to post split-import-cleanup-before-successor"
+    },
+    {
+      "at": "2026-12-21T21:32:03Z",
+      "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
+      "action": "acceptance restated on split: \"An owner of each vacuum (a P20 and an sdj60) reports, on a pre-release built from this PR's branch on current master, that the live map renders with the dock and robot in the right place and calibration_points set, without the unknown_map_format repair or new errors.\" -> \"A Jonr P20 owner reports, on a pre-release built from this PR's current head on master, that the live map renders with the dock and robot in the right place and calibration_points set, without the unknown_map_format repair or new errors. (sdj60 is tracked in #185.)\""
+    },
+    {
+      "at": "2026-12-21T21:32:03Z",
+      "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
+      "action": "split import-cleanup-before-successor to #194"
     }
   ],
   "pending": {
@@ -403,5 +414,6 @@
       "hash": "df7cb94c70d3aef4",
       "at": "2026-12-21T21:31:54Z"
     }
-  }
+  },
+  "originalAcceptance": "An owner of each vacuum (a P20 and an sdj60) reports, on a pre-release built from this PR's branch on current master, that the live map renders with the dock and robot in the right place and calibration_points set, without the unknown_map_format repair or new errors."
 }
