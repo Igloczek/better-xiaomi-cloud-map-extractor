@@ -74,7 +74,7 @@
     {
       "id": "roidmi-sdj60",
       "summary": "Roidmi sdj60: map from get_interim_file_url_pro renders",
-      "status": "fix-in-build",
+      "status": "dropped",
       "evidence": {
         "at": "2026-12-15T13:08:12Z",
         "by": "build:pr-28",
@@ -87,7 +87,8 @@
           "by": "build:pr-28",
           "version": "1.4.0-alpha.28.1"
         }
-      ]
+      ],
+      "reason": "Removed from this PR (PR body at 8172df9: sdj60 split out to branch feat/roidmi-sdj60 for a later PR); tracked in #185 and #186"
     },
     {
       "id": "rebase",
@@ -348,6 +349,11 @@
       "at": "2026-12-21T21:30:54Z",
       "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
       "action": "position"
+    },
+    {
+      "at": "2026-12-21T21:31:22Z",
+      "by": "workflow:002cb86c8f9e986961aad3421ddead7a/agent",
+      "action": "item drop roidmi-sdj60"
     }
   ],
   "pending": {
