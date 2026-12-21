@@ -88,6 +88,11 @@
       "summary": "Jonr P20 (XTL): rooms stays empty although the Xiaomi Home app shows rooms (Room1/Room2, ids 3 and 4 = grid values, fields[3]/fields[9] carry polygons and centres); the card needs rooms for tap-to-clean. Deferred by the council decision 2026-12-15-xtl-map-format-for-jonr-p20; evidence https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#issuecomment-7735647096",
       "status": "moved",
       "movedTo": 171
+    },
+    {
+      "id": "import-cleanup-before-successor",
+      "summary": "Import: the 'original entry disabled and no longer needed, delete it' Repairs issue is raised right after the import confirms, before the imported entry has loaded and shown a map. If that first map fails, the owner may already have deleted the original (re-enabling it does not get the entity ids back). Same for every map format, not only XTL. Found by CodeRabbit on PR #28 (review 6447491735).",
+      "status": "open"
     }
   ],
   "positions": [
@@ -281,6 +286,11 @@
       "at": "2026-12-21T08:07:55Z",
       "by": "Build #28",
       "action": "item set xtl"
+    },
+    {
+      "at": "2026-12-21T20:02:19Z",
+      "by": "Build #28",
+      "action": "item add import-cleanup-before-successor"
     }
   ],
   "pending": {
