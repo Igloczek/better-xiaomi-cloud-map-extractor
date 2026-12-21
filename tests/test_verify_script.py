@@ -214,14 +214,16 @@ def test_ci_legs_cover_the_tests_matrix() -> None:
 # Path filters: a change that touches no code runs no workflow (.agent/oss/topics/engineering.md,
 # "Changes"); scripts/verify --ci still runs every leg locally before its direct push.
 
-# Code and CI config: every tracked file here must run every workflow (Tests, hassfest, HACS). The report-problem skill
-# is prose, but tests/test_agent_report.py checks it as a contract.
+# Code and CI config: every tracked file here must run every workflow (Tests, hassfest, HACS). The
+# report-problem skill is prose, but tests/test_agent_report.py checks it as a contract.
 CODE_AND_CI_CONFIG = re.compile(
     r"(custom_components|tests|scripts|\.github/workflows)/.*"
     r"|requirements[^/]*|pyproject\.toml|\.python-version|hacs\.json|\.gitignore|\.github/dependabot\.yml"
     r"|\.agents/skills/report-problem/SKILL\.md"
 )
-# Agent, docs and triage changes like the ones that ran (and failed) Tests on master.
+# Agent, docs and triage changes like the ones that ran (and failed) Tests on master. CI also skips
+# .agent/oss.json, which is code (a pull request) but which CI does not test: the local verify and
+# the gate cover it.
 NON_CODE = [
     "README.md", "CHANGELOG.md", "AGENTS.md", "CONTRIBUTING.md", "FORK.md", "TRIAGE.md", ".agent/oss.json",
     ".agent/oss/VERSION.json", ".agent/knowledge/a-note.md", ".agent/memory-vectors/v1/roots/x.json",
@@ -242,8 +244,9 @@ def _non_code_filter() -> list[str]:
     for name in verify.CI_WORKFLOWS:
         events = _workflows()[name][True]
         for event in ("push", "pull_request"):
-            assert "paths" not in events[event], f"{name}: {event} lists paths; non-code changes go in paths-ignore"
-            filters.add(tuple(events[event].get("paths-ignore", ())))
+            trigger = events[event] or {}
+            assert "paths" not in trigger, f"{name}: {event} lists paths; non-code changes go in paths-ignore"
+            filters.add(tuple(trigger.get("paths-ignore", ())))
     assert len(filters) == 1, f"the workflows' paths-ignore lists differ: {filters}"
     return list(filters.pop())
 
@@ -267,7 +270,6 @@ def test_every_code_and_ci_config_file_runs_every_workflow() -> None:
 def test_non_code_changes_run_no_workflow(path: str) -> None:
     assert not CODE_AND_CI_CONFIG.fullmatch(path)
     assert not _runs(path)
-
 
 
 def test_minimum_requirements_are_composed_like_ci() -> None:
