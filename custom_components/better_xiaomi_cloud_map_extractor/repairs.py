@@ -1,6 +1,6 @@
 """Repairs: the fix flow of each issue raised in `issues.py`, with the most direct fix.
 
-- `wrong_map_format`, `map_format_upgrade`: one confirm stores the detected map format.
+- `wrong_map_format`, `map_format_upgrade`, `map_format_corrected`: one confirm stores the detected map format.
 - `device_not_found`, `vacuum_token`, `map_download_failing`, `vacuum_unreachable`: the vacuum is looked
   up in every Xiaomi region with the stored session, and what the cloud knows (region, IP address,
   token) is offered; a login is asked for only when the session can't be renewed or the account
@@ -34,7 +34,9 @@ from .connector.xiaomi_cloud.client import XiaomiCloudClientConfig, XiaomiCloudD
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .flow.errors import valid_token
 from .flow.match import listings_of, same_value
-from .issues import CLOUD_REFUSED, LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
+from .issues import (
+    CLOUD_REFUSED, LAN_FAILURES, MAP_FORMAT_CORRECTED, PERSISTENT_FAILURES, corrected_format, entry_issue_id, vacuum_name,
+)
 from .store import restore_connector_config, save_connector_config
 
 
@@ -48,8 +50,16 @@ class WrongMapFormatRepairFlow(RepairsFlow):
     async def async_step_init(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         return await self.async_step_confirm()
 
+    def _no_longer_applies(self, entry: ConfigEntry) -> bool:
+        # A correction is only for the format it was raised for: one chosen since (reconfigure while the
+        # entry didn't set up again) is never overwritten.
+        return self.issue_id == entry_issue_id(MAP_FORMAT_CORRECTED, entry.entry_id) and corrected_format(entry) is None
+
     async def async_step_confirm(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         entry = self.hass.config_entries.async_get_known_entry(self._entry_id)
+        if self._no_longer_applies(entry):
+            ir.async_delete_issue(self.hass, DOMAIN, self.issue_id)
+            return self.async_abort(reason="format_changed")
         if user_input is not None:
             self.hass.config_entries.async_update_entry(
                 entry, data={**entry.data, CONF_USED_MAP_API: self._detected_api.value}

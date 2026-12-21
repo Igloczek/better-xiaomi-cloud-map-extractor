@@ -407,6 +407,10 @@ async def test_reconfigure_clears_failures_counted_with_the_old_settings(
             {"name": "Living room vacuum", "model": "viomi.vacuum.v8", "issues_url": "x", "request_url": "x"},
         ),
         ("unknown_map_format", {"name": "Living room vacuum", "model": "viomi.vacuum.v8", "stored": "XTL"}),
+        (
+            "map_format_corrected",
+            {"name": "Living room vacuum", "model": "viomi.vacuum.v8", "used_api": "Roidmi", "detected_api": "Ijai"},
+        ),
     ],
 )
 async def test_reconfigure_clears_the_unsupported_format_issue_of_an_entry_that_does_not_set_up(
