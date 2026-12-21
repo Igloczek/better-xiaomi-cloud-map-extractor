@@ -15,7 +15,7 @@
   },
   "resolution": "fix",
   "problem": "Jonr P20 (xtl.vacuum.xm2216) and Roidmi sdj60 show no map",
-  "acceptance": "an owner of each model confirms its map is drawn (pull request #28)",
+  "acceptance": "An owner of a Jonr P20 (xtl.vacuum.xm2216) confirms its map is drawn (pull request #28).",
   "items": [
     {
       "id": "original",
@@ -43,7 +43,7 @@
     {
       "id": "roidmi-sdj60-map",
       "summary": "Roidmi sdj60 (roidmi.vacuum.sdj60) shows no map; map from get_interim_file_url_pro kept on branch feat/roidmi-sdj60; in pre-release 1.4.0-alpha.28.1, untested by an sdj60 owner",
-      "status": "fix-in-build",
+      "status": "moved",
       "evidence": {
         "at": "2026-12-21T08:22:48Z",
         "by": "workflow:ae287328b45bf239111f07e266e199d4/agent",
@@ -56,7 +56,8 @@
           "by": "workflow:ae287328b45bf239111f07e266e199d4/agent",
           "version": "1.4.0-alpha.28.1"
         }
-      ]
+      ],
+      "movedTo": 185
     }
   ],
   "positions": [
@@ -166,6 +167,16 @@
       "at": "2026-12-21T08:23:11Z",
       "by": "workflow:ae287328b45bf239111f07e266e199d4",
       "action": "about to post split-roidmi-sdj60-map"
+    },
+    {
+      "at": "2026-12-21T08:23:16Z",
+      "by": "workflow:ae287328b45bf239111f07e266e199d4",
+      "action": "acceptance restated on split: \"an owner of each model confirms its map is drawn (pull request #28)\" -> \"An owner of a Jonr P20 (xtl.vacuum.xm2216) confirms its map is drawn (pull request #28).\""
+    },
+    {
+      "at": "2026-12-21T08:23:16Z",
+      "by": "workflow:ae287328b45bf239111f07e266e199d4",
+      "action": "split roidmi-sdj60-map to #185"
     }
   ],
   "pending": {
@@ -177,5 +188,6 @@
       "hash": "75d1f68b36328145",
       "at": "2026-12-21T08:23:09Z"
     }
-  }
+  },
+  "originalAcceptance": "an owner of each model confirms its map is drawn (pull request #28)"
 }
