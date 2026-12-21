@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 185,
+  "title": "Roidmi sdj60 (roidmi.vacuum.sdj60) shows no map; map from get_interim_file_url_pro kept on branch feat/roidmi-sdj60; in pre-release 1.4.0-alpha.28.1, untested by an sdj60 owner",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Roidmi sdj60 (roidmi.vacuum.sdj60) shows no map; map from get_interim_file_url_pro kept on branch feat/roidmi-sdj60; in pre-release 1.4.0-alpha.28.1, untested by an sdj60 owner",
+  "acceptance": "An owner of a roidmi.vacuum.sdj60 sees its map, with the dock and robot in place and calibration_points set, on a pre-release built from the sdj60 branch.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Roidmi sdj60 (roidmi.vacuum.sdj60) shows no map; map from get_interim_file_url_pro kept on branch feat/roidmi-sdj60; in pre-release 1.4.0-alpha.28.1, untested by an sdj60 owner",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-21T08:23:21Z",
+      "by": "workflow:ae287328b45bf239111f07e266e199d4",
+      "action": "init"
+    }
+  ]
+}
