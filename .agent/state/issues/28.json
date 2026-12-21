@@ -391,6 +391,11 @@
       "at": "2026-12-21T21:32:03Z",
       "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
       "action": "split import-cleanup-before-successor to #194"
+    },
+    {
+      "at": "2026-12-21T21:32:56Z",
+      "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
+      "action": "about to post post"
     }
   ],
   "pending": {
@@ -413,6 +418,10 @@
     "002cb86c8f9e986961aad3421ddead7a:split-import-cleanup-before-successor": {
       "hash": "df7cb94c70d3aef4",
       "at": "2026-12-21T21:31:54Z"
+    },
+    "002cb86c8f9e986961aad3421ddead7a:post": {
+      "hash": "1b180f090e235084",
+      "at": "2026-12-21T21:32:55Z"
     }
   },
   "originalAcceptance": "An owner of each vacuum (a P20 and an sdj60) reports, on a pre-release built from this PR's branch on current master, that the live map renders with the dock and robot in the right place and calibration_points set, without the unknown_map_format repair or new errors."
