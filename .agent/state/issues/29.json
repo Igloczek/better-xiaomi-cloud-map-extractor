@@ -177,6 +177,11 @@
       "at": "2026-12-21T08:23:16Z",
       "by": "workflow:ae287328b45bf239111f07e266e199d4",
       "action": "split roidmi-sdj60-map to #185"
+    },
+    {
+      "at": "2026-12-21T08:23:26Z",
+      "by": "workflow:ae287328b45bf239111f07e266e199d4",
+      "action": "about to post split-sdj60-stops-vacuum"
     }
   ],
   "pending": {
@@ -187,6 +192,10 @@
     "ae287328b45bf239111f07e266e199d4:split-roidmi-sdj60-map": {
       "hash": "75d1f68b36328145",
       "at": "2026-12-21T08:23:09Z"
+    },
+    "ae287328b45bf239111f07e266e199d4:split-sdj60-stops-vacuum": {
+      "hash": "64162c8cc315672d",
+      "at": "2026-12-21T08:23:25Z"
     }
   },
   "originalAcceptance": "an owner of each model confirms its map is drawn (pull request #28)"
