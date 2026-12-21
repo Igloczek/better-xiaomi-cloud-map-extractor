@@ -200,7 +200,7 @@ async def test_cleaning_brings_back_a_download_every_cycle(
 
 # Vendors that report whether they move; for the others the map is checked once a minute when docked.
 # The H50 (ov43gb) has its status at 2/2, which vacuum-map-parser-xiaomi does not map yet.
-NO_STATE = {"viomi.vacuum.x1", "roidmi.vacuum.sdj60", "xiaomi.vacuum.ov43gb", "xtl.vacuum.xm2216"}
+NO_STATE = {"viomi.vacuum.x1", "xiaomi.vacuum.ov43gb", "xtl.vacuum.xm2216"}
 REPORTS_STATE = [v for v in VENDORS if v.model not in NO_STATE]
 CLOUD_STATE = [v for v in REPORTS_STATE if v.api in ("VIOMI", "ROIDMI", "DREAME")]
 

@@ -139,8 +139,6 @@ VENDORS = [
     # charging, 1 sweeping.
     Vendor("viomi.vacuum.v8", "VIOMI", {"run_state": 5}, {"run_state": 3}, opaque_map),
     Vendor("roidmi.vacuum.v60", "ROIDMI", {(2, 1): 6}, {(2, 1): 4}, opaque_map),
-    # Upstream #572: the sdj60 map comes from the pro endpoint; no known state property.
-    Vendor("roidmi.vacuum.sdj60", "ROIDMI", {}, {}, opaque_map),
     # Upstream #621: Jonr P20, its own map format (parsed for real here); no known state property.
     Vendor("xtl.vacuum.xm2216", "XTL", {}, {}, xtl_map),
     Vendor("dreame.vacuum.p2008", "DREAME", {(2, 1): 6}, {(2, 1): 1}, _dreame_map),
