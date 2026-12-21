@@ -5,20 +5,19 @@ against `master`.
 
 ## Development setup
 
-Create a virtual environment with Python 3.14 (matching `.python-version`) and install the test
-requirements:
+Install [uv](https://docs.astral.sh/uv/), then run `scripts/verify`. It builds `.venv` with Python
+3.14 (matching `.python-version`) the way CI installs the test requirements, and rebuilds it whenever
+they change:
 
 ```sh
-uv venv -p 3.14 .venv
-uv pip install -p .venv -r requirements_test.txt
-uv pip install -p .venv -r requirements_test.txt -c "$(.venv/bin/python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).with_name("package_constraints.txt"))')"
+uv python install 3.14
+scripts/verify
 ```
 
-The second install keeps the libraries Home Assistant's integrations use (habluetooth, bleak and
-the like) at the versions in the installed Home Assistant's `package_constraints.txt`. Without it
-they float to releases the test harness does not know, and every test errors at setup. CI installs
-the same way, and so does `scripts/verify --ci` when it builds `.venv` and `.venv-ha-min`.
-`--changed` and `--full` use `.venv` as it is.
+The install runs twice: once to bring in Home Assistant, then within that Home Assistant's
+`package_constraints.txt`. That file pins the libraries its integrations use (habluetooth, bleak and
+the like). Without it they float to releases the test harness does not know, and every test errors
+at setup. `scripts/verify --ci` builds `.venv-ha-min`, for the minimum Home Assistant, the same way.
 
 Keep `requirements_test.txt` in step with `custom_components/better_xiaomi_cloud_map_extractor/manifest.json`.
 

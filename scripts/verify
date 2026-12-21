@@ -18,8 +18,9 @@
                               whose tool is missing, or a PyPI that cannot be read, is SKIPPED and
                               the run is INCOMPLETE (exit 2), never green.
 
-Tools come from VERIFY_VENV, else .venv/bin when it exists (see AGENTS.md "Checks"),
-else from PATH (CI). Extra arguments after "--" go to pytest. VERIFY_WORKERS overrides the xdist worker
+Tools come from VERIFY_VENV, else from .venv, which every mode builds and keeps in step with
+requirements_test.txt as CI installs it (needs uv), else from PATH: CI, which installs its own
+environment (the CI variable is set), uses it. Extra arguments after "--" go to pytest. VERIFY_WORKERS overrides the xdist worker
 count ("0" runs serially); VERIFY_BASE overrides the base ref (for a stacked branch). On
 Linux, pytest's temporary files go to a private directory under /dev/shm that is removed
 afterwards, also on SIGINT/SIGTERM/SIGHUP (VERIFY_SHM=0 keeps the caller's TMPDIR).
@@ -140,9 +141,8 @@ def tool(name: str) -> str:
     if found:
         return found
     sys.exit(
-        f"verify: '{name}' not found. Set up the venv once:\n"
-        "  uv python install 3.14 && uv venv -p 3.14 --managed-python .venv "
-        "&& uv pip install -p .venv -r requirements_test.txt"
+        f"verify: '{name}' not found. Install uv (https://docs.astral.sh/uv/) and run scripts/verify:\n"
+        "  it builds .venv as CI installs it (CONTRIBUTING.md#development-setup)"
     )
 
 
@@ -256,15 +256,21 @@ def constrain_to_homeassistant(uv: str, venv: Path, requested: Path) -> int:
     package_constraints.txt, not in its package metadata, so they float without it and break the
     harness's fixtures when a new major version lands.
     """
-    python = venv / "bin" / "python"
+    constraints = homeassistant_constraints(venv)
+    if constraints is None:
+        return 1
+    return run([uv, "pip", "install", "-q", "-p", str(venv), "-r", str(requested), "-c", constraints])
+
+
+def homeassistant_constraints(venv: Path) -> str | None:
+    """The package_constraints.txt of the Home Assistant installed in a venv; None (reported) when unknown."""
     found = subprocess.run(
-        [str(python), "-c", HA_CONSTRAINTS_PATH], capture_output=True, text=True, check=False
+        [str(venv / "bin" / "python"), "-c", HA_CONSTRAINTS_PATH], capture_output=True, text=True, check=False
     )
     if found.returncode != 0:
         print(found.stderr, end="", flush=True)
-        return found.returncode
-    constraints = found.stdout.strip()
-    return run([uv, "pip", "install", "-q", "-p", str(venv), "-r", str(requested), "-c", constraints])
+        return None
+    return found.stdout.strip()
 
 
 def ensure_venv(homeassistant: str) -> Path | str:
@@ -457,6 +463,13 @@ def main() -> int:
         return run_ci(args.pytest_args)
 
     started = time.monotonic()
+    # A given venv (--ci's legs) or CI's own environment is used as it is; otherwise .venv is built
+    # or rebuilt as CI installs it, so a local run never tests libraries CI would not install.
+    if not os.environ.get("VERIFY_VENV") and not os.environ.get("CI"):
+        venv = ensure_venv("latest")
+        if isinstance(venv, str):
+            print(f"verify: {venv}", flush=True)
+            return 1
     tests: list[str] | None = None
     status = run([tool("ruff"), "check", "."])
     if status == 0:
