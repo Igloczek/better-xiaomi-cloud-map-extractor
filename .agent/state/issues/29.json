@@ -81,6 +81,14 @@
       "evidence": "PR #28 comment 7738061276: smitec11 (xtl.vacuum.xm2216) on 1.4.0-alpha.28.1 reports the map renders, dock and robot in place, calibration_points set. No sdj60 owner has reported since 7736075452. feliperesilva's 7167375022 concerns v1.0.1-beta.3. On feat/roidmi-sdj60 the sdj60 requests only map URLs and the map file, and the Roidmi cloud status poll covers only roidmi.vacuum.v60. The split rule in alphas.md 'Several models in one pull request' applies.",
       "newEvidence": "smitec11 confirmed the P20 half on 1.4.0-alpha.28.1 (PR #28 comment 7738061276), so the sdj60 map and the sdj60-stops-vacuum report are split into their own issues under alphas.md 'Several models in one pull request'.",
       "replaces": "Jonr P20 and Roidmi sdj60 map support (PR #28) is in test build v1.4.0-alpha.28.1. It needs an owner of each model to confirm the map is drawn. The sdj60 path only reads the map from Xiaomi Cloud and sends nothing to the vacuum (code review, not tested on hardware)."
+    },
+    {
+      "at": "2026-12-21T20:16:06Z",
+      "by": "workflow:27bdf3e78a2a1a57dabfdd4988098ced",
+      "text": "Jonr P20 map support (XTL format, PR #28) is in test build v1.4.0-alpha.28.2, which replaces v1.4.0-alpha.28.1. The XTL parser was hardened against broken maps after the 28.1 confirmation, so a P20 owner must confirm the map again on 28.2 before PR #28 merges and ships. The Roidmi sdj60 items are tracked in #185 and #186.",
+      "evidence": "Tag v1.4.0-alpha.28.2 = PR #28 head 8172df9 (open, all CI and CodeRabbit checks pass); diff from 28.1 changes map_parser_xtl.py (LZ4 bounds, decoded-size cap, unreadable positions dropped) and removes sdj60 code; smitec11's confirmation (PR #28 comment 7738061276) was on 28.1; no tester comment on 28.2 yet.",
+      "newEvidence": "Test build 1.4.0-alpha.28.2 (PR #28 head 8172df9) changed the XTL parser after smitec11's 28.1 confirmation, so that confirmation no longer covers the code that would merge; 28.1 is superseded.",
+      "replaces": "The Jonr P20 map (XTL format, PR #28) is confirmed by an owner on test build v1.4.0-alpha.28.1. It ships on its own once PR #28 merges and is released. Two Roidmi sdj60 items get their own issues and wait for an sdj60 owner to test: the sdj60 map, and the earlier report that the vacuum stopped working. The sdj60 path only reads the map from Xiaomi Cloud and sends nothing to the vacuum (code review, not tested on hardware)."
     }
   ],
   "flags": [
@@ -204,6 +212,11 @@
       "at": "2026-12-21T20:13:07Z",
       "by": "workflow:27bdf3e78a2a1a57dabfdd4988098ced",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-21T20:16:06Z",
+      "by": "workflow:27bdf3e78a2a1a57dabfdd4988098ced",
+      "action": "position"
     }
   ],
   "pending": {
