@@ -1,8 +1,15 @@
 name: Validate with hassfest
 
+# hassfest reads only the integration under custom_components.
 on:
   push:
+    paths:
+      - 'custom_components/**'
+      - '.github/workflows/hassfest.yaml'
   pull_request:
+    paths:
+      - 'custom_components/**'
+      - '.github/workflows/hassfest.yaml'
 
 jobs:
   validate:

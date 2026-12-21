@@ -1,12 +1,36 @@
 name: Tests
 
+# Changes to files that are not code or CI config run no tests here: docs, agent notes and
+# memory, triage. README.md and CHANGELOG.md are read by tests, but scripts/verify --ci runs those
+# tests locally before every push. tests/test_verify_script.py checks that no code or CI config
+# file falls under this list and that both events keep the same one.
 on:
   push:
     branches:
       - master
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches:
       - master
+    paths-ignore:
+      - '*.md'
+      - 'LICENSE'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
 
 jobs:
   tests:
