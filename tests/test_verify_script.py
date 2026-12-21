@@ -6,7 +6,6 @@ from importlib.machinery import SourceFileLoader
 import importlib.util
 import os
 from pathlib import Path
-import re
 import subprocess
 
 import pytest
@@ -178,17 +177,21 @@ def test_minimum_requirements_are_composed_like_ci() -> None:
 
 def test_both_installs_honour_home_assistant_constraints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Every workflow install and scripts/verify reinstall within Home Assistant's pins (habluetooth et al.)."""
-    installs = [
-        step["run"]
-        for workflow in _workflows().values()
-        for job in workflow["jobs"].values()
-        for step in job["steps"]
-        if "pip install -r" in step.get("run", "")
-    ]
-    assert len(installs) >= 2  # tests.yml and release.yaml
-    for install in installs:
-        assert verify.HA_CONSTRAINTS_PATH.replace("'", '"') in install
-        assert re.search(r'pip install -r \S+ -c "\$constraints"', install)
+    installing: dict[str, list[str]] = {}
+    for name, workflow in _workflows().items():
+        for job in workflow["jobs"].values():
+            for step in job["steps"]:
+                active = [line.strip() for line in step.get("run", "").splitlines() if not line.strip().startswith("#")]
+                installs = [line for line in active if line.startswith("pip install")]
+                if installs:
+                    assert name not in installing, f"{name}: one install step"
+                    installing[name] = active
+                    # The bootstrap that brings in Home Assistant, then the same set within its pins.
+                    assert len(installs) == 2, f"{name}: {installs}"
+                    assert installs[1] == f'{installs[0]} -c "$constraints"'
+                    found = f"constraints=$(python -c '{verify.HA_CONSTRAINTS_PATH.replace(chr(39), chr(34))}')"
+                    assert active.index(found) < active.index(installs[1])
+    assert set(installing) == {"tests.yml", "release.yaml"}
 
     calls: list[list[str]] = []
     monkeypatch.setattr(verify, "ROOT", tmp_path)
