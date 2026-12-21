@@ -22,9 +22,9 @@
       "summary": "Jonr P20 (xtl.vacuum.xm2216) and Roidmi sdj60 show no map",
       "status": "fix-in-build",
       "evidence": {
-        "at": "2026-12-15T13:09:53Z",
-        "by": "workflow:730664e4caa2b38ff9bd11236fb04f49/agent",
-        "version": "1.4.0-alpha.28.1"
+        "at": "2026-12-21T20:11:51Z",
+        "by": "Build #28",
+        "version": "1.4.0-alpha.28.2"
       },
       "log": [
         {
@@ -32,6 +32,12 @@
           "at": "2026-12-15T13:09:53Z",
           "by": "workflow:730664e4caa2b38ff9bd11236fb04f49/agent",
           "version": "1.4.0-alpha.28.1"
+        },
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-21T20:11:51Z",
+          "by": "Build #28",
+          "version": "1.4.0-alpha.28.2"
         }
       ]
     },
@@ -188,6 +194,11 @@
       "at": "2026-12-21T08:23:31Z",
       "by": "workflow:ae287328b45bf239111f07e266e199d4",
       "action": "split sdj60-stops-vacuum to #186"
+    },
+    {
+      "at": "2026-12-21T20:11:51Z",
+      "by": "Build #28",
+      "action": "item set original"
     }
   ],
   "pending": {
