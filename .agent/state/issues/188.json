@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-21T11:18:53Z",
+      "by": "workflow:64f8b21d4dd30329df114ea7e0ef7c99",
+      "text": "Confirmed bug, build recommended. v1.3.1 treats xiaomi.vacuum.c102gl (X20+) as a Xiaomi-layout vacuum with no map property, so it requests the default map \"0\" and the cloud returns no URL. The model actually uses the Dreame map service (object name with key in 6.3 or from the map-req action 6.1, encrypted payload). The fix is a Dreame-style download for c102gl with the model's AES IV, shipped as an alpha for the reporter to test. If no IV can be found or the payload cannot be drawn, the fallback is a plain, actionable no-map message.",
+      "evidence": "The c102gl layout in xiaomi_miot.py has no map property, so get_map_name falls back to default_0 and the download asks for <uid>/<did>/0 on get_interim_file_url_pro. That matches the reporter's diagnostics (name_source default_0, path_source account_path, no_url). The model's miot-spec instance has the Dreame map service (siid 6: object-name 6.3, map-req action 6.1). Tasshack's dreame-vacuum reads xiaomi.vacuum models that way on the same endpoint and decrypts with a per-model IV; upstream #558 users report a working c102gl map with it. Neither vacuum-map-parser-dreame 0.1.3 nor our EXTRA_IVS has an IV for c102gl. There is no existing build or PR."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-21T11:14:13Z",
       "by": "workflow:64f8b21d4dd30329df114ea7e0ef7c99",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-21T11:18:53Z",
+      "by": "workflow:64f8b21d4dd30329df114ea7e0ef7c99",
+      "action": "position"
     }
   ]
 }
