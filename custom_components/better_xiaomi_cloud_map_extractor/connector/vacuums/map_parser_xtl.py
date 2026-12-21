@@ -10,8 +10,9 @@ at every update. The format is described in `tests/xtl_map.py`.
 import base64
 import json
 import logging
+import math
 import struct
-from typing import Any
+from typing import Any, TypeGuard
 
 from PIL import Image
 
@@ -33,9 +34,6 @@ def lz4_decompress_block(src: bytes, uncompressed_size: int) -> bytes:
     out = bytearray()
     i, n = 0, len(src)
     while i < n:
-        if len(out) > uncompressed_size:
-            # A corrupt block would otherwise grow without bound before the size check.
-            raise ValueError("LZ4 block longer than its declared size")
         token = src[i]
         i += 1
         literal_length = token >> 4
@@ -46,6 +44,11 @@ def lz4_decompress_block(src: bytes, uncompressed_size: int) -> bytes:
                 literal_length += b
                 if b != 255:
                     break
+        if i + literal_length > n:
+            raise ValueError(f"LZ4 literal run of {literal_length} bytes past the end of the block")
+        # A corrupt block would otherwise grow far past its declared size before the final check.
+        if len(out) + literal_length > uncompressed_size:
+            raise ValueError("LZ4 block longer than its declared size")
         out += src[i:i + literal_length]
         i += literal_length
         if i >= n:
@@ -62,6 +65,8 @@ def lz4_decompress_block(src: bytes, uncompressed_size: int) -> bytes:
                 match_length += b
                 if b != 255:
                     break
+        if len(out) + match_length > uncompressed_size:
+            raise ValueError("LZ4 block longer than its declared size")
         start = len(out) - offset
         for j in range(match_length):  # byte-by-byte to allow overlap
             out.append(out[start + j])
@@ -82,6 +87,11 @@ def decode_field0(outer_json: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
 
 # Device headings ("a") are centi-degrees; the parser base library wants degrees.
 _CENTIDEGREES_PER_DEGREE = 100
+
+
+def _is_number(value: Any) -> TypeGuard[float]:
+    """A finite JSON number: int or float, not a bool (a bool is an int in Python), NaN or infinity."""
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
 # fields[1] trace records: x int16, y int16, angle int16, flags uint8.
 _TRACE_RECORD_SIZE = 7
@@ -237,10 +247,17 @@ class XtlMapDataParser(MapDataParser):
                 value = json.loads(value)
             except (ValueError, TypeError):
                 return None
-        if not isinstance(value, dict) or "x" not in value or "y" not in value:
+        if not isinstance(value, dict):
             return None
-        angle = value.get("a")
-        return Point(value["x"], value["y"], None if angle is None else angle / _CENTIDEGREES_PER_DEGREE)
+        x, y, angle = value.get("x"), value.get("y"), value.get("a")
+        # An unreadable marker costs only that marker, not the map.
+        if not _is_number(x) or not _is_number(y):
+            return None
+        if angle is None:
+            return Point(x, y)
+        if not _is_number(angle):
+            return None
+        return Point(x, y, angle / _CENTIDEGREES_PER_DEGREE)
 
     def _decode_path(self, outer: dict[str, Any]) -> Path | None:
         """Decode the vacuum path from fields[1].

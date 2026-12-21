@@ -271,8 +271,22 @@ async def test_a_corrupt_map_records_why_it_failed() -> None:
     assert (stage["status"], stage["reason"]) == ("failed", "parse_failed")
 
 
+BAD_POSITIONS = [
+    json.dumps({"x": 400, "y": 485, "a": ""}),
+    json.dumps({"x": None, "y": 485}),
+    json.dumps({"x": "400", "y": 485}),
+    json.dumps({"x": True, "y": 485}),
+    json.dumps({"x": 400, "y": 485, "a": [1]}),
+    '{"x": NaN, "y": 485}',
+    '{"x": 400, "y": Infinity}',
+]
+BAD_POSITION_IDS = ["text-heading", "null-x", "text-x", "bool-x", "list-heading", "nan-x", "infinite-y"]
+
+
 @pytest.mark.parametrize(
-    "live", ["", "not json", json.dumps({"x": 1}), json.dumps([1, 2])], ids=["empty", "garbage", "no-y", "not-a-dict"]
+    "live",
+    ["", "not json", json.dumps({"x": 1}), json.dumps([1, 2]), *BAD_POSITIONS],
+    ids=["empty", "garbage", "no-y", "not-a-dict", *BAD_POSITION_IDS],
 )
 async def test_an_unreadable_live_position_costs_only_the_vacuum_marker(live: str) -> None:
     outer = json.loads(xtl_map())
@@ -285,6 +299,34 @@ async def test_an_unreadable_live_position_costs_only_the_vacuum_marker(live: st
     assert map_data.charger is not None
     detail = health_stage(vacuum, "map_parse")["detail"]
     assert (detail["has_vacuum_position"], detail["has_charger"], detail["off_map"]) == (False, True, "")
+
+
+async def test_a_live_position_without_a_heading_keeps_the_vacuum_marker() -> None:
+    outer = json.loads(xtl_map())
+    live = json.loads(outer["fields"][2])
+    del live["a"]
+    outer["fields"][2] = json.dumps(live)
+    vacuum, _ = make_vacuum(json.dumps(outer).encode())
+
+    map_data, _ = await get_map(vacuum)
+
+    assert map_data.vacuum_position is not None
+    assert map_data.vacuum_position.a is None
+
+
+@pytest.mark.parametrize("charger", BAD_POSITIONS, ids=BAD_POSITION_IDS)
+async def test_an_unreadable_charger_costs_only_the_charger_marker(charger: str) -> None:
+    outer = json.loads(xtl_map())
+    meta = json.loads(base64.b64decode(outer["fields"][0]))
+    meta["chargePos"] = charger
+    outer["fields"][0] = base64.b64encode(json.dumps(meta).encode()).decode()
+    vacuum, _ = make_vacuum(json.dumps(outer).encode())
+
+    map_data, _ = await get_map(vacuum)
+
+    assert map_data.charger is None
+    assert map_data.vacuum_position is not None
+    assert health_stage(vacuum, "map_parse")["detail"]["has_charger"] is False
 
 
 async def test_a_trace_header_without_points_has_no_path() -> None:
@@ -332,3 +374,27 @@ def test_lz4_rejects_a_match_before_the_start_or_past_the_size() -> None:
     run = bytes([0x1F]) + b"A" + bytes([1, 0]) + b"\xff" * 20 + b"\x00"
     with pytest.raises(ValueError):
         lz4_decompress_block(run * 3 + bytes([0x10]) + b"Z", 10)
+
+
+def test_lz4_rejects_literals_cut_short() -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.map_parser_xtl import (
+        lz4_decompress_block,
+    )
+
+    # The token promises 2 literals; only 1 byte is left.
+    with pytest.raises(ValueError, match="literal"):
+        lz4_decompress_block(b"\x20\x02", 1)
+    assert lz4_decompress_block(b"\x10\x02", 1) == b"\x02"
+
+
+def test_lz4_rejects_a_match_longer_than_the_declared_size_before_copying_it() -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.map_parser_xtl import (
+        lz4_decompress_block,
+    )
+
+    # One match of about 16.7 million bytes, for a block declared as 10.
+    with pytest.raises(ValueError, match="longer than its declared size"):
+        lz4_decompress_block(b"\x1fA\x01\x00" + b"\xff" * 65536 + b"\x00", 10)
+    # Literals past the declared size are refused the same way.
+    with pytest.raises(ValueError, match="longer than its declared size"):
+        lz4_decompress_block(b"\x50ABCDE", 3)
