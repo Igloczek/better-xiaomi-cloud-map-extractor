@@ -385,9 +385,10 @@ async def test_an_answer_without_a_map_is_no_map_name(
         (ApiReply(None, -8), {}, {"history": "api_code_-8", "map_request": "unreadable"}),
         (ApiReply(None, -8), {"code": -2, "message": "device offline"},
          {"history": "api_code_-8", "map_request": "unreadable"}),
+        (RuntimeError(), None, {"history": "error_RuntimeError", "map_request": "no_response"}),
     ],
     ids=["history times out, no response", "history refused, request fails", "nothing readable",
-         "request answers nothing", "vacuum offline"],
+         "request answers nothing", "vacuum offline", "history fails"],
 )
 async def test_a_failed_lookup_is_a_download_failure_not_no_map(
     history_answer: Any, request_answer: Any, expected: dict[str, str]
