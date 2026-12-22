@@ -54,8 +54,10 @@ Switching keeps a user's setup (`migration.py`):
   replaces it with `original_left_<original's entry_id>`, which says to delete the entry and uninstall
   the original. A later failure or a reload does not take that back; a restart waits for a map again,
   because nothing is stored, so vacuums imported by 1.3.1 and earlier need no migration. Each
-  original waits for its own vacuum. Login, Reconfigure and the repairs can change every setting of
-  the imported entry, so the settings never decide it: the vacuum whose map shows, as Xiaomi Cloud
+  original waits for its own vacuum. After a restart its imported entry is found by MAC, or by address
+  and token when the original has no MAC; when either changed since the import, nothing more is said
+  about that original. Login, Reconfigure and the repairs can change every setting of the imported
+  entry, so a match never advises deleting on its own: the vacuum whose map shows, as Xiaomi Cloud
   lists it (`map_source` in `connector/__init__.py`), must have the original's MAC, or its token when
   the original has no MAC. A Roborock names its map on the LAN, so it also needs the configured token
   to be the listed one. When that is not certain, the first map withdraws "keep it" and nothing

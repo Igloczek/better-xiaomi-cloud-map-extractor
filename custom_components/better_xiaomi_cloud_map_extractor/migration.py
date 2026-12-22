@@ -96,13 +96,13 @@ def _same_vacuum(original: ConfigEntry, entry: ConfigEntry) -> bool:
 def _imported_as(original: ConfigEntry, entry: ConfigEntry) -> bool:
     """Whether the entry looks like the import of the original: enough to say the original is kept.
 
-    An original without a MAC is matched by token: logging in can save another address, and another
-    vacuum may have the old one by now. Tokens can be made up, so this never leads to advice to
-    delete the original (`_is_vacuum_of`).
+    An original without a MAC needs both its address and its token: another vacuum may have the
+    address by now, tokens can be made up, and the same vacuum at another address may have been added
+    here without the import. None of it proves whose map is shown (`_is_vacuum_of`).
     """
-    if (mac := vacuum_mac(original)) is not None:
-        return vacuum_mac(entry) == mac
-    return _same_token(original, entry.data.get(CONF_TOKEN))
+    if not _same_vacuum(original, entry):
+        return False
+    return vacuum_mac(original) is not None or _same_token(original, entry.data.get(CONF_TOKEN))
 
 
 def _is_vacuum_of(original: ConfigEntry, vacuum: XiaomiCloudDeviceInfo) -> bool:
@@ -171,10 +171,8 @@ def async_flag_leftover_originals(hass: HomeAssistant) -> None:
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
         if original.disabled_by is None:
             continue
-        matches = [entry for entry in imported if _imported_as(original, entry)]
-        if matches:
-            # Several share a made-up token: the one still at the original's address is the likely import.
-            entry = next((entry for entry in matches if _same_vacuum(original, entry)), matches[0])
+        entry = next((entry for entry in imported if _imported_as(original, entry)), None)
+        if entry is not None:
             _async_create_original_kept_issue(hass, original, entry)
 
 

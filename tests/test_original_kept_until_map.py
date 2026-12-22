@@ -480,3 +480,19 @@ async def test_nothing_is_said_about_a_disabled_original_that_was_never_imported
     await hass.async_block_till_done()
 
     assert _said(hass, original) is None
+
+
+async def test_nothing_is_said_when_the_vacuum_was_added_at_another_address_instead_of_imported(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock
+) -> None:
+    """The disabled original still holds the only copy of its settings."""
+    original = add_original(hass, hass_storage, YAML_WITHOUT_MAC)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    MockConfigEntry(domain=DOMAIN, unique_id=MAC, data={**ENTRY_DATA, "host": "192.168.1.200"}).add_to_hass(hass)
+    map_connector.map_source = make_device(local_ip="192.168.1.200")
+    _answers(map_connector, shown_map())
+
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+
+    assert _said(hass, original) is None
