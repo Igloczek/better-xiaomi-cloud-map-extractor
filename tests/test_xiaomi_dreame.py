@@ -956,6 +956,25 @@ async def test_a_reused_name_once_known_without_a_time_is_new_when_dated_later()
     assert await updates.run() == "0"
 
 
+async def test_a_shown_upload_dated_long_ago_does_not_let_an_older_one_back() -> None:
+    updates = Updates(listing((9, 10 * 86400), (8, None), (7, 180)), NAMES_NONE)
+    assert await updates.run() == "9"
+    updates.answers(listing((8, 120), (7, 180)))
+    with pytest.raises(MapNameLookupFailedException):
+        await updates.run()
+
+
+async def test_an_upload_dated_ahead_and_overtaken_in_the_list_blocks_nothing_later() -> None:
+    updates = Updates(listing((9, -86400), (8, 900)), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((10, 600), (9, -86400), (8, 900)))
+    assert await updates.run() == "10"
+    updates.answers(listing((16, -90000), (10, 600), (9, -86400)))
+    assert await updates.run() == "16"
+    updates.answers(listing(*((n, 30 - n) for n in (22, 21, 20, 19, 18))))
+    assert await updates.run() == "22"
+
+
 async def test_a_repeat_download_that_fails_keeps_the_shown_map() -> None:
     """The independent review of #191: an upload first dated later is read again, in case its name was reused."""
     updates = Updates(EMPTY, named_answer(upload(8)))

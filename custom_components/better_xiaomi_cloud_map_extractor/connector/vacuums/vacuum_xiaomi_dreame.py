@@ -234,6 +234,13 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
     def _remember_older(self: Self, listed: list[Upload]) -> None:
         known = [old for old in self._older if not any(map(old.is_same, [*self._listing, *self._tried[-1:]]))]
         self._older = (listed + known)[:_REMEMBERED_UPLOADS]
+        shown_at = self._shown.at if self._shown is not None else None
+        if shown_at is not None:
+            self._mark_misdated([upload for upload in listed if upload.at is not None and upload.at > shown_at])
+
+    def _mark_misdated(self: Self, uploads: list[Upload]) -> None:
+        known = [upload for upload in self._misdated if upload not in uploads]
+        self._misdated = (uploads + known)[:_REMEMBERED_UPLOADS]
 
     async def get_map_name(self: Self) -> str | None:
         if not self._next:
@@ -296,13 +303,17 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         is_full = known == len(listing) == len(times) >= _OBJECT_NAME_HISTORY_LIMIT
         if not is_full or not older_times or min(times) <= max(older_times):
             return None
-        self._misdated = [shown, *(upload for upload in self._misdated if upload != shown)][:_REMEMBERED_UPLOADS]
+        self._mark_misdated([shown])
         return newer
 
     def _is_older(self: Self, upload: Upload, shown: Upload) -> bool:
         """Whether the upload is known to be older than the one shown."""
-        dated_later = upload.at is not None and shown.at is not None and upload.at > shown.at
-        return any(upload.is_same(old) and not (dated_later and old.at is None) for old in self._older)
+        same = [old for old in self._older if upload.is_same(old)]
+        if upload.at is None or shown.at is None or any(old.at is not None for old in same):
+            return bool(same)
+        # Known without a time only: a later one is a name used again, unless the shown one is dated wrong.
+        shown_dated_right = all(old.at is None or old.at <= shown.at for old in self._older)
+        return bool(same) and not (upload.at > shown.at and shown_dated_right)
 
     async def _request_upload(self: Self) -> None:
         """Asks the vacuum to upload its map, and reads the history again, for a few seconds when it named an upload.
