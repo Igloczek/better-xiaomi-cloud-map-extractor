@@ -21,6 +21,7 @@ import hashlib
 import json
 import logging
 import time
+from collections import deque
 from collections.abc import Awaitable, Hashable
 from typing import Any, Final, Self
 
@@ -167,15 +168,15 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         self._last_failed = False
         self._ask_vacuum = False
         # This update's: the upload to use if the first one cannot be drawn, and the `map_name` record.
-        self._fallback: tuple[ObjectName, float | None] | None = None
+        self._fallback: tuple[ObjectName, float | None, str] | None = None
         self._lookup: tuple[StageStatus, str, dict[str, Any]] | None = None
         self._fallback_from = ""
         self._fallback_reason = ""
         self._uploaded_at: float | None = None
-        # The uploads the history has listed, newest first, and when they were uploaded; those of its
-        # last answer.
+        # The uploads the history has listed, newest first, and when they were uploaded; its answers, the
+        # last one first.
         self._history: dict[ObjectName, float | None] = {}
-        self._listing: list[ObjectName] = []
+        self._answers: deque[dict[ObjectName, float | None]] = deque(maxlen=_REMEMBERED_UPLOADS)
 
     def _iv_source(self: Self) -> str:
         return "xiaomi_dreame"
@@ -220,15 +221,16 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         """
         if self._fallback is not None:
             assert self._lookup is not None
-            self._lookup = ("degraded", self._fallback_reason, self._lookup[2])
-            (other, self._uploaded_at), self._fallback = self._fallback, None
+            (other, self._uploaded_at, mode), self._fallback = self._fallback, None
+            self._lookup = ("degraded", self._fallback_reason, self._lookup[2] | self._describe(other, mode))
             return self._use(other)
         self._object_path, self._enc_key = None, None
         history_reason, in_history, history_outage = await self._object_name_from_history()
         named = in_history
+        older: bool | None = False
         in_doubt = False
         if in_history is not None:
-            older = self._older_than_drawn(in_history)
+            older = self._older(in_history, self._drawn)
             if older is None and self._uploaded_at is not None and self._drawn_at is not None:
                 # Only Home Assistant's clock dates the upload drawn, and it can be wrong: ask the vacuum.
                 older = in_doubt = self._uploaded_at < self._drawn_at
@@ -249,64 +251,71 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
                 if history_outage is not None and request_outage is not None:
                     raise request_outage  # Xiaomi answered neither: the cloud is out of reach
                 raise MapNameLookupFailedException()
-        if requested is not None and self._older_than_drawn(requested):
+        if requested is not None and (
+            self._older(requested, self._drawn) or (older and self._older(requested, in_history))
+        ):
             request_reason, requested = "older_upload", None
             if named is None:
                 named, self._uploaded_at = self._drawn, self._drawn_at
         if requested is not None and requested != named:
-            vacuums = requested, time.time()
+            now = time.time()
             if named is None:
-                named, self._uploaded_at = vacuums
-            elif self._listed_below(requested, named):
-                self._fallback, self._fallback_from = vacuums, "history"
+                named, self._uploaded_at = requested, now
+            elif self._older(requested, named):
+                self._fallback, self._fallback_from = (requested, now, "action_6_1"), "history"
             else:
-                self._fallback, self._fallback_from = (named, self._uploaded_at), "vacuum"
-                named, self._uploaded_at = vacuums
+                other_mode = "history_6_3" if named == in_history else "last_action_6_1"
+                self._fallback, self._fallback_from = (named, self._uploaded_at, other_mode), "vacuum"
+                named, self._uploaded_at = requested, now
         assert named is not None
         mode = "action_6_1" if named == requested else "history_6_3" if named == in_history else "last_action_6_1"
-        detail: dict[str, Any] = {"mode": mode, "encrypted": named[1] is not None}
+        detail = self._describe(named, mode)
         if history_reason != "ok":
             detail["history"] = history_reason
         if request_reason is not None:
             detail["map_request"] = request_reason
-        if self._uploaded_at is not None:
-            detail["upload_age_s"] = int(time.time() - self._uploaded_at)
         if request_reason in (None, "ok", "no_object_name", "older_upload"):
             self._lookup = ("ok", "ok", detail)
         else:
             self._lookup = ("degraded", "map_request_failed", detail)
         return self._use(named)
 
-    def _older_than_drawn(self: Self, named: ObjectName) -> bool | None:
-        """Whether an upload is older than the one drawn, by what Xiaomi said; None when it did not say."""
-        drawn = self._drawn
-        if drawn is None or named == drawn:
+    def _describe(self: Self, named: ObjectName, mode: str) -> dict[str, Any]:
+        age = None if self._uploaded_at is None else int(time.time() - self._uploaded_at)
+        return {"mode": mode, "encrypted": named[1] is not None, "upload_age_s": age}
+
+    def _older(self: Self, named: ObjectName, other: ObjectName | None) -> bool | None:
+        """Whether an upload is older than the other, by what Xiaomi said; None when it did not say."""
+        if other is None or named == other:
             return False
-        if named in self._listing and drawn in self._listing:
-            return self._listed_below(named, drawn)
-        uploaded_at, drawn_at = self._history.get(named), self._history.get(drawn)
-        if uploaded_at is not None and drawn_at is not None and uploaded_at != drawn_at:
-            return uploaded_at < drawn_at
-        if named in self._history and drawn in self._history:
+        for answer in self._answers:
+            if self._lists(answer, named) and self._lists(answer, other):
+                newest_first = list(answer)
+                return newest_first.index(named) > newest_first.index(other)
+        uploaded_at, other_at = self._history.get(named), self._history.get(other)
+        if uploaded_at is not None and other_at is not None and uploaded_at != other_at:
+            return uploaded_at < other_at
+        if named in self._history and other in self._history:
             newest_first = list(self._history)
-            return newest_first.index(named) > newest_first.index(drawn)
-        if named in self._superseded and self._superseded[named] == uploaded_at:
+            return newest_first.index(named) > newest_first.index(other)
+        if other == self._drawn and named in self._superseded and self._superseded[named] == uploaded_at:
             return True
         return None
 
-    def _listed_below(self: Self, named: ObjectName, other: ObjectName) -> bool:
-        listing = self._listing
-        return named in listing and other in listing and listing.index(named) > listing.index(other)
+    def _lists(self: Self, answer: dict[ObjectName, float | None], named: ObjectName) -> bool:
+        """Whether a history answer lists this upload, not an earlier one that had its name."""
+        return named in answer and answer[named] in (None, self._history.get(named))
 
     def _remember(self: Self, uploads: dict[ObjectName, float | None]) -> None:
         """Adds a history answer to what earlier ones listed. A name can be used again: its newer time counts."""
-        self._listing = list(uploads)
-        newest = self._listing[0]
+        if not self._answers or list(self._answers[0].items()) != list(uploads.items()):
+            self._answers.appendleft(uploads)
+        newest = next(iter(uploads))
         again = {
             named for named, at in uploads.items()
             if at is not None and (known_at := self._history.get(named)) is not None and at > known_at
         }
-        if self._drawn in again:
+        if self._drawn in again or self._first_dated_after_drawn(uploads):
             self._last_download_key = None
         is_new = newest not in self._history or newest in again
         known = {**uploads, **self._history} if is_new else {**self._history, **uploads}
@@ -314,6 +323,13 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             times = [at for at in (uploads.get(named), self._history.get(named)) if at is not None]
             known[named] = max(times, default=None)
         self._history = dict(list(known.items())[:_REMEMBERED_UPLOADS])
+
+    def _first_dated_after_drawn(self: Self, uploads: dict[ObjectName, float | None]) -> bool:
+        """Whether the upload drawn gets its first time, later than the vacuum named it: maybe another upload."""
+        if self._drawn is None or self._drawn_at is None or self._history.get(self._drawn) is not None:
+            return False
+        uploaded_at = uploads.get(self._drawn)
+        return uploaded_at is not None and uploaded_at > self._drawn_at
 
     async def _object_name_from_history(self: Self) -> LookupAnswer:
         url = self._client.get_api_url(self._server) + "/user/get_user_device_data"
@@ -327,7 +343,7 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
                 "limit": _OBJECT_NAME_HISTORY_LIMIT,
             }, separators=(",", ":"))
         }
-        self._uploaded_at, self._listing = None, []
+        self._uploaded_at = None
         reply = await self._ask(self._client.call_api(url, params))
         if not isinstance(reply, ApiReply):
             return reply

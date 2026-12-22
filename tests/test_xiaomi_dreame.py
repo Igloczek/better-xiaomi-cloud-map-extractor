@@ -858,6 +858,86 @@ async def test_an_older_name_from_the_vacuum_does_not_go_before_a_newer_upload()
     assert await updates.run() == "3"
 
 
+@pytest.mark.parametrize("needed", [False, True], ids=["idle", "needed"])
+@pytest.mark.parametrize(
+    ("before", "then"),
+    [
+        ([], listing((17, HOUR), (15, 2 * HOUR))),
+        ([listing((15, 2 * HOUR), (14, 3 * HOUR))], listing((17, HOUR))),
+        ([listing((15, None))], listing((17, HOUR), (15, 2 * HOUR))),
+    ],
+    ids=["same answer", "earlier answer", "first listed without a time"],
+)
+async def test_a_name_older_than_the_historys_is_not_drawn_while_in_doubt(
+    before: list[Any], then: Any, needed: bool
+) -> None:
+    """The independent review of #191: the clock set 17 aside, and the vacuum's older 15 was drawn over 18."""
+    updates = Updates(EMPTY, named_answer(upload(18)))
+    for answer in before:
+        updates.answers(answer)
+        await updates.run()
+    updates.answers(EMPTY)
+    assert await updates.run(needed=True) == "18"
+    updates.answers(then, named_answer(upload(15)))
+    assert await updates.run(needed=needed) == "18"
+    assert updates.map_name()["detail"]["map_request"] == "older_upload"
+
+
+async def test_a_retry_goes_to_the_historys_newest_not_back_to_the_shown_map() -> None:
+    updates = Updates(listing((3, 600), (2, 700)), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((5, 60), (4, 120), (3, 600)))
+    updates.gone = {5}
+    with pytest.raises(FailedMapDownloadException):
+        await updates.run()
+    updates.gone = set()
+    updates.answers(listing((5, 60), (4, 120)), named_answer(upload(3)))
+    assert await updates.run() == "5"
+
+
+async def test_a_history_going_back_past_a_reused_name_keeps_the_shown_map() -> None:
+    updates = Updates(listing((0, 100), (1, 200)), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((1, 200), (0, 300)))
+    assert await updates.run() == "0", "the 0 listed is the upload before the one shown"
+
+
+async def test_a_wrong_time_does_not_undo_the_order_once_listed() -> None:
+    updates = Updates(listing((2, 86400), (1, 60)), NAMES_NONE)
+    assert await updates.run() == "2"
+    updates.answers(listing((1, 60)))
+    assert await updates.run() == "2"
+
+
+async def test_an_upload_first_dated_after_the_vacuum_named_it_is_downloaded_once_more(
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    updates = Updates(EMPTY, named_answer(upload(0)))
+    await updates.run()
+    freezer.tick(600)
+    updates.answers(listing((0, 60)))
+    for _ in range(3):
+        assert await updates.run() == "0"
+    assert updates.downloads == 2, "its name can have been used again since"
+
+
+async def test_the_record_of_a_fallback_describes_the_map_drawn() -> None:
+    vacuums = Updates(listing((8, 60)), named_answer(upload(9)))
+    vacuums.gone = {9}
+    await vacuums.run()
+    assert await vacuums.run(needed=True) == "8"
+    detail = vacuums.map_name()["detail"]
+    assert detail["mode"] == "history_6_3" and detail["upload_age_s"] >= 60
+
+    historys = Updates(listing((9, 60), (8, 120)), named_answer(upload(8)))
+    historys.gone = {9}
+    with pytest.raises(FailedMapDownloadException):
+        await historys.run()
+    assert await historys.run() == "8"
+    detail = historys.map_name()["detail"]
+    assert detail["mode"] == "action_6_1" and detail["upload_age_s"] < 60
+
+
 @pytest.mark.parametrize("unit", [1000, None], ids=["milliseconds", "no time"])
 async def test_history_times_in_another_form_do_not_bring_an_older_map_back(unit: int | None) -> None:
     def answer(number: int, age: int) -> dict[str, Any]:
