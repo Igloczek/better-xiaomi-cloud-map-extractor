@@ -1,6 +1,7 @@
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Self
+from typing import Any, Self
 
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
@@ -36,6 +37,7 @@ from .connector.utils.exceptions import (
 )
 from .const import DOMAIN, DEFAULT_UPDATE_INTERVAL
 from .issues import MAP_NOT_UPLOADED, async_check_map_format, async_report_update, entry_issue_id
+from .migration import async_map_shown, async_vacuum_listed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -121,9 +123,14 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             hass: HomeAssistant,
             connector: XiaomiCloudMapExtractorConnector,
             config_entry: ConfigEntry | None = None,
+            connector_settings: Mapping[str, Any] | None = None,
     ) -> None:
+        """`connector_settings`: the entry's data the connector was made from; the current data if not given."""
         self.connector = connector
         self.auth_issue: AuthIssue | None = None
+        if connector_settings is None and config_entry is not None:
+            connector_settings = config_entry.data
+        self._connector_settings = connector_settings
         # always_update=False: an update that brings the same map and status writes no state.
         super().__init__(
             hass,
@@ -134,6 +141,12 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             update_method=self.update_data,
             always_update=False,
         )
+
+    def _entry_with_connector_settings(self: Self) -> ConfigEntry | None:
+        """The entry, unless it changed since the connector was made: what the connector learned is then
+        about the settings before, and a reload makes a new one."""
+        entry = self.config_entry
+        return entry if entry is not None and entry.data == self._connector_settings else None
 
     async def update_data(self: Self) -> XiaomiCloudMapExtractorData:
         try:
@@ -163,10 +176,15 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 # Home Assistant waits this long before the next update instead of the update interval.
                 retry_after=err.retry_after if isinstance(err, RetryLaterException) else self.connector.retry_after(),
             ) from err
+        finally:
+            if (entry := self._entry_with_connector_settings()) is not None:
+                async_vacuum_listed(self.hass, entry, self.connector.listed_vacuum)
         self.auth_issue = None
         if self.config_entry is not None:
             async_check_map_format(self.hass, self.config_entry, data.status)
             async_report_update(self.hass, self.config_entry, data)
+        if data.shows_map and (entry := self._entry_with_connector_settings()) is not None:
+            async_map_shown(self.hass, entry, self.connector.map_source)
         return data
 
     async def force_update_data(self) -> None:

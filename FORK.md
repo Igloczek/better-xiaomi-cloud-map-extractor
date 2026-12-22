@@ -45,11 +45,30 @@ Switching keeps a user's setup (`migration.py`):
   cannot wait for the user to remove the original. It disables the entry instead, on the user's
   explicit confirm; the entry's data, options and storage file are never changed or deleted.
   Nothing is taken from an original entry that can still load it (enabled, with the original
-  installed). A Repairs issue (`original_left_<entry_id>`, raised again at startup) then tells the
-  user to delete the disabled entry and uninstall the original; it goes away once the entry is
-  deleted or enabled. Deleting the entry removes only what is still linked to it, so nothing that
-  moved is lost. When the original's v2 YAML block is still in the configuration, that issue puts
-  removing it first, and a second issue shows the block ([Leftover original YAML](#original-yaml)).
+  installed). Deleting the entry removes only what is still linked to it, so nothing that
+  moved is lost.
+- **Kept until the map shows** ([#194](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/194)).
+  From the import on, and again from every start, a Repairs issue (`original_kept_<original's
+  entry_id>`) says to keep the disabled entry, what to do when no map shows and how to go back. The
+  first map (a successful update whose map has an area, not a "NO MAP" or unsupported-model picture)
+  replaces it with `original_left_<original's entry_id>`, which says to delete the entry and,
+  when no other entry is left there, uninstall the original. A later failure or a reload does not take that back; a restart waits for a map again,
+  because nothing is stored, so vacuums imported by 1.3.1 and earlier need no migration. Each
+  original waits for its own vacuum. After a restart its imported entry is found by MAC, or by address
+  and token when the original has no MAC; when either changed since the import, or several entries
+  match, nothing more is said about that original. Login, Reconfigure and the repairs can change every setting of the imported
+  entry, so a match never advises deleting on its own: the vacuum whose map shows, as Xiaomi Cloud
+  lists it (`map_source` in `connector/__init__.py`), must have the original's MAC, or its token when
+  the original has no MAC. A Roborock names its map on the LAN, so it also needs the configured token
+  to be the listed one. The original must also have no devices or entities left: they stay with it when
+  the vacuum was added here next to it instead of imported. When any of this is not certain, the first
+  map withdraws "keep it" and nothing advises deleting the original. A vacuum added by hand at the same
+  address and token can't be told from an import after a restart, so `original_left` says that its map
+  options were not copied. Both issues go away once the original's entry is deleted or
+  enabled, or the imported entry is removed; `original_left` also when Xiaomi Cloud lists another
+  vacuum for the imported entry. When the original's v2 YAML block is still in the
+  configuration, `original_left` puts removing it first, and a second issue shows the block
+  ([Leftover original YAML](#original-yaml)). Proof: `tests/test_original_kept_until_map.py`.
 - **Enabling the original again** takes nothing back: it sets the vacuum up again next to this
   integration with its own device and new entity ids (`…_2`), and this integration keeps working.
 - **Which vacuum an entry is for** (`migration.vacuum_mac`): its unique id, or for entries the

@@ -28,6 +28,7 @@ from .harness import MockConfigEntry
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, ORIGINAL_DOMAIN
 
 from .const import ENTRY_DATA, HOST, MAC, PASSWORD, TOKEN, USERNAME
+from .maps import shown_map
 from .original_entries import OPTIONS, YAML, add_original, install_original
 
 ORIGINAL_BLOCK = f"""\
@@ -149,8 +150,9 @@ async def test_removing_the_entry_removes_the_repair(
 async def test_import_tells_about_the_yaml_before_the_uninstall(
     hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, tmp_path: Path, installed: bool
 ) -> None:
-    """Right after the import, both repairs are up, and the one saying "uninstall the original"
+    """Once the imported vacuum shows its map, both repairs are up, and the one saying "uninstall the original"
     says to remove the YAML block first, so nobody lands in the platform error."""
+    map_connector.get_data.return_value = shown_map()
     original = add_original(hass, hass_storage, YAML)
     if installed:
         install_original(hass)
@@ -178,6 +180,7 @@ async def test_import_tells_about_the_yaml_before_the_uninstall(
 async def test_original_left_without_yaml_keeps_its_text(
     hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, tmp_path: Path
 ) -> None:
+    map_connector.get_data.return_value = shown_map()
     original = add_original(hass, hass_storage, YAML)
     await _start(hass, tmp_path, "homeassistant:\n")
 
@@ -194,6 +197,7 @@ async def test_leftover_original_at_startup_mentions_the_yaml(
     hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, tmp_path: Path
 ) -> None:
     """A restart after the import, original entry still disabled: the startup issue says it too."""
+    map_connector.get_data.return_value = shown_map()
     original = add_original(hass, hass_storage, YAML)
     await hass.config_entries.async_set_disabled_by(original.entry_id, config_entries.ConfigEntryDisabler.USER)
     entry = _imported_entry(hass)
