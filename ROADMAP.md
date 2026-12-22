@@ -18,7 +18,8 @@ with a test that fails first (see [engineering](.agent/oss/topics/engineering.md
 Out as pre-releases, waiting for owners to confirm; merged in 1.0.x once confirmed:
 
 - **Roborock map without the local network** (fork PR #22, issue #24; a Roborock owner off the LAN): the map name and status through the cloud when Home Assistant cannot reach the vacuum (#601, #381).
-- **Jonr P20 and Roidmi sdj60** (fork PR #28, issue #29; owners of each): the new XTL map format for `xtl.vacuum.xm2216` (#621) and the sdj60 map from upstream PR #768 (#572).
+- **Jonr P20** (fork PR #28, issue #29; confirmed by an owner on v1.4.0-alpha.28.1, merging): the new XTL map format for `xtl.vacuum.xm2216` (#621).
+- **Roidmi sdj60** (branch `feat/roidmi-sdj60`, split from #28; an sdj60 owner): the sdj60 map from upstream PR #768 (#572).
 
 Unverified: an unencrypted API answer with code 2 or 3, or the message `invalid signature`, is
 treated as an expired session (renewal, then password login). That mirrors other Xiaomi cloud

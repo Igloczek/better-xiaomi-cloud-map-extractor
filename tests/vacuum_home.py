@@ -42,6 +42,7 @@ from .fake_xiaomi import USER_ID, FakeResponse, FakeXiaomiCloud
 from .ijai_map import DEVICE_ID, WIFI_SN, build_map, encrypt_map, map_key
 from .log_secrets import MAP_URL_QUERY, assert_no_secrets
 from .xiaomi_map import MAP_JSON, app_key, encrypt_xiaomi_map
+from .xtl_map import xtl_map
 
 # Where a Roborock's `getmapfileurl` points: Xiaomi's own file storage (FDS), pre-signed. The download goes there
 # without the session's headers or cookies, or storage refuses it (403, #135).
@@ -138,6 +139,8 @@ VENDORS = [
     # charging, 1 sweeping.
     Vendor("viomi.vacuum.v8", "VIOMI", {"run_state": 5}, {"run_state": 3}, opaque_map),
     Vendor("roidmi.vacuum.v60", "ROIDMI", {(2, 1): 6}, {(2, 1): 4}, opaque_map),
+    # Upstream #621: Jonr P20, its own map format (parsed for real here); no known state property.
+    Vendor("xtl.vacuum.xm2216", "XTL", {}, {}, xtl_map),
     Vendor("dreame.vacuum.p2008", "DREAME", {(2, 1): 6}, {(2, 1): 1}, _dreame_map),
     # A model with no known state property: the map tells whether it moves.
     Vendor("viomi.vacuum.x1", "VIOMI", {}, {}, opaque_map),

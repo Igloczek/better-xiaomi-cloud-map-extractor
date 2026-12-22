@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Jonr P20 (`xtl.vacuum.xm2216`) shows its map**: floor plan with room colours, charger, vacuum
+  and the path of the clean. It has its own map format, **XTL (Jonr)**, detected for this model; a
+  P20 added while it showed as unsupported gets a one-click repair to switch to it, and a P20 set up
+  in [Maedrawd's fork](https://github.com/Maedrawd/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor-jonrp20)
+  of the original can now be imported. The parser comes from that fork (@Maedrawd). Rooms are not
+  listed yet, and the map is checked once a minute while it does not change. Diagnostics name the
+  parser as `in-tree:map_parser_xtl` (upstream
+  [#621](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/621),
+  [#28](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28)).
+
 ## 1.3.1 - 2026-12-14
 
 ### Fixed

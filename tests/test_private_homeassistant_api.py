@@ -50,7 +50,8 @@ INTERNAL_MODULES: dict[str, dict[str, str]] = {
 # Underscored names that are fine all the same: name -> (reason, the one file it is fine in, or None
 # for any). Add one only with the documentation or ownership that makes it fine;
 # test_allowed_names_are_used drops the ones no longer used.
-ALLOWED: dict[str, tuple[str, str | None]] = {
+# Each name maps to its reason and where it is allowed: one file, several, or None for anywhere.
+ALLOWED: dict[str, tuple[str, str | tuple[str, ...] | None]] = {
     # ConfigFlow helpers Home Assistant documents for integrations' config flows
     # (developers.home-assistant.io, "Config flow").
     "_abort_if_unique_id_configured": ("documented ConfigFlow helper (unique ids)", None),
@@ -63,11 +64,21 @@ ALLOWED: dict[str, tuple[str, str | None]] = {
     "_get_color": ("vacuum-map-parser-base ImageGenerator, which the iJai renderer extends",
                    "connector/vacuums/ijai_render.py"),
     "_use_transparency": ("vacuum-map-parser-base ImageGenerator", "connector/vacuums/ijai_render.py"),
-    "_image_generator": ("vacuum-map-parser-ijai IjaiMapDataParser", "connector/vacuums/ijai_render.py"),
+    "_image_generator": ("vacuum-map-parser-base MapDataParser (the iJai parser, and the XTL parser that extends it)",
+                         ("connector/vacuums/ijai_render.py", "connector/vacuums/map_parser_xtl.py")),
+    "_image_config": ("vacuum-map-parser-base MapDataParser, which the XTL parser extends",
+                      "connector/vacuums/map_parser_xtl.py"),
+    "_palette": ("vacuum-map-parser-base MapDataParser, which the XTL parser extends",
+                 "connector/vacuums/map_parser_xtl.py"),
     "_iv": ("vacuum-map-parser-dreame DreameMapDataParser", "connector/vacuums/vacuum_dreame.py"),
     # The integration's own XiaomiCloudClient, read in its own from_config.
     "_session": ("XiaomiCloudClient's own session", "connector/xiaomi_cloud/client.py"),
 }
+def allowed_in(files: str | tuple[str, ...] | None, file: str) -> bool:
+    """Whether an ALLOWED entry's files (one, several, or None for anywhere) include this file."""
+    return files is None or file in ((files,) if isinstance(files, str) else files)
+
+
 HOW_TO_FIX = (
     "Home Assistant can change or remove internals in any release without notice (2026.11 removed "
     "RestoreStateData.last_states, which broke setup for every user of v1.4.0-alpha.172.1). Use a public "
@@ -397,7 +408,7 @@ def internal_uses(path: str, tree: ast.Module, members: dict[Ref, set[str]], key
 
     for receiver, name, line, owner in attribute_uses(tree):
         on_self = isinstance(receiver, ast.Name) and receiver.id in ("self", "cls")
-        allowed = name in ALLOWED and ALLOWED[name][1] in (None, file)
+        allowed = name in ALLOWED and allowed_in(ALLOWED[name][1], file)
         own = on_self and owner is not None and name in members.get((path, owner), set())
         if private(name) and not name.startswith("_attr_") and not allowed and not own:
             where = "on self" if on_self else f"on {ast.unparse(receiver)}"
@@ -439,7 +450,7 @@ def unused_allowances(sources: dict[str, str]) -> list[str]:
     }
     return sorted(
         name for name, (_reason, file) in ALLOWED.items()
-        if not any(used_name == name and file in (None, used_file) for used_name, used_file in used)
+        if not any(used_name == name and allowed_in(file, used_file) for used_name, used_file in used)
     )
 
 
@@ -453,6 +464,17 @@ def test_an_allowance_counts_only_in_its_file() -> None:
     client = f"custom_components/{DOMAIN}/connector/xiaomi_cloud/client.py"
     sources[client] = sources[client].replace("._session", ".renamed_session")
     assert "_session" in unused_allowances(sources)
+
+
+def test_an_allowance_for_several_files_applies_in_each_and_nowhere_else() -> None:
+    files = ("connector/vacuums/ijai_render.py", "connector/vacuums/map_parser_xtl.py")
+    assert allowed_in(files, "connector/vacuums/ijai_render.py")
+    assert allowed_in(files, "connector/vacuums/map_parser_xtl.py")
+    assert not allowed_in(files, "connector/vacuums/vacuum_dreame.py")
+    assert allowed_in(None, "connector/vacuums/vacuum_dreame.py")
+    other = "class Parser:\n    def draw(self):\n        return self._image_generator\n"
+    uses = scan({f"custom_components/{DOMAIN}/connector/vacuums/vacuum_dreame.py": other})
+    assert [use.line for use in uses] == [3]
 
 
 @pytest.mark.parametrize(
