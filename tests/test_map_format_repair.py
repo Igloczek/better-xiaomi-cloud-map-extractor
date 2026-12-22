@@ -32,7 +32,11 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi
 from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_USED_MAP_API, DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config
-from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_THRESHOLD, LAN_UNREACHABLE_UPDATES
+from custom_components.better_xiaomi_cloud_map_extractor.issues import (
+    DATA_CLOUD_OUTAGE,
+    FAILURE_THRESHOLD,
+    LAN_UNREACHABLE_UPDATES,
+)
 
 from .const import ENTRY_DATA, MAC
 from .fake_miio import lan_vacuum
@@ -341,6 +345,8 @@ async def test_downloads_failing_while_the_vacuum_is_off_the_lan_get_the_lan_rep
     [
         ("dreame.vacuum.p2008", "XIAOMI", "wrong_map_format"),
         ("rockrobo.vacuum.v1", "XIAOMI", "wrong_map_format"),
+        # Imported from YAML before 0.1.5: the format is stored as the YAML spelled it.
+        (ROBOROCK, "xiaomi", "wrong_map_format"),
         # Already in its own format, or none better known: the format is not the problem.
         (ROBOROCK, "ROBOROCK", "map_download_failing"),
         ("xiaomi.vacuum.c107", "XIAOMI", "map_download_failing"),
@@ -372,3 +378,41 @@ async def test_the_format_repair_replaces_a_raised_download_repair(
     assert _issues(hass) == {"wrong_map_format"}
     warnings = [r for r in integration_records(caplog, logging.WARNING) if "Repairs" in r.getMessage()]
     assert len(warnings) == 1, [r.getMessage() for r in warnings]
+
+
+async def test_a_map_that_worked_in_a_format_stored_in_lower_case_is_remembered(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    """Reconfigure rewrites `xiaomi` as `XIAOMI`; the map that worked before still counts."""
+    _status(map_connector, Status.OK)
+    entry = _entry(hass, used_api="xiaomi")
+    await _setup(hass, entry)
+    map_connector.get_data.side_effect = lambda: XiaomiCloudMapExtractorData(
+        status=Status.FAILED_MAP_DOWNLOAD, lan_reachable=True, map_requested=True
+    )
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_USED_MAP_API: "XIAOMI"})
+    await hass.async_block_till_done()
+    for _ in range(FAILURE_THRESHOLD):
+        await entry.runtime_data.coordinator.async_refresh()
+
+    assert _issues(hass) == {"map_download_failing"}
+
+
+async def test_the_switch_does_not_restart_a_cloud_outage(hass: HomeAssistant, map_connector: MagicMock) -> None:
+    """The 30 minutes until `cloud_unavailable` have nothing to do with the map format."""
+    entry = _entry(hass)
+    await _failed_downloads(hass, map_connector, entry)
+    map_connector.get_data.side_effect = lambda: XiaomiCloudMapExtractorData(
+        status=Status.CLOUD_UNAVAILABLE, map_requested=True
+    )
+    await entry.runtime_data.coordinator.async_refresh()
+    started = hass.data[DATA_CLOUD_OUTAGE][entry.entry_id]
+
+    assert await async_setup_component(hass, "repairs", {})
+    manager = repairs_flow_manager(hass)
+    result = await manager.async_init(DOMAIN, data={"issue_id": f"wrong_map_format_{entry.entry_id}"})
+    await manager.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+
+    assert entry.data[CONF_USED_MAP_API] == "ROBOROCK"
+    assert hass.data[DATA_CLOUD_OUTAGE][entry.entry_id] == started

@@ -154,6 +154,12 @@ def async_clear_entry_state(hass: HomeAssistant, entry_id: str) -> None:
         answers.pop(entry_id, None)
 
 
+@callback
+def async_restart_download_count(hass: HomeAssistant, entry_id: str) -> None:
+    """Downloads that failed in another map format say nothing about the new one; the other counters stay."""
+    hass.data.get(DATA_FAILURES, {}).get(entry_id, {}).pop(MAP_DOWNLOAD_FAILING, None)
+
+
 def entry_issue_id(key: str, entry_id: str) -> str:
     """The id of the issue `key` (its translation key, such as MAP_DOWNLOAD_FAILING) for one entry."""
     return f"{key}_{entry_id}"
@@ -399,9 +405,14 @@ def _async_raise(hass: HomeAssistant, entry: ConfigEntry, failure: str, count: i
     )
 
 
+def _stored_as_xiaomi(entry: ConfigEntry) -> bool:
+    """Entries imported from YAML before 0.1.5 may store the format in lower case."""
+    return VacuumApi.known(entry.data.get(CONF_USED_MAP_API) or "") is VacuumApi.XIAOMI
+
+
 def _better_format(entry: ConfigEntry) -> VacuumApi | None:
     """The detected format of a vacuum set to the Xiaomi one, when its vendor has its own."""
-    if entry.data.get(CONF_USED_MAP_API) != VacuumApi.XIAOMI:
+    if not _stored_as_xiaomi(entry):
         return None
     detected = VacuumApi.detect(entry.data.get(CONF_MODEL, ""))
     if detected in (None, VacuumApi.XIAOMI, VacuumApi.UNSUPPORTED):
@@ -424,7 +435,7 @@ def async_check_map_format(hass: HomeAssistant, entry: ConfigEntry, status: Stat
     issue_id = wrong_map_format_issue_id(entry.entry_id)
     if status is Status.OK:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
-        if entry.data.get(CONF_USED_MAP_API) == VacuumApi.XIAOMI:
+        if _stored_as_xiaomi(entry):
             hass.data.setdefault(DATA_XIAOMI_FORMAT_WORKED, set()).add(entry.entry_id)
         return
     if status is Status.FAILED_MAP_PARSING and (detected := _better_format(entry)) is not None:

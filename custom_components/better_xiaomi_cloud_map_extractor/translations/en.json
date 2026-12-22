@@ -765,7 +765,7 @@
         "step": {
           "confirm": {
             "title": "Switch {name} to the {detected_api} map format",
-            "description": "The map of {name} ({model}) could not be downloaded or read in the {used_api} map format. This model normally uses the {detected_api} format.\n\nSelect **Submit** to switch to the {detected_api} map format and reload the integration. Your entities, options and login stay as they are.\n\nIf the map has worked in the {used_api} format before, close this window without submitting and wait a little: the download may be failing only for now, and this issue goes away by itself once the map loads again."
+            "description": "The map of {name} ({model}) could not be downloaded or read in the {used_api} map format. This model normally uses the {detected_api} format.\n\nSelect **Submit** to switch to the {detected_api} map format and reload the integration. Your entities, options and login stay as they are.\n\nIf the map has worked in the {used_api} format before, close this window without submitting. Check in the Xiaomi Home app that {name} is online and shows its map, then wait a little: the download may be failing only for now, and this issue goes away by itself once the map loads again."
           }
         }
       }
