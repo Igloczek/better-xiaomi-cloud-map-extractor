@@ -7,8 +7,9 @@
   "reporter": "pchatzi",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:64f8b21d4dd30329df114ea7e0ef7c99",
-    "since": "2026-12-21T11:14:13Z"
+    "name": "workflow:c67e1aed22a99d77398cf79a22397cc5",
+    "since": "2026-12-22T04:18:36Z",
+    "from": "workflow:64f8b21d4dd30329df114ea7e0ef7c99"
   },
   "resolution": "fix",
   "problem": "xiaomi.vacuum.c102gl (Xiaomi Robot Vacuum X20+), two units, v1.3.1, Xiaomi map format, server de: the map never downloads. The Live map image stays unknown with no successful update, Repairs shows map_download_failing, and Force map update says the map could not be downloaded from Xiaomi Cloud. Diagnostics: cloud session, device lookup and map name (default \"0\" from LAN) are ok; map_url fails with no_url, get_interim_file_url_pro answers HTTP 200 without a URL. The Xiaomi Home app shows the map with rooms. Reporter offers to test builds (relates to upstream #558).",
@@ -64,6 +65,11 @@
       "at": "2026-12-22T04:17:29Z",
       "by": "Build #188",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-22T04:18:36Z",
+      "by": "workflow:c67e1aed22a99d77398cf79a22397cc5",
+      "action": "claim"
     }
   ]
 }
