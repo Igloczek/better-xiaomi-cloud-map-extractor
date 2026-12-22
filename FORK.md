@@ -51,8 +51,8 @@ Switching keeps a user's setup (`migration.py`):
   From the import on, and again from every start, a Repairs issue (`original_kept_<original's
   entry_id>`) says to keep the disabled entry, what to do when no map shows and how to go back. The
   first map (a successful update whose map has an area, not a "NO MAP" or unsupported-model picture)
-  replaces it with `original_left_<original's entry_id>`, which says to delete the entry and uninstall
-  the original. A later failure or a reload does not take that back; a restart waits for a map again,
+  replaces it with `original_left_<original's entry_id>`, which says to delete the entry and,
+  when no other entry is left there, uninstall the original. A later failure or a reload does not take that back; a restart waits for a map again,
   because nothing is stored, so vacuums imported by 1.3.1 and earlier need no migration. Each
   original waits for its own vacuum. After a restart its imported entry is found by MAC, or by address
   and token when the original has no MAC; when either changed since the import, nothing more is said
@@ -60,8 +60,11 @@ Switching keeps a user's setup (`migration.py`):
   entry, so a match never advises deleting on its own: the vacuum whose map shows, as Xiaomi Cloud
   lists it (`map_source` in `connector/__init__.py`), must have the original's MAC, or its token when
   the original has no MAC. A Roborock names its map on the LAN, so it also needs the configured token
-  to be the listed one. When that is not certain, the first map withdraws "keep it" and nothing
-  advises deleting the original. Both issues go away once the original's entry is deleted or
+  to be the listed one. The original must also have no devices or entities left: they stay with it when
+  the vacuum was added here next to it instead of imported. When any of this is not certain, the first
+  map withdraws "keep it" and nothing advises deleting the original. A vacuum added by hand at the same
+  address and token can't be told from an import after a restart, so `original_left` says that its map
+  options were not copied. Both issues go away once the original's entry is deleted or
   enabled, or the imported entry is removed. When the original's v2 YAML block is still in the
   configuration, `original_left` puts removing it first, and a second issue shows the block
   ([Leftover original YAML](#original-yaml)). Proof: `tests/test_original_kept_until_map.py`.

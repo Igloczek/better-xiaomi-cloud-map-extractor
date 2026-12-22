@@ -16,6 +16,12 @@ delete it came up inside the import flow. A user whose first map then failed had
   device id; Reconfigure takes anything; another vacuum can get the old address; and two vacuums can
   share a made-up token. A Roborock names its map on the LAN, so its configured token must be the
   listed one too.
+- **An original with devices or entities left is never advised away.** They stay with it when the vacuum
+  was added here next to it instead of imported, and deleting the entry would delete them.
+- **A vacuum added by hand at the original's address and token still gets the advice after a restart.**
+  Nothing stored tells it from an import. That is acceptable: Xiaomi Cloud lists the same vacuum, its
+  map shows here, and an original without a MAC never loaded, so it has no device or entities to lose.
+  Only its map options were not copied, and `original_left` says so.
 - **Uncertain means no advice.** The first map then withdraws "keep it" (a map does show) and nothing
   says to delete the original. This includes a vacuum whose token changed since the YAML was written.
 - **The issue names the imported entry** (`data`, in memory only), so removing that entry withdraws it.

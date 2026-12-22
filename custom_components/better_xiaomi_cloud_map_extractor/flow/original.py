@@ -6,7 +6,7 @@ from typing import Any, Self
 
 import voluptuous as vol
 from aiohttp import ClientSession
-from homeassistant.config_entries import ConfigEntry, ConfigFlowResult
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_MAC
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.device_registry import format_mac
@@ -24,6 +24,7 @@ from ..migration import (
     async_copy_original_session,
     async_disable_original,
     importable_original_entries,
+    original_label,
     unique_id_taken,
     unknown_map_format,
     vacuum_mac,
@@ -70,7 +71,7 @@ class OriginalImportSteps(FlowBase):
                     return self.async_abort(
                         reason="original_unknown_map_format",
                         description_placeholders={
-                            "name": self._original_label(self._original),
+                            "name": original_label(self._original),
                             "map_format": map_format,
                             "original_name": ORIGINAL_NAME,
                         },
@@ -79,7 +80,7 @@ class OriginalImportSteps(FlowBase):
         schema = vol.Schema({
             vol.Required("original_entry", default=originals[0].entry_id): SelectSelector(
                 SelectSelectorConfig(
-                    options=[SelectOptionDict(value=e.entry_id, label=self._original_label(e)) for e in originals],
+                    options=[SelectOptionDict(value=e.entry_id, label=original_label(e)) for e in originals],
                     mode=SelectSelectorMode.LIST,
                 ))
         })
@@ -104,7 +105,7 @@ class OriginalImportSteps(FlowBase):
         await self.async_set_unique_id(vacuum_mac(original))
         self._abort_if_unique_id_configured()
         self._original = original
-        self.context["title_placeholders"] = {"name": self._original_label(original)}
+        self.context["title_placeholders"] = {"name": original_label(original)}
         return await self.async_step_import_original_confirm()
 
     async def async_step_import_original_confirm(
@@ -115,7 +116,7 @@ class OriginalImportSteps(FlowBase):
         assert self._original is not None  # chosen before this step
         return self.async_show_form(
             step_id="import_original_confirm",
-            description_placeholders={"name": self._original_label(self._original), "original_name": ORIGINAL_NAME},
+            description_placeholders={"name": original_label(self._original), "original_name": ORIGINAL_NAME},
         )
 
     async def _async_import_original(self: Self) -> ConfigFlowResult:
@@ -135,10 +136,3 @@ class OriginalImportSteps(FlowBase):
             await async_copy_original_session(self.hass, mac)
         await async_disable_original(self.hass, original)
         return self.async_create_entry(title=original.title, data=dict(original.data), options=dict(original.options))
-
-    @staticmethod
-    def _original_label(entry: ConfigEntry) -> str:
-        """Entries the original imported from YAML are all titled like the integration; add the host."""
-        if (host := entry.data.get(CONF_HOST)) is None:
-            return entry.title
-        return f"{entry.title} ({host})"

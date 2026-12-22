@@ -174,7 +174,8 @@ Keep the original integration installed until the final step:
      instructions to delete that block from the listed file and restart Home Assistant.
    - Delete the disabled entry in **Xiaomi Cloud Map Extractor** (your device and entities stay
      here).
-   - Uninstall **Xiaomi Cloud Map Extractor** in Marketplace or HACS.
+   - When no other vacuum is left there, uninstall **Xiaomi Cloud Map Extractor** in Marketplace or
+     HACS.
 
 <details>
 <summary><b>Still on v2 (YAML configuration)?</b></summary>

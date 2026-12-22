@@ -110,9 +110,19 @@ def _is_vacuum_of(original: ConfigEntry, vacuum: XiaomiCloudDeviceInfo) -> bool:
 
     Settings stored in either integration can't tell: login, Reconfigure and the repairs change them.
     """
-    if (mac := vacuum_mac(original)) is not None:
-        return vacuum.mac is not None and format_mac(vacuum.mac) == mac
-    return _same_token(original, vacuum.token)
+    if (mac := vacuum_mac(original)) is None:
+        return _same_token(original, vacuum.token)
+    # The original can put another vacuum's settings into an entry and leave its unique id.
+    listed = vacuum.mac and format_mac(vacuum.mac)
+    return listed == mac and format_mac(original.data.get(CONF_MAC) or mac) == mac
+
+
+def _has_devices_or_entities(hass: HomeAssistant, original: ConfigEntry) -> bool:
+    """Whether deleting the original would delete any: they don't move here when this entry has its own."""
+    return bool(
+        er.async_entries_for_config_entry(er.async_get(hass), original.entry_id)
+        or dr.async_entries_for_config_entry(dr.async_get(hass), original.entry_id)
+    )
 
 
 def _same_token(original: ConfigEntry, token: str | None) -> bool:
@@ -140,6 +150,13 @@ def unknown_map_format(entry: ConfigEntry) -> str | None:
     if stored and VacuumApi.known(stored) is None:
         return str(stored)
     return None
+
+
+def original_label(original: ConfigEntry) -> str:
+    """Entries the original imported from YAML are all titled like the integration; add the host."""
+    if (host := original.data.get(CONF_HOST)) is None:
+        return original.title
+    return f"{original.title} ({host})"
 
 
 def original_kept_issue_id(original: ConfigEntry) -> str:
@@ -185,7 +202,7 @@ def async_link_original(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
         issue = _active_issue(hass, original_kept_issue_id(original))
-        if issue is not None and issue.data is None and _imported_as(original, entry):
+        if _is_unlinked(issue) and _imported_as(original, entry):
             _async_create_original_kept_issue(hass, original, entry)
 
 
@@ -193,8 +210,8 @@ def async_link_original(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def async_map_shown(hass: HomeAssistant, entry: ConfigEntry, vacuum: XiaomiCloudDeviceInfo | None) -> None:
     """The entry shows a map of `vacuum`: that vacuum's original, kept until now, is no longer needed.
 
-    When the map is not surely of the original's vacuum, the original stays as it is and nothing more
-    is said: "no map yet" would be wrong, and advice to delete it could cost the user their fallback.
+    When the map is not surely of the original's vacuum, or the original still has devices or entities
+    (the vacuum was added here next to it, not imported), it stays as it is and nothing more is said: "no map yet" would be wrong, and advice to delete it could cost the user their fallback.
 
     Only an original flagged as kept: its entities moved here when the entry was set up. One the
     user disabled since then still has its own until the next setup. One enabled again is in use:
@@ -206,7 +223,7 @@ def async_map_shown(hass: HomeAssistant, entry: ConfigEntry, vacuum: XiaomiCloud
         shown = vacuum is not None and _is_vacuum_of(original, vacuum)
         if shown or _is_about(kept, entry):
             ir.async_delete_issue(hass, DOMAIN, original_kept_issue_id(original))
-        if shown and original.disabled_by is not None:
+        if shown and original.disabled_by is not None and not _has_devices_or_entities(hass, original):
             _async_create_original_left_issue(hass, original, entry)
 
 
@@ -215,7 +232,8 @@ def async_imported_entry_removed(hass: HomeAssistant, entry: ConfigEntry) -> Non
     """The vacuum is no longer set up here, so its original is neither replaced nor waiting for a map."""
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
         for issue_id in (original_kept_issue_id(original), original_left_issue_id(original)):
-            if _is_about(_active_issue(hass, issue_id), entry):
+            issue = _active_issue(hass, issue_id)
+            if _is_about(issue, entry) or (_is_unlinked(issue) and _imported_as(original, entry)):
                 ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
@@ -226,6 +244,11 @@ def _active_issue(hass: HomeAssistant, issue_id: str) -> ir.IssueEntry | None:
 
 def _is_about(issue: ir.IssueEntry | None, entry: ConfigEntry) -> bool:
     return issue is not None and issue.data is not None and issue.data.get("entry_id") == entry.entry_id
+
+
+def _is_unlinked(issue: ir.IssueEntry | None) -> bool:
+    """Whether the import raised the issue and its entry was not set up yet."""
+    return issue is not None and issue.data is None
 
 
 def _async_create_original_kept_issue(
@@ -243,7 +266,7 @@ def _async_create_original_kept_issue(
         is_persistent=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key="original_kept",
-        translation_placeholders={"name": original.title},
+        translation_placeholders={"name": original_label(original)},
         data=None if entry is None else {"entry_id": entry.entry_id},
     )
 
@@ -253,7 +276,7 @@ def _async_create_original_left_issue(hass: HomeAssistant, original: ConfigEntry
 
     Uninstalling the original with its YAML block still there logs a platform error at every start.
     """
-    placeholders = {"name": original.title}
+    placeholders = {"name": original_label(original)}
     if (block := original_yaml_block(hass, dict(original.data))) is not None:
         placeholders |= {"file": block.file, "line": block.line}
     ir.async_create_issue(

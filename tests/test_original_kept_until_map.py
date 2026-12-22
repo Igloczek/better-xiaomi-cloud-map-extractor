@@ -40,12 +40,25 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.
     XiaomiCloudDeviceInfo,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.migration import (
+    async_disable_original,
+    async_flag_leftover_originals,
+)
 
 from .const import ENTRY_DATA, MAC, TOKEN
 from .entries import make_device
 from .harness import MockConfigEntry, async_fire_time_changed
 from .maps import empty_map, shown_map
-from .original_entries import ALL_SHAPES, OPTIONS, YAML_WITHOUT_MAC, OriginalShape, add_original, install_original
+from .original_entries import (
+    ALL_SHAPES,
+    CONFIG_FLOW,
+    OPTIONS,
+    YAML,
+    YAML_WITHOUT_MAC,
+    OriginalShape,
+    add_original,
+    install_original,
+)
 
 OTHER_MAC = "11:22:33:44:55:66"
 OTHER_TOKEN = "f" * 32
@@ -488,11 +501,84 @@ async def test_nothing_is_said_when_the_vacuum_was_added_at_another_address_inst
     """The disabled original still holds the only copy of its settings."""
     original = add_original(hass, hass_storage, YAML_WITHOUT_MAC)
     await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
-    MockConfigEntry(domain=DOMAIN, unique_id=MAC, data={**ENTRY_DATA, "host": "192.168.1.200"}).add_to_hass(hass)
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=MAC, data={**ENTRY_DATA, "host": "192.168.1.200"}, options=OPTIONS
+    )
+    entry.add_to_hass(hass)
     map_connector.map_source = make_device(local_ip="192.168.1.200")
     _answers(map_connector, shown_map())
 
     assert await async_setup_component(hass, DOMAIN, {})
     await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert _said(hass, original) is None
+
+
+async def test_an_original_that_still_has_its_entities_is_never_advised_away(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock
+) -> None:
+    """The vacuum was added here next to the running original, so the same entities exist twice:
+    deleting the original would delete the ones dashboards and automations use."""
+    install_original(hass)
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=MAC, data=ENTRY_DATA, options=OPTIONS)
+    entry.add_to_hass(hass)
+    _answers(map_connector, NO_MAP["download_failed"])
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+
+    async_flag_leftover_originals(hass)  # what a restart does before it sets the entry up again
+    assert _said(hass, original) == "kept"
+    _answers(map_connector, shown_map())
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert _said(hass, original) is None
+    registry = er.async_get(hass)
+    assert registry.async_get("image.living_room_vacuum_live_map").config_entry_id == original.entry_id
+
+
+async def test_an_original_holding_another_vacuums_settings_is_not_advised_away(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock
+) -> None:
+    """alpha-24 lets a vacuum added at a used address replace that entry's data, but not its unique id."""
+    shape = dataclasses.replace(CONFIG_FLOW, data={**CONFIG_FLOW.data, **OTHER_DATA})
+    original = add_original(hass, hass_storage, shape)
+    _answers(map_connector, shown_map())
+
+    await _import(hass, original)
+
+    assert original.disabled_by is ConfigEntryDisabler.USER
+    assert _said(hass, original) is None
+
+
+@pytest.mark.parametrize("said", ["kept", "left"])
+async def test_the_issue_tells_apart_originals_with_the_same_title(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, said: str
+) -> None:
+    """Every vacuum the original imported from YAML is titled like the integration."""
+    _answers(map_connector, shown_map() if said == "left" else NO_MAP["download_failed"])
+    original = add_original(hass, hass_storage, YAML)
+
+    await _import(hass, original)
+
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, f"original_{said}_{original.entry_id}")
+    assert issue is not None and issue.translation_placeholders is not None
+    assert issue.translation_placeholders["name"] == f"{original.title} ({original.data['host']})"
+
+
+async def test_removing_the_imported_entry_before_its_first_setup_withdraws_the_issue(
+    hass: HomeAssistant, hass_storage: dict[str, Any], original_shape: OriginalShape
+) -> None:
+    original = add_original(hass, hass_storage, original_shape)
+    await async_disable_original(hass, original)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=original_shape.mac, data=original_shape.data, options=OPTIONS)
+    entry.add_to_hass(hass)
+    assert _said(hass, original) == "kept"
+
+    await hass.config_entries.async_remove(entry.entry_id)
 
     assert _said(hass, original) is None
