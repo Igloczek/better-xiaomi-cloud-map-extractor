@@ -116,7 +116,7 @@ def map_name_reask_waits(request: pytest.FixtureRequest) -> Generator[list[float
         await asyncio.sleep(0)
 
     with patch(
-        "custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base._reask_sleep",
+        "custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base.reask_sleep",
         wait,
     ):
         yield waits

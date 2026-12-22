@@ -32,7 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 # (#117 removed that); a few seconds keep the update short while a healthy upload completes (#135).
 NOT_UPLOADED_REASK = (0.5, 1.0, 2.0)
 # The wait between re-asks; tests replace it to move a frozen clock instead of sleeping.
-_reask_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+reask_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 
 
 @dataclass
@@ -333,7 +333,7 @@ class BaseXiaomiCloudVacuum(ABC):
                 if self._health is not None:
                     self._health.record_map_name_request("not_uploaded")
                 _LOGGER.debug("The %s has not uploaded its map yet, asking again in %.1f s", self.model, wait)
-                await _reask_sleep(wait)
+                await reask_sleep(wait)
                 try:
                     map_name, answer = await self._ask_map_name()
                 except MapNameLookupFailedException:

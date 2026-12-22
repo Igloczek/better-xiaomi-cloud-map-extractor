@@ -576,11 +576,13 @@ def upload(number: int) -> str:
     return f"{USER_ID}/{DEVICE_ID}/{number}"
 
 
+NOW = int(time.time())  # one for all answers: an upload keeps its time
+
+
 def listing(*uploads: tuple[int, int | None], key: str = MAP_KEY) -> dict[str, Any]:
     """A history of (upload, its age in seconds or None without a time), newest first."""
-    now = int(time.time())
     return {"code": 0, "result": [
-        {"value": f"{upload(number)},{key}", **({} if age is None else {"time": now - age})} for number, age in uploads
+        {"value": f"{upload(number)},{key}", **({} if age is None else {"time": NOW - age})} for number, age in uploads
     ]}
 
 
@@ -806,7 +808,7 @@ async def test_a_reused_upload_name_is_a_new_upload(key: str) -> None:
     updates.answers(listing((0, 600), key=key))
     assert await updates.run() == "0"
     assert updates.downloads == 2, "uploaded again under its name: not the cached map"
-    assert updates.map_name()["detail"]["upload_age_s"] < 700
+    assert 600 <= updates.map_name()["detail"]["upload_age_s"] < 900
 
     updates.answers(listing((1, 500), (0, 600), key=key))
     assert await updates.run() == "1"
@@ -905,31 +907,43 @@ async def test_a_repeat_download_that_fails_keeps_the_shown_map() -> None:
 # --- whether requested uploads reach the history (`map_request` in Download diagnostics) ---------------
 
 
+SHOWN = listing((7, 600))
+
+
 @pytest.mark.parametrize(
-    ("answer", "after", "status", "reason", "detail"),
+    ("before", "answer", "after", "status", "reason", "detail", "map_name"),
     [
-        (named_answer(upload(8)), listing((8, 0), (7, 600)), "ok", "new_upload", {"named_upload": True}),
-        (NAMES_NONE, listing((8, 0), (7, 600)), "ok", "new_upload", {"named_upload": False}),
-        (named_answer(upload(8)), listing((7, 600)), "degraded", "no_new_upload", {"named_upload": True}),
-        (named_answer("7"), listing((7, 600)), "degraded", "no_new_upload", {"named_upload": None}),
-        (NAMES_NONE, listing((6, 900)), "degraded", "no_new_upload", {"named_upload": False}),
-        (NAMES_NONE, timeout(), "degraded", "history_unavailable", {"named_upload": False}),
-        ({"code": -2}, listing((8, 0), (7, 600)), "failed", "api_code_-2", {}),
+        (SHOWN, named_answer(upload(8)), listing((8, 0), (7, 600)), "ok", "new_upload", {"named_upload": True}, "ok"),
+        (SHOWN, NAMES_NONE, listing((8, 0), (7, 600)), "ok", "new_upload", {"named_upload": False}, "ok"),
+        (SHOWN, named_answer(upload(8)), SHOWN, "degraded", "no_new_upload", {"named_upload": True}, "ok"),
+        (SHOWN, named_answer("7"), SHOWN, "degraded", "no_new_upload", {"named_upload": None}, "ok"),
+        (SHOWN, NAMES_NONE, timeout(), "degraded", "history_unavailable", {"named_upload": False}, "ok"),
+        (SHOWN, {"code": -2}, listing((8, 0), (7, 600)), "failed", "api_code_-2", {}, "ok"),
+        (SHOWN, named_answer(upload(8)), listing((6, 900)),
+         "degraded", "history_unavailable", {"named_upload": True}, "lookup_failed"),
+        (listing((6, 900)), NAMES_NONE, listing((8, 300), (7, 600)),
+         "degraded", "history_unavailable", {"named_upload": False}, "ok"),
+        (EMPTY, NAMES_NONE, listing((8, 300), (7, 600)),
+         "degraded", "history_unavailable", {"named_upload": False}, "ok"),
     ],
-    ids=["listed", "listed, not named", "not listed", "unknown name", "older answer", "history failed", "refused"],
+    ids=["listed", "listed, not named", "not listed", "unknown name", "history failed", "refused",
+         "older answer after", "older answer before", "empty before"],
 )
 async def test_a_map_request_records_whether_the_history_listed_an_upload(
-    answer: Any, after: Any, status: str, reason: str, detail: dict[str, Any]
+    before: Any, answer: Any, after: Any, status: str, reason: str, detail: dict[str, Any], map_name: str
 ) -> None:
-    updates = Updates(listing((7, 600)), NAMES_NONE)
+    """The council on #188: an older or missing answer gives no verdict, or a redesign starts on a false one."""
+    updates = Updates(SHOWN, NAMES_NONE)
     await updates.run()
     assert "map_request" not in updates.health.as_dict()["stages"]
 
+    updates.answers(before)
     updates.client.call_device_rpc_reply = AsyncMock(
         side_effect=lambda *_, **__: updates.answers(after) or ApiReply(answer)
     )
     with contextlib.suppress(MapNameLookupFailedException):
         await updates.run(needed=True)
+    assert updates.map_name()["reason"] == map_name
     record = updates.health.as_dict()["stages"]["map_request"]
     assert (record["status"], record["reason"], record["detail"]) == (status, reason, detail)
     assert sum(record["counts"].values()) == 1
@@ -938,6 +952,25 @@ async def test_a_map_request_records_whether_the_history_listed_an_upload(
     await updates.run()
     await updates.run()
     assert updates.health.as_dict()["stages"]["map_request"] == record, "idle checks leave it for the diagnostics"
+
+
+async def test_an_upload_first_listed_without_a_time_is_not_a_new_one() -> None:
+    updates = Updates(listing((8, None), (7, 600)), NAMES_NONE)
+    updates.gone = {8}
+    assert await updates.run() == "7"
+    updates.client.call_device_rpc_reply = AsyncMock(
+        side_effect=lambda *_, **__: updates.answers(listing((8, 300), (7, 600))) or ApiReply(NAMES_NONE)
+    )
+    await updates.run(needed=True)
+    assert updates.health.as_dict()["stages"]["map_request"]["reason"] == "no_new_upload"
+
+
+async def test_an_upload_that_stays_unavailable_does_not_flush_the_diagnostics() -> None:
+    updates = Updates(listing((9, 60), (8, 120)), NAMES_NONE)
+    updates.gone = {9}
+    for _ in range(30):
+        await updates.run(needed=True)
+    assert len(updates.health.as_dict()["recent_events"]) <= 10
 
 
 @pytest.mark.parametrize("pro_answers", [True, False], ids=["pro", "standard"])

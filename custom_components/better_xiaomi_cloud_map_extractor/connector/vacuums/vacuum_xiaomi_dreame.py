@@ -284,6 +284,7 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         """
         self._asked = True
         before, had_history = self._listing, self._history_reason in ("ok", "empty")
+        is_current = had_history and self._newer() is not None
         self._request_reason, self._requested, self._request_outage = await self._object_name_from_map_request()
         if self._request_reason not in ("ok", "no_object_name", "unreadable_name"):
             self._record_health("map_request", "failed", self._request_reason)
@@ -291,15 +292,18 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         readable = False
         for wait in (0.0, *NOT_UPLOADED_REASK) if had_history else ():
             if wait:
-                await vacuum_base._reask_sleep(wait)
+                await vacuum_base.reask_sleep(wait)
             readable = await self._reread_history()
             listed = self._requested is None or any(upload.is_named(self._requested) for upload in self._listing)
             if not readable or listed or self._shown is None:
                 break
-        is_new = any(upload not in before for upload in self._newer() or [])
-        reason = "history_unavailable" if not readable else "new_upload" if is_new else "no_new_upload"
+        newer = self._newer()
+        is_new = any(not any(map(upload.is_same, before)) for upload in newer or [])
+        # No verdict from an answer that is missing or older than the map shown.
+        is_judged = is_current and readable and newer is not None
+        reason = "history_unavailable" if not is_judged else "new_upload" if is_new else "no_new_upload"
         named = None if self._request_reason == "unreadable_name" else self._requested is not None
-        status: StageStatus = "ok" if is_new and readable else "degraded"
+        status: StageStatus = "ok" if is_new and is_judged else "degraded"
         self._record_health("map_request", status, reason, {"named_upload": named})
 
     async def _reread_history(self: Self) -> bool:
