@@ -21,21 +21,28 @@ import hashlib
 import json
 import logging
 import time
-from collections.abc import Hashable
+from collections.abc import Awaitable, Hashable
 from typing import Any, Final, Self
 
 from .base.cloud_run_state import CloudRunState, CloudRunStateProperty
 from .base.model import VacuumConfig
+from .base.vacuum_base import MapDownload
 from .vacuum_dreame import DreameCloudVacuum, set_parser_iv
 from .xiaomi_miot import layout_for
 from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import (
     FailedConnectionException,
     MapNameLookupFailedException,
+    UnexpectedResponseError,
     XiaomiCloudMapExtractorException,
 )
+from ..xiaomi_cloud.api import ApiReply
 
 _LOGGER = logging.getLogger(__name__)
+
+type ObjectName = tuple[str, str | None]  # the object path and its key, None when unencrypted
+# A lookup's reason, the object it names, and the outage when Xiaomi was out of reach.
+type LookupAnswer = tuple[str, ObjectName | None, FailedConnectionException | None]
 
 # AES IVs of the Dreame-built Xiaomi models, the same for every vacuum of a model. The c102gl one comes from
 # public decoders and has not been checked against its Xiaomi Home plugin (`global.Const.AES_IV`); a
@@ -51,15 +58,9 @@ _FRAME_INFO_PIID = 2
 _OBJECT_NAME_PIID = 3
 _OBJECT_NAME_PROPERTY = f"{_MAP_SIID}.{_OBJECT_NAME_PIID}"
 _OBJECT_NAME_HISTORY_LIMIT = 5
-# Lookup answers that say there is no upload, rather than that the lookup failed: an empty history,
-# or a map request answered without an object name.
-_NO_UPLOAD_ANSWERS: Final = frozenset({"empty", "no_object_name"})
-# An upload was named in a form `parse_object_name` does not know: never "not uploaded". The other
-# lookup may still name a readable one; the health detail keeps this reason either way.
-_UNREADABLE_NAME: Final = "unreadable_name"
-# What `get_map_name` returns when the vacuum itself answered the map request without an object name
-# (`missing_map_names`): the update asks again while a map is needed, and the `map_not_uploaded`
-# repair counts it. Never a real name: those are the last segment of a "<uid>/<did>/<name>" path.
+# What `get_map_name` returns when the history is empty and the vacuum answered the map request without
+# an object name (`missing_map_names`): the update asks again while a map is needed, and the
+# `map_not_uploaded` repair counts it. Never a real name, the last segment of a "<uid>/<did>/<name>" path.
 NOT_UPLOADED: Final = "<not uploaded>"
 # Asks for a full map (I-frame) upload, as the Xiaomi Home app does.
 _MAP_REQUEST = '{"req_type":1,"frame_type":"I","force_type":1}'
@@ -69,47 +70,55 @@ def is_xiaomi_dreame(model: str) -> bool:
     return model in XIAOMI_DREAME_IVS
 
 
-def parse_object_name(value: Any) -> tuple[str, str | None] | None:
-    """`"<uid>/<did>/<name>,<key>"` (also as a one-item JSON list) as (object path, key or None)."""
+def _object_name_text(value: Any) -> Any:
+    """An object-name value without the one-item JSON list the history wraps it in."""
     if isinstance(value, str):
         try:
-            parsed = json.loads(value)
+            value = json.loads(value)
         except ValueError:
-            parsed = value
-        if isinstance(parsed, list) and parsed:
-            parsed = parsed[0]
-        value = parsed
-    if not isinstance(value, str):
+            return value
+    if isinstance(value, list):
+        return value[0] if value else None
+    return value
+
+
+def parse_object_name(value: Any) -> ObjectName | None:
+    """`"<uid>/<did>/<name>,<key>"` (also as a one-item JSON list) as (object path, key or None)."""
+    text = _object_name_text(value)
+    if not isinstance(text, str):
         return None
-    path, _, key = value.partition(",")
+    path, _, key = text.partition(",")
     parts = path.split("/")
     if len(parts) < 3 or not all(parts):
         return None
     return path, key or None
 
 
-def object_name_from_history(response: Any) -> tuple[str, str | None] | None:
-    """The newest upload in an object-name history answer; never an older one, whose map is out of date."""
-    entries = path_extractor(response, "result")
-    if not isinstance(entries, list) or not entries or not isinstance(entries[0], dict):
-        return None
-    return parse_object_name(entries[0].get("value"))
+def _read_object_name(value: Any, *, missing: str) -> tuple[str, ObjectName | None]:
+    """The reason and object name of a value; `missing` is the reason of an empty one."""
+    if _object_name_text(value) in (None, ""):
+        return missing, None
+    named = parse_object_name(value)
+    return ("ok", named) if named is not None else ("unreadable_name", None)
 
 
-def object_name_from_map_request(response: Any) -> tuple[str, str | None] | None:
-    """The object name among the out properties of a map-req answer."""
-    return parse_object_name(_map_request_object_name(response))
+def _code(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def _map_request_object_name(response: Any) -> Any:
-    """The object-name value of a map-req answer as sent, or None."""
-    out = path_extractor(response, "result.out")
-    if not isinstance(out, list):
-        return None
-    for item in out:
-        if isinstance(item, dict) and item.get("piid") == _OBJECT_NAME_PIID:
-            return item.get("value")
-    return None
+def _refusal(reply: ApiReply) -> str | None:
+    """Why a cloud answer is an error, None when it is not one."""
+    if reply.result is None:
+        return "no_response" if reply.api_code is None else f"api_code_{reply.api_code}"
+    code = _code(path_extractor(reply.result, "code"))
+    return f"api_code_{code}" if code else None
+
+
+def _error_reason(err: Exception) -> str:
+    cause = err.base_exception if isinstance(err, FailedConnectionException) else err
+    if isinstance(cause, UnexpectedResponseError):
+        return f"http_{cause.status}"
+    return f"error_{type(cause).__name__}"
 
 
 class XiaomiDreameCloudVacuum(DreameCloudVacuum):
@@ -128,42 +137,68 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             self._health,
         )
         self._object_path: str | None = None
+        self._map_needed = False
+        self._last_failed = False
+        self._last_history: ObjectName | None = None
+        self._last_named: ObjectName | None = None
+        self._upload_age_s: int | None = None
 
     def _iv_source(self: Self) -> str:
         return "xiaomi_dreame"
 
+    async def get_map(self: Self, *, map_needed: bool = False) -> MapDownload:
+        self._map_needed = map_needed
+        try:
+            download = await super().get_map(map_needed=map_needed)
+        except Exception:
+            self._last_failed = True
+            raise
+        self._last_failed = False
+        return download
+
     async def get_map_name(self: Self) -> str | None:
-        """The newest upload in the object-name history, else the one a map request names."""
+        """The newest upload in the object-name history, else the one a map request names.
+
+        A history that still names the upload of the last update may miss a newer one, or name one the
+        cloud no longer has: the vacuum is then asked too, when the map is needed or that update failed.
+        """
         self._object_path, self._enc_key = None, None
-        history_reason, named = await self._object_name_from_history()
-        mode = "history_6_3"
+        history_reason, in_history, history_outage = await self._object_name_from_history()
+        unchanged = in_history is not None and in_history == self._last_history
+        # Unchanged, the last named one can be newer: the vacuum's own answer to a map request.
+        named = self._last_named if unchanged else in_history
         request_reason: str | None = None
-        if named is None:
-            request_reason, named = await self._object_name_from_map_request()
-            mode = "action_6_1"
-        if named is None:
-            reasons = {"history": history_reason, "map_request": request_reason}
-            answers = {history_reason, request_reason}
-            if _UNREADABLE_NAME in answers or not answers & _NO_UPLOAD_ANSWERS:
-                # Neither lookup answered, or one named an upload we cannot read: a failed download, retried as one, not "no map uploaded".
-                self._record_health("map_name", "failed", "lookup_failed", reasons)
+        requested: ObjectName | None = None
+        if named is None or (unchanged and (self._map_needed or self._last_failed)):
+            request_reason, requested, request_outage = await self._object_name_from_map_request()
+            named = requested or named
+            if named is None:
+                if (history_reason, request_reason) == ("empty", "no_object_name"):
+                    return NOT_UPLOADED  # the connector records it
+                self._record_health(
+                    "map_name", "failed", "lookup_failed", {"history": history_reason, "map_request": request_reason}
+                )
                 _LOGGER.debug("The %s map name could not be looked up (history: %s, map request: %s)",
                               self.model, history_reason, request_reason)
+                if history_outage is not None and request_outage is not None:
+                    raise request_outage  # Xiaomi answered neither: the cloud is out of reach
                 raise MapNameLookupFailedException()
-            # The cloud or the vacuum answered and names no map: the vacuum has not uploaded one.
-            self._record_health("map_name", "failed", "no_object_name", reasons)
-            _LOGGER.debug("The %s names no map object (history: %s, map request: %s)",
-                          self.model, history_reason, request_reason)
-            # Only the vacuum's own answer says it has not uploaded; an empty history alone does not.
-            return NOT_UPLOADED if request_reason == "no_object_name" else None
+        assert named is not None
+        self._last_history = in_history or self._last_history  # a failed read says nothing new
+        self._last_named = named
         self._object_path, self._enc_key = named
+        mode = "action_6_1" if requested else "history_6_3" if named == in_history else "last_action_6_1"
         detail: dict[str, Any] = {"mode": mode, "encrypted": self._enc_key is not None}
-        if mode == "action_6_1":
+        if history_reason != "ok":
             detail["history"] = history_reason
+        if request_reason is not None:
+            detail["map_request"] = request_reason
+        if mode == "history_6_3" and self._upload_age_s is not None:
+            detail["upload_age_s"] = self._upload_age_s
         self._record_health("map_name", "ok", "ok", detail)
         return self._object_path.rsplit("/", 1)[-1]
 
-    async def _object_name_from_history(self: Self) -> tuple[str, tuple[str, str | None] | None]:
+    async def _object_name_from_history(self: Self) -> LookupAnswer:
         url = self._client.get_api_url(self._server) + "/user/get_user_device_data"
         params = {
             "data": json.dumps({
@@ -175,53 +210,62 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
                 "limit": _OBJECT_NAME_HISTORY_LIMIT,
             }, separators=(",", ":"))
         }
-        try:
-            reply = await self._client.call_api(url, params)
-        except FailedConnectionException as err:  # the map request may still get through
-            _LOGGER.debug("Could not reach the %s object-name history (%s)",
-                          self.model, type(err.base_exception).__name__)
-            return f"error_{type(err.base_exception).__name__}", None
-        except XiaomiCloudMapExtractorException:
-            raise  # the session renews or reports it
-        except Exception as err:  # the map request is asked instead
-            _LOGGER.debug("Could not read the %s object-name history (%s)", self.model, type(err).__name__)
-            return f"error_{type(err).__name__}", None
-        response = reply.result
-        if response is None:
-            return f"api_code_{reply.api_code}", None
-        named = object_name_from_history(response)
-        if named is not None:
-            return "ok", named
-        entries = path_extractor(response, "result")
+        self._upload_age_s = None
+        reply = await self._ask(self._client.call_api(url, params))
+        if not isinstance(reply, ApiReply):
+            return reply
+        if (refusal := _refusal(reply)) is not None:
+            return refusal, None, None
+        entries = path_extractor(reply.result, "result")
         if not isinstance(entries, list):
-            return "unreadable", None
-        return (_UNREADABLE_NAME if entries else "empty"), None
+            return "unreadable", None, None
+        if not entries:
+            return "empty", None, None
+        newest = entries[0]  # never an older one, whose map is out of date
+        if not isinstance(newest, dict):
+            return "unreadable_name", None, None
+        uploaded_at = _code(newest.get("time"))
+        if uploaded_at is not None:
+            self._upload_age_s = int(time.time()) - uploaded_at
+        return *_read_object_name(newest.get("value"), missing="empty"), None
 
-    async def _object_name_from_map_request(self: Self) -> tuple[str, tuple[str, str | None] | None]:
+    async def _object_name_from_map_request(self: Self) -> LookupAnswer:
         parameters = {
             "did": str(self._device_id),
             "siid": _MAP_SIID,
             "aiid": _MAP_REQ_AIID,
             "in": [{"piid": _FRAME_INFO_PIID, "value": _MAP_REQUEST}],
         }
-        try:
-            response = await self._client.call_device_rpc(str(self._device_id), "action", parameters=parameters)
-        except XiaomiCloudMapExtractorException:
-            raise  # Xiaomi out of reach keeps the shown map; the session renews or reports the rest
-        except Exception as err:  # no map name: the caller records why
-            _LOGGER.debug("The %s map request failed (%s)", self.model, type(err).__name__)
-            return f"error_{type(err).__name__}", None
-        if response is None:
-            return "no_response", None
-        named = object_name_from_map_request(response)
-        if named is not None:
-            return "ok", named
-        code = path_extractor(response, "result.code")
-        if not isinstance(code, int) or isinstance(code, bool):
-            return "unreadable", None  # no action result ("device offline"): not the vacuum's answer
+        reply = await self._ask(
+            self._client.call_device_rpc_reply(str(self._device_id), "action", parameters=parameters)
+        )
+        if not isinstance(reply, ApiReply):
+            return reply
+        if (refusal := _refusal(reply)) is not None:
+            return refusal, None, None
+        code = _code(path_extractor(reply.result, "result.code"))
+        out = path_extractor(reply.result, "result.out")
+        if code is None or not isinstance(out, list | None):
+            return "unreadable", None, None
         if code != 0:
-            return f"result_code_{code}", None
-        return (_UNREADABLE_NAME if _map_request_object_name(response) else "no_object_name"), None
+            return f"result_code_{code}", None, None
+        value = next(
+            (item.get("value") for item in out or []
+             if isinstance(item, dict) and item.get("piid") == _OBJECT_NAME_PIID),
+            None,
+        )
+        return *_read_object_name(value, missing="no_object_name"), None
+
+    async def _ask(self: Self, call: Awaitable[ApiReply]) -> ApiReply | LookupAnswer:
+        """A lookup's reply, or why it failed. A session or login failure is left to the cloud session."""
+        try:
+            return await call
+        except FailedConnectionException as err:
+            return _error_reason(err), None, err
+        except XiaomiCloudMapExtractorException:
+            raise
+        except Exception as err:
+            return _error_reason(err), None, None
 
     async def get_map_url(self: Self, map_name: str) -> str | None:
         """The signed URL of the object at the path the vacuum named (its uid may not be the account's)."""

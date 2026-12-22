@@ -16,6 +16,7 @@ from ...health import HealthRecorder, MapNameAnswer, StageStatus, http_failure_r
 from ...utils.exceptions import (
     FailedMapDownloadException,
     FailedMapParseException,
+    MapNameLookupFailedException,
     InvalidDeviceTokenException,
     MapNotUploadedException,
     VacuumUnreachableException,
@@ -333,7 +334,10 @@ class BaseXiaomiCloudVacuum(ABC):
                     self._health.record_map_name_request("not_uploaded")
                 _LOGGER.debug("The %s has not uploaded its map yet, asking again in %.1f s", self.model, wait)
                 await _reask_sleep(wait)
-                map_name, answer = await self._ask_map_name()
+                try:
+                    map_name, answer = await self._ask_map_name()
+                except MapNameLookupFailedException:
+                    break  # the vacuum's "not uploaded" a moment ago still stands
             timings.name_ms = max(
                 0.0,
                 (time.perf_counter() - name_start) * 1000 - timings.url_ms - timings.download_ms,

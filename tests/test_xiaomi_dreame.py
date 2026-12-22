@@ -28,17 +28,14 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.platforms imp
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     FailedConnectionException,
     FailedLoginException,
-    FailedMapDownloadException,
     FailedMapParseException,
-    MapNotUploadedException,
+    MapNameLookupFailedException,
+    UnexpectedResponseError,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi, VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import XiaomiCloudVacuum
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi_dreame import (
-    NOT_UPLOADED,
     XiaomiDreameCloudVacuum,
-    object_name_from_history,
-    object_name_from_map_request,
     parse_object_name,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.api import ApiReply
@@ -75,7 +72,13 @@ def upload_key(version: int) -> str:
 
 
 # 2/1 is the status in the c102gl spec (the `_C102CN` layout): 6 charging, 1 sweeping.
-C102GL_VENDOR = Vendor(C102GL, "XIAOMI", {(2, 1): 6}, {(2, 1): 1}, c102gl_map)
+class C102glVendor(Vendor):
+    @property
+    def secrets(self) -> dict[str, str]:
+        return {"map key": MAP_KEY}  # every upload key starts with it
+
+
+C102GL_VENDOR = C102glVendor(C102GL, "XIAOMI", {(2, 1): 6}, {(2, 1): 1}, c102gl_map)
 
 
 def history(*values: str) -> dict[str, Any]:
@@ -102,6 +105,15 @@ def c102gl_home(setup_vacuum, history_answer: Any):
         vacuum.home.cloud.encrypted_rpc(endpoint, map_url_only_for(OBJECT_NAME))
     vacuum.home.cloud.encrypted_api("/user/get_user_device_data", history_answer)
     return vacuum
+
+
+def rpc_naming(vacuum: Any, obj_name: str):
+    """The vacuum's cloud RPC, its map request answered with an object name."""
+    def answer(request: dict[str, Any]) -> Any:
+        if request["method"] == "action":
+            return named_answer(obj_name)
+        return vacuum.home.lan.cloud_rpc(request)
+    return answer
 
 
 # --- the update cycle --------------------------------------------------------------------------------
@@ -131,7 +143,9 @@ async def test_c102gl_map_named_in_the_object_name_history_is_drawn(
     assert health["context"]["parser_package"] == "vacuum-map-parser-dreame"
     stages = health["stages"]
     assert stages["map_name"]["reason"] == "ok"
-    assert stages["map_name"]["detail"] == {"mode": "history_6_3", "encrypted": True}
+    detail = stages["map_name"]["detail"]
+    assert (detail["mode"], detail["encrypted"]) == ("history_6_3", True)
+    assert detail["upload_age_s"] > 0  # an old upload shows in a report
     assert stages["map_url"]["detail"]["endpoint"] == "get_interim_file_url_pro"
     assert stages["map_parse"]["status"] == "ok"
     assert stages["map_parse"]["detail"]["iv_source"] == "xiaomi_dreame"
@@ -220,7 +234,7 @@ async def test_c102gl_offline_is_not_a_map_not_uploaded(hass: HomeAssistant, set
     assert exc_info.value.translation_key != "map_not_uploaded"
     health = vacuum.entry.runtime_data.coordinator.connector.health.as_dict()["stages"]
     assert health["map_name"]["reason"] == "lookup_failed"
-    assert health["map_name"]["detail"] == {"history": "unreadable", "map_request": "unreadable"}
+    assert health["map_name"]["detail"] == {"history": "unreadable", "map_request": "api_code_-2"}
 
 
 async def test_c102gl_failed_lookup_keeps_the_not_uploaded_repair(
@@ -251,6 +265,69 @@ async def test_c102gl_failed_lookup_keeps_the_not_uploaded_repair(
         await vacuum.entry.runtime_data.coordinator.force_update_data()
     await hass.async_block_till_done()
     assert repair() is None, "the vacuum named a map"
+
+
+async def test_c102gl_upload_gone_from_the_cloud_is_replaced_by_the_vacuums(
+    hass: HomeAssistant, setup_vacuum
+) -> None:
+    """The independent review of #191: a history naming an upload Xiaomi no longer has kept the vacuum
+    from ever being asked for its map."""
+    vacuum = c102gl_home(setup_vacuum, history(f"{USER_ID}/{DEVICE_ID}/6,gone"))
+    vacuum.home.cloud.encrypted_rpc(f"/v2/home/rpc/{DEVICE_ID}", rpc_naming(vacuum, OBJECT_NAME))
+    await vacuum.setup()
+
+    with lan_vacuum(vacuum.home.lan):
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+    await hass.async_block_till_done()
+
+    assert vacuum.home.downloads == 1
+    assert vacuum.entry.runtime_data.coordinator.data.map_data is not None
+
+
+async def test_c102gl_history_failure_never_raises_the_not_uploaded_repair(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    vacuum = c102gl_home(setup_vacuum, {"code": -8, "message": "refused"})
+    await vacuum.setup()
+    await vacuum.cycles(freezer, int(NOT_UPLOADED_REPAIR_AFTER * 1.2 / DEFAULT_UPDATE_INTERVAL), failing=None)
+
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, f"map_not_uploaded_{vacuum.entry.entry_id}") is None
+    assert issues.async_get_issue(DOMAIN, f"map_download_failing_{vacuum.entry.entry_id}") is not None
+
+
+async def test_c102gl_not_uploaded_counts_when_the_reask_fails(hass: HomeAssistant, setup_vacuum) -> None:
+    """The vacuum said "not uploaded"; the same update's re-ask failing does not take that back."""
+    vacuum = c102gl_home(setup_vacuum, EMPTY)
+    answers = iter([{"code": 0, "message": "ok", "result": {"code": 0}}])
+    real = vacuum.home.lan.cloud_rpc
+
+    def answer(request: dict[str, Any]) -> Any:
+        return next(answers, {"code": -2}) if request["method"] == "action" else real(request)
+
+    vacuum.home.cloud.encrypted_rpc(f"/v2/home/rpc/{DEVICE_ID}", answer)
+    await vacuum.setup()
+
+    connector = vacuum.entry.runtime_data.coordinator.connector
+    assert connector.health.as_dict()["stages"]["map_name"]["reason"] == "map_not_uploaded"
+    assert vacuum.entry.runtime_data.coordinator.data.map_not_uploaded_answer
+
+
+async def test_c102gl_docked_with_its_map_shown_is_idle(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    vacuum = c102gl_home(setup_vacuum, history(f"{OBJECT_NAME},{MAP_KEY}"))
+    await vacuum.setup()
+    await vacuum.cycles(freezer, 30)
+    asked = len(vacuum.home.cloud.calls(f"{API}/user/get_user_device_data"))
+    await vacuum.cycles(freezer, 30)
+
+    assert len(vacuum.home.cloud.calls(f"{API}/user/get_user_device_data")) == asked
+    assert vacuum.home.downloads == 1
+
+    with lan_vacuum(vacuum.home.lan):
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+    assert vacuum.home.downloads == 1, "the same upload is not downloaded again"
 
 
 # --- routing ------------------------------------------------------------------------------------------
@@ -315,18 +392,12 @@ def test_map_that_cannot_be_decrypted_is_a_parse_failure_with_its_reason(wrong: 
 
 
 async def test_map_request_names_the_map_when_the_history_has_none() -> None:
-    client = MagicMock(spec=XiaomiCloudClient)
-    client.get_api_url.return_value = API
-    client.call_api = AsyncMock(return_value=ApiReply({"code": 0, "result": []}))
-    client.call_device_rpc = AsyncMock(return_value={"code": 0, "result": {"code": 0, "out": [
-        {"piid": 1, "value": ""}, {"piid": 3, "value": f"{OBJECT_NAME},{MAP_KEY}"},
-    ]}})
+    client = lookup_client(ApiReply({"code": 0, "result": []}), named_answer(OBJECT_NAME))
     vacuum = c102gl(client)
 
     assert await vacuum.get_map_name() == "7"
-    assert vacuum._enc_key == MAP_KEY
-    assert vacuum._object_path == OBJECT_NAME
-    sent = client.call_device_rpc.call_args
+    assert (vacuum._object_path, vacuum._enc_key) == (OBJECT_NAME, MAP_KEY)
+    sent = client.call_device_rpc_reply.call_args
     assert sent.args[1] == "action"
     assert sent.kwargs["parameters"]["in"] == [
         {"piid": 2, "value": '{"req_type":1,"frame_type":"I","force_type":1}'}
@@ -349,43 +420,24 @@ def test_object_name_shapes(value: Any, expected: tuple[str, str | None] | None)
     assert parse_object_name(value) == expected
 
 
-def test_only_the_newest_upload_in_the_history_is_taken() -> None:
-    older = f"{USER_ID}/{DEVICE_ID}/6,older"
-    assert object_name_from_history(history(f"{OBJECT_NAME},{MAP_KEY}", older)) == (OBJECT_NAME, MAP_KEY)
-    assert object_name_from_history(history("unknown form", older)) is None
-    assert object_name_from_history({"code": 0, "result": [None]}) is None
-    assert object_name_from_history({"code": -1}) is None
-
-
-async def test_unreadable_newest_upload_asks_the_vacuum_not_an_older_upload() -> None:
-    """CodeRabbit on #191: the older upload's map was drawn as current, with nothing recorded."""
-    health = HealthRecorder()
-    named = {"code": 0, "result": {"code": 0, "out": [{"piid": 3, "value": f"{OBJECT_NAME},{MAP_KEY}"}]}}
-    client = lookup_client(ApiReply(history("unknown form", f"{USER_ID}/{DEVICE_ID}/6,older")), named)
-
-    assert await c102gl(client, health=health).get_map_name() == "7"
-    assert health.as_dict()["stages"]["map_name"]["detail"] == {
-        "mode": "action_6_1", "encrypted": True, "history": "unreadable_name",
-    }
-
-
-def test_map_request_answer_without_an_object_name() -> None:
-    assert object_name_from_map_request({"result": {"code": 0, "out": [{"piid": 1, "value": "x"}]}}) is None
-    assert object_name_from_map_request({"result": {"code": -1}}) is None
+def named_answer(obj_name: str, key: str = MAP_KEY) -> dict[str, Any]:
+    """The vacuum's answer to a map request, naming an object."""
+    return {"code": 0, "result": {"code": 0, "out": [
+        {"piid": 1, "value": ""}, {"piid": 3, "value": f"{obj_name},{key}"},
+    ]}}
 
 
 def lookup_client(history_answer: Any, request_answer: Any) -> MagicMock:
     """A cloud whose history read and map request answer (or raise) as given."""
+    def answering(answer: Any) -> AsyncMock:
+        if isinstance(answer, Exception):
+            return AsyncMock(side_effect=answer)
+        return AsyncMock(return_value=answer if isinstance(answer, ApiReply) else ApiReply(answer))
+
     client = MagicMock(spec=XiaomiCloudClient)
     client.get_api_url.return_value = API
-    client.call_api = AsyncMock(
-        side_effect=history_answer if isinstance(history_answer, Exception) else None,
-        return_value=history_answer,
-    )
-    client.call_device_rpc = AsyncMock(
-        side_effect=request_answer if isinstance(request_answer, Exception) else None,
-        return_value=request_answer,
-    )
+    client.call_api = answering(history_answer)
+    client.call_device_rpc_reply = answering(request_answer)
     return client
 
 
@@ -394,80 +446,171 @@ def timeout() -> FailedConnectionException:
     return FailedConnectionException(TimeoutError())
 
 
+EMPTY = {"code": 0, "result": []}
+NAMES_NONE = {"code": 0, "result": {"code": 0, "out": []}}
+
+
+@pytest.mark.parametrize("empty_history", [EMPTY, history("")], ids=["no entry", "empty value"])
 @pytest.mark.parametrize(
-    ("history_answer", "request_answer", "map_name", "expected"),
-    [
-        (timeout(), {"code": 0, "result": {"code": 0, "out": []}}, NOT_UPLOADED,
-         {"history": "error_TimeoutError", "map_request": "no_object_name"}),
-        (ApiReply({"code": 0, "result": []}), {"code": 0, "result": {"code": 0}}, NOT_UPLOADED,
-         {"history": "empty", "map_request": "no_object_name"}),
-        (ApiReply({"code": 0, "result": []}), RuntimeError(), None,
-         {"history": "empty", "map_request": "error_RuntimeError"}),
-    ],
-    ids=["history times out, vacuum names none", "history empty, vacuum names none", "history empty, request fails"],
+    "nameless", [NAMES_NONE, {"code": 0, "result": {"code": 0}},
+                 {"code": 0, "result": {"code": 0, "out": [{"piid": 3, "value": '[""]'}]}}],
+    ids=["no out", "code only", "empty value"],
 )
-async def test_an_answer_without_a_map_is_no_map_name(
-    history_answer: Any, request_answer: Any, map_name: str | None, expected: dict[str, str]
-) -> None:
-    """Only the vacuum's own answer is its "not uploaded"; an empty history alone is no usable answer."""
+async def test_not_uploaded_needs_both_lookups_to_say_so(empty_history: Any, nameless: Any) -> None:
+    health = HealthRecorder()
+    vacuum = c102gl(lookup_client(empty_history, nameless), health=health)
+
+    name = await vacuum.get_map_name()
+
+    assert vacuum._map_name_answer(name) == "not_uploaded"
+    assert "map_name" not in health.as_dict()["stages"]  # recorded once, by the connector
+
+
+# Every other pair of answers without a readable name: (answer, its reason in the health record).
+HISTORY_FAILURES = {
+    "timeout": (timeout(), "error_TimeoutError"),
+    "http 500": (FailedConnectionException(UnexpectedResponseError(500)), "http_500"),
+    "other error": (RuntimeError(), "error_RuntimeError"),
+    "plain refusal": (ApiReply(None, -8), "api_code_-8"),
+    "encrypted refusal": ({"code": -8, "message": "x"}, "api_code_-8"),
+    "plain error without a code": (ApiReply(None), "no_response"),
+    "no result": ({"code": 0}, "unreadable"),
+    "null result": ({"code": 0, "result": None}, "unreadable"),
+    "unknown form": (history("7"), "unreadable_name"),
+    "unknown form, older readable": (history("7", f"{OBJECT_NAME},{MAP_KEY}"), "unreadable_name"),
+    "unknown entry": ({"code": 0, "result": [None]}, "unreadable_name"),
+}
+REQUEST_FAILURES = {
+    "timeout": (timeout(), "error_TimeoutError"),
+    "http 500": (FailedConnectionException(UnexpectedResponseError(500)), "http_500"),
+    "other error": (RuntimeError(), "error_RuntimeError"),
+    "plain refusal": (ApiReply(None, -8), "api_code_-8"),
+    "offline": ({"code": -2, "message": "device offline"}, "api_code_-2"),
+    "plain error without a code": (ApiReply(None), "no_response"),
+    "action refused": ({"code": 0, "result": {"code": -4004}}, "result_code_-4004"),
+    "empty body": ({}, "unreadable"),
+    "null result": ({"code": 0, "result": None}, "unreadable"),
+    "no action code": ({"code": 0, "result": {"out": []}}, "unreadable"),
+    "unreadable out": ({"code": 0, "result": {"code": 0, "out": "x"}}, "unreadable"),
+    "unknown form": ({"code": 0, "result": {"code": 0, "out": [{"piid": 3, "value": "7"}]}}, "unreadable_name"),
+}
+OUTAGES = ("timeout", "http 500")
+
+
+@pytest.mark.parametrize("request_case", [*REQUEST_FAILURES, "names none"])
+@pytest.mark.parametrize("history_case", [*HISTORY_FAILURES, "empty"])
+async def test_a_failed_lookup_is_never_not_uploaded(history_case: str, request_case: str) -> None:
+    """The independent review of #191: a refused or unreachable history with a nameless map request
+    raised "has stopped uploading its map" while newer uploads existed."""
+    if (history_case, request_case) == ("empty", "names none"):
+        return  # `test_not_uploaded_needs_both_lookups_to_say_so`
+    history_answer, history_reason = HISTORY_FAILURES.get(history_case, (EMPTY, "empty"))
+    request_answer, request_reason = REQUEST_FAILURES.get(request_case, (NAMES_NONE, "no_object_name"))
     health = HealthRecorder()
     vacuum = c102gl(lookup_client(history_answer, request_answer), health=health)
+    # Only when Xiaomi answered neither is it the cloud that is out of reach.
+    outage = history_case in OUTAGES and request_case in OUTAGES
 
-    assert await vacuum.get_map_name() == map_name
-    assert vacuum._map_name_answer(map_name) == ("not_uploaded" if map_name else "no_answer")
-    stage = health.as_dict()["stages"]["map_name"]
-    assert (stage["status"], stage["reason"], stage["detail"]) == ("failed", "no_object_name", expected)
-
-
-@pytest.mark.parametrize(
-    ("history_answer", "request_answer", "expected"),
-    [
-        (timeout(), None, {"history": "error_TimeoutError", "map_request": "no_response"}),
-        (ApiReply(None, -8), RuntimeError(), {"history": "api_code_-8", "map_request": "error_RuntimeError"}),
-        (ApiReply({"code": 0}), {"code": 0, "result": {"code": -2}},
-         {"history": "unreadable", "map_request": "result_code_-2"}),
-        (ApiReply(None, -8), {}, {"history": "api_code_-8", "map_request": "unreadable"}),
-        (ApiReply(None, -8), {"code": -2, "message": "device offline"},
-         {"history": "api_code_-8", "map_request": "unreadable"}),
-        (RuntimeError(), None, {"history": "error_RuntimeError", "map_request": "no_response"}),
-        (ApiReply(None, -8), {"code": 0, "result": None}, {"history": "api_code_-8", "map_request": "unreadable"}),
-        (ApiReply(None, -8), {"code": 0, "result": {"out": []}},
-         {"history": "api_code_-8", "map_request": "unreadable"}),
-        (ApiReply({"code": 0, "result": []}), {"code": 0, "result": {"code": 0, "out": [{"piid": 3, "value": "7"}]}},
-         {"history": "empty", "map_request": "unreadable_name"}),
-        (ApiReply(history("7")), {"code": 0, "result": {"code": 0, "out": []}},
-         {"history": "unreadable_name", "map_request": "no_object_name"}),
-    ],
-    ids=["history times out, no response", "history refused, request fails", "nothing readable",
-         "request answers nothing", "vacuum offline", "history fails",
-         "request result is null", "request result has no code",
-         "request names an unknown form", "history names an unknown form"],
-)
-async def test_a_failed_lookup_is_a_download_failure_not_no_map(
-    history_answer: Any, request_answer: Any, expected: dict[str, str]
-) -> None:
-    """CodeRabbit on #191: a lookup that failed must not read as "no map uploaded", which keeps an idle
-    vacuum's shown map without counting a failure."""
-    health = HealthRecorder()
-    vacuum = c102gl(lookup_client(history_answer, request_answer), health=health)
-
-    with pytest.raises(FailedMapDownloadException) as raised:
+    with pytest.raises(FailedConnectionException if outage else MapNameLookupFailedException):
         await vacuum.get_map_name()
-    assert not isinstance(raised.value, MapNotUploadedException)
+
     stage = health.as_dict()["stages"]["map_name"]
-    assert (stage["status"], stage["reason"], stage["detail"]) == ("failed", "lookup_failed", expected)
+    assert (stage["status"], stage["reason"]) == ("failed", "lookup_failed")
+    assert stage["detail"] == {"history": history_reason, "map_request": request_reason}
 
 
-@pytest.mark.parametrize(
-    ("where", "failure"),
-    [("history", FailedLoginException()), ("map request", FailedLoginException()), ("map request", timeout())],
-    ids=["history session", "map request session", "map request out of reach"],
-)
-async def test_a_session_failure_is_left_to_the_session(where: str, failure: Exception) -> None:
-    """An expired session is renewed or reported by the cloud session, and Xiaomi out of reach keeps the
-    shown map (`cloud_unavailable`), neither taken for "no map"."""
-    client = lookup_client(failure if where == "history" else ApiReply({"code": 0, "result": []}),
-                           failure if where == "map request" else None)
+@pytest.mark.parametrize("history_case", [*HISTORY_FAILURES, "empty"])
+async def test_a_map_the_vacuum_names_is_used_whatever_the_history_said(history_case: str) -> None:
+    history_answer, history_reason = HISTORY_FAILURES.get(history_case, (EMPTY, "empty"))
+    health = HealthRecorder()
 
-    with pytest.raises(type(failure)):
+    assert await c102gl(lookup_client(history_answer, named_answer(OBJECT_NAME)), health=health).get_map_name() == "7"
+    assert health.as_dict()["stages"]["map_name"]["detail"] == {
+        "mode": "action_6_1", "encrypted": True, "history": history_reason, "map_request": "ok",
+    }
+
+
+@pytest.mark.parametrize("where", ["history", "map request"])
+async def test_a_session_failure_is_left_to_the_session(where: str) -> None:
+    """An expired session is renewed or reported by the cloud session, not taken for "no map"."""
+    failure = FailedLoginException()
+    client = lookup_client(failure if where == "history" else EMPTY, failure)
+
+    with pytest.raises(FailedLoginException):
         await c102gl(client).get_map_name()
+
+
+# --- an upload the history keeps naming ----------------------------------------------------------------
+
+NEWER = f"{USER_ID}/{DEVICE_ID}/8"
+
+
+async def ask(vacuum: XiaomiDreameCloudVacuum, *, needed: bool = False, failed: bool = False) -> str | None:
+    """A lookup of an update: whether it needs the map, and whether the update before it failed."""
+    vacuum._map_needed, vacuum._last_failed = needed, failed
+    return await vacuum.get_map_name()
+
+
+@pytest.mark.parametrize("why", ["needed", "failed"])
+async def test_an_unchanged_history_asks_the_vacuum_when_its_map_will_not_do(why: str) -> None:
+    client = lookup_client(history(f"{OBJECT_NAME},{MAP_KEY}"), named_answer(NEWER))
+    vacuum = c102gl(client)
+    assert await ask(vacuum, needed=True) == "7"
+    assert client.call_device_rpc_reply.await_count == 0, "a new upload needs no request"
+    assert await ask(vacuum) == "7"
+    assert client.call_device_rpc_reply.await_count == 0, "an idle vacuum with its map shown is left alone"
+
+    assert await ask(vacuum, **{why: True}) == "8"
+
+    # The history still names the older one: never back to it, whether the vacuum is asked or not.
+    client.call_device_rpc_reply.return_value = ApiReply(NAMES_NONE)
+    assert await ask(vacuum) == "8"
+    assert await ask(vacuum, needed=True) == "8"
+    client.call_api.return_value = ApiReply(None, -8)
+    client.call_device_rpc_reply.return_value = ApiReply(named_answer(NEWER))
+    assert await ask(vacuum) == "8"
+    client.call_api.return_value = ApiReply(history(f"{OBJECT_NAME},{MAP_KEY}"))
+    assert await ask(vacuum) == "8", "a history read that failed in between"
+    client.call_api.return_value = ApiReply(history(f"{USER_ID}/{DEVICE_ID}/9,{MAP_KEY}"))
+    assert await ask(vacuum) == "9", "a new upload in the history"
+
+
+@pytest.mark.parametrize("answer", [timeout(), NAMES_NONE, {"code": -2}], ids=["timeout", "names none", "offline"])
+async def test_an_unchanged_history_stands_when_the_vacuum_names_no_other(answer: Any) -> None:
+    health = HealthRecorder()
+    vacuum = c102gl(lookup_client(history(f"{OBJECT_NAME},{MAP_KEY}"), answer), health=health)
+    await ask(vacuum, needed=True)
+
+    assert await ask(vacuum, needed=True) == "7"
+    detail = health.as_dict()["stages"]["map_name"]["detail"]
+    assert detail["mode"] == "history_6_3" and detail["map_request"] not in (None, "ok")
+
+
+@pytest.mark.parametrize("pro_answers", [True, False], ids=["pro", "standard"])
+async def test_the_url_is_asked_for_the_path_the_vacuum_named(pro_answers: bool) -> None:
+    """The uploading account can be another one than the entry's (a shared vacuum)."""
+    shared = f"1234/{DEVICE_ID}/7"
+    vacuum = c102gl(lookup_client(history(f"{shared},{MAP_KEY}"), NAMES_NONE))
+    name = await vacuum.get_map_name()
+    assert name is not None
+    asked: list[tuple[str, str]] = []
+
+    async def call(url: str, params: dict[str, str]) -> Any:
+        endpoint = url.rsplit("/", 1)[-1]
+        asked.append((endpoint, json.loads(params["data"])["obj_name"]))
+        served = pro_answers or endpoint == "get_interim_file_url"
+        return {"code": 0, "result": {"url": MAP_URL} if served else {}}
+
+    vacuum._call_api = call  # type: ignore[method-assign]
+    assert await vacuum.get_map_url(name) == MAP_URL
+    expected = ["get_interim_file_url_pro"] if pro_answers else ["get_interim_file_url_pro", "get_interim_file_url"]
+    assert asked == [(endpoint, shared) for endpoint in expected]
+
+
+async def test_the_fallback_endpoint_keeps_the_code_of_an_answer_without_a_url() -> None:
+    """Shared by the Xiaomi vendors: the reporter's `no_url` had no code to go by."""
+    client = lookup_client({"code": -6, "result": {}}, None)
+    vacuum = c102gl(client)
+
+    assert await vacuum.get_fallback_map_url("0") is None
+    assert vacuum._api_error_code(None) == -6
