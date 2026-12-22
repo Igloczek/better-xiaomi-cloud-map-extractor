@@ -97,12 +97,21 @@
       "at": "2026-12-22T08:11:37Z",
       "by": "workflow:3ff8eca7e915f896dc34de57815f73c5",
       "action": "position"
+    },
+    {
+      "at": "2026-12-22T08:12:41Z",
+      "by": "workflow:3ff8eca7e915f896dc34de57815f73c5",
+      "action": "about to post post"
     }
   ],
   "pending": {
     "0f6c50e605ec000da40a7e35bdc57591:post": {
       "hash": "153a77ee1ea17ffb",
       "at": "2026-12-15T08:15:06Z"
+    },
+    "3ff8eca7e915f896dc34de57815f73c5:post": {
+      "hash": "02d1e4bc0431f114",
+      "at": "2026-12-22T08:12:39Z"
     }
   }
 }
