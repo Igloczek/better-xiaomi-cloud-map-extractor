@@ -14,3 +14,5 @@ string). The parser fails with "magic check failed". No raw map of it exists in 
 is no parser for it: it stays the translated `map_parse_failed`, with health `map_parse` failed
 `unsupported_layout`, `layout: grid_json`. The commenter's description and stop-gap patch are on
 the upstream issue; a capture (scrubbed) is what support for it needs.
+
+The inflate has no output-size bound: [decision](../decisions/2026-12-21-map-inflate-has-no-size-bound.md).

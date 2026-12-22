@@ -9,9 +9,7 @@ from unittest.mock import MagicMock, patch
 
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from .harness import MockConfigEntry
-from .harness import get_diagnostics_for_config_entry
-from .harness import ClientSessionGenerator
+from .harness import ClientSessionGenerator, get_diagnostics_for_config_entry, MockConfigEntry
 
 from custom_components.better_xiaomi_cloud_map_extractor.camera import XiaomiCloudMapExtractorCamera
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
