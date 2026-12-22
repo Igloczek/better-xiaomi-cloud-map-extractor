@@ -67,6 +67,7 @@ from .migration import (
     async_fill_unique_id,
     async_flag_leftover_originals,
     async_imported_entry_removed,
+    async_link_original,
     async_original_changed,
     importable_original_entries,
     unknown_map_format,
@@ -138,6 +139,7 @@ def _async_enable_force_update_button(
 async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> bool:
     async_fill_unique_id(hass, entry)
     async_check_original_yaml(hass, entry)
+    async_link_original(hass, entry)
     await async_adopt_original_entities(hass, entry)
     _async_enable_force_update_button(hass, entry)
     async_warn_unknown_format(hass, entry)

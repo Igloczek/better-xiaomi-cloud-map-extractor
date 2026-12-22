@@ -54,7 +54,9 @@ Switching keeps a user's setup (`migration.py`):
   replaces it with `original_left_<original's entry_id>`, which says to delete the entry and uninstall
   the original. A later failure or a reload does not take that back; a restart waits for a map again,
   because nothing is stored, so vacuums imported by 1.3.1 and earlier need no migration. Each
-  original waits for its own vacuum. Both issues go away once the original's entry is deleted or
+  original waits for its own vacuum: while the issue is up it names the entry that replaced the
+  original (`data`), so a new address from logging in or another vacuum at the old one changes
+  nothing. After a restart an original without a MAC needs the same host and token. Both issues go away once the original's entry is deleted or
   enabled, or the imported entry is removed. When the original's v2 YAML block is still in the
   configuration, `original_left` puts removing it first, and a second issue shows the block
   ([Leftover original YAML](#original-yaml)). Proof: `tests/test_original_kept_until_map.py`.

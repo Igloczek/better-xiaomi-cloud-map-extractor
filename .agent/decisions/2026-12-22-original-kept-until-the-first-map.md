@@ -10,9 +10,11 @@ delete it came up inside the import flow. A user whose first map then failed had
   1.3.1 and earlier. During an outage after a restart, "keep it" is also the safe advice.
 - **Two issue ids.** Home Assistant keeps "ignored" per issue id: with one id, ignoring "keep it" would
   hide the cleanup steps later.
-- **An original without a MAC is matched by host only, not by token.** Users can have the same dummy
-  token for two vacuums, and a false match would advise deleting the wrong entry. A missed match only
-  leaves "keep it" up.
+- **The issue names the entry that replaced the original** (`data`, noted at that entry's first setup).
+  An original without a MAC has only a host and a token: logging in can save a new address, and another
+  vacuum can get the old one. After a restart it needs the same host and token. Not either one: two
+  vacuums can share a dummy token, and a false match would advise deleting the wrong entry. A missed
+  match only says nothing.
 - **The leftover YAML repair does not wait.** The original's entry holds its own copy of the settings,
   so deleting the YAML block costs nothing when going back.
 - Going back means deleting the imported entry first, then enabling the original's: enabling it next to

@@ -187,6 +187,60 @@ async def test_an_original_without_mac_is_kept_until_the_login_brings_a_map(
     assert _said(hass, original) == "left"
 
 
+async def _imported_without_mac_and_moved(hass: HomeAssistant, original: ConfigEntry) -> ConfigEntry:
+    """Imported without a MAC; logging in filled it in and saved the new address the cloud lists."""
+    entry = await _import(hass, original)
+    hass.config_entries.async_update_entry(entry, unique_id=MAC, data={**ENTRY_DATA, "host": "192.168.1.200"})
+    return entry
+
+
+@pytest.mark.parametrize("then", ["map", "removed"])
+async def test_an_original_without_mac_follows_its_entry_to_a_new_address(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, then: str
+) -> None:
+    original = add_original(hass, hass_storage, YAML_WITHOUT_MAC)
+    entry = await _imported_without_mac_and_moved(hass, original)
+    assert _said(hass, original) == "kept"
+
+    if then == "map":
+        _answers(map_connector, shown_map())
+        await hass.config_entries.async_reload(entry.entry_id)
+    else:
+        await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert _said(hass, original) == ("left" if then == "map" else None)
+
+
+@pytest.mark.parametrize("restarted", [False, True], ids=["same_run", "after_a_restart"])
+async def test_another_vacuum_at_the_old_address_does_not_speak_for_an_original_without_mac(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, restarted: bool
+) -> None:
+    original = add_original(hass, hass_storage, YAML_WITHOUT_MAC)
+    other = MockConfigEntry(
+        domain=DOMAIN, unique_id=OTHER_MAC, data={**OTHER_DATA, "host": original.data["host"]}, options=OPTIONS
+    )
+    _answers(map_connector, NO_MAP["download_failed"])
+    if restarted:
+        await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+        other.add_to_hass(hass)
+        assert await async_setup_component(hass, DOMAIN, {})
+    else:
+        await _imported_without_mac_and_moved(hass, original)
+        other.add_to_hass(hass)
+        await hass.config_entries.async_setup(other.entry_id)
+    await hass.async_block_till_done()
+
+    _answers(map_connector, shown_map())
+    await hass.config_entries.async_reload(other.entry_id)
+    await hass.async_block_till_done()
+    assert _said(hass, original) == (None if restarted else "kept")
+
+    await hass.config_entries.async_remove(other.entry_id)
+    await hass.async_block_till_done()
+    assert _said(hass, original) == (None if restarted else "kept")
+
+
 @pytest.mark.parametrize("first", [NO_MAP["download_failed"], shown_map()], ids=["before_the_map", "after_the_map"])
 async def test_removing_the_imported_entry_withdraws_what_was_said(
     hass: HomeAssistant,
