@@ -27,7 +27,7 @@ from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 
-from .connector.utils import same_value
+from .connector.utils.compare import same_value
 from .connector.vacuums.base.model import VacuumApi
 from .connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo
 from .const import CONF_USED_MAP_API, DOMAIN, ORIGINAL_DOMAIN, STORAGE_VERSION

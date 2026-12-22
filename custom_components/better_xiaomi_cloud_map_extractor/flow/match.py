@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from homeassistant.helpers.device_registry import format_mac
 
-from ..connector.utils import same_value
+from ..connector.utils.compare import same_value
 from ..connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo
 
 __all__ = ["listings_of", "same_value"]

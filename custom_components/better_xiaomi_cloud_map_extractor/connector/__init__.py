@@ -24,7 +24,7 @@ from .model import (
     XiaomiCloudMapExtractorConnectorStatus
 )
 from .platforms import AVAILABLE_VACUUM_PLATFORMS
-from .utils import same_value, to_image
+from .utils import to_image
 from .utils.exceptions import (
     CaptchaRequiredException,
     CloudRefusedException,
@@ -43,6 +43,7 @@ from .utils.exceptions import (
     MapSavingDisabledException,
     EncryptedMapUnsupportedException,
 )
+from .utils.compare import same_value
 from .vacuums.base.model import UnsupportedCause, VacuumConfig, VacuumApi
 from .update_policy import (
     FAILED_MAP_RETRY_INTERVAL,
