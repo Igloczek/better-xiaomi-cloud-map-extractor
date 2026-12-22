@@ -740,6 +740,27 @@ async def test_an_update_that_ends_after_the_entry_changed_says_nothing(
     assert _said(hass, original) == before
 
 
+async def test_an_entry_changed_while_it_is_set_up_brings_no_advice(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock
+) -> None:
+    """The connector already has the settings of the original's vacuum when Reconfigure stores another."""
+    _answers(map_connector, NO_MAP["download_failed"])
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    entry = await _import(hass, original)
+    await hass.config_entries.async_unload(entry.entry_id)
+
+    async def changed_meanwhile(*_: Any) -> None:
+        hass.config_entries.async_update_entry(entry, data=OTHER_DATA)
+
+    _answers(map_connector, shown_map())
+    with patch(f"custom_components.{DOMAIN}.restore_connector_config", changed_meanwhile):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert _said(hass, original) == "kept"
+
+
 async def test_after_a_restart_only_one_matching_entry_can_bring_the_advice(
     hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, original_shape: OriginalShape
 ) -> None:

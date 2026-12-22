@@ -1,6 +1,7 @@
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Self
+from typing import Any, Self
 
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
@@ -122,10 +123,14 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             hass: HomeAssistant,
             connector: XiaomiCloudMapExtractorConnector,
             config_entry: ConfigEntry | None = None,
+            connector_settings: Mapping[str, Any] | None = None,
     ) -> None:
+        """`connector_settings`: the entry's data the connector was made from; the current data if not given."""
         self.connector = connector
         self.auth_issue: AuthIssue | None = None
-        self._connector_settings = config_entry.data if config_entry is not None else None
+        if connector_settings is None and config_entry is not None:
+            connector_settings = config_entry.data
+        self._connector_settings = connector_settings
         # always_update=False: an update that brings the same map and status writes no state.
         super().__init__(
             hass,

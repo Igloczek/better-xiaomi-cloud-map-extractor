@@ -145,6 +145,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     async_warn_unknown_format(hass, entry)
     async_check_format_upgrade(hass, entry)
     async_check_unsupported(hass, entry)
+    settings = entry.data
     xcme_configuration = to_configuration(entry)
     # Only a YAML import the cloud lookup failed for lacks the MAC, and to_configuration starts reauth for it.
     mac = xcme_configuration.mac
@@ -168,7 +169,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
         xcme_connector.health.record(
             "cloud_session", "degraded", "stored_session_unreadable", {"error_type": error_type}
         )
-    xcme_update_coordinator = XiaomiCloudMapExtractorDataUpdateCoordinator(hass, xcme_connector, entry)
+    xcme_update_coordinator = XiaomiCloudMapExtractorDataUpdateCoordinator(hass, xcme_connector, entry, settings)
     # Set before the first refresh so a reauth flow started by it can read why it was started.
     entry.runtime_data = XiaomiCloudMapExtractorRuntimeData(xcme_update_coordinator)
     await xcme_update_coordinator.async_config_entry_first_refresh()
