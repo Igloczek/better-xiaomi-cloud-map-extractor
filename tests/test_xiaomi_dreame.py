@@ -579,6 +579,8 @@ class Updates:
     def __init__(self, history_answer: Any, request_answer: Any) -> None:
         self.gone: set[int] = set()
         self.garbled: set[int] = set()
+        self.unencrypted = False
+        self.downloads = 0
         self.health = HealthRecorder()
         self.client = lookup_client(history_answer, request_answer)
         self._history = self.client.call_api
@@ -596,6 +598,9 @@ class Updates:
     async def _download(self, url: str | None) -> FileDownload:
         if url is None:
             return FileDownload(None)
+        self.downloads += 1
+        if self.unencrypted:
+            return FileDownload(plain_map(build_frame()))
         return FileDownload(b"garbled" if url.endswith("garbled") else c102gl_map(0))
 
     def answers(self, history_answer: Any = None, request_answer: Any = None) -> None:
@@ -707,6 +712,14 @@ async def test_an_older_upload_the_vacuum_names_is_not_drawn_over_the_newest() -
     with pytest.raises(FailedMapDownloadException):
         await other.run()
     assert await other.run() == "8", "the newest is gone: an older map beats none"
+    assert other.map_name()["reason"] == "history_upload_unavailable"
+
+    back = Updates(both, named_answer(upload(8)))
+    back.gone = {9}
+    with pytest.raises(FailedMapDownloadException):
+        await back.run()
+    back.gone = set()
+    assert await back.run() == "9", "the newest is there again"
 
 
 @pytest.mark.parametrize("history_answer", [history_at(7, 600), timeout(), EMPTY], ids=["lagging", "timeout", "empty"])
@@ -743,6 +756,106 @@ async def test_a_history_going_back_without_times_does_not_bring_an_older_map_ba
     assert await updates.run() == "9"
     updates.answers(untimed(8, 7))
     assert await updates.run() == "9"
+
+
+def listing(*uploads: tuple[int, int | None], key: str = MAP_KEY) -> dict[str, Any]:
+    """A history of (upload, its age in seconds or None without a time), newest first."""
+    now = int(time.time())
+    return {"code": 0, "result": [
+        {"value": f"{upload(number)},{key}", **({} if age is None else {"time": now - age})} for number, age in uploads
+    ]}
+
+
+HOUR = 3600
+
+
+@pytest.mark.parametrize("key", ["", MAP_KEY], ids=["unencrypted", "same key"])
+async def test_a_reused_upload_name_is_a_new_upload(key: str) -> None:
+    """The independent review of #191: the map froze on the upload before, and Force did not help."""
+    updates = Updates(listing((0, 900), key=key), NAMES_NONE)
+    updates.unencrypted = not key
+    assert await updates.run() == "0"
+    downloads = updates.downloads
+    updates.answers(listing((0, 600), key=key))
+    assert await updates.run() == "0"
+    assert updates.downloads == downloads + 1, "uploaded again under its name: not the cached map"
+    assert updates.map_name()["detail"]["upload_age_s"] < 700
+
+    updates.answers(listing((1, 500), key=key))
+    assert await updates.run() == "1"
+    updates.answers(listing((0, 300), key=key))
+    assert await updates.run() == "0"
+
+
+@pytest.mark.parametrize(
+    ("drawn", "then"),
+    [
+        (listing((1, -86400)), listing((2, 60), (1, -86400))),
+        (listing((1, 600)), listing((2, 1_700_000_000), (1, 600))),
+        (listing((1, 600)), listing((2, None), (1, 600))),
+        (listing((1, None)), listing((2, 60), (1, None))),
+        (listing((1, 600)), listing((2, 600), (1, 600))),
+    ],
+    ids=["shown one dated ahead", "new one dated 1970", "new one without time", "shown one without time", "same second"],
+)
+async def test_the_order_of_one_history_answer_beats_its_times(drawn: Any, then: Any) -> None:
+    updates = Updates(drawn, NAMES_NONE)
+    assert await updates.run() == "1"
+    updates.answers(then)
+    assert await updates.run() == "2"
+    updates.answers(drawn, named_answer(upload(1)))
+    if then["result"][0].get("time", 0) > drawn["result"][0].get("time", 0):
+        assert await updates.run(needed=True) == "2", "a history going back"
+
+
+async def test_equal_times_keep_the_order_the_history_listed() -> None:
+    updates = Updates(listing((9, 60), (8, 60)), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((8, 60), (7, 90)), named_answer(upload(8)))
+    assert await updates.run() == "9"
+    assert await updates.run(needed=True) == "9"
+
+
+@pytest.mark.parametrize("ahead", [HOUR, 0, -HOUR], ids=["ahead", "right", "behind"])
+async def test_the_vacuum_decides_when_only_the_clock_calls_an_upload_older(
+    ahead: int, freezer: FrozenDateTimeFactory
+) -> None:
+    """Home Assistant's clock against Xiaomi's: a clock running ahead hid the last map of a clean."""
+    updates = Updates(listing((7, 600 + ahead)), named_answer(upload(8)))
+    await updates.run(needed=True)
+    assert await updates.run(needed=True) == "8", "drawn from the vacuum's answer, dated by the clock"
+
+    freezer.tick(10)
+    updates.answers(listing((9, 5 + ahead)), named_answer(upload(9)))
+    assert await updates.run() == "9", "an idle vacuum's new map"
+
+
+async def test_a_vacuum_that_cannot_decide_keeps_the_shown_map() -> None:
+    updates = Updates(timeout(), named_answer(upload(9)))
+    await updates.run()
+    updates.answers(listing((8, 60)), {"code": -2})
+    assert await updates.run() == "9"
+    assert updates.map_name()["status"] == "degraded"
+
+
+async def test_an_upload_the_history_dates_later_is_not_downloaded_again() -> None:
+    updates = Updates(EMPTY, named_answer(upload(8)))
+    await updates.run()
+    updates.gone = {8}
+    updates.answers(listing((8, 60)))
+    assert await updates.run() == "8"
+    assert updates.downloads == 1
+
+
+async def test_an_older_name_from_the_vacuum_does_not_go_before_a_newer_upload() -> None:
+    updates = Updates(listing((2, 600), (1, 900)), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((3, 60), (2, 600), (1, 900)), named_answer(upload(1)))
+    updates.gone = {3}
+    with pytest.raises(FailedMapDownloadException):
+        await updates.run()
+    updates.gone = set()
+    assert await updates.run() == "3"
 
 
 @pytest.mark.parametrize("unit", [1000, None], ids=["milliseconds", "no time"])
