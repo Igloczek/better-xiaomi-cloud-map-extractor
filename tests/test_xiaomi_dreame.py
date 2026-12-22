@@ -939,6 +939,20 @@ async def test_a_shown_upload_dated_ahead_does_not_hold_back_a_history_that_move
     assert await updates.run() == "22"
 
 
+@pytest.mark.parametrize(("shown_age", "listed_age"), [(100, None), (None, 300), (None, None)])
+async def test_an_older_upload_above_the_shown_ones_reused_name_stays_older(
+    shown_age: int | None, listed_age: int | None
+) -> None:
+    """The review of #191: an entry that may be an earlier use of the shown name proves nothing above it is new."""
+    updates = Updates(listing((9, shown_age), (8, 200)), NAMES_NONE)
+    assert await updates.run() == "9"
+    updates.answers(listing((8, 200), (9, listed_age)))
+    with pytest.raises(MapNameLookupFailedException):
+        await updates.run()
+    updates.answers(listing((10, 50), (9, shown_age), (8, 200)))
+    assert await updates.run() == "10"
+
+
 async def test_a_short_answer_going_back_is_not_a_history_that_moved_on() -> None:
     updates = Updates(listing((10, 60), (8, 180)), NAMES_NONE)
     await updates.run()
@@ -1048,6 +1062,15 @@ async def test_a_map_request_records_whether_the_history_listed_an_upload(
     await updates.run()
     await updates.run()
     assert updates.health.as_dict()["stages"]["map_request"] == record, "idle checks leave it for the diagnostics"
+
+
+async def test_the_first_map_waits_for_the_requested_upload_to_be_listed() -> None:
+    updates = Updates(EMPTY, named_answer(upload(8)))
+    updates.answers_in_turn(EMPTY, EMPTY, EMPTY, listing((8, 1)))
+    assert await updates.run(needed=True) == "8"
+    record = updates.health.as_dict()["stages"]["map_request"]
+    assert (record["status"], record["reason"]) == ("ok", "new_upload")
+    assert updates.map_name()["detail"]["mode"] == "history_6_3"
 
 
 async def test_an_upload_first_listed_without_a_time_is_not_a_new_one() -> None:

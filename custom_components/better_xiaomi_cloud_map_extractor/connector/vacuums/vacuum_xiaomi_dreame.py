@@ -276,6 +276,10 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         if shown is None:
             return listing
         for index, upload in enumerate(listing):
+            if None in (upload.at, shown.at) and any(
+                above.at is not None and above in self._older for above in listing[:index]
+            ):
+                continue  # listed below an older one: it can be an earlier use of the shown one's name
             if upload.is_named(shown) and shown.at is None and upload.at is not None:
                 return listing[:index + 1]  # dated since: its name can have been used again
             if upload.is_same(shown):
@@ -323,7 +327,7 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             readable = await self._reread_history()
             newer = self._newer()
             is_new = any(not any(map(upload.is_same, before)) for upload in newer or [])
-            if not readable or is_new or self._requested is None or self._shown is None:
+            if not readable or is_new or self._requested is None:
                 break
         # No verdict from an answer that is missing or older than the map shown.
         is_judged = is_current and readable and newer is not None
