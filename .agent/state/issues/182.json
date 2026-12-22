@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Triplehxh",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:80394dc4ad6c5e66c6ab574e92005579",
+    "since": "2026-12-22T08:04:13Z"
+  },
   "resolution": "fix",
   "problem": "A Roborock set to the Xiaomi map format gets a download-failure repair (map_download_failing) that says its settings are fine and never points to the map format; the wrong_map_format repair fires only on parse failures.",
   "acceptance": "A roborock.* vacuum stored with the Xiaomi map format whose map download keeps failing gets a repair or message in Home Assistant that points to the Roborock map format. After that fix is applied, Force map update loads the map, and a Roborock whose map works in the Xiaomi format is left alone.",
@@ -26,6 +29,11 @@
       "at": "2026-12-19T21:22:10Z",
       "by": "workflow:4e3e49e81fcfea1fadcf3a8ba4ed1576",
       "action": "init"
+    },
+    {
+      "at": "2026-12-22T08:04:13Z",
+      "by": "workflow:80394dc4ad6c5e66c6ab574e92005579",
+      "action": "claim"
     }
   ]
 }
