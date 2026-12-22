@@ -54,8 +54,8 @@ _OBJECT_NAME_HISTORY_LIMIT = 5
 # Lookup answers that say there is no upload, rather than that the lookup failed: an empty history,
 # or a map request answered without an object name.
 _NO_UPLOAD_ANSWERS: Final = frozenset({"empty", "no_object_name"})
-# An upload was named in a form `parse_object_name` does not know: whatever the other lookup says,
-# never "not uploaded", so diagnostics show it.
+# An upload was named in a form `parse_object_name` does not know: never "not uploaded". The other
+# lookup may still name a readable one; the health detail keeps this reason either way.
 _UNREADABLE_NAME: Final = "unreadable_name"
 # What `get_map_name` returns when the vacuum itself answered the map request without an object name
 # (`missing_map_names`): the update asks again while a map is needed, and the `map_not_uploaded`
@@ -89,15 +89,11 @@ def parse_object_name(value: Any) -> tuple[str, str | None] | None:
 
 
 def object_name_from_history(response: Any) -> tuple[str, str | None] | None:
-    """The newest upload in an object-name history answer."""
+    """The newest upload in an object-name history answer; never an older one, whose map is out of date."""
     entries = path_extractor(response, "result")
-    if not isinstance(entries, list):
+    if not isinstance(entries, list) or not entries or not isinstance(entries[0], dict):
         return None
-    for entry in entries:
-        named = parse_object_name(entry.get("value")) if isinstance(entry, dict) else None
-        if named is not None:
-            return named
-    return None
+    return parse_object_name(entries[0].get("value"))
 
 
 def object_name_from_map_request(response: Any) -> tuple[str, str | None] | None:

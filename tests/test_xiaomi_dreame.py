@@ -349,10 +349,24 @@ def test_object_name_shapes(value: Any, expected: tuple[str, str | None] | None)
     assert parse_object_name(value) == expected
 
 
-def test_newest_readable_upload_in_the_history_is_taken() -> None:
-    answer = history("garbage", f"{OBJECT_NAME},{MAP_KEY}", f"{USER_ID}/{DEVICE_ID}/6,older")
-    assert object_name_from_history(answer) == (OBJECT_NAME, MAP_KEY)
+def test_only_the_newest_upload_in_the_history_is_taken() -> None:
+    older = f"{USER_ID}/{DEVICE_ID}/6,older"
+    assert object_name_from_history(history(f"{OBJECT_NAME},{MAP_KEY}", older)) == (OBJECT_NAME, MAP_KEY)
+    assert object_name_from_history(history("unknown form", older)) is None
+    assert object_name_from_history({"code": 0, "result": [None]}) is None
     assert object_name_from_history({"code": -1}) is None
+
+
+async def test_unreadable_newest_upload_asks_the_vacuum_not_an_older_upload() -> None:
+    """CodeRabbit on #191: the older upload's map was drawn as current, with nothing recorded."""
+    health = HealthRecorder()
+    named = {"code": 0, "result": {"code": 0, "out": [{"piid": 3, "value": f"{OBJECT_NAME},{MAP_KEY}"}]}}
+    client = lookup_client(ApiReply(history("unknown form", f"{USER_ID}/{DEVICE_ID}/6,older")), named)
+
+    assert await c102gl(client, health=health).get_map_name() == "7"
+    assert health.as_dict()["stages"]["map_name"]["detail"] == {
+        "mode": "action_6_1", "encrypted": True, "history": "unreadable_name",
+    }
 
 
 def test_map_request_answer_without_an_object_name() -> None:
