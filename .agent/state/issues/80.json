@@ -104,19 +104,34 @@
       "at": "2026-12-13T20:48:55Z",
       "by": "workflow:d8b2977072245dd6f8f54587de9674a9",
       "kind": "final-refused",
-      "detail": "REFUSED: no merged fix commit is recorded for the original problem: the build records it after the merge (`oss_issue.py item 80 --as ... commit original --sha <merge commit>`)"
+      "detail": "REFUSED: no merged fix commit is recorded for the original problem: the build records it after the merge (`oss_issue.py item 80 --as ... commit original --sha <merge commit>`)",
+      "resolved": {
+        "at": "2026-12-22T08:03:30Z",
+        "by": "sweep",
+        "evidence": "The final passed the gate on 2026-12-21: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80#issuecomment-7904902252"
+      }
     },
     {
       "at": "2026-12-14T07:17:43Z",
       "by": "workflow:6c0dc81118849a8d4c475d3fe320ace1",
       "kind": "final-refused",
-      "detail": "REFUSED: reviewer: The reporter's reply is hedged and provisional: 'The alpha version seems to work. I see now the path', followed by 'Will check it again during the week'. They have said they will verify again, so closing now as 'reporter confirmed the fix' would get ahead of the check they promised.; reviewer: The reply does not say the path showed during a clean, live, as the Xiaomi app shows it, which is what the acceptance check requires. It only says a path is now visible, after one try on v1.3.0-alpha.80.1.; reviewer: Earlier betas did not draw the path, and the fallback added in beta.8"
+      "detail": "REFUSED: reviewer: The reporter's reply is hedged and provisional: 'The alpha version seems to work. I see now the path', followed by 'Will check it again during the week'. They have said they will verify again, so closing now as 'reporter confirmed the fix' would get ahead of the check they promised.; reviewer: The reply does not say the path showed during a clean, live, as the Xiaomi app shows it, which is what the acceptance check requires. It only says a path is now visible, after one try on v1.3.0-alpha.80.1.; reviewer: Earlier betas did not draw the path, and the fallback added in beta.8",
+      "resolved": {
+        "at": "2026-12-22T08:03:30Z",
+        "by": "sweep",
+        "evidence": "The final passed the gate on 2026-12-21: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80#issuecomment-7904902252"
+      }
     },
     {
       "at": "2026-12-15T08:04:01Z",
       "by": "workflow:82de5f9e46cadcfe93b46f68bc9a42ad",
       "kind": "final-refused",
-      "detail": "REFUSED: reviewer: After the reporter's comment ('The alpha version seems to work. I see now the path / Will check it again during the week'), an agent comment on 2026-12-14 asked a direct question about the acceptance check: 'When you re-check, please say whether the live path draws on the map during a clean, as it does in the Xiaomi app.' The reporter has not answered it.; reviewer: The reporter's comment does not say the path showed during a clean, live, the way the Xiaomi app shows it. It only says 'I see now the path', and 'seems to work' is tentative. The acceptance check is specifically"
+      "detail": "REFUSED: reviewer: After the reporter's comment ('The alpha version seems to work. I see now the path / Will check it again during the week'), an agent comment on 2026-12-14 asked a direct question about the acceptance check: 'When you re-check, please say whether the live path draws on the map during a clean, as it does in the Xiaomi app.' The reporter has not answered it.; reviewer: The reporter's comment does not say the path showed during a clean, live, the way the Xiaomi app shows it. It only says 'I see now the path', and 'seems to work' is tentative. The acceptance check is specifically",
+      "resolved": {
+        "at": "2026-12-22T08:03:30Z",
+        "by": "sweep",
+        "evidence": "The final passed the gate on 2026-12-21: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/80#issuecomment-7904902252"
+      }
     }
   ],
   "comments": [
@@ -290,6 +305,11 @@
       "at": "2026-12-21T07:26:17Z",
       "by": "workflow:5dee685428101741e158f68bfe0fa044",
       "action": "closed at"
+    },
+    {
+      "at": "2026-12-22T08:03:30Z",
+      "by": "sweep",
+      "action": "resolve flag final-refused"
     }
   ],
   "pending": {
