@@ -7,8 +7,9 @@
   "reporter": "shogun160",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:0f6c50e605ec000da40a7e35bdc57591",
-    "since": "2026-12-15T08:12:45Z"
+    "name": "workflow:3ff8eca7e915f896dc34de57815f73c5",
+    "since": "2026-12-22T08:04:17Z",
+    "from": "workflow:0f6c50e605ec000da40a7e35bdc57591"
   },
   "resolution": "fix",
   "problem": "S6 MaxV map upload broke again on v1.3.0 (Update map on, no automation): after a restart with no cached map the docked vacuum was asked ~530 times, never named a map again; map_not_uploaded_no_map repair (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135#issuecomment-7707097581)",
@@ -80,6 +81,11 @@
       "at": "2026-12-15T08:15:14Z",
       "by": "workflow:0f6c50e605ec000da40a7e35bdc57591",
       "action": "post"
+    },
+    {
+      "at": "2026-12-22T08:04:17Z",
+      "by": "workflow:3ff8eca7e915f896dc34de57815f73c5",
+      "action": "claim"
     }
   ],
   "pending": {
