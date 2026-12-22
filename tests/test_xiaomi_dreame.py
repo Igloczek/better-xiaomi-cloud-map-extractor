@@ -578,19 +578,25 @@ class Updates:
 
     def __init__(self, history_answer: Any, request_answer: Any) -> None:
         self.gone: set[int] = set()
+        self.garbled: set[int] = set()
         self.health = HealthRecorder()
         self.client = lookup_client(history_answer, request_answer)
         self._history = self.client.call_api
         self.client.call_api = self._call_api
-        self.client.download_file = AsyncMock(
-            side_effect=lambda url: FileDownload(None if url is None else c102gl_map(0)))
+        self.client.download_file = self._download
         self.vacuum = c102gl(self.client, health=self.health)
 
     async def _call_api(self, url: str, params: dict[str, str]) -> ApiReply:
         if url.endswith("/user/get_user_device_data"):
             return await self._history(url, params)
         number = int(json.loads(params["data"])["obj_name"].rsplit("/", 1)[-1])
-        return ApiReply({"code": 0, "result": {} if number in self.gone else {"url": MAP_URL}})
+        url = f"{MAP_URL}/{'garbled' if number in self.garbled else 'map'}"
+        return ApiReply({"code": 0, "result": {} if number in self.gone else {"url": url}})
+
+    async def _download(self, url: str | None) -> FileDownload:
+        if url is None:
+            return FileDownload(None)
+        return FileDownload(b"garbled" if url.endswith("garbled") else c102gl_map(0))
 
     def answers(self, history_answer: Any = None, request_answer: Any = None) -> None:
         fresh = lookup_client(history_answer, request_answer)
@@ -668,6 +674,55 @@ async def test_an_upload_the_vacuum_names_too_early_does_not_cost_the_map() -> N
     updates.gone = set()
     updates.answers(history_at(8, 5), NAMES_NONE)
     assert await updates.run() == "8", "the history names it, dated before the vacuum's last answer"
+
+
+async def test_an_unreadable_upload_of_the_vacuum_does_not_cost_the_map() -> None:
+    updates = Updates(history_at(7, 600), named_answer(upload(8)))
+    updates.garbled = {8}
+    await updates.run(needed=True)
+    for _ in range(3):
+        assert await updates.run(needed=True) == "7"
+        assert updates.map_name()["reason"] == "vacuum_upload_unreadable"
+
+    updates.garbled = {7, 8}
+    updates.answers(history_at(7, 5))
+    updates.vacuum._last_download_key = None  # the history's upload is read again too: a wrong IV
+    updates.vacuum._last_parse_key = None
+    with pytest.raises(FailedMapParseException):
+        await updates.run(needed=True)
+
+
+async def test_an_older_upload_the_vacuum_names_is_not_drawn_over_the_newest() -> None:
+    now = int(time.time())
+    both = {"code": 0, "result": [
+        {"time": now - age, "value": f"{upload(number)},{MAP_KEY}"} for number, age in ((9, 60), (8, 120))
+    ]}
+    updates = Updates(both, named_answer(upload(8)))
+    await updates.run(needed=True)
+    assert await updates.run(needed=True) == "9"
+    assert updates.map_name()["detail"]["map_request"] == "older_upload"
+
+    other = Updates(both, named_answer(upload(8)))
+    other.gone = {9}
+    with pytest.raises(FailedMapDownloadException):
+        await other.run()
+    assert await other.run() == "8", "the newest is gone: an older map beats none"
+
+
+@pytest.mark.parametrize("unit", [1000, None], ids=["milliseconds", "no time"])
+async def test_history_times_in_another_form_do_not_bring_an_older_map_back(unit: int | None) -> None:
+    def answer(number: int, age: int) -> dict[str, Any]:
+        reply = history_at(number, age)
+        entry = reply["result"][0]
+        entry["time"] = entry["time"] * unit if unit else None
+        return reply
+
+    updates = Updates(answer(7, 600), named_answer(upload(8)))
+    await updates.run(needed=True)
+    for _ in range(4):
+        assert await updates.run(needed=True) == "8"
+    updates.answers(answer(9, -60), NAMES_NONE)
+    assert await updates.run() == "9"
 
 
 async def test_an_upload_the_vacuum_named_early_is_drawn_once_xiaomi_has_it() -> None:
