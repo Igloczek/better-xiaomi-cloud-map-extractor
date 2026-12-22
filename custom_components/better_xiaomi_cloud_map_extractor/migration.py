@@ -79,20 +79,25 @@ def async_fill_unique_id(hass: HomeAssistant, entry: ConfigEntry) -> None:
     hass.config_entries.async_update_entry(entry, unique_id=mac)
 
 
-def importable_original_entries(hass: HomeAssistant) -> list[ConfigEntry]:
-    """Original config entries for vacuums that are not set up in this integration yet.
+def _same_vacuum(original: ConfigEntry, entry: ConfigEntry) -> bool:
+    """Whether an entry of this integration is for the vacuum of an original entry.
 
     An original entry without a MAC (YAML import whose cloud lookup failed) is matched by host, as
     the YAML import itself does.
     """
+    if (mac := vacuum_mac(original)) is not None:
+        return vacuum_mac(entry) == mac
+    host = original.data.get(CONF_HOST)
+    return host is not None and entry.data.get(CONF_HOST) == host
+
+
+def importable_original_entries(hass: HomeAssistant) -> list[ConfigEntry]:
+    """Original config entries for vacuums that are not set up in this integration yet."""
     ours = hass.config_entries.async_entries(DOMAIN, include_ignore=True)
-    macs = {mac for entry in ours if (mac := vacuum_mac(entry)) is not None}
-    hosts = {host for entry in ours if (host := entry.data.get(CONF_HOST)) is not None}
     return [
-        entry
-        for entry in hass.config_entries.async_entries(ORIGINAL_DOMAIN, include_ignore=False)
-        if ((mac := vacuum_mac(entry)) is not None and mac not in macs)
-        or (mac is None and entry.data.get(CONF_HOST) not in hosts)
+        original
+        for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN, include_ignore=False)
+        if not any(_same_vacuum(original, entry) for entry in ours)
     ]
 
 
@@ -109,6 +114,10 @@ def unknown_map_format(entry: ConfigEntry) -> str | None:
     return None
 
 
+def original_kept_issue_id(original: ConfigEntry) -> str:
+    return f"original_kept_{original.entry_id}"
+
+
 def original_left_issue_id(original: ConfigEntry) -> str:
     return f"original_left_{original.entry_id}"
 
@@ -116,20 +125,69 @@ def original_left_issue_id(original: ConfigEntry) -> str:
 async def async_disable_original(hass: HomeAssistant, original: ConfigEntry) -> None:
     """Disable the original's entry so its device and entities can move here; waits for its unload.
 
-    A Repairs issue then tells the user they can delete the disabled entry and uninstall the
-    original; it goes away when the entry is deleted or enabled again (`async_original_changed`).
+    A Repairs issue then says the disabled entry is kept, until the imported one shows a map
+    (`async_map_shown`): it is what the user goes back to if no map ever comes.
     """
     if original.disabled_by is None:
         await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
-    _async_create_original_left_issue(hass, original)
+    _async_create_original_kept_issue(hass, original)
 
 
 def async_flag_leftover_originals(hass: HomeAssistant) -> None:
-    """At startup: raise the issue again for every disabled original entry imported here."""
-    importable = importable_original_entries(hass)
+    """At startup: every disabled original entry imported here is kept until its vacuum shows a map.
+
+    Nothing stores that a map was shown before: the first one after each start says so again, also
+    for vacuums imported by a version that asked to delete the original right away.
+    """
+    imported = hass.config_entries.async_entries(DOMAIN, include_ignore=False)
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
-        if original.disabled_by is not None and original not in importable:
-            _async_create_original_left_issue(hass, original)
+        if original.disabled_by is not None and any(_same_vacuum(original, entry) for entry in imported):
+            _async_create_original_kept_issue(hass, original)
+
+
+@callback
+def async_map_shown(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The entry shows a map: its original, kept until now, is no longer needed.
+
+    Only an original flagged as kept: its entities moved here when the entry was set up. One the
+    user disabled since then still has its own until the next setup. One enabled again is in use:
+    Home Assistant 2026.9 announces that only when the entry loads (`async_original_changed`).
+    """
+    for original in _originals_of(hass, entry):
+        issue = ir.async_get(hass).async_get_issue(DOMAIN, original_kept_issue_id(original))
+        if issue is not None and issue.active:
+            ir.async_delete_issue(hass, DOMAIN, original_kept_issue_id(original))
+            if original.disabled_by is not None:
+                _async_create_original_left_issue(hass, original)
+
+
+@callback
+def async_imported_entry_removed(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The vacuum is no longer set up here, so its original is neither replaced nor waiting for a map."""
+    for original in _originals_of(hass, entry):
+        _async_delete_original_issues(hass, original)
+
+
+def _originals_of(hass: HomeAssistant, entry: ConfigEntry) -> list[ConfigEntry]:
+    return [
+        original
+        for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN)
+        if _same_vacuum(original, entry)
+    ]
+
+
+def _async_create_original_kept_issue(hass: HomeAssistant, original: ConfigEntry) -> None:
+    """Its own id, so ignoring it does not hide the cleanup steps that follow."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        original_kept_issue_id(original),
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="original_kept",
+        translation_placeholders={"name": original.title},
+    )
 
 
 def _async_create_original_left_issue(hass: HomeAssistant, original: ConfigEntry) -> None:
@@ -152,10 +210,15 @@ def _async_create_original_left_issue(hass: HomeAssistant, original: ConfigEntry
     )
 
 
+def _async_delete_original_issues(hass: HomeAssistant, original: ConfigEntry) -> None:
+    ir.async_delete_issue(hass, DOMAIN, original_kept_issue_id(original))
+    ir.async_delete_issue(hass, DOMAIN, original_left_issue_id(original))
+
+
 def async_original_changed(hass: HomeAssistant, original: ConfigEntry, removed: bool) -> None:
-    """Drop the leftover issue once the original's entry is deleted or enabled again."""
+    """Drop the original's issues once its entry is deleted or enabled again."""
     if removed or original.disabled_by is None:
-        ir.async_delete_issue(hass, DOMAIN, original_left_issue_id(original))
+        _async_delete_original_issues(hass, original)
 
 
 def _original_can_load(original: ConfigEntry, installed: bool) -> bool:

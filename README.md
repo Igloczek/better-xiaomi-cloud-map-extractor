@@ -166,8 +166,10 @@ Keep the original integration installed until the final step:
    pick **Import from Xiaomi Cloud Map Extractor**. Choose your vacuum and confirm. Any additional
    vacuums then appear under **Discovered** for the same one-click import.
 3. The import disables the vacuum's entry in the original integration (reversible at any time —
-   nothing is deleted) and moves its device and entities here. No new login is needed.
-4. Open **Settings → Repairs** and follow the cleanup steps shown for your vacuum:
+   nothing is deleted) and moves its device and entities here. No new login is needed. Keep that
+   disabled entry until the vacuum's map shows here; a repair reminds you while it doesn't, and
+   says how to go back.
+4. Once the map shows, open **Settings → Repairs** and follow the cleanup steps shown for your vacuum:
    - If an old v2 YAML `camera:` block is still in your configuration, follow the repair's
      instructions to delete that block from the listed file and restart Home Assistant.
    - Delete the disabled entry in **Xiaomi Cloud Map Extractor** (your device and entities stay

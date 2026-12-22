@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **After an import from Xiaomi Cloud Map Extractor, you are asked to delete the original only once the
+  vacuum's map shows here.** The repair saying the original's entry is no longer needed came up
+  right after the import, before the first map. Until that map, a repair now says to keep the disabled
+  entry, what to check when no map shows and how to go back
+  ([#194](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/194)).
+
 ## 1.3.1 - 2026-12-14
 
 ### Fixed

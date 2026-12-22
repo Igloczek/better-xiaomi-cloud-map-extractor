@@ -36,6 +36,7 @@ from .connector.utils.exceptions import (
 )
 from .const import DOMAIN, DEFAULT_UPDATE_INTERVAL
 from .issues import MAP_NOT_UPLOADED, async_check_map_format, async_report_update, entry_issue_id
+from .migration import async_map_shown
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -167,6 +168,8 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
         if self.config_entry is not None:
             async_check_map_format(self.hass, self.config_entry, data.status)
             async_report_update(self.hass, self.config_entry, data)
+            if data.shows_map:
+                async_map_shown(self.hass, self.config_entry)
         return data
 
     async def force_update_data(self) -> None:

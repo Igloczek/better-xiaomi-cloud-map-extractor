@@ -45,11 +45,19 @@ Switching keeps a user's setup (`migration.py`):
   cannot wait for the user to remove the original. It disables the entry instead, on the user's
   explicit confirm; the entry's data, options and storage file are never changed or deleted.
   Nothing is taken from an original entry that can still load it (enabled, with the original
-  installed). A Repairs issue (`original_left_<entry_id>`, raised again at startup) then tells the
-  user to delete the disabled entry and uninstall the original; it goes away once the entry is
-  deleted or enabled. Deleting the entry removes only what is still linked to it, so nothing that
-  moved is lost. When the original's v2 YAML block is still in the configuration, that issue puts
-  removing it first, and a second issue shows the block ([Leftover original YAML](#original-yaml)).
+  installed). Deleting the entry removes only what is still linked to it, so nothing that
+  moved is lost.
+- **Kept until the map shows** ([#194](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/194)).
+  From the import on, and again from every start, a Repairs issue (`original_kept_<original's
+  entry_id>`) says to keep the disabled entry, what to do when no map shows and how to go back. The
+  first map (a successful update whose map has an area, not a "NO MAP" or unsupported-model picture)
+  replaces it with `original_left_<original's entry_id>`, which says to delete the entry and uninstall
+  the original. A later failure or a reload does not take that back; a restart waits for a map again,
+  because nothing is stored, so vacuums imported by 1.3.1 and earlier need no migration. Each
+  original waits for its own vacuum. Both issues go away once the original's entry is deleted or
+  enabled, or the imported entry is removed. When the original's v2 YAML block is still in the
+  configuration, `original_left` puts removing it first, and a second issue shows the block
+  ([Leftover original YAML](#original-yaml)). Proof: `tests/test_original_kept_until_map.py`.
 - **Enabling the original again** takes nothing back: it sets the vacuum up again next to this
   integration with its own device and new entity ids (`…_2`), and this integration keeps working.
 - **Which vacuum an entry is for** (`migration.vacuum_mac`): its unique id, or for entries the

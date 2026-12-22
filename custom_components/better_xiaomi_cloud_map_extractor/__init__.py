@@ -66,6 +66,7 @@ from .migration import (
     async_adopt_original_entities,
     async_fill_unique_id,
     async_flag_leftover_originals,
+    async_imported_entry_removed,
     async_original_changed,
     importable_original_entries,
     unknown_map_format,
@@ -184,6 +185,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
     for issue_id in issue_ids(entry.entry_id):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
     ir.async_delete_issue(hass, DOMAIN, original_yaml_issue_id(entry))
+    async_imported_entry_removed(hass, entry)
     mac = entry.data.get(CONF_MAC)
     if mac and not any(
         other.data.get(CONF_MAC) and format_mac(other.data[CONF_MAC]) == format_mac(mac)
