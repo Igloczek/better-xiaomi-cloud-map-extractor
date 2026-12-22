@@ -902,6 +902,20 @@ async def test_a_history_going_back_past_a_reused_name_keeps_the_shown_map() -> 
     assert await updates.run() == "0", "the 0 listed is the upload before the one shown"
 
 
+async def test_a_reused_name_once_dated_ahead_is_still_newer_than_what_is_listed_below_it() -> None:
+    updates = Updates(listing((2, 600), (1, -86400)), NAMES_NONE)
+    assert await updates.run() == "2"
+    updates.answers(listing((1, 60), (2, 600)))
+    assert await updates.run() == "1"
+
+
+async def test_a_current_answer_corrects_the_time_of_a_reused_name() -> None:
+    updates = Updates(listing((1, -86400)), NAMES_NONE)
+    assert await updates.run() == "1"
+    updates.answers(listing((2, 60), (1, 90)))
+    assert await updates.run() == "2"
+
+
 async def test_a_wrong_time_does_not_undo_the_order_once_listed() -> None:
     updates = Updates(listing((2, 86400), (1, 60)), NAMES_NONE)
     assert await updates.run() == "2"

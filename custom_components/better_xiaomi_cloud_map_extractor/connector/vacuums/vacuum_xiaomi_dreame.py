@@ -289,9 +289,13 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         if other is None or named == other:
             return False
         for answer in self._answers:
-            if self._lists(answer, named) and self._lists(answer, other):
+            if named in answer and other in answer:
                 newest_first = list(answer)
-                return newest_first.index(named) > newest_first.index(other)
+                is_older = newest_first.index(named) > newest_first.index(other)
+                lower = named if is_older else other
+                # An earlier upload of a name used again says nothing about the later one, unless it is on top.
+                if answer[lower] in (None, self._history.get(lower)):
+                    return is_older
         uploaded_at, other_at = self._history.get(named), self._history.get(other)
         if uploaded_at is not None and other_at is not None and uploaded_at != other_at:
             return uploaded_at < other_at
@@ -301,10 +305,6 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         if other == self._drawn and named in self._superseded and self._superseded[named] == uploaded_at:
             return True
         return None
-
-    def _lists(self: Self, answer: dict[ObjectName, float | None], named: ObjectName) -> bool:
-        """Whether a history answer lists this upload, not an earlier one that had its name."""
-        return named in answer and answer[named] in (None, self._history.get(named))
 
     def _remember(self: Self, uploads: dict[ObjectName, float | None]) -> None:
         """Adds a history answer to what earlier ones listed. A name can be used again: its newer time counts."""
@@ -321,7 +321,8 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         known = {**uploads, **self._history} if is_new else {**self._history, **uploads}
         for named in known:
             times = [at for at in (uploads.get(named), self._history.get(named)) if at is not None]
-            known[named] = max(times, default=None)
+            # An answer with a new upload on top is current: its times replace the ones known.
+            known[named] = times[0] if is_new and times else max(times, default=None)
         self._history = dict(list(known.items())[:_REMEMBERED_UPLOADS])
 
     def _first_dated_after_drawn(self: Self, uploads: dict[ObjectName, float | None]) -> bool:
