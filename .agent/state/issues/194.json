@@ -45,6 +45,14 @@
       "by": "workflow:b3984518cc63a77feca78c3ff9bb2cae",
       "text": "Being built by thread Build #194: the advice to delete the original waits for the imported entry's first map; until then a repair says the disabled original is kept.",
       "evidence": "PR #197 (head 29a1046) carries this change and is open, not merged. When checked, both validate jobs passed and the two Home Assistant test jobs were pending."
+    },
+    {
+      "at": "2026-12-22T23:45:01Z",
+      "by": "workflow:451a0a43ebdb097cfe3380799114f1ec",
+      "text": "Fixed on master by PR #197 (4acbc55), not yet in any alpha or release: after an import, a repair says the disabled original is kept, and the advice to delete it can appear only once the imported entry has shown a map.",
+      "evidence": "PR #197 merged as 4acbc55. tests/test_original_kept_until_map.py::test_the_original_is_kept_until_the_first_map fails on the code before the merge (Repairs says to delete the original although no map was shown) and passes on 4acbc55, against a mocked Xiaomi Cloud. Latest stable v1.3.1 and pre-release v1.4.0-alpha.188.1 both predate the merge. The Tests workflow on the merge commit was still running when checked.",
+      "newEvidence": "PR #197, open and unmerged at the last recorded position, was merged to master as 4acbc55 on 2026-12-22, so the change is no longer being built.",
+      "replaces": "Being built by thread Build #194: the advice to delete the original waits for the imported entry's first map; until then a repair says the disabled original is kept."
     }
   ],
   "flags": [],
@@ -105,6 +113,11 @@
       "at": "2026-12-22T23:42:13Z",
       "by": "workflow:451a0a43ebdb097cfe3380799114f1ec",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-22T23:45:01Z",
+      "by": "workflow:451a0a43ebdb097cfe3380799114f1ec",
+      "action": "position"
     }
   ],
   "pending": {
