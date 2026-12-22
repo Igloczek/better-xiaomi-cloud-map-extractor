@@ -31,9 +31,14 @@ delete it came up inside the import flow. A user whose first map then failed had
   and the original then holds the only copy of its settings. So an imported vacuum without a MAC in
   the original gets no message after a restart once its address or token changed.
   When several entries match, nothing is said, because nothing tells which one has the settings.
-- **The advice is withdrawn once the cloud lists another vacuum for that entry**, for example after
-  Reconfigure. An outage, or a listing without a MAC or token, leaves it as it is. When the entry is
-  pointed back at the original's vacuum, nothing is said until the next restart, which waits for a map
+- **Giving and withdrawing the advice ask different questions.** Giving it needs a map surely of the
+  original's vacuum. Withdrawing it needs only that the cloud lists another vacuum for that entry, for
+  example after Reconfigure, whatever comes of the map update. An outage, or a listing without a MAC or
+  token, leaves it as it is. An update that ends after the entry changed says nothing: it is about the
+  vacuum before.
+- **"Keep it" stays until a map shows**, even when the cloud lists another vacuum: keeping is safe, and a
+  new token for the same vacuum looks the same.
+- **Pointed back at the original's vacuum**, nothing is said until the next restart, which waits for a map
   as usual.
 - **The leftover YAML repair does not wait.** The original's entry holds its own copy of the settings,
   so deleting the YAML block costs nothing when going back.

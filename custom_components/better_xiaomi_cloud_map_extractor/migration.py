@@ -177,7 +177,7 @@ async def async_disable_original(hass: HomeAssistant, original: ConfigEntry) -> 
     """Disable the original's entry so its device and entities can move here; waits for its unload.
 
     A Repairs issue then says the disabled entry is kept, until the imported one shows a map
-    (`async_check_replaced_original`): it is what the user goes back to if no map ever comes.
+    (`async_map_shown`): it is what the user goes back to if no map ever comes.
     """
     if original.disabled_by is None:
         await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
@@ -213,31 +213,36 @@ def async_link_original(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 @callback
-def async_check_replaced_original(
-    hass: HomeAssistant, entry: ConfigEntry, vacuum: XiaomiCloudDeviceInfo | None, shows_map: bool
-) -> None:
-    """After an update of `entry`, whose maps are of `vacuum`: is the original it replaced still needed?
+def async_map_shown(hass: HomeAssistant, entry: ConfigEntry, vacuum: XiaomiCloudDeviceInfo | None) -> None:
+    """The entry shows a map of `vacuum`: the original it replaced, kept until now, is no longer needed.
 
-    With a map, the original kept until now no longer is. When the map is not surely of the original's
-    vacuum, or the original still has devices or entities (the vacuum was added here next to it, not
-    imported), nothing more is said: "no map yet" would be wrong, and advice to delete it could cost
-    the user their fallback. Advice given before is withdrawn only once the cloud lists another
-    vacuum for the entry, so an outage or an incomplete listing does not take it back.
+    When the map is not surely of the original's vacuum, or the original still has devices or entities
+    (the vacuum was added here next to it, not imported), it stays as it is and nothing more is said:
+    "no map yet" would be wrong, and advice to delete it could cost the user their fallback.
 
     Only an original flagged as kept: its entities moved here when the entry was set up. One the
     user disabled since then still has its own until the next setup. One enabled again is in use:
     Home Assistant 2026.9 announces that only when the entry loads (`async_original_changed`).
     """
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
-        left = _active_issue(hass, original_left_issue_id(original))
-        if vacuum is not None and _is_about(left, entry) and _is_other_vacuum(original, vacuum):
-            ir.async_delete_issue(hass, DOMAIN, original_left_issue_id(original))
-        if not shows_map or not _is_about(_active_issue(hass, original_kept_issue_id(original)), entry):
+        if not _is_about(_active_issue(hass, original_kept_issue_id(original)), entry):
             continue
         ir.async_delete_issue(hass, DOMAIN, original_kept_issue_id(original))
         own_vacuum = vacuum is not None and _is_vacuum_of(original, vacuum)
         if own_vacuum and original.disabled_by is not None and not _has_devices_or_entities(hass, original):
             _async_create_original_left_issue(hass, original, entry)
+
+
+@callback
+def async_vacuum_listed(hass: HomeAssistant, entry: ConfigEntry, listed: XiaomiCloudDeviceInfo | None) -> None:
+    """Withdraw the advice to delete an original once Xiaomi Cloud lists another vacuum for `entry`.
+
+    An outage or an incomplete listing proves nothing, so it does not take the advice back.
+    """
+    for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
+        left = _active_issue(hass, original_left_issue_id(original))
+        if listed is not None and _is_about(left, entry) and _is_other_vacuum(original, listed):
+            ir.async_delete_issue(hass, DOMAIN, original_left_issue_id(original))
 
 
 @callback

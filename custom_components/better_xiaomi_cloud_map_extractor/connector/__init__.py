@@ -170,6 +170,11 @@ class XiaomiCloudMapExtractorConnector:
         return self._health
 
     @property
+    def listed_vacuum(self: Self) -> XiaomiCloudDeviceInfo | None:
+        """The vacuum Xiaomi Cloud lists for the configured one; None until its lookup succeeds."""
+        return self._device
+
+    @property
     def map_source(self: Self) -> XiaomiCloudDeviceInfo | None:
         """The vacuum the maps are of, as Xiaomi Cloud lists it; None when that is not certain.
 
@@ -311,6 +316,7 @@ class XiaomiCloudMapExtractorConnector:
 
     async def _initialize(self: Self, client: XiaomiCloudClient) -> BaseXiaomiCloudVacuum:
         _LOGGER.debug("Retrieving device info, server: %s", self._config.server)
+        self._device = None
         try:
             device_details = await client.get_device_details(
                 self._config.device_id, self._config.server

@@ -11,7 +11,7 @@ from __future__ import annotations
 import dataclasses
 from datetime import timedelta
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant import config_entries
@@ -29,8 +29,18 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import XiaomiCloudMapExtractorData
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
+    CaptchaRequiredException,
+    CloudRefusedException,
+    DeviceNotFoundException,
+    EncryptedMapUnsupportedException,
     FailedConnectionException,
     FailedLoginException,
+    InvalidCredentialsException,
+    InvalidDeviceTokenException,
+    MapSavingDisabledException,
+    RetryLaterException,
+    TwoFactorAuthRequiredException,
+    VacuumUnreachableException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base import BaseXiaomiCloudVacuum
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_roborock import RoborockCloudVacuum
@@ -381,13 +391,14 @@ async def test_the_connector_names_the_vacuum_its_maps_are_of(
     config = to_configuration(entry)
     config.used_api = platform.vacuum_platform()
     connector = XiaomiCloudMapExtractorConnector(MagicMock(), config, None)
-    assert connector.map_source is None
+    assert connector.map_source is None and connector.listed_vacuum is None
 
     listed = make_device()
     client = MagicMock(spec=XiaomiCloudClient, get_device_details=AsyncMock(return_value=listed))
     connector._vacuum = await connector._initialize(client)
 
     assert connector.map_source is (listed if certain else None)
+    assert connector.listed_vacuum is listed
 
 
 @pytest.mark.parametrize("restarted", [False, True], ids=["same_run", "after_a_restart"])
@@ -614,30 +625,18 @@ async def _advised(hass: HomeAssistant, original: ConfigEntry, connector: MagicM
     return entry
 
 
-@pytest.mark.parametrize("then", [shown_map(), NO_MAP["download_failed"]], ids=["its_map", "no_map"])
-async def test_the_advice_goes_away_when_the_entry_is_pointed_at_another_vacuum(
-    hass: HomeAssistant,
-    hass_storage: dict[str, Any],
-    map_connector: MagicMock,
-    original_shape: OriginalShape,
-    then: XiaomiCloudMapExtractorData,
+async def test_pointed_back_at_the_originals_vacuum_nothing_is_said_until_the_next_start(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, original_shape: OriginalShape
 ) -> None:
-    """The original is then the only setup left for its vacuum. Pointed back at that vacuum, nothing is
-    said until the next start, which waits for a map as usual."""
     original = add_original(hass, hass_storage, original_shape)
     entry = await _advised(hass, original, map_connector)
 
-    map_connector.map_source = OTHER_VACUUM
-    _answers(map_connector, then)
-    hass.config_entries.async_update_entry(entry, data=OTHER_DATA)
-    await hass.async_block_till_done()
-    assert _said(hass, original) is None
+    for data, vacuum in ((OTHER_DATA, OTHER_VACUUM), (ENTRY_DATA, make_device())):
+        map_connector.map_source = map_connector.listed_vacuum = vacuum
+        hass.config_entries.async_update_entry(entry, data=data)
+        await hass.async_block_till_done()
+        assert _said(hass, original) is None
 
-    map_connector.map_source = make_device()
-    _answers(map_connector, shown_map())
-    hass.config_entries.async_update_entry(entry, data=ENTRY_DATA)
-    await hass.async_block_till_done()
-    assert _said(hass, original) is None
     async_flag_leftover_originals(hass)
     assert _said(hass, original) == "kept"
     await hass.config_entries.async_reload(entry.entry_id)
@@ -645,30 +644,100 @@ async def test_the_advice_goes_away_when_the_entry_is_pointed_at_another_vacuum(
     assert _said(hass, original) == "left"
 
 
-@pytest.mark.parametrize(
-    "listed",
-    [None, dataclasses.replace(make_device(), mac=None, token=None)],
-    ids=["no_listing", "listing_without_mac_and_token"],
-)
-@pytest.mark.parametrize("outcome", [*NO_MAP.values(), shown_map()], ids=[*NO_MAP, "map"])
-async def test_the_advice_stays_without_proof_of_another_vacuum(
+INCOMPLETE = dataclasses.replace(make_device(), mac=None, token=None)
+# What Xiaomi Cloud lists for the entry, and the vacuum the map is surely of (`map_source`).
+LISTINGS = {
+    "own": (make_device(), make_device()),
+    "own_uncertain_map": (make_device(), None),
+    "another": (OTHER_VACUUM, OTHER_VACUUM),
+    "another_uncertain_map": (OTHER_VACUUM, None),
+    "incomplete": (INCOMPLETE, INCOMPLETE),
+    "none": (None, None),
+}
+UPDATES = {
+    "map": shown_map(),
+    **NO_MAP,
+    "map_not_uploaded": XiaomiCloudMapExtractorData(status=Status.FAILED_MAP_DOWNLOAD, map_not_uploaded=True),
+    "two_factor": TwoFactorAuthRequiredException("https://example.com", "context"),
+    "captcha": CaptchaRequiredException("https://example.com", b""),
+    "wrong_password": InvalidCredentialsException(),
+    "login_waits": RetryLaterException(60),
+    "cloud_refused": CloudRefusedException(426),
+    "device_not_found": DeviceNotFoundException(),
+    "lan_token_refused": InvalidDeviceTokenException(),
+    "lan_unreachable": VacuumUnreachableException("DeviceException"),
+    "map_saving_off": MapSavingDisabledException(),
+    "map_encrypted": EncryptedMapUnsupportedException("example.vacuum.model"),
+    "bug": RuntimeError("bug"),
+}
+
+
+@pytest.mark.parametrize("shape", [CONFIG_FLOW, YAML_WITHOUT_MAC], ids=lambda shape: shape.name)
+@pytest.mark.parametrize("before", ["kept", "left"])
+@pytest.mark.parametrize("listing", LISTINGS)
+@pytest.mark.parametrize("update", UPDATES)
+async def test_what_is_said_after_every_update(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
     map_connector: MagicMock,
-    original_shape: OriginalShape,
-    listed: XiaomiCloudDeviceInfo | None,
-    outcome: XiaomiCloudMapExtractorData | Exception,
+    shape: OriginalShape,
+    before: str,
+    listing: str,
+    update: str,
 ) -> None:
-    original = add_original(hass, hass_storage, original_shape)
-    entry = await _advised(hass, original, map_connector)
+    """Giving the advice needs a map surely of the original's vacuum; withdrawing it needs only a listing
+    of another vacuum, whatever comes of the update."""
+    original = add_original(hass, hass_storage, shape)
+    if before == "left":
+        entry = await _advised(hass, original, map_connector)
+    else:
+        _answers(map_connector, NO_MAP["download_failed"])
+        entry = await _import(hass, original)
+        hass.config_entries.async_update_entry(entry, unique_id=MAC, data=ENTRY_DATA)
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert _said(hass, original) == before
 
-    map_connector.map_source = listed
-    _answers(map_connector, outcome)
-    await _next_update(hass)
-    assert _said(hass, original) == "left"
-    await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert _said(hass, original) == "left"
+    map_connector.listed_vacuum, map_connector.map_source = LISTINGS[listing]
+    _answers(map_connector, UPDATES[update])
+    await entry.runtime_data.coordinator.async_refresh()
+
+    if before == "left":
+        expected = None if listing.startswith("another") else "left"
+    elif update == "map":
+        expected = "left" if listing == "own" else None
+    else:
+        expected = "kept"
+    assert _said(hass, original) == expected
+
+
+@pytest.mark.parametrize(
+    ("before", "listed"), [("kept", make_device()), ("left", OTHER_VACUUM)], ids=["not_given", "not_withdrawn"]
+)
+async def test_an_update_that_ends_after_the_entry_changed_says_nothing(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, before: str, listed: XiaomiCloudDeviceInfo
+) -> None:
+    """Reconfigure stored another vacuum while the update ran: its listing and map are of the one before."""
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    if before == "left":
+        entry = await _advised(hass, original, map_connector)
+    else:
+        _answers(map_connector, NO_MAP["download_failed"])
+        entry = await _import(hass, original)
+    coordinator = entry.runtime_data.coordinator
+    assert _said(hass, original) == before
+
+    async def changed_meanwhile() -> XiaomiCloudMapExtractorData:
+        hass.config_entries.async_update_entry(entry, data=OTHER_DATA)
+        return shown_map()
+
+    map_connector.map_source = map_connector.listed_vacuum = listed
+    map_connector.get_data.side_effect = changed_meanwhile
+    with patch.object(hass.config_entries, "async_reload"):  # it would ask the new vacuum
+        await coordinator.update_data()
+        await hass.async_block_till_done()
+
+    assert _said(hass, original) == before
 
 
 async def test_after_a_restart_only_one_matching_entry_can_bring_the_advice(
