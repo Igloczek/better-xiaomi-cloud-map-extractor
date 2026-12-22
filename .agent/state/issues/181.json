@@ -80,7 +80,12 @@
       "at": "2026-12-20T09:32:47Z",
       "by": "workflow:d867e7e51e6432444551cd4a3ff7ba1d",
       "kind": "research-incomplete",
-      "detail": "Research incomplete (d867e7e51e6432444551cd4a3ff7ba1d). Sweep: assign the missing check and nudge on evidence. The facts check out. The ledger for #181 (oss_issue.ts show 181) has the original item test-passing via test_internals_are_caught. Item scanner-resolution-edge-cases is moved to #184, recorded in history at 09:28:41Z after 'about to post split-scanner-resolution-edge-cases' at 09:28:36Z. #184 is OPEN. Its body carries the marker oss:run=b4eb438ab739da892144fb5c3775ba4b:split-scanner-resolution-edge-cases:c85f97402a717de9, 'Refs #181, #183.' and 'Split from #181, reported by @Igloczek."
+      "detail": "Research incomplete (d867e7e51e6432444551cd4a3ff7ba1d). Sweep: assign the missing check and nudge on evidence. The facts check out. The ledger for #181 (oss_issue.ts show 181) has the original item test-passing via test_internals_are_caught. Item scanner-resolution-edge-cases is moved to #184, recorded in history at 09:28:41Z after 'about to post split-scanner-resolution-edge-cases' at 09:28:36Z. #184 is OPEN. Its body carries the marker oss:run=b4eb438ab739da892144fb5c3775ba4b:split-scanner-resolution-edge-cases:c85f97402a717de9, 'Refs #181, #183.' and 'Split from #181, reported by @Igloczek.",
+      "resolved": {
+        "at": "2026-12-22T08:03:36Z",
+        "by": "sweep",
+        "evidence": "Superseded by run d9b8e26dfb816a658c51c2a3e08163cc on 2026-12-20: #183 is merged (7248fd3) and the remaining edge cases are tracked in #184"
+      }
     }
   ],
   "comments": [],
@@ -175,6 +180,11 @@
       "at": "2026-12-20T11:28:19Z",
       "by": "workflow:d9b8e26dfb816a658c51c2a3e08163cc",
       "action": "position"
+    },
+    {
+      "at": "2026-12-22T08:03:36Z",
+      "by": "sweep",
+      "action": "resolve flag research-incomplete"
     }
   ],
   "pending": {
