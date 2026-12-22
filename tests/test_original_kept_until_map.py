@@ -8,9 +8,10 @@ anew at each start, so users who imported with an earlier version get the same t
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import timedelta
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from homeassistant import config_entries
@@ -21,6 +22,8 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
+from custom_components.better_xiaomi_cloud_map_extractor import to_configuration
+from custom_components.better_xiaomi_cloud_map_extractor.connector import XiaomiCloudMapExtractorConnector
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
     XiaomiCloudMapExtractorConnectorStatus as Status,
 )
@@ -29,15 +32,25 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     FailedConnectionException,
     FailedLoginException,
 )
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base import BaseXiaomiCloudVacuum
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_roborock import RoborockCloudVacuum
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_viomi import ViomiCloudVacuum
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import (
+    XiaomiCloudClient,
+    XiaomiCloudDeviceInfo,
+)
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
 
-from .const import ENTRY_DATA, MAC
+from .const import ENTRY_DATA, MAC, TOKEN
+from .entries import make_device
 from .harness import MockConfigEntry, async_fire_time_changed
 from .maps import empty_map, shown_map
-from .original_entries import OPTIONS, YAML_WITHOUT_MAC, OriginalShape, add_original, install_original
+from .original_entries import ALL_SHAPES, OPTIONS, YAML_WITHOUT_MAC, OriginalShape, add_original, install_original
 
 OTHER_MAC = "11:22:33:44:55:66"
-OTHER_DATA = {**ENTRY_DATA, "host": "192.168.1.77", "mac": OTHER_MAC, "device_id": "987", "token": "f" * 32}
+OTHER_TOKEN = "f" * 32
+OTHER_DATA = {**ENTRY_DATA, "host": "192.168.1.77", "mac": OTHER_MAC, "device_id": "987", "token": OTHER_TOKEN}
+OTHER_VACUUM = make_device(device_id="987", token=OTHER_TOKEN, mac=OTHER_MAC, local_ip="192.168.1.77")
 
 NO_MAP = {
     "download_failed": XiaomiCloudMapExtractorData(status=Status.FAILED_MAP_DOWNLOAD, map_requested=True),
@@ -164,6 +177,7 @@ async def test_each_vacuum_waits_for_its_own_map(
     assert (_said(hass, original), _said(hass, other)) == ("kept", "kept")
 
     _answers(map_connector, shown_map())
+    map_connector.map_source = OTHER_VACUUM
     await hass.config_entries.async_reload(other_entry.entry_id)
     await hass.async_block_till_done()
 
@@ -212,6 +226,157 @@ async def test_an_original_without_mac_follows_its_entry_to_a_new_address(
     assert _said(hass, original) == ("left" if then == "map" else None)
 
 
+async def _log_in(hass: HomeAssistant, entry: ConfigEntry, cloud_values: str | None) -> None:
+    """The login an import without a MAC asks for. The user picks the only vacuum the account lists when
+    the token does not find it, then uses or keeps the values the cloud lists."""
+    flow = hass.config_entries.flow
+    [reauth] = entry.async_get_active_flows(hass, {config_entries.SOURCE_REAUTH})
+    await flow.async_configure(reauth["flow_id"], {})
+    result = await flow.async_configure(reauth["flow_id"], {"next_step_id": "auth_saved_credentials"})
+    if result.get("step_id") == "select_vacuum":
+        [field] = result["data_schema"].schema
+        [option] = result["data_schema"].schema[field].config["options"]
+        result = await flow.async_configure(reauth["flow_id"], {str(field): option["value"]})
+    if cloud_values is not None:
+        assert result["step_id"] == "reauth_cloud_changed"
+        result = await flow.async_configure(reauth["flow_id"], {"next_step_id": f"reauth_cloud_{cloud_values}"})
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("listed", "cloud_values", "said"),
+    [
+        (make_device(token=TOKEN.upper()), None, "left"),
+        (make_device(local_ip="192.168.1.200"), "use", "left"),
+        (make_device(local_ip="192.168.1.200"), "keep", "left"),
+        (OTHER_VACUUM, "use", None),
+        (OTHER_VACUUM, "keep", None),
+        (make_device(token="e" * 32), "use", None),
+    ],
+    ids=["found", "moved_use", "moved_keep", "another_use", "another_keep", "new_token_unproven"],
+)
+async def test_after_a_login_without_mac_only_the_originals_own_vacuum_brings_the_advice(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    map_connector: MagicMock,
+    cloud_connector: MagicMock,
+    no_store: AsyncMock,
+    listed: XiaomiCloudDeviceInfo,
+    cloud_values: str | None,
+    said: str | None,
+) -> None:
+    original = add_original(hass, hass_storage, YAML_WITHOUT_MAC)
+    entry = await _import(hass, original)
+    assert _said(hass, original) == "kept"
+    cloud_connector.get_devices.return_value = [listed]
+    map_connector.map_source = listed
+    _answers(map_connector, shown_map())
+
+    await _log_in(hass, entry, cloud_values)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert _said(hass, original) == said
+
+
+# What login, Reconfigure, the repairs and adding a vacuum over an entry without unique id can store.
+SETTINGS = {
+    "unchanged": {},
+    "other_address": {"host": OTHER_DATA["host"]},
+    "other_token": {"token": OTHER_TOKEN},
+    "other_address_and_token": {"host": OTHER_DATA["host"], "token": OTHER_TOKEN},
+    "other_vacuum": OTHER_DATA,
+}
+
+
+@pytest.mark.parametrize("shape", ALL_SHAPES, ids=lambda shape: shape.name)
+@pytest.mark.parametrize("settings", SETTINGS.values(), ids=SETTINGS)
+@pytest.mark.parametrize("restarted", [False, True], ids=["same_run", "after_a_restart"])
+@pytest.mark.parametrize("source", [OTHER_VACUUM, None, "own"], ids=["other_map", "uncertain_map", "own_map"])
+async def test_only_a_map_surely_of_the_originals_vacuum_advises_to_delete_it(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    map_connector: MagicMock,
+    shape: OriginalShape,
+    settings: dict[str, Any],
+    restarted: bool,
+    source: XiaomiCloudDeviceInfo | str | None,
+) -> None:
+    """Whatever the imported entry's settings became, and whether or not Home Assistant restarted."""
+    _answers(map_connector, NO_MAP["download_failed"])
+    original = add_original(hass, hass_storage, shape)
+    if restarted:
+        await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+        entry = MockConfigEntry(domain=DOMAIN, data={**ENTRY_DATA, **settings}, options=OPTIONS)
+        entry.add_to_hass(hass)
+        assert await async_setup_component(hass, DOMAIN, {})
+    else:
+        entry = await _import(hass, original)
+        hass.config_entries.async_update_entry(entry, data={**ENTRY_DATA, **settings})
+    await hass.async_block_till_done()
+    flagged = _said(hass, original)
+    assert flagged in ("kept", None) and (restarted or flagged == "kept")
+
+    map_connector.map_source = make_device() if source == "own" else source
+    _answers(map_connector, shown_map())
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert _said(hass, original) == ("left" if source == "own" and flagged else None)
+    assert original.disabled_by is ConfigEntryDisabler.USER
+
+
+@pytest.mark.parametrize("restarted", [False, True], ids=["same_run", "after_a_restart"])
+async def test_a_made_up_token_shared_by_two_vacuums_gives_no_advice(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, restarted: bool
+) -> None:
+    """v2 YAML needs a token even where none is used, so users repeat one; the cloud never lists it."""
+    shape = dataclasses.replace(YAML_WITHOUT_MAC, data={**YAML_WITHOUT_MAC.data, "token": "0" * 32})
+    original = add_original(hass, hass_storage, shape)
+    other = MockConfigEntry(
+        domain=DOMAIN, unique_id=OTHER_MAC, data={**OTHER_DATA, "token": "0" * 32}, options=OPTIONS
+    )
+    other.add_to_hass(hass)
+    if restarted:
+        await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+        assert await async_setup_component(hass, DOMAIN, {})
+    else:
+        await _import(hass, original)
+
+    map_connector.map_source = OTHER_VACUUM
+    _answers(map_connector, shown_map())
+    await hass.config_entries.async_reload(other.entry_id)
+    await hass.async_block_till_done()
+
+    assert _said(hass, original) == (None if restarted else "kept")
+
+
+@pytest.mark.parametrize(
+    ("platform", "token", "certain"),
+    [
+        (RoborockCloudVacuum, TOKEN.upper(), True),
+        (RoborockCloudVacuum, OTHER_TOKEN, False),
+        (ViomiCloudVacuum, OTHER_TOKEN, True),
+    ],
+    ids=["roborock", "roborock_with_another_token", "map_from_the_cloud"],
+)
+async def test_the_connector_names_the_vacuum_its_maps_are_of(
+    platform: type[BaseXiaomiCloudVacuum], token: str, certain: bool
+) -> None:
+    """A Roborock names its map on the LAN, so another one's address and token would show that one's map."""
+    entry = MockConfigEntry(domain=DOMAIN, data={**ENTRY_DATA, "token": token}, options=OPTIONS)
+    config = to_configuration(entry)
+    config.used_api = platform.vacuum_platform()
+    connector = XiaomiCloudMapExtractorConnector(MagicMock(), config, None)
+    assert connector.map_source is None
+
+    listed = make_device()
+    client = MagicMock(spec=XiaomiCloudClient, get_device_details=AsyncMock(return_value=listed))
+    connector._vacuum = await connector._initialize(client)
+
+    assert connector.map_source is (listed if certain else None)
+
+
 @pytest.mark.parametrize("restarted", [False, True], ids=["same_run", "after_a_restart"])
 async def test_another_vacuum_at_the_old_address_does_not_speak_for_an_original_without_mac(
     hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, restarted: bool
@@ -232,6 +397,7 @@ async def test_another_vacuum_at_the_old_address_does_not_speak_for_an_original_
     await hass.async_block_till_done()
 
     _answers(map_connector, shown_map())
+    map_connector.map_source = OTHER_VACUUM
     await hass.config_entries.async_reload(other.entry_id)
     await hass.async_block_till_done()
     assert _said(hass, original) == (None if restarted else "kept")

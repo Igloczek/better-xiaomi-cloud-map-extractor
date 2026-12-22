@@ -10,11 +10,16 @@ delete it came up inside the import flow. A user whose first map then failed had
   1.3.1 and earlier. During an outage after a restart, "keep it" is also the safe advice.
 - **Two issue ids.** Home Assistant keeps "ignored" per issue id: with one id, ignoring "keep it" would
   hide the cleanup steps later.
-- **The issue names the entry that replaced the original** (`data`, noted at that entry's first setup).
-  An original without a MAC has only a host and a token: logging in can save a new address, and another
-  vacuum can get the old one. After a restart it needs the same host and token. Not either one: two
-  vacuums can share a dummy token, and a false match would advise deleting the wrong entry. A missed
-  match only says nothing.
+- **Only the cloud's listing proves whose map it is.** The vacuum the entry downloads maps of must be
+  listed with the original's MAC, or with its token when the original has no MAC. Stored settings can't
+  prove it: login can save another address and token, or keep the old ones next to another vacuum's
+  device id; Reconfigure takes anything; another vacuum can get the old address; and two vacuums can
+  share a made-up token. A Roborock names its map on the LAN, so its configured token must be the
+  listed one too.
+- **Uncertain means no advice.** The first map then withdraws "keep it" (a map does show) and nothing
+  says to delete the original. This includes a vacuum whose token changed since the YAML was written.
+- **The issue names the imported entry** (`data`, in memory only), so removing that entry withdraws it.
+  This link may be a guess after a restart; it never leads to advice to delete.
 - **The leftover YAML repair does not wait.** The original's entry holds its own copy of the settings,
   so deleting the YAML block costs nothing when going back.
 - Going back means deleting the imported entry first, then enabling the original's: enabling it next to

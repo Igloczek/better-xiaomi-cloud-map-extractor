@@ -24,7 +24,7 @@ from .model import (
     XiaomiCloudMapExtractorConnectorStatus
 )
 from .platforms import AVAILABLE_VACUUM_PLATFORMS
-from .utils import to_image
+from .utils import same_value, to_image
 from .utils.exceptions import (
     CaptchaRequiredException,
     CloudRefusedException,
@@ -147,6 +147,7 @@ class XiaomiCloudMapExtractorConnector:
         self._lock = asyncio.Lock()
         self._cloud = CloudSession(session_creator, config, session_config, on_session_changed, self._health)
         self._vacuum: BaseXiaomiCloudVacuum | None = None
+        self._device: XiaomiCloudDeviceInfo | None = None
         self._map_cache = XiaomiCloudMapExtractorData()
         self._server = self._config.server
         self._used_api = self._config.used_api
@@ -166,6 +167,19 @@ class XiaomiCloudMapExtractorConnector:
     @property
     def health(self: Self) -> HealthRecorder:
         return self._health
+
+    @property
+    def map_source(self: Self) -> XiaomiCloudDeviceInfo | None:
+        """The vacuum the maps are of, as Xiaomi Cloud lists it; None when that is not certain.
+
+        A Roborock names its map on the LAN: with a token that is not the listed vacuum's, the one that
+        answers at the configured address may be another.
+        """
+        if self._vacuum is None or self._device is None:
+            return None
+        if self._vacuum.map_needs_lan and same_value(self._config.token) != same_value(self._device.token):
+            return None
+        return self._device
 
     async def get_data(self: Self) -> XiaomiCloudMapExtractorData:
         async with self._lock:
@@ -322,6 +336,7 @@ class XiaomiCloudMapExtractorConnector:
             self._health.record("device_lookup", "failed", "device_not_found", {"server": self._config.server})
             raise DeviceNotFoundException()
         self._server = device_details.server
+        self._device = device_details
         _LOGGER.debug("Retrieved device model: %s", device_details.model)
         vacuum = self._create_device(client, device_details)
         _LOGGER.debug("Created device, used api: %s", self._used_api)

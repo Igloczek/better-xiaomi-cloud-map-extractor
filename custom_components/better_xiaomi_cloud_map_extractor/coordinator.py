@@ -169,7 +169,7 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             async_check_map_format(self.hass, self.config_entry, data.status)
             async_report_update(self.hass, self.config_entry, data)
             if data.shows_map:
-                async_map_shown(self.hass, self.config_entry)
+                async_map_shown(self.hass, self.config_entry, self.connector.map_source)
         return data
 
     async def force_update_data(self) -> None:

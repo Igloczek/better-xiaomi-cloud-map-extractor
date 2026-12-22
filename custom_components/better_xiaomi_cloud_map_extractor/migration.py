@@ -27,7 +27,9 @@ from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 
+from .connector.utils import same_value
 from .connector.vacuums.base.model import VacuumApi
+from .connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo
 from .const import CONF_USED_MAP_API, DOMAIN, ORIGINAL_DOMAIN, STORAGE_VERSION
 from .original_yaml import original_yaml_block
 from .store import session_store
@@ -91,14 +93,30 @@ def _same_vacuum(original: ConfigEntry, entry: ConfigEntry) -> bool:
     return host is not None and entry.data.get(CONF_HOST) == host
 
 
-def _replaces(original: ConfigEntry, entry: ConfigEntry) -> bool:
-    """Whether the entry is surely the import of the original, enough to advise deleting that one.
+def _imported_as(original: ConfigEntry, entry: ConfigEntry) -> bool:
+    """Whether the entry looks like the import of the original: enough to say the original is kept.
 
-    Without a MAC the token must match too: another vacuum may have the address by now.
+    An original without a MAC is matched by token: logging in can save another address, and another
+    vacuum may have the old one by now. Tokens can be made up, so this never leads to advice to
+    delete the original (`_is_vacuum_of`).
     """
-    return _same_vacuum(original, entry) and (
-        vacuum_mac(original) is not None or original.data.get(CONF_TOKEN) == entry.data.get(CONF_TOKEN)
-    )
+    if (mac := vacuum_mac(original)) is not None:
+        return vacuum_mac(entry) == mac
+    return _same_token(original, entry.data.get(CONF_TOKEN))
+
+
+def _is_vacuum_of(original: ConfigEntry, vacuum: XiaomiCloudDeviceInfo) -> bool:
+    """Whether the vacuum, as Xiaomi Cloud lists it, is the one the original was set up for.
+
+    Settings stored in either integration can't tell: login, Reconfigure and the repairs change them.
+    """
+    if (mac := vacuum_mac(original)) is not None:
+        return vacuum.mac is not None and format_mac(vacuum.mac) == mac
+    return _same_token(original, vacuum.token)
+
+
+def _same_token(original: ConfigEntry, token: str | None) -> bool:
+    return bool(token) and same_value(original.data.get(CONF_TOKEN)) == same_value(token)
 
 
 def importable_original_entries(hass: HomeAssistant) -> list[ConfigEntry]:
@@ -153,7 +171,10 @@ def async_flag_leftover_originals(hass: HomeAssistant) -> None:
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
         if original.disabled_by is None:
             continue
-        if (entry := next((entry for entry in imported if _replaces(original, entry)), None)) is not None:
+        matches = [entry for entry in imported if _imported_as(original, entry)]
+        if matches:
+            # Several share a made-up token: the one still at the original's address is the likely import.
+            entry = next((entry for entry in matches if _same_vacuum(original, entry)), matches[0])
             _async_create_original_kept_issue(hass, original, entry)
 
 
@@ -166,23 +187,29 @@ def async_link_original(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
         issue = _active_issue(hass, original_kept_issue_id(original))
-        if issue is not None and issue.data is None and _replaces(original, entry):
+        if issue is not None and issue.data is None and _imported_as(original, entry):
             _async_create_original_kept_issue(hass, original, entry)
 
 
 @callback
-def async_map_shown(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """The entry shows a map: the original it replaced, kept until now, is no longer needed.
+def async_map_shown(hass: HomeAssistant, entry: ConfigEntry, vacuum: XiaomiCloudDeviceInfo | None) -> None:
+    """The entry shows a map of `vacuum`: that vacuum's original, kept until now, is no longer needed.
+
+    When the map is not surely of the original's vacuum, the original stays as it is and nothing more
+    is said: "no map yet" would be wrong, and advice to delete it could cost the user their fallback.
 
     Only an original flagged as kept: its entities moved here when the entry was set up. One the
     user disabled since then still has its own until the next setup. One enabled again is in use:
     Home Assistant 2026.9 announces that only when the entry loads (`async_original_changed`).
     """
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
-        if _is_about(_active_issue(hass, original_kept_issue_id(original)), entry):
+        if (kept := _active_issue(hass, original_kept_issue_id(original))) is None:
+            continue
+        shown = vacuum is not None and _is_vacuum_of(original, vacuum)
+        if shown or _is_about(kept, entry):
             ir.async_delete_issue(hass, DOMAIN, original_kept_issue_id(original))
-            if original.disabled_by is not None:
-                _async_create_original_left_issue(hass, original, entry)
+        if shown and original.disabled_by is not None:
+            _async_create_original_left_issue(hass, original, entry)
 
 
 @callback
