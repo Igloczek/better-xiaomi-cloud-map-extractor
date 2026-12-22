@@ -18,8 +18,21 @@
     {
       "id": "original",
       "summary": "Import: the 'original entry disabled and no longer needed, delete it' Repairs issue is raised right after the import confirms, before the imported entry has loaded and shown a map. If that first map fails, the owner may already have deleted the original (re-enabling it does not get the entity ids back). Same for every map format, not only XTL. Found by CodeRabbit on PR #28 (review 6447491735).",
-      "status": "open",
-      "commit": "4acbc55eac8e1968c3975997ac95ca9912193d09"
+      "status": "test-passing",
+      "commit": "4acbc55eac8e1968c3975997ac95ca9912193d09",
+      "evidence": {
+        "at": "2026-12-22T23:45:23Z",
+        "by": "workflow:451a0a43ebdb097cfe3380799114f1ec/agent",
+        "test": "tests/test_original_kept_until_map.py::test_the_original_is_kept_until_the_first_map"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-22T23:45:23Z",
+          "by": "workflow:451a0a43ebdb097cfe3380799114f1ec/agent",
+          "test": "tests/test_original_kept_until_map.py::test_the_original_is_kept_until_the_first_map"
+        }
+      ]
     },
     {
       "id": "repaired-vacuum-new-entities",
@@ -124,6 +137,11 @@
       "at": "2026-12-22T23:45:20Z",
       "by": "workflow:451a0a43ebdb097cfe3380799114f1ec/agent",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-22T23:45:23Z",
+      "by": "workflow:451a0a43ebdb097cfe3380799114f1ec/agent",
+      "action": "item set original"
     }
   ],
   "pending": {
