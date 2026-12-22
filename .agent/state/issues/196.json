@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 196,
+  "title": "Map downloads check neither HTTPS (URL and redirects) nor size, and the #190 decision note implied HTTPS is enforced",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Map downloads check neither HTTPS (URL and redirects) nor size, and the #190 decision note implied HTTPS is enforced",
+  "acceptance": "HTTPS checks and size limits for map downloads are decided for every map format at once, from real map sizes and the storage URLs the regions use; any refusal has its own HealthRecorder reason and a red-first test; the note matches the code",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Map downloads check neither HTTPS (URL and redirects) nor size, and the #190 decision note implied HTTPS is enforced",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-22T08:03:24Z",
+      "by": "sweep",
+      "action": "init"
+    }
+  ]
+}
