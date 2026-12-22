@@ -24,11 +24,17 @@ delete it came up inside the import flow. A user whose first map then failed had
   Only its map options were not copied, and `original_left` says so.
 - **Uncertain means no advice.** The first map then withdraws "keep it" (a map does show) and nothing
   says to delete the original. This includes a vacuum whose token changed since the YAML was written.
-- **The issue names the imported entry** (`data`, in memory only), so removing that entry withdraws it.
+- **Only the entry that replaced the original counts.** The issue names it (`data`, in memory only):
+  another entry for the same vacuum doesn't bring the advice, and removing the named one withdraws it.
   After a restart it is found again by MAC, or by address and token for an original without a MAC.
   A token alone is not enough: the same vacuum at another address may have been added here by hand,
   and the original then holds the only copy of its settings. So an imported vacuum without a MAC in
   the original gets no message after a restart once its address or token changed.
+  When several entries match, nothing is said, because nothing tells which one has the settings.
+- **The advice is withdrawn once the cloud lists another vacuum for that entry**, for example after
+  Reconfigure. An outage, or a listing without a MAC or token, leaves it as it is. When the entry is
+  pointed back at the original's vacuum, nothing is said until the next restart, which waits for a map
+  as usual.
 - **The leftover YAML repair does not wait.** The original's entry holds its own copy of the settings,
   so deleting the YAML block costs nothing when going back.
 - Going back means deleting the imported entry first, then enabling the original's: enabling it next to

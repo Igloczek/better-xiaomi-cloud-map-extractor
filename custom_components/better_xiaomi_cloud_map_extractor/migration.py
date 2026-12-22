@@ -117,6 +117,12 @@ def _is_vacuum_of(original: ConfigEntry, vacuum: XiaomiCloudDeviceInfo) -> bool:
     return listed == mac and format_mac(original.data.get(CONF_MAC) or mac) == mac
 
 
+def _is_other_vacuum(original: ConfigEntry, vacuum: XiaomiCloudDeviceInfo) -> bool:
+    """Whether Xiaomi Cloud lists what tells vacuums apart, and it is not the original's."""
+    listed = vacuum.token if vacuum_mac(original) is None else vacuum.mac
+    return bool(listed) and not _is_vacuum_of(original, vacuum)
+
+
 def _has_devices_or_entities(hass: HomeAssistant, original: ConfigEntry) -> bool:
     """Whether deleting the original would delete any: they don't move here when this entry has its own."""
     return bool(
@@ -171,7 +177,7 @@ async def async_disable_original(hass: HomeAssistant, original: ConfigEntry) -> 
     """Disable the original's entry so its device and entities can move here; waits for its unload.
 
     A Repairs issue then says the disabled entry is kept, until the imported one shows a map
-    (`async_map_shown`): it is what the user goes back to if no map ever comes.
+    (`async_check_replaced_original`): it is what the user goes back to if no map ever comes.
     """
     if original.disabled_by is None:
         await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
@@ -188,9 +194,9 @@ def async_flag_leftover_originals(hass: HomeAssistant) -> None:
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
         if original.disabled_by is None:
             continue
-        entry = next((entry for entry in imported if _imported_as(original, entry)), None)
-        if entry is not None:
-            _async_create_original_kept_issue(hass, original, entry)
+        matches = [entry for entry in imported if _imported_as(original, entry)]
+        if len(matches) == 1:  # with several, nothing tells which one has the original's settings
+            _async_create_original_kept_issue(hass, original, matches[0])
 
 
 @callback
@@ -207,23 +213,30 @@ def async_link_original(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 @callback
-def async_map_shown(hass: HomeAssistant, entry: ConfigEntry, vacuum: XiaomiCloudDeviceInfo | None) -> None:
-    """The entry shows a map of `vacuum`: that vacuum's original, kept until now, is no longer needed.
+def async_check_replaced_original(
+    hass: HomeAssistant, entry: ConfigEntry, vacuum: XiaomiCloudDeviceInfo | None, shows_map: bool
+) -> None:
+    """After an update of `entry`, whose maps are of `vacuum`: is the original it replaced still needed?
 
-    When the map is not surely of the original's vacuum, or the original still has devices or entities
-    (the vacuum was added here next to it, not imported), it stays as it is and nothing more is said: "no map yet" would be wrong, and advice to delete it could cost the user their fallback.
+    With a map, the original kept until now no longer is. When the map is not surely of the original's
+    vacuum, or the original still has devices or entities (the vacuum was added here next to it, not
+    imported), nothing more is said: "no map yet" would be wrong, and advice to delete it could cost
+    the user their fallback. Advice given before is withdrawn only once the cloud lists another
+    vacuum for the entry, so an outage or an incomplete listing does not take it back.
 
     Only an original flagged as kept: its entities moved here when the entry was set up. One the
     user disabled since then still has its own until the next setup. One enabled again is in use:
     Home Assistant 2026.9 announces that only when the entry loads (`async_original_changed`).
     """
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
-        if (kept := _active_issue(hass, original_kept_issue_id(original))) is None:
+        left = _active_issue(hass, original_left_issue_id(original))
+        if vacuum is not None and _is_about(left, entry) and _is_other_vacuum(original, vacuum):
+            ir.async_delete_issue(hass, DOMAIN, original_left_issue_id(original))
+        if not shows_map or not _is_about(_active_issue(hass, original_kept_issue_id(original)), entry):
             continue
-        shown = vacuum is not None and _is_vacuum_of(original, vacuum)
-        if shown or _is_about(kept, entry):
-            ir.async_delete_issue(hass, DOMAIN, original_kept_issue_id(original))
-        if shown and original.disabled_by is not None and not _has_devices_or_entities(hass, original):
+        ir.async_delete_issue(hass, DOMAIN, original_kept_issue_id(original))
+        own_vacuum = vacuum is not None and _is_vacuum_of(original, vacuum)
+        if own_vacuum and original.disabled_by is not None and not _has_devices_or_entities(hass, original):
             _async_create_original_left_issue(hass, original, entry)
 
 

@@ -582,3 +582,128 @@ async def test_removing_the_imported_entry_before_its_first_setup_withdraws_the_
     await hass.config_entries.async_remove(entry.entry_id)
 
     assert _said(hass, original) is None
+
+
+async def test_another_entry_for_the_same_vacuum_does_not_speak_for_the_import(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock
+) -> None:
+    """Added by hand at its new address, then imported too: the import, which has the settings, waits for a login."""
+    original = add_original(hass, hass_storage, YAML_WITHOUT_MAC)
+    by_hand = MockConfigEntry(
+        domain=DOMAIN, unique_id=MAC, data={**ENTRY_DATA, "host": "192.168.1.200"}, options=OPTIONS
+    )
+    by_hand.add_to_hass(hass)
+    await _import(hass, original)
+    _answers(map_connector, shown_map())
+
+    await hass.config_entries.async_reload(by_hand.entry_id)
+    await hass.async_block_till_done()
+
+    assert by_hand.state is ConfigEntryState.LOADED
+    assert _said(hass, original) == "kept"
+
+
+async def _advised(hass: HomeAssistant, original: ConfigEntry, connector: MagicMock) -> ConfigEntry:
+    """Imported, and a map of its vacuum was shown."""
+    _answers(connector, shown_map())
+    entry = await _import(hass, original)
+    hass.config_entries.async_update_entry(entry, unique_id=MAC, data=ENTRY_DATA)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _said(hass, original) == "left"
+    return entry
+
+
+@pytest.mark.parametrize("then", [shown_map(), NO_MAP["download_failed"]], ids=["its_map", "no_map"])
+async def test_the_advice_goes_away_when_the_entry_is_pointed_at_another_vacuum(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    map_connector: MagicMock,
+    original_shape: OriginalShape,
+    then: XiaomiCloudMapExtractorData,
+) -> None:
+    """The original is then the only setup left for its vacuum. Pointed back at that vacuum, nothing is
+    said until the next start, which waits for a map as usual."""
+    original = add_original(hass, hass_storage, original_shape)
+    entry = await _advised(hass, original, map_connector)
+
+    map_connector.map_source = OTHER_VACUUM
+    _answers(map_connector, then)
+    hass.config_entries.async_update_entry(entry, data=OTHER_DATA)
+    await hass.async_block_till_done()
+    assert _said(hass, original) is None
+
+    map_connector.map_source = make_device()
+    _answers(map_connector, shown_map())
+    hass.config_entries.async_update_entry(entry, data=ENTRY_DATA)
+    await hass.async_block_till_done()
+    assert _said(hass, original) is None
+    async_flag_leftover_originals(hass)
+    assert _said(hass, original) == "kept"
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _said(hass, original) == "left"
+
+
+@pytest.mark.parametrize(
+    "listed",
+    [None, dataclasses.replace(make_device(), mac=None, token=None)],
+    ids=["no_listing", "listing_without_mac_and_token"],
+)
+@pytest.mark.parametrize("outcome", [*NO_MAP.values(), shown_map()], ids=[*NO_MAP, "map"])
+async def test_the_advice_stays_without_proof_of_another_vacuum(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    map_connector: MagicMock,
+    original_shape: OriginalShape,
+    listed: XiaomiCloudDeviceInfo | None,
+    outcome: XiaomiCloudMapExtractorData | Exception,
+) -> None:
+    original = add_original(hass, hass_storage, original_shape)
+    entry = await _advised(hass, original, map_connector)
+
+    map_connector.map_source = listed
+    _answers(map_connector, outcome)
+    await _next_update(hass)
+    assert _said(hass, original) == "left"
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _said(hass, original) == "left"
+
+
+async def test_after_a_restart_only_one_matching_entry_can_bring_the_advice(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, original_shape: OriginalShape
+) -> None:
+    """Two entries match the original equally well: only one of them may have its settings."""
+    original = add_original(hass, hass_storage, original_shape)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    entries = [MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, options=OPTIONS) for _ in range(2)]
+    for entry in entries:
+        entry.add_to_hass(hass)
+    _answers(map_connector, shown_map())
+
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+
+    assert [entry.state for entry in entries] == [ConfigEntryState.LOADED] * 2
+    assert _said(hass, original) is None
+
+
+async def test_after_a_restart_another_entry_for_the_same_vacuum_does_not_speak_for_the_import(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock
+) -> None:
+    original = add_original(hass, hass_storage, YAML_WITHOUT_MAC)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    by_hand = MockConfigEntry(
+        domain=DOMAIN, unique_id=MAC, data={**ENTRY_DATA, "host": "192.168.1.200"}, options=OPTIONS
+    )
+    by_hand.add_to_hass(hass)
+    imported = MockConfigEntry(domain=DOMAIN, data=YAML_WITHOUT_MAC.data, options=OPTIONS)
+    imported.add_to_hass(hass)
+    _answers(map_connector, shown_map())
+
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+
+    assert by_hand.state is ConfigEntryState.LOADED
+    assert _said(hass, original) == "kept"
