@@ -10,6 +10,10 @@ has the Dreame map service 6 instead:
 - action 1 `map-req`, with property 2 `frame-info` as its input, asks for an I-frame. Its answer lists
   `object-name` among its out properties.
 
+The history alone says which upload is newest, and an upload is its name, key and time together (a name
+can be used again). A map request only makes the vacuum upload; the object it names, which nothing dates,
+gives the first map when the history gives none. Home Assistant's clock never orders uploads.
+
 The object is served by `get_interim_file_url_pro` (or `get_interim_file_url`). It holds the Dreame
 I-frame, zlib-compressed and AES-CBC encrypted with sha256(key)[:32] and an IV fixed per model, as on the
 models in `DreameMapDataParser.IVs`.
@@ -21,13 +25,13 @@ import hashlib
 import json
 import logging
 import time
-from collections import deque
 from collections.abc import Awaitable, Hashable
-from typing import Any, Final, Self
+from typing import Any, Final, NamedTuple, Self
 
+from .base import vacuum_base
 from .base.cloud_run_state import CloudRunState, CloudRunStateProperty
 from .base.model import VacuumConfig
-from .base.vacuum_base import MapDownload
+from .base.vacuum_base import NOT_UPLOADED_REASK, MapDownload
 from .vacuum_dreame import DreameCloudVacuum, set_parser_iv
 from .xiaomi_miot import layout_for
 from ..health import StageStatus
@@ -46,8 +50,20 @@ from ..xiaomi_cloud.api import ApiReply
 _LOGGER = logging.getLogger(__name__)
 
 type ObjectName = tuple[str, str | None]  # the object path and its key, None when unencrypted
-# A lookup's reason, the object it names, and the outage when Xiaomi was out of reach.
-type LookupAnswer = tuple[str, ObjectName | None, FailedConnectionException | None]
+# Why a lookup got no usable answer, and the outage when Xiaomi was out of reach.
+type LookupFailure = tuple[str, FailedConnectionException | None]
+
+
+class Upload(NamedTuple):
+    path: str
+    key: str | None
+    at: int | None  # when it was uploaded, by Xiaomi's time; None when Xiaomi gave none
+
+    def is_named(self: Self, other: Upload | ObjectName) -> bool:
+        return self[:2] == other[:2]
+
+    def is_same(self: Self, other: Upload) -> bool:
+        return self.is_named(other) and (self.at is None or other.at is None or self.at == other.at)
 
 # AES IVs of the Dreame-built Xiaomi models, the same for every vacuum of a model. The c102gl one comes from
 # public decoders and has not been checked against its Xiaomi Home plugin (`global.Const.AES_IV`); a
@@ -63,12 +79,10 @@ _FRAME_INFO_PIID = 2
 _OBJECT_NAME_PIID = 3
 _OBJECT_NAME_PROPERTY = f"{_MAP_SIID}.{_OBJECT_NAME_PIID}"
 _OBJECT_NAME_HISTORY_LIMIT = 5
-# What `get_map_name` returns when the history is empty and the vacuum answered the map request without
-# an object name (`missing_map_names`): the update asks again while a map is needed, and the
-# `map_not_uploaded` repair counts it. Never a real name, the last segment of a "<uid>/<did>/<name>" path.
+# What `get_map_name` returns when the history is empty and the vacuum, if asked, named no object
+# (`missing_map_names`): the update asks again while a map is needed, and the `map_not_uploaded` repair
+# counts it. Never a real name, the last segment of a "<uid>/<did>/<name>" path.
 NOT_UPLOADED: Final = "<not uploaded>"
-# Enough to tell an older upload from a new one; a cleaning vacuum uploads without end.
-_REMEMBERED_UPLOADS = 50
 # A history time above this is in milliseconds: in seconds it would be past the year 5000.
 _MILLISECONDS = 100_000_000_000
 # Asks for a full map (I-frame) upload, as the Xiaomi Home app does.
@@ -111,16 +125,14 @@ def _read_object_name(value: Any, *, missing: str) -> tuple[str, ObjectName | No
     return ("ok", named) if named is not None else ("unreadable_name", None)
 
 
-def _uploads(entries: list[Any]) -> dict[ObjectName, float | None]:
-    """The readable uploads of a history, newest first, and when they were uploaded."""
-    uploads: dict[ObjectName, float | None] = {}
+def _uploads(entries: list[Any]) -> list[Upload]:
+    """The readable uploads of a history, newest first."""
+    uploads: list[Upload] = []
     for entry in entries:
         named = parse_object_name(entry.get("value")) if isinstance(entry, dict) else None
-        if named is not None and named not in uploads:
-            uploaded_at = _code(entry.get("time"))
-            if uploaded_at is not None and uploaded_at > _MILLISECONDS:
-                uploaded_at //= 1000
-            uploads[named] = uploaded_at
+        if named is not None:
+            at = _code(entry.get("time"))
+            uploads.append(Upload(*named, at // 1000 if at is not None and at > _MILLISECONDS else at))
     return uploads
 
 
@@ -159,180 +171,183 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             self._health,
         )
         self._object_path: str | None = None
-        # The upload last drawn, and when it was uploaded (as far as known); the one last tried.
-        self._drawn: ObjectName | None = None
-        self._drawn_at: float | None = None
-        # What the history had listed when the upload drawn, not among it, was named: all older.
-        self._superseded: dict[ObjectName, float | None] = {}
-        self._tried: ObjectName | None = None
-        self._last_failed = False
-        self._ask_vacuum = False
-        # This update's: the upload to use if the first one cannot be drawn, and the `map_name` record.
-        self._fallback: tuple[ObjectName, float | None, str] | None = None
-        self._lookup: tuple[StageStatus, str, dict[str, Any]] | None = None
-        self._fallback_from = ""
-        self._fallback_reason = ""
-        self._uploaded_at: float | None = None
-        # The uploads the history has listed, newest first, and when they were uploaded; its answers, the
-        # last one first.
-        self._history: dict[ObjectName, float | None] = {}
-        self._answers: deque[dict[ObjectName, float | None]] = deque(maxlen=_REMEMBERED_UPLOADS)
+        # The upload shown, and those the history listed below it: all older.
+        self._shown: Upload | None = None
+        self._older: list[Upload] = []
+        # Whether the shown upload came from a map request and the history has not listed it yet.
+        self._unlisted = False
+        # Whether the last update failed, or drew an upload below the newest.
+        self._retry = False
+        self._start_update(needed=False)
+
+    def _start_update(self: Self, *, needed: bool) -> None:
+        self._needed = needed
+        self._asked = False
+        self._listing: list[Upload] = []
+        self._history_reason = ""
+        self._request_reason = ""
+        self._request_outage: FailedConnectionException | None = None
+        self._requested: ObjectName | None = None
+        self._tried: list[Upload] = []
+        self._next: list[Upload] = []
+        self._failed_upload = ""
+        self._lookup_failure = ""
 
     def _iv_source(self: Self) -> str:
         return "xiaomi_dreame"
 
     async def get_map(self: Self, *, map_needed: bool = False) -> MapDownload:
-        self._ask_vacuum = map_needed or self._last_failed
-        self._last_failed = True
-        self._lookup, self._fallback = None, None
-        not_uploaded = False
-        try:
+        self._start_update(needed=map_needed or self._retry)
+        self._retry = True
+        download: MapDownload | None = None
+        while download is None:
             try:
                 download = await super().get_map(map_needed=map_needed)
+            except MapNotUploadedException:
+                raise  # the connector records it
+            except (MapNameLookupFailedException, FailedConnectionException):
+                self._record_name()
+                raise
             except (FailedMapDownloadException, FailedMapParseException) as err:
-                not_uploaded = isinstance(err, MapNotUploadedException)
-                if self._fallback is None:
-                    raise
-                # Xiaomi does not have that upload (yet, or any more), or it cannot be read: `get_map_name`
-                # gives the other one.
+                # Xiaomi does not have that upload (yet, or any more), or it cannot be read.
                 failure = "unreadable" if isinstance(err, FailedMapParseException) else "unavailable"
-                self._fallback_reason = f"{self._fallback_from}_upload_{failure}"
-                download = await super().get_map()
-        finally:
-            # Once per update; "not uploaded" is the connector's to record.
-            if self._lookup is not None and not not_uploaded:
-                self._record_health("map_name", *self._lookup)
-        self._last_failed = False
-        if self._tried != self._drawn:
-            self._drawn, self._drawn_at = self._tried, self._uploaded_at
-            self._superseded = {} if self._drawn in self._history else dict(self._history)
+                self._failed_upload = self._failed_upload or f"{self._source()}_upload_{failure}"
+                if not await self._find_next():
+                    self._record_name()
+                    raise
+        self._record_name()
+        self._retry = bool(self._failed_upload)
+        drawn = self._tried[-1]
+        if drawn != self._shown:
+            self._shown = drawn
+            self._unlisted = drawn not in self._listing
+            self._older = self._listing if self._unlisted else self._listing[self._listing.index(drawn) + 1:]
         return download
 
-    def _use(self: Self, named: ObjectName) -> str:
-        self._tried = named
-        self._object_path, self._enc_key = named
-        return self._object_path.rsplit("/", 1)[-1]
-
     async def get_map_name(self: Self) -> str | None:
-        """The newest upload in the object-name history, else the one a map request names.
+        if not self._next:
+            self._start_update(needed=self._needed)
+            history_outage = await self._read_history()
+            if not await self._find_next():
+                return self._no_upload(history_outage)
+        upload = self._next.pop(0)
+        self._tried.append(upload)
+        self._object_path, self._enc_key = upload.path, upload.key
+        return upload.path.rsplit("/", 1)[-1]
 
-        A history that still names the upload last tried may miss a newer one, or name one the cloud no
-        longer has: the vacuum is then asked too, when the map is needed or the last update failed.
-        """
-        if self._fallback is not None:
-            assert self._lookup is not None
-            (other, self._uploaded_at, mode), self._fallback = self._fallback, None
-            self._lookup = ("degraded", self._fallback_reason, self._lookup[2] | self._describe(other, mode))
-            return self._use(other)
-        self._object_path, self._enc_key = None, None
-        history_reason, in_history, history_outage = await self._object_name_from_history()
-        named = in_history
-        older: bool | None = False
-        in_doubt = False
-        if in_history is not None:
-            older = self._older(in_history, self._drawn)
-            if older is None and self._uploaded_at is not None and self._drawn_at is not None:
-                # Only Home Assistant's clock dates the upload drawn, and it can be wrong: ask the vacuum.
-                older = in_doubt = self._uploaded_at < self._drawn_at
-            if older:
-                named, self._uploaded_at = self._drawn, self._drawn_at  # the vacuum named a newer one
-        request_reason: str | None = None
-        requested: ObjectName | None = None
-        if named is None or in_doubt or (self._ask_vacuum and named == self._tried):
-            request_reason, requested, request_outage = await self._object_name_from_map_request()
-            if named is None and requested is None:
-                if (history_reason, request_reason) == ("empty", "no_object_name"):
-                    return NOT_UPLOADED  # the connector records it
-                self._lookup = (
-                    "failed", "lookup_failed", {"history": history_reason, "map_request": request_reason}
-                )
-                _LOGGER.debug("The %s map name could not be looked up (history: %s, map request: %s)",
-                              self.model, history_reason, request_reason)
-                if history_outage is not None and request_outage is not None:
-                    raise request_outage  # Xiaomi answered neither: the cloud is out of reach
-                raise MapNameLookupFailedException()
-        if requested is not None and (
-            self._older(requested, self._drawn) or (older and self._older(requested, in_history))
-        ):
-            request_reason, requested = "older_upload", None
-            if named is None:
-                named, self._uploaded_at = self._drawn, self._drawn_at
-        if requested is not None and requested != named:
-            now = time.time()
-            if named is None:
-                named, self._uploaded_at = requested, now
-            elif self._older(requested, named):
-                self._fallback, self._fallback_from = (requested, now, "action_6_1"), "history"
-            else:
-                other_mode = "history_6_3" if named == in_history else "last_action_6_1"
-                self._fallback, self._fallback_from = (named, self._uploaded_at, other_mode), "vacuum"
-                named, self._uploaded_at = requested, now
-        assert named is not None
-        mode = "action_6_1" if named == requested else "history_6_3" if named == in_history else "last_action_6_1"
-        detail = self._describe(named, mode)
-        if history_reason != "ok":
-            detail["history"] = history_reason
-        if request_reason is not None:
-            detail["map_request"] = request_reason
-        if request_reason in (None, "ok", "no_object_name", "older_upload"):
-            self._lookup = ("ok", "ok", detail)
-        else:
-            self._lookup = ("degraded", "map_request_failed", detail)
-        return self._use(named)
-
-    def _describe(self: Self, named: ObjectName, mode: str) -> dict[str, Any]:
-        age = None if self._uploaded_at is None else int(time.time() - self._uploaded_at)
-        return {"mode": mode, "encrypted": named[1] is not None, "upload_age_s": age}
-
-    def _older(self: Self, named: ObjectName, other: ObjectName | None) -> bool | None:
-        """Whether an upload is older than the other, by what Xiaomi said; None when it did not say."""
-        if other is None or named == other:
-            return False
-        for answer in self._answers:
-            if named in answer and other in answer:
-                newest_first = list(answer)
-                is_older = newest_first.index(named) > newest_first.index(other)
-                lower = named if is_older else other
-                # An earlier upload of a name used again says nothing about the later one, unless it is on top.
-                if answer[lower] in (None, self._history.get(lower)):
-                    return is_older
-        uploaded_at, other_at = self._history.get(named), self._history.get(other)
-        if uploaded_at is not None and other_at is not None and uploaded_at != other_at:
-            return uploaded_at < other_at
-        if named in self._history and other in self._history:
-            newest_first = list(self._history)
-            return newest_first.index(named) > newest_first.index(other)
-        if other == self._drawn and named in self._superseded and self._superseded[named] == uploaded_at:
+    async def _find_next(self: Self) -> bool:
+        """Whether there is an upload to draw (`_next`): the newest one not tried, else the one shown."""
+        if self._next:
             return True
-        return None
+        newer = self._newer()
+        self._next = [upload for upload in newer or [] if upload not in self._tried]
+        readable = self._history_reason in ("ok", "empty")
+        if not self._next and not self._asked and (self._shown is None or (self._needed and readable)):
+            await self._request_upload()
+            newer = self._newer()
+            self._next = [upload for upload in newer or [] if upload not in self._tried]
+        if self._next:
+            return True
+        if self._shown is None:
+            if self._requested is not None and (upload := Upload(*self._requested, None)) not in self._tried:
+                self._next = [upload]
+        elif self._shown not in self._tried and self._history_reason == "ok" and newer is not None and (
+            not newer or any(upload.is_named(self._shown) for upload in self._listing)
+        ):
+            self._next = [self._shown]
+        return bool(self._next)
 
-    def _remember(self: Self, uploads: dict[ObjectName, float | None]) -> None:
-        """Adds a history answer to what earlier ones listed. A name can be used again: its newer time counts."""
-        if not self._answers or list(self._answers[0].items()) != list(uploads.items()):
-            self._answers.appendleft(uploads)
-        newest = next(iter(uploads))
-        again = {
-            named for named, at in uploads.items()
-            if at is not None and (known_at := self._history.get(named)) is not None and at > known_at
+    def _newer(self: Self) -> list[Upload] | None:
+        """The listed uploads newer than the one shown, newest first; None when the answer is an older one."""
+        shown, listing = self._shown, self._listing
+        if shown is None:
+            return listing
+        for index, upload in enumerate(listing):
+            if upload.is_named(shown) and shown.at is None and upload.at is not None:
+                return listing[:index + 1]  # dated since: its name can have been used again
+            if upload.is_same(shown):
+                self._unlisted = False
+                self._older = listing[index + 1:] + [old for old in self._older if old not in listing]
+                return listing[:index]
+        known = next((i for i, upload in enumerate(listing) if any(map(upload.is_same, self._older))), len(listing))
+        newer = listing[:known]
+        if not newer:
+            return [] if self._unlisted else None
+        times = [upload.at for upload in newer if upload.at is not None]
+        return None if shown.at is not None and times and max(times) < shown.at else newer
+
+    async def _request_upload(self: Self) -> None:
+        """Asks the vacuum to upload its map, and reads the history again until it lists the upload.
+
+        `map_request` in the health record says whether it did: whether this model's requested uploads
+        reach the history at all is not known (#188).
+        """
+        self._asked = True
+        before, had_history = self._listing, self._history_reason in ("ok", "empty")
+        self._request_reason, self._requested, self._request_outage = await self._object_name_from_map_request()
+        if self._request_reason not in ("ok", "no_object_name", "unreadable_name"):
+            self._record_health("map_request", "failed", self._request_reason)
+            return
+        readable = False
+        for wait in (0.0, *NOT_UPLOADED_REASK) if had_history else ():
+            if wait:
+                await vacuum_base._reask_sleep(wait)
+            readable = await self._reread_history()
+            listed = self._requested is None or any(upload.is_named(self._requested) for upload in self._listing)
+            if not readable or listed or self._shown is None:
+                break
+        is_new = any(upload not in before for upload in self._newer() or [])
+        reason = "history_unavailable" if not readable else "new_upload" if is_new else "no_new_upload"
+        named = None if self._request_reason == "unreadable_name" else self._requested is not None
+        status: StageStatus = "ok" if is_new and readable else "degraded"
+        self._record_health("map_request", status, reason, {"named_upload": named})
+
+    async def _reread_history(self: Self) -> bool:
+        """Whether the history could be read again; what it said before stands when not."""
+        before = self._history_reason, self._listing
+        await self._read_history()
+        if self._history_reason == "ok" or (self._history_reason, before[0]) == ("empty", "empty"):
+            return True
+        self._history_reason, self._listing = before
+        return False
+
+    def _no_upload(self: Self, history_outage: FailedConnectionException | None) -> str:
+        if self._history_reason == "empty" and self._request_reason in ("", "no_object_name"):
+            return NOT_UPLOADED  # the connector records it
+        history = "older_answer" if self._history_reason == "ok" else self._history_reason
+        self._lookup_failure = history
+        _LOGGER.debug("The %s map name could not be looked up (history: %s, map request: %s)",
+                      self.model, history, self._request_reason or "not sent")
+        if history_outage is not None and (not self._asked or self._request_outage is not None):
+            raise history_outage  # the cloud is out of reach
+        raise MapNameLookupFailedException()
+
+    def _source(self: Self) -> str:
+        """Where the upload being drawn was named."""
+        upload = self._tried[-1]
+        return "history" if upload in self._listing or (upload == self._shown and not self._unlisted) else "vacuum"
+
+    def _record_name(self: Self) -> None:
+        """Once per update: the upload drawn, the last one tried, or why there is none."""
+        if not self._tried:
+            self._record_health("map_name", "failed", "lookup_failed", {"history": self._lookup_failure})
+            return
+        upload = self._tried[-1]
+        detail: dict[str, Any] = {
+            "mode": "history_6_3" if self._source() == "history" else "action_6_1",
+            "encrypted": upload.key is not None,
         }
-        if self._drawn in again or self._first_dated_after_drawn(uploads):
-            self._last_download_key = None
-        is_new = newest not in self._history or newest in again
-        known = {**uploads, **self._history} if is_new else {**self._history, **uploads}
-        for named in known:
-            times = [at for at in (uploads.get(named), self._history.get(named)) if at is not None]
-            # An answer with a new upload on top is current: its times replace the ones known.
-            known[named] = times[0] if is_new and times else max(times, default=None)
-        self._history = dict(list(known.items())[:_REMEMBERED_UPLOADS])
+        if self._history_reason != "ok":
+            detail["history"] = self._history_reason
+        if upload.at is not None:
+            detail["upload_age_s"] = int(time.time() - upload.at)
+        if self._failed_upload:
+            self._record_health("map_name", "degraded", self._failed_upload, detail)
+        else:
+            self._record_health("map_name", "ok", "ok", detail)
 
-    def _first_dated_after_drawn(self: Self, uploads: dict[ObjectName, float | None]) -> bool:
-        """Whether the upload drawn gets its first time, later than the vacuum named it: maybe another upload."""
-        if self._drawn is None or self._drawn_at is None or self._history.get(self._drawn) is not None:
-            return False
-        uploaded_at = uploads.get(self._drawn)
-        return uploaded_at is not None and uploaded_at > self._drawn_at
-
-    async def _object_name_from_history(self: Self) -> LookupAnswer:
+    async def _read_history(self: Self) -> FailedConnectionException | None:
+        """Reads `_listing` and `_history_reason`; the outage when Xiaomi was out of reach."""
         url = self._client.get_api_url(self._server) + "/user/get_user_device_data"
         params = {
             "data": json.dumps({
@@ -344,27 +359,29 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
                 "limit": _OBJECT_NAME_HISTORY_LIMIT,
             }, separators=(",", ":"))
         }
-        self._uploaded_at = None
+        self._listing = []
         reply = await self._ask(self._client.call_api(url, params))
         if not isinstance(reply, ApiReply):
-            return reply
-        if (refusal := _refusal(reply)) is not None:
-            return refusal, None, None
+            self._history_reason, outage = reply
+            return outage
         entries = path_extractor(reply.result, "result")
-        if not isinstance(entries, list):
-            return "unreadable", None, None
-        if not entries:
-            return "empty", None, None
-        newest = entries[0]  # never an older one, whose map is out of date
-        if not isinstance(newest, dict) or "value" not in newest:
-            return "unreadable_name", None, None
-        reason, named = _read_object_name(newest["value"], missing="empty")
-        if named is not None:
-            self._remember(_uploads(entries))
-            self._uploaded_at = self._history[named]
-        return reason, named, None
+        if (refusal := _refusal(reply)) is not None:
+            self._history_reason = refusal
+        elif not isinstance(entries, list):
+            self._history_reason = "unreadable"
+        elif not entries:
+            self._history_reason = "empty"
+        elif not isinstance(entries[0], dict) or "value" not in entries[0]:
+            self._history_reason = "unreadable_name"
+        else:
+            self._history_reason, newest = _read_object_name(entries[0]["value"], missing="empty")
+            if newest is not None:  # never the next one, whose map is out of date
+                self._listing = _uploads(entries)
+        return None
 
-    async def _object_name_from_map_request(self: Self) -> LookupAnswer:
+    async def _object_name_from_map_request(
+        self: Self,
+    ) -> tuple[str, ObjectName | None, FailedConnectionException | None]:
         parameters = {
             "did": str(self._device_id),
             "siid": _MAP_SIID,
@@ -375,7 +392,8 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             self._client.call_device_rpc_reply(str(self._device_id), "action", parameters=parameters)
         )
         if not isinstance(reply, ApiReply):
-            return reply
+            reason, outage = reply
+            return reason, None, outage
         if (refusal := _refusal(reply)) is not None:
             return refusal, None, None
         code = _code(path_extractor(reply.result, "result.code"))
@@ -391,16 +409,16 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         )
         return *_read_object_name(value, missing="no_object_name"), None
 
-    async def _ask(self: Self, call: Awaitable[ApiReply]) -> ApiReply | LookupAnswer:
+    async def _ask(self: Self, call: Awaitable[ApiReply]) -> ApiReply | LookupFailure:
         """A lookup's reply, or why it failed. A session or login failure is left to the cloud session."""
         try:
             return await call
         except FailedConnectionException as err:
-            return _error_reason(err), None, err
+            return _error_reason(err), err
         except XiaomiCloudMapExtractorException:
             raise
         except Exception as err:
-            return _error_reason(err), None, None
+            return _error_reason(err), None
 
     async def get_map_url(self: Self, map_name: str) -> str | None:
         """The signed URL of the object at the path the vacuum named (its uid may not be the account's)."""
@@ -422,7 +440,10 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         return None
 
     def _download_cache_key(self: Self, map_name: str | None) -> Hashable | None:
-        # An unchanged object and key is an unchanged file, unless the history dates it anew (`_remember`).
-        if self._object_path is not None and self._enc_key:
-            return (self._object_path, hashlib.sha256(self._enc_key.encode("utf-8")).digest())
-        return None
+        # The same upload is an unchanged file; without a key and a time, a name used again looks the same.
+        if not self._tried or (upload := self._tried[-1]).path != self._object_path:
+            return None
+        if upload.key is None and upload.at is None:
+            return None
+        key = hashlib.sha256((upload.key or "").encode("utf-8")).digest()
+        return upload.path, key, upload.at

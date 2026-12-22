@@ -10,6 +10,7 @@ model's IV. Everything here is made up: no real account, key or map.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import time
 from typing import Any
@@ -209,7 +210,8 @@ async def test_c102gl_upload_finishing_during_a_force_update_is_drawn_by_it(
     """CodeRabbit on #191: the vacuum answering the map request without an object name is its own "not
     uploaded", asked again within the update while a map is needed, so an upload finishing a moment
     later is drawn by that same "Force map update"."""
-    answers = iter([{"code": 0, "message": "ok", "result": []}])
+    # Read before and after each map request: listed for the second one.
+    answers = iter([EMPTY] * 3)
 
     def object_names(request: Any) -> dict[str, Any]:
         return next(answers, history(f"{OBJECT_NAME},{MAP_KEY}"))
@@ -237,7 +239,8 @@ async def test_c102gl_offline_is_not_a_map_not_uploaded(hass: HomeAssistant, set
     assert exc_info.value.translation_key != "map_not_uploaded"
     health = vacuum.entry.runtime_data.coordinator.connector.health.as_dict()["stages"]
     assert health["map_name"]["reason"] == "lookup_failed"
-    assert health["map_name"]["detail"] == {"history": "unreadable", "map_request": "api_code_-2"}
+    assert health["map_name"]["detail"] == {"history": "unreadable"}
+    assert health["map_request"]["reason"] == "api_code_-2"
 
 
 async def test_c102gl_failed_lookup_keeps_the_not_uploaded_repair(
@@ -535,7 +538,12 @@ async def test_a_failed_lookup_is_never_not_uploaded(history_case: str, request_
 
     stage = health.as_dict()["stages"]["map_name"]
     assert (stage["status"], stage["reason"]) == ("failed", "lookup_failed")
-    assert stage["detail"] == {"history": history_reason, "map_request": request_reason}
+    assert stage["detail"] == {"history": history_reason}
+    request = health.as_dict()["stages"]["map_request"]
+    if request_reason in ("no_object_name", "unreadable_name"):
+        assert request["detail"] == {"named_upload": None if request_reason == "unreadable_name" else False}
+    else:
+        assert (request["status"], request["reason"], request["detail"]) == ("failed", request_reason, {})
 
 
 @pytest.mark.parametrize("history_case", [*HISTORY_FAILURES, "empty"])
@@ -547,7 +555,7 @@ async def test_a_map_the_vacuum_names_is_used_whatever_the_history_said(history_
     record = updates.map_name()
     assert record["status"] == "ok"
     assert record["detail"] == {
-        "mode": "action_6_1", "encrypted": True, "history": history_reason, "map_request": "ok", "upload_age_s": 0,
+        "mode": "action_6_1", "encrypted": True, "history": history_reason,
     }
 
 
@@ -561,16 +569,19 @@ async def test_a_session_failure_is_left_to_the_session(where: str) -> None:
         await c102gl(client).get_map_name()
 
 
-# --- an upload the history keeps naming ----------------------------------------------------------------
+# --- which upload is drawn ----------------------------------------------------------------
 
 
 def upload(number: int) -> str:
     return f"{USER_ID}/{DEVICE_ID}/{number}"
 
 
-def history_at(number: int, age: int) -> dict[str, Any]:
-    """The history naming upload `number`, `age` seconds old."""
-    return {"code": 0, "result": [{"time": int(time.time()) - age, "value": f"{upload(number)},{MAP_KEY}"}]}
+def listing(*uploads: tuple[int, int | None], key: str = MAP_KEY) -> dict[str, Any]:
+    """A history of (upload, its age in seconds or None without a time), newest first."""
+    now = int(time.time())
+    return {"code": 0, "result": [
+        {"value": f"{upload(number)},{key}", **({} if age is None else {"time": now - age})} for number, age in uploads
+    ]}
 
 
 class Updates:
@@ -622,169 +633,106 @@ class Updates:
         return self.health.as_dict()["stages"]["map_name"]
 
 
-async def test_the_vacuum_is_asked_only_when_the_history_will_not_do() -> None:
-    updates = Updates(history_at(7, 600), named_answer(upload(8)))
+HOUR = 3600
+
+
+async def test_the_history_decides_and_the_vacuum_is_only_asked_to_upload() -> None:
+    updates = Updates(listing((7, 600)), named_answer(upload(8)))
     assert await updates.run(needed=True) == "7"
     assert updates.requests == 0, "a new upload needs no request"
     assert await updates.run() == "7"
     assert updates.requests == 0, "an idle vacuum with its map shown is left alone"
 
-    assert await updates.run(needed=True) == "8"
+    assert await updates.run(needed=True) == "7", "not in the history: no telling whether it is newer"
     assert updates.requests == 1
-
-    # The history still names the older one: never back to it, whether the vacuum is asked or not.
-    updates.answers(request_answer=NAMES_NONE)
+    updates.answers(listing((8, 5), (7, 600)))
     assert await updates.run() == "8"
-    assert updates.requests == 0
+
+
+@pytest.mark.parametrize("rereads", [1, 2, 4])
+async def test_a_requested_upload_is_drawn_as_soon_as_the_history_lists_it(rereads: int) -> None:
+    updates = Updates(listing((7, 600)), named_answer(upload(8)))
+    await updates.run()
+    reads = 0
+
+    async def answer(url: str, params: Any) -> ApiReply:
+        nonlocal reads
+        reads += 1
+        return ApiReply(listing((8, 0), (7, 600)) if reads > rereads else listing((7, 600)))
+
+    updates._history = answer
     assert await updates.run(needed=True) == "8"
-    updates.answers(history_at(9, -60))
-    assert await updates.run() == "9", "a new upload in the history"
+    assert reads == rereads + 1
 
 
-async def test_a_history_catching_up_never_brings_an_older_map_back() -> None:
-    updates = Updates(timeout(), named_answer(upload(9)))
+async def test_a_vacuum_with_nothing_newer_is_not_waited_for() -> None:
+    updates = Updates(listing((7, 600)), named_answer(upload(7)))
+    await updates.run()
+    reads = updates.client.call_api.await_count if hasattr(updates.client.call_api, "await_count") else 0
+    assert await updates.run(needed=True) == "7"
+    assert updates.requests == 1 and reads == 0
+
+
+@pytest.mark.parametrize("answer", [timeout(), {"code": -2}, NAMES_NONE], ids=["timeout", "offline", "names none"])
+async def test_a_request_without_an_upload_leaves_the_historys_newest(answer: Any) -> None:
+    updates = Updates(listing((7, 600)), answer)
+    await updates.run(needed=True)
+    assert await updates.run(needed=True) == "7"
+    record = updates.map_name()
+    assert (record["status"], record["reason"]) == ("ok", "ok")
+    request = updates.health.as_dict()["stages"]["map_request"]
+    assert request["status"] == ("degraded" if answer is NAMES_NONE else "failed")
+    assert record["detail"]["mode"] == "history_6_3" and record["detail"]["upload_age_s"] >= 600
+
+
+async def test_the_vacuums_name_gives_the_first_map_only() -> None:
+    updates = Updates(EMPTY, named_answer(upload(8)))
+    assert await updates.run(needed=True) == "8"
+    updates.answers(request_answer=named_answer(upload(3)))
+    with pytest.raises(MapNameLookupFailedException):
+        await updates.run(needed=True)
+    updates.answers(listing((9, 5), (8, 60)))
     assert await updates.run() == "9"
-    updates.answers(history_at(7, 600), NAMES_NONE)
-    assert await updates.run() == "9", "the first history that could be read"
-    updates.answers(history_at(8, 60))
-    assert await updates.run() == "9", "a newer one, still older than the vacuum's"
 
 
-async def test_a_failed_update_asks_the_vacuum_at_the_next_and_only_then() -> None:
-    updates = Updates(history_at(6, 600), named_answer(upload(7)))
-    updates.gone = {6}
-    with pytest.raises(FailedMapDownloadException):
+async def test_uploads_listed_before_the_vacuum_named_the_shown_one_are_older() -> None:
+    updates = Updates(listing((6, 600), (5, 900)), named_answer(upload(7)))
+    updates.gone = {5, 6}
+    assert await updates.run(needed=True) == "7"
+    updates.gone = set()
+    for needed in (False, True):
+        assert await updates.run(needed=needed) == "7"
+    updates.answers(listing((8, 5), (6, 600)))
+    assert await updates.run() == "8"
+
+
+@pytest.mark.parametrize("needed", [False, True], ids=["idle", "needed"])
+@pytest.mark.parametrize("history_case", HISTORY_FAILURES)
+async def test_an_unreadable_history_never_freezes_the_map_in_silence(history_case: str, needed: bool) -> None:
+    answer, reason = HISTORY_FAILURES[history_case]
+    updates = Updates(listing((7, 600)), named_answer(upload(8)))
+    await updates.run()
+    updates.answers(answer)
+    for _ in range(3):
+        with pytest.raises(FailedConnectionException if history_case in OUTAGES else MapNameLookupFailedException):
+            await updates.run(needed=needed)
+        record = updates.map_name()
+        assert (record["status"], record["reason"], record["detail"]) == ("failed", "lookup_failed", {"history": reason})
+    assert updates.requests == 0, "no upload can be ordered: the vacuum is not asked for one"
+    updates.answers(listing((8, 5), (7, 600)))
+    assert await updates.run() == "8"
+
+
+async def test_a_history_emptied_while_idle_keeps_the_map() -> None:
+    updates = Updates(listing((7, 600)), NAMES_NONE)
+    await updates.run()
+    updates.answers(EMPTY)
+    with pytest.raises(MapNotUploadedException):  # an idle vacuum keeps its map on this one, without a failure
         await updates.run()
     assert updates.requests == 0
 
-    assert await updates.run() == "7"
-    assert updates.requests == 1
-    assert await updates.run() == "7"
-    assert updates.requests == 1, "drawn: an idle vacuum is left alone again"
 
-
-async def test_an_upload_the_vacuum_names_too_early_does_not_cost_the_map() -> None:
-    """The independent review of #191: the update stayed on an upload Xiaomi did not have, for good."""
-    updates = Updates(history_at(7, 600), named_answer(upload(8)))
-    updates.gone = {8}
-    assert await updates.run(needed=True) == "7"
-
-    for _ in range(3):
-        assert await updates.run(needed=True) == "7"
-        assert (updates.map_name()["status"], updates.map_name()["reason"]) == (
-            "degraded", "vacuum_upload_unavailable")
-    events = [e for e in updates.health.as_dict()["recent_events"] if e["stage"] == "map_name"]
-    assert [e["count"] for e in events] == [3], "one record per update"
-
-    updates.gone = set()
-    updates.answers(history_at(8, 5), NAMES_NONE)
-    assert await updates.run() == "8", "the history names it, dated before the vacuum's last answer"
-
-
-async def test_an_unreadable_upload_of_the_vacuum_does_not_cost_the_map() -> None:
-    updates = Updates(history_at(7, 600), named_answer(upload(8)))
-    updates.garbled = {8}
-    await updates.run(needed=True)
-    for _ in range(3):
-        assert await updates.run(needed=True) == "7"
-        assert updates.map_name()["reason"] == "vacuum_upload_unreadable"
-
-    updates.garbled = {7, 8}
-    updates.answers(history_at(7, 5))
-    updates.vacuum._last_download_key = None  # the history's upload is read again too: a wrong IV
-    updates.vacuum._last_parse_key = None
-    with pytest.raises(FailedMapParseException):
-        await updates.run(needed=True)
-
-
-async def test_an_older_upload_the_vacuum_names_is_not_drawn_over_the_newest() -> None:
-    now = int(time.time())
-    both = {"code": 0, "result": [
-        {"time": now - age, "value": f"{upload(number)},{MAP_KEY}"} for number, age in ((9, 60), (8, 120))
-    ]}
-    updates = Updates(both, named_answer(upload(8)))
-    await updates.run(needed=True)
-    assert await updates.run(needed=True) == "9"
-    assert updates.map_name()["detail"]["map_request"] == "older_upload"
-
-    other = Updates(both, named_answer(upload(8)))
-    other.gone = {9}
-    with pytest.raises(FailedMapDownloadException):
-        await other.run()
-    assert await other.run() == "8", "the newest is gone: an older map beats none"
-    assert other.map_name()["reason"] == "history_upload_unavailable"
-
-    back = Updates(both, named_answer(upload(8)))
-    back.gone = {9}
-    with pytest.raises(FailedMapDownloadException):
-        await back.run()
-    back.gone = set()
-    assert await back.run() == "9", "the newest is there again"
-
-
-@pytest.mark.parametrize("history_answer", [history_at(7, 600), timeout(), EMPTY], ids=["lagging", "timeout", "empty"])
-async def test_an_older_upload_the_vacuum_names_again_is_not_drawn_over_its_newer_one(history_answer: Any) -> None:
-    """CodeRabbit on #191: the history's newest entry was not among the older uploads."""
-    updates = Updates(history_at(7, 600), named_answer(upload(8)))
-    await updates.run(needed=True)
-    assert await updates.run(needed=True) == "8"
-
-    updates.answers(history_answer, named_answer(upload(7)))
-    assert await updates.run(needed=True) == "8"
-    assert updates.map_name()["detail"]["map_request"] == "older_upload"
-
-
-async def test_a_history_entry_losing_its_time_keeps_the_known_one() -> None:
-    updates = Updates(history_at(9, 60), NAMES_NONE)
-    await updates.run()
-    untimed = history_at(9, 60)
-    del untimed["result"][0]["time"]
-    updates.answers(untimed)
-    await updates.run()
-
-    updates.answers(history_at(8, 120))
-    assert await updates.run() == "9"
-
-
-async def test_a_history_going_back_without_times_does_not_bring_an_older_map_back() -> None:
-    def untimed(*numbers: int) -> dict[str, Any]:
-        return {"code": 0, "result": [{"value": f"{upload(number)},{MAP_KEY}"} for number in numbers]}
-
-    updates = Updates(untimed(8, 7), NAMES_NONE)
-    await updates.run()
-    updates.answers(untimed(9, 8))
-    assert await updates.run() == "9"
-    updates.answers(untimed(8, 7))
-    assert await updates.run() == "9"
-
-
-def listing(*uploads: tuple[int, int | None], key: str = MAP_KEY) -> dict[str, Any]:
-    """A history of (upload, its age in seconds or None without a time), newest first."""
-    now = int(time.time())
-    return {"code": 0, "result": [
-        {"value": f"{upload(number)},{key}", **({} if age is None else {"time": now - age})} for number, age in uploads
-    ]}
-
-
-HOUR = 3600
-
-
-@pytest.mark.parametrize("key", ["", MAP_KEY], ids=["unencrypted", "same key"])
-async def test_a_reused_upload_name_is_a_new_upload(key: str) -> None:
-    """The independent review of #191: the map froze on the upload before, and Force did not help."""
-    updates = Updates(listing((0, 900), key=key), NAMES_NONE)
-    updates.unencrypted = not key
-    assert await updates.run() == "0"
-    downloads = updates.downloads
-    updates.answers(listing((0, 600), key=key))
-    assert await updates.run() == "0"
-    assert updates.downloads == downloads + 1, "uploaded again under its name: not the cached map"
-    assert updates.map_name()["detail"]["upload_age_s"] < 700
-
-    updates.answers(listing((1, 500), key=key))
-    assert await updates.run() == "1"
-    updates.answers(listing((0, 300), key=key))
-    assert await updates.run() == "0"
+# --- order: the answer listing the shown upload, then what was listed below it, then Xiaomi's times ----
 
 
 @pytest.mark.parametrize(
@@ -794,202 +742,202 @@ async def test_a_reused_upload_name_is_a_new_upload(key: str) -> None:
         (listing((1, 600)), listing((2, 1_700_000_000), (1, 600))),
         (listing((1, 600)), listing((2, None), (1, 600))),
         (listing((1, None)), listing((2, 60), (1, None))),
+        (listing((1, None)), listing((2, 60), (1, 90))),
+        (listing((1, 600)), listing((2, 60), (1, None))),
         (listing((1, 600)), listing((2, 600), (1, 600))),
+        (listing((1, 600)), listing((2, 60))),
+        (listing((1, None)), listing((2, None))),
     ],
-    ids=["shown one dated ahead", "new one dated 1970", "new one without time", "shown one without time", "same second"],
+    ids=["shown one dated ahead", "new one dated 1970", "new one without time", "shown one without time",
+         "shown one dated since", "shown one losing its time", "same second", "shown one not listed", "no times"],
 )
-async def test_the_order_of_one_history_answer_beats_its_times(drawn: Any, then: Any) -> None:
+async def test_a_newer_upload_is_drawn(drawn: Any, then: Any) -> None:
     updates = Updates(drawn, NAMES_NONE)
     assert await updates.run() == "1"
     updates.answers(then)
     assert await updates.run() == "2"
-    updates.answers(drawn, named_answer(upload(1)))
-    if then["result"][0].get("time", 0) > drawn["result"][0].get("time", 0):
-        assert await updates.run(needed=True) == "2", "a history going back"
-
-
-async def test_equal_times_keep_the_order_the_history_listed() -> None:
-    updates = Updates(listing((9, 60), (8, 60)), NAMES_NONE)
-    await updates.run()
-    updates.answers(listing((8, 60), (7, 90)), named_answer(upload(8)))
-    assert await updates.run() == "9"
-    assert await updates.run(needed=True) == "9"
-
-
-@pytest.mark.parametrize("ahead", [HOUR, 0, -HOUR], ids=["ahead", "right", "behind"])
-async def test_the_vacuum_decides_when_only_the_clock_calls_an_upload_older(
-    ahead: int, freezer: FrozenDateTimeFactory
-) -> None:
-    """Home Assistant's clock against Xiaomi's: a clock running ahead hid the last map of a clean."""
-    updates = Updates(listing((7, 600 + ahead)), named_answer(upload(8)))
-    await updates.run(needed=True)
-    assert await updates.run(needed=True) == "8", "drawn from the vacuum's answer, dated by the clock"
-
-    freezer.tick(10)
-    updates.answers(listing((9, 5 + ahead)), named_answer(upload(9)))
-    assert await updates.run() == "9", "an idle vacuum's new map"
-
-
-async def test_a_vacuum_that_cannot_decide_keeps_the_shown_map() -> None:
-    updates = Updates(timeout(), named_answer(upload(9)))
-    await updates.run()
-    updates.answers(listing((8, 60)), {"code": -2})
-    assert await updates.run() == "9"
-    assert updates.map_name()["status"] == "degraded"
-
-
-async def test_an_upload_the_history_dates_later_is_not_downloaded_again() -> None:
-    updates = Updates(EMPTY, named_answer(upload(8)))
-    await updates.run()
-    updates.gone = {8}
-    updates.answers(listing((8, 60)))
-    assert await updates.run() == "8"
-    assert updates.downloads == 1
-
-
-async def test_an_older_name_from_the_vacuum_does_not_go_before_a_newer_upload() -> None:
-    updates = Updates(listing((2, 600), (1, 900)), NAMES_NONE)
-    await updates.run()
-    updates.answers(listing((3, 60), (2, 600), (1, 900)), named_answer(upload(1)))
-    updates.gone = {3}
-    with pytest.raises(FailedMapDownloadException):
-        await updates.run()
-    updates.gone = set()
-    assert await updates.run() == "3"
 
 
 @pytest.mark.parametrize("needed", [False, True], ids=["idle", "needed"])
 @pytest.mark.parametrize(
-    ("before", "then"),
+    ("drawn", "then"),
     [
-        ([], listing((17, HOUR), (15, 2 * HOUR))),
-        ([listing((15, 2 * HOUR), (14, 3 * HOUR))], listing((17, HOUR))),
-        ([listing((15, None))], listing((17, HOUR), (15, 2 * HOUR))),
+        (listing((9, 60), (8, 120)), listing((8, 120), (7, 600))),
+        (listing((9, 60)), listing((8, 120))),
+        (listing((9, None), (8, None)), listing((8, None), (7, None))),
+        (listing((9, 60), (8, 60)), listing((8, 60), (7, 90))),
+        (listing((9, 86400), (8, 60)), listing((8, 60))),
+        (listing((9, 100), (8, 200)), listing((8, 200), (9, 300))),
+        (listing((9, 100)), listing((8, 110), (9, 150))),
     ],
-    ids=["same answer", "earlier answer", "first listed without a time"],
+    ids=["times", "times only", "no times", "same second", "shown one dated wrong", "reused name",
+         "reused name, unseen top"],
 )
-async def test_a_name_older_than_the_historys_is_not_drawn_while_in_doubt(
-    before: list[Any], then: Any, needed: bool
-) -> None:
-    """The independent review of #191: the clock set 17 aside, and the vacuum's older 15 was drawn over 18."""
-    updates = Updates(EMPTY, named_answer(upload(18)))
-    for answer in before:
-        updates.answers(answer)
-        await updates.run()
-    updates.answers(EMPTY)
-    assert await updates.run(needed=True) == "18"
-    updates.answers(then, named_answer(upload(15)))
-    assert await updates.run(needed=needed) == "18"
-    assert updates.map_name()["detail"]["map_request"] == "older_upload"
+async def test_a_history_going_back_never_brings_an_older_map(drawn: Any, then: Any, needed: bool) -> None:
+    """Every order defect the reviews of #191 found: none may draw an older map, nor pass as up to date."""
+    updates = Updates(drawn, named_answer(upload(8)))
+    assert await updates.run() == "9"
+    updates.answers(then)
+    with pytest.raises(MapNameLookupFailedException):
+        await updates.run(needed=needed)
+    assert updates.map_name()["detail"]["history"] == "older_answer"
+    assert updates.downloads == 1
+    updates.answers(drawn)
+    assert await updates.run() == "9"
+    assert updates.downloads == 1
 
 
-async def test_a_retry_goes_to_the_historys_newest_not_back_to_the_shown_map() -> None:
-    updates = Updates(listing((3, 600), (2, 700)), NAMES_NONE)
-    await updates.run()
-    updates.answers(listing((5, 60), (4, 120), (3, 600)))
-    updates.gone = {5}
-    with pytest.raises(FailedMapDownloadException):
-        await updates.run()
-    updates.gone = set()
-    updates.answers(listing((5, 60), (4, 120)), named_answer(upload(3)))
-    assert await updates.run() == "5"
-
-
-async def test_a_history_going_back_past_a_reused_name_keeps_the_shown_map() -> None:
-    updates = Updates(listing((0, 100), (1, 200)), NAMES_NONE)
-    await updates.run()
-    updates.answers(listing((1, 200), (0, 300)))
-    assert await updates.run() == "0", "the 0 listed is the upload before the one shown"
-
-
-async def test_a_reused_name_once_dated_ahead_is_still_newer_than_what_is_listed_below_it() -> None:
-    updates = Updates(listing((2, 600), (1, -86400)), NAMES_NONE)
-    assert await updates.run() == "2"
-    updates.answers(listing((1, 60), (2, 600)))
-    assert await updates.run() == "1"
-
-
-async def test_a_current_answer_corrects_the_time_of_a_reused_name() -> None:
-    updates = Updates(listing((1, -86400)), NAMES_NONE)
-    assert await updates.run() == "1"
-    updates.answers(listing((2, 60), (1, 90)))
-    assert await updates.run() == "2"
-
-
-async def test_a_wrong_time_does_not_undo_the_order_once_listed() -> None:
-    updates = Updates(listing((2, 86400), (1, 60)), NAMES_NONE)
-    assert await updates.run() == "2"
-    updates.answers(listing((1, 60)))
-    assert await updates.run() == "2"
-
-
-async def test_an_upload_first_dated_after_the_vacuum_named_it_is_downloaded_once_more(
-    freezer: FrozenDateTimeFactory,
-) -> None:
-    updates = Updates(EMPTY, named_answer(upload(0)))
-    await updates.run()
-    freezer.tick(600)
-    updates.answers(listing((0, 60)))
-    for _ in range(3):
-        assert await updates.run() == "0"
-    assert updates.downloads == 2, "its name can have been used again since"
-
-
-async def test_the_record_of_a_fallback_describes_the_map_drawn() -> None:
-    vacuums = Updates(listing((8, 60)), named_answer(upload(9)))
-    vacuums.gone = {9}
-    await vacuums.run()
-    assert await vacuums.run(needed=True) == "8"
-    detail = vacuums.map_name()["detail"]
-    assert detail["mode"] == "history_6_3" and detail["upload_age_s"] >= 60
-
-    historys = Updates(listing((9, 60), (8, 120)), named_answer(upload(8)))
-    historys.gone = {9}
-    with pytest.raises(FailedMapDownloadException):
-        await historys.run()
-    assert await historys.run() == "8"
-    detail = historys.map_name()["detail"]
-    assert detail["mode"] == "action_6_1" and detail["upload_age_s"] < 60
-
-
-@pytest.mark.parametrize("unit", [1000, None], ids=["milliseconds", "no time"])
-async def test_history_times_in_another_form_do_not_bring_an_older_map_back(unit: int | None) -> None:
-    def answer(number: int, age: int) -> dict[str, Any]:
-        reply = history_at(number, age)
-        entry = reply["result"][0]
-        entry["time"] = entry["time"] * unit if unit else None
-        return reply
-
-    updates = Updates(answer(7, 600), named_answer(upload(8)))
-    await updates.run(needed=True)
-    for _ in range(4):
-        assert await updates.run(needed=True) == "8"
-    updates.answers(answer(9, -60), NAMES_NONE)
+@pytest.mark.parametrize("ahead", [HOUR, 0, -HOUR], ids=["ahead", "right", "behind"])
+async def test_home_assistants_clock_never_orders_uploads(ahead: int) -> None:
+    updates = Updates(timeout(), named_answer(upload(8)))
+    assert await updates.run(needed=True) == "8"
+    updates.answers(listing((9, 5 + ahead), (8, 60 + ahead)))
     assert await updates.run() == "9"
 
 
-async def test_an_upload_the_vacuum_named_early_is_drawn_once_xiaomi_has_it() -> None:
-    updates = Updates(history_at(7, 600), named_answer(upload(8)))
-    updates.gone = {8}
+@pytest.mark.parametrize("key", ["", MAP_KEY], ids=["unencrypted", "same key"])
+async def test_a_reused_upload_name_is_a_new_upload(key: str) -> None:
+    """The independent review of #191: the map froze on the upload before, and Force did not help."""
+    updates = Updates(listing((0, 900), key=key), NAMES_NONE)
+    updates.unencrypted = not key
+    await updates.run()
+    await updates.run()
+    assert updates.downloads == 1, "unchanged"
+    updates.answers(listing((0, 600), key=key))
+    assert await updates.run() == "0"
+    assert updates.downloads == 2, "uploaded again under its name: not the cached map"
+    assert updates.map_name()["detail"]["upload_age_s"] < 700
+
+    updates.answers(listing((1, 500), (0, 600), key=key))
+    assert await updates.run() == "1"
+    updates.answers(listing((0, 300), (1, 500), (0, 600), key=key))
+    assert await updates.run() == "0"
+
+
+# --- an upload that cannot be drawn --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("why", ["unavailable", "unreadable"])
+async def test_an_upload_that_cannot_be_drawn_gives_way_to_the_next(why: str) -> None:
+    updates = Updates(listing((9, 60), (8, 120)), NAMES_NONE)
+    (updates.gone if why == "unavailable" else updates.garbled).add(9)
+    for _ in range(3):
+        assert await updates.run(needed=True) == "8"
+        record = updates.map_name()
+        assert (record["status"], record["reason"]) == ("degraded", f"history_upload_{why}")
+        assert record["detail"]["upload_age_s"] >= 120, "describes the map drawn"
+    events = [e for e in updates.health.as_dict()["recent_events"] if e["stage"] == "map_name"]
+    assert [e["count"] for e in events] == [3], "one record per update"
+
+    requests = updates.requests
+    assert await updates.run() == "8"
+    assert updates.requests == requests + 1, "an idle vacuum too is asked for another upload"
+    updates.gone, updates.garbled = set(), set()
+    assert await updates.run() == "9"
+    assert await updates.run() == "9"
+    assert updates.requests == requests + 1
+
+
+async def test_an_upload_gone_is_replaced_by_the_one_requested() -> None:
+    updates = Updates(listing((9, 60), (8, 120)), NAMES_NONE)
+    await updates.run()
+    updates.gone = {10}
+    before, after = listing((10, 30), (9, 60)), listing((11, 0), (10, 30), (9, 60))
+    updates.client.call_device_rpc_reply = AsyncMock(
+        side_effect=lambda *_, **__: updates.answers(after) or ApiReply(named_answer(upload(11)))
+    )
+    updates.answers(before)
+    assert await updates.run(needed=True) == "11"
+
+
+async def test_no_upload_that_can_be_drawn_is_a_failure() -> None:
+    updates = Updates(listing((9, 60)), NAMES_NONE)
+    await updates.run()
+    updates.gone = {10, 11}
+    updates.answers(listing((11, 5), (10, 30)))
+    with pytest.raises(FailedMapDownloadException):
+        await updates.run(needed=True)
+    updates.garbled, updates.gone = {10, 11}, set()
+    with pytest.raises(FailedMapParseException):
+        await updates.run(needed=True)
+
+
+async def test_what_was_listed_below_the_shown_upload_stays_older_after_a_failed_update() -> None:
+    updates = Updates(EMPTY, NAMES_NONE)
+    updates.unencrypted = True  # without a key and a time, the shown upload is downloaded again
+    updates.answers(request_answer=named_answer(upload(3), key=""))
+    assert await updates.run(needed=True) == "3"
+    updates.gone = {3}
+    updates.answers(listing((3, None), (2, None), key=""), NAMES_NONE)
+    with pytest.raises(FailedMapDownloadException):
+        await updates.run()
+    updates.answers(listing((2, None), key=""))
+    with pytest.raises(MapNameLookupFailedException):
+        await updates.run()
+
+
+async def test_uploads_known_as_older_stay_so_when_the_history_moves_past_them() -> None:
+    updates = Updates(listing((3, None), (2, None)), NAMES_NONE)
+    await updates.run()
+    updates.gone = {4, 5}
+    updates.answers(listing((5, None), (4, None), (3, None)))
+    assert await updates.run() == "3"
+    updates.answers(listing((2, None)))
+    with pytest.raises(MapNameLookupFailedException):
+        await updates.run()
+
+
+async def test_a_repeat_download_that_fails_keeps_the_shown_map() -> None:
+    """The independent review of #191: an upload first dated later is read again, in case its name was reused."""
+    updates = Updates(EMPTY, named_answer(upload(8)))
     await updates.run(needed=True)
-    assert await updates.run(needed=True) == "7"
+    updates.gone = {8}
+    updates.answers(listing((8, 5)))
+    assert await updates.run() == "8"
+    assert updates.map_name()["reason"] == "history_upload_unavailable"
     updates.gone = set()
-    assert await updates.run(needed=True) == "8"
+    for _ in range(3):
+        assert await updates.run() == "8"
+        assert updates.map_name()["reason"] == "ok"
+    assert updates.downloads == 2
+
+
+# --- whether requested uploads reach the history (`map_request` in Download diagnostics) ---------------
 
 
 @pytest.mark.parametrize(
-    ("answer", "status"), [(timeout(), "degraded"), ({"code": -2}, "degraded"), (NAMES_NONE, "ok")],
-    ids=["timeout", "offline", "names none"],
+    ("answer", "after", "status", "reason", "detail"),
+    [
+        (named_answer(upload(8)), listing((8, 0), (7, 600)), "ok", "new_upload", {"named_upload": True}),
+        (NAMES_NONE, listing((8, 0), (7, 600)), "ok", "new_upload", {"named_upload": False}),
+        (named_answer(upload(8)), listing((7, 600)), "degraded", "no_new_upload", {"named_upload": True}),
+        (named_answer("7"), listing((7, 600)), "degraded", "no_new_upload", {"named_upload": None}),
+        (NAMES_NONE, listing((6, 900)), "degraded", "no_new_upload", {"named_upload": False}),
+        (NAMES_NONE, timeout(), "degraded", "history_unavailable", {"named_upload": False}),
+        ({"code": -2}, listing((8, 0), (7, 600)), "failed", "api_code_-2", {}),
+    ],
+    ids=["listed", "listed, not named", "not listed", "unknown name", "older answer", "history failed", "refused"],
 )
-async def test_an_unchanged_history_stands_when_the_vacuum_names_no_other(answer: Any, status: str) -> None:
-    updates = Updates(history_at(7, 600), answer)
-    await updates.run(needed=True)
+async def test_a_map_request_records_whether_the_history_listed_an_upload(
+    answer: Any, after: Any, status: str, reason: str, detail: dict[str, Any]
+) -> None:
+    updates = Updates(listing((7, 600)), NAMES_NONE)
+    await updates.run()
+    assert "map_request" not in updates.health.as_dict()["stages"]
 
-    assert await updates.run(needed=True) == "7"
-    record = updates.map_name()
-    assert record["status"] == status
-    assert record["detail"]["mode"] == "history_6_3" and record["detail"]["map_request"] not in (None, "ok")
-    assert record["detail"]["upload_age_s"] >= 600
+    updates.client.call_device_rpc_reply = AsyncMock(
+        side_effect=lambda *_, **__: updates.answers(after) or ApiReply(answer)
+    )
+    with contextlib.suppress(MapNameLookupFailedException):
+        await updates.run(needed=True)
+    record = updates.health.as_dict()["stages"]["map_request"]
+    assert (record["status"], record["reason"], record["detail"]) == (status, reason, detail)
+    assert sum(record["counts"].values()) == 1
+
+    updates.answers(listing((8, 0), (7, 600)))
+    await updates.run()
+    await updates.run()
+    assert updates.health.as_dict()["stages"]["map_request"] == record, "idle checks leave it for the diagnostics"
 
 
 @pytest.mark.parametrize("pro_answers", [True, False], ids=["pro", "standard"])

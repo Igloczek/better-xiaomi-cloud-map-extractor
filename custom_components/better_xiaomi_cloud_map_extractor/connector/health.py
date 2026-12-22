@@ -39,7 +39,7 @@ MAP_NAME_ANSWERS: tuple[MapNameAnswer, ...] = ("named", "not_uploaded", "not_upl
 HEALTH_SCHEMA_VERSION = 1
 MAX_RECENT_EVENTS = 40
 # How far back an event of the same stage, status and reason is merged into (`_append_event`).
-EVENT_MERGE_WINDOW = 3
+EVENT_MERGE_WINDOW = 4
 MAX_DETAIL_STR_LEN = 120
 # Map-name lookups are counted per minute for the last day: fixed memory at any update rate.
 MAP_NAME_BUCKET_SECONDS = 60
