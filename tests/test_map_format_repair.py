@@ -1,5 +1,8 @@
 """A vacuum whose map fails in the Xiaomi format gets a one-click repair to its own format.
 
+#182: the same mismatch can fail at the download instead (the cloud has no map URL for the name the
+Xiaomi format asks for), which showed only `map_download_failing`, saying the settings are fine.
+
 Upstream #731, #763 and #784: Roborock vacuums set to the Xiaomi map format never got a map and
 the only hint was in the log. The repair appears only after a real failure, so a vacuum whose map
 works in the Xiaomi format is never touched.
@@ -7,10 +10,12 @@ works in the Xiaomi format is never touched.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from unittest.mock import MagicMock
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -27,9 +32,13 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi
 from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_USED_MAP_API, DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config
+from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_THRESHOLD, LAN_UNREACHABLE_UPDATES
 
 from .const import ENTRY_DATA, MAC
+from .fake_miio import lan_vacuum
+from .fake_xiaomi import API, FakeResponse, bad_gateway
 from .logs import integration_records
+from .vacuum_home import AsyncVacuum, IMAGE, MAP_URL, VENDORS, Vendor, xiaomi_map
 
 ROBOROCK = "roborock.vacuum.s5e"
 
@@ -145,7 +154,7 @@ async def test_failure_is_logged_once(
         ("xiaomi.vacuum.c107", "XIAOMI", Status.FAILED_MAP_PARSING),
         # Unknown vendor: no detected format to switch to.
         ("mijia.vacuum.m40pro", "XIAOMI", Status.FAILED_MAP_PARSING),
-        # The download failed, not the format.
+        # One failed download says nothing about the format.
         (ROBOROCK, "XIAOMI", Status.FAILED_MAP_DOWNLOAD),
         # Already on the detected format.
         (ROBOROCK, "ROBOROCK", Status.FAILED_MAP_PARSING),
@@ -171,3 +180,195 @@ async def test_issue_is_removed_with_the_entry(hass: HomeAssistant, map_connecto
     assert await hass.config_entries.async_remove(entry.entry_id)
 
     assert _issue(hass, entry) is None
+
+
+# --- the wrong format fails at the download (#182) --------------------------------------------------
+
+INTERIM_URLS = ("/v2/home/get_interim_file_url", "/v2/home/get_interim_file_url_pro")
+
+
+def _stored_as_xiaomi(model: str) -> Vendor:
+    """A vacuum at home whose entry has the Xiaomi map format, whatever its model."""
+    vendor = next(v for v in VENDORS if v.api == VacuumApi.detect(model))
+    return dataclasses.replace(vendor, model=model, api="XIAOMI")
+
+
+def _no_map_url(vacuum: AsyncVacuum) -> None:
+    """Xiaomi Cloud answers, without a URL: it has no map under the name the Xiaomi format asks for."""
+    for endpoint in INTERIM_URLS:
+        vacuum.home.cloud.encrypted_api(endpoint, {"result": {}})
+
+
+def _issues(hass: HomeAssistant) -> set[str | None]:
+    return {i.translation_key for (domain, _), i in ir.async_get(hass).issues.items() if domain == DOMAIN}
+
+
+@pytest.mark.parametrize("model", ["roborock.vacuum.a65", "roborock.vacuum.s5"])
+async def test_failed_downloads_in_the_xiaomi_format_offer_the_format_that_loads_the_map(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, model: str
+) -> None:
+    vacuum = setup_vacuum(_stored_as_xiaomi(model))
+    _no_map_url(vacuum)
+    await vacuum.setup()
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD - 2)
+    assert _issues(hass) == set(), "fewer than three failures in a row raise nothing"
+
+    await vacuum.cycles(freezer, 1)
+    assert vacuum.entry.runtime_data.coordinator.data.status is Status.FAILED_MAP_DOWNLOAD
+    assert "get_map_v1" not in [call.command for call in vacuum.home.lan.calls]
+    assert _issues(hass) == {"wrong_map_format"}
+    assert vacuum.entry.data[CONF_USED_MAP_API] == "XIAOMI", "only the user switches the format"
+
+    assert await async_setup_component(hass, "repairs", {})
+    manager = repairs_flow_manager(hass)
+    with lan_vacuum(vacuum.home.lan):
+        result = await manager.async_init(DOMAIN, data={"issue_id": f"wrong_map_format_{vacuum.entry.entry_id}"})
+        assert result["step_id"] == "confirm"
+        assert result["description_placeholders"]["detected_api"] == "Roborock"
+        await manager.async_configure(result["flow_id"], {})
+        await hass.async_block_till_done()
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+        await hass.async_block_till_done()
+
+    assert vacuum.entry.data[CONF_USED_MAP_API] == "ROBOROCK"
+    assert vacuum.entry.runtime_data.coordinator.data.status is Status.OK
+    assert hass.states.get(IMAGE).state not in ("unknown", "unavailable")
+    assert _issues(hass) == set()
+
+
+async def test_failures_in_the_old_format_do_not_count_after_the_switch(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """One failed download right after the switch is not the fourth in a row."""
+    vacuum = setup_vacuum(_stored_as_xiaomi("roborock.vacuum.s5"))
+    _no_map_url(vacuum)
+    vacuum.home.cloud.on("GET", MAP_URL, lambda _request: FakeResponse(status=404, body="Not Found"))
+    await vacuum.setup()
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD - 1)
+
+    assert await async_setup_component(hass, "repairs", {})
+    manager = repairs_flow_manager(hass)
+    with lan_vacuum(vacuum.home.lan):
+        result = await manager.async_init(DOMAIN, data={"issue_id": f"wrong_map_format_{vacuum.entry.entry_id}"})
+        await manager.async_configure(result["flow_id"], {})
+        await hass.async_block_till_done()
+
+    assert vacuum.entry.runtime_data.coordinator.data.status is Status.FAILED_MAP_DOWNLOAD
+    assert _issues(hass) == set()
+
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD - 1)
+    assert _issues(hass) == {"map_download_failing"}, "the switched vacuum is in its own format"
+
+
+async def test_a_roborock_whose_map_works_in_the_xiaomi_format_is_left_alone(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """Its later failed downloads are not the format's, with the map shown or after a reload without one."""
+    model = "roborock.vacuum.s5"
+    vacuum = setup_vacuum(dataclasses.replace(_stored_as_xiaomi(model), raw_map=xiaomi_map(model)))
+    await vacuum.setup()
+    coordinator = vacuum.entry.runtime_data.coordinator
+    assert coordinator.data.status is Status.OK
+    assert _issues(hass) == set()
+
+    _no_map_url(vacuum)
+    with lan_vacuum(vacuum.home.lan):
+        for _ in range(FAILURE_THRESHOLD):
+            coordinator.connector.force_refresh()
+            await coordinator.async_refresh()
+    assert coordinator.data.status is Status.FAILED_MAP_DOWNLOAD
+    assert coordinator.data.map_data is not None
+    assert _issues(hass) == {"map_download_failing"}
+
+    with lan_vacuum(vacuum.home.lan):
+        assert await hass.config_entries.async_reload(vacuum.entry.entry_id)
+        await hass.async_block_till_done()
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD)
+    assert vacuum.entry.runtime_data.coordinator.data.map_data is None
+    assert _issues(hass) == {"map_download_failing"}
+
+
+async def test_an_api_outage_does_not_offer_another_format(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    vacuum = setup_vacuum(_stored_as_xiaomi("roborock.vacuum.s5"))
+    _no_map_url(vacuum)
+    await vacuum.setup()
+    for endpoint in INTERIM_URLS:
+        vacuum.home.cloud.on("POST", f"{API}{endpoint}", bad_gateway)
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD, failing=True)
+
+    assert vacuum.entry.runtime_data.coordinator.last_exception.translation_key == "cloud_unavailable"
+    assert _issues(hass) == set()
+
+
+async def test_a_vacuum_that_drops_off_the_lan_is_not_offered_another_format(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    vacuum = setup_vacuum(_stored_as_xiaomi("roborock.vacuum.s5"))
+    _no_map_url(vacuum)
+    await vacuum.setup()
+    vacuum.home.lan.reachable = False
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD, failing=True)
+
+    assert vacuum.entry.runtime_data.coordinator.last_exception.translation_key == "vacuum_unreachable"
+    assert _issues(hass) == set()
+
+
+async def _failed_downloads(
+    hass: HomeAssistant, map_connector: MagicMock, entry: MockConfigEntry, *,
+    updates: int = FAILURE_THRESHOLD, lan_reachable: bool = True,
+) -> None:
+    map_connector.get_data.side_effect = lambda: XiaomiCloudMapExtractorData(
+        status=Status.FAILED_MAP_DOWNLOAD, lan_reachable=lan_reachable, map_requested=True
+    )
+    await _setup(hass, entry)
+    for _ in range(updates - 1):
+        await entry.runtime_data.coordinator.async_refresh()
+
+
+async def test_downloads_failing_while_the_vacuum_is_off_the_lan_get_the_lan_repair(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    entry = _entry(hass)
+    await _failed_downloads(hass, map_connector, entry, updates=LAN_UNREACHABLE_UPDATES, lan_reachable=False)
+
+    assert _issues(hass) == {"vacuum_unreachable"}
+
+
+@pytest.mark.parametrize(
+    ("model", "used_api", "raised"),
+    [
+        ("dreame.vacuum.p2008", "XIAOMI", "wrong_map_format"),
+        ("rockrobo.vacuum.v1", "XIAOMI", "wrong_map_format"),
+        # Already in its own format, or none better known: the format is not the problem.
+        (ROBOROCK, "ROBOROCK", "map_download_failing"),
+        ("xiaomi.vacuum.c107", "XIAOMI", "map_download_failing"),
+        ("mijia.vacuum.m40pro", "XIAOMI", "map_download_failing"),
+    ],
+)
+async def test_failed_downloads_offer_a_format_only_to_a_vacuum_in_the_wrong_one(
+    hass: HomeAssistant, map_connector: MagicMock, model: str, used_api: str, raised: str
+) -> None:
+    entry = _entry(hass, model, used_api)
+    await _failed_downloads(hass, map_connector, entry)
+
+    assert _issues(hass) == {raised}
+
+
+async def test_the_format_repair_replaces_a_raised_download_repair(
+    hass: HomeAssistant, map_connector: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = _entry(hass)
+    ir.async_create_issue(
+        hass, DOMAIN, f"map_download_failing_{entry.entry_id}", is_fixable=True, severity=ir.IssueSeverity.ERROR,
+        translation_key="map_download_failing",
+        translation_placeholders={"name": "Living room vacuum", "server": "de", "host": "192.168.1.50"},
+        data={"entry_id": entry.entry_id, "failure": "map_download_failing"},
+    )
+    await _failed_downloads(hass, map_connector, entry)
+    await entry.runtime_data.coordinator.async_refresh()
+
+    assert _issues(hass) == {"wrong_map_format"}
+    warnings = [r for r in integration_records(caplog, logging.WARNING) if "Repairs" in r.getMessage()]
+    assert len(warnings) == 1, [r.getMessage() for r in warnings]

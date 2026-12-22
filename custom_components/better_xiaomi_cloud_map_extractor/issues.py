@@ -1,6 +1,8 @@
 """Issues: failures that need the user, raised once they keep happening and cleared once fixed.
 
-- `wrong_map_format`: a vacuum whose map fails in the Xiaomi format gets its vendor's format.
+- `wrong_map_format`: a vacuum whose map fails in the Xiaomi format gets its vendor's format: at the first
+  map that can't be read, or in place of `map_download_failing` when its map has not worked in the Xiaomi
+  format since Home Assistant started (#182).
 - `map_format_upgrade`: a vacuum added while its model was unsupported gets the format this version
   reads it in. Checked at every setup, so it shows up right after the update that adds the format.
 - `device_not_found`, `vacuum_token`, `map_download_failing`: the same failure FAILURE_THRESHOLD map
@@ -105,6 +107,9 @@ FAILURE_THRESHOLD = 3
 # default interval, so a Wi-Fi drop or a restart of the vacuum raises nothing.
 LAN_UNREACHABLE_UPDATES = 30
 DATA_FAILURES: HassKey[dict[str, dict[str, int]]] = HassKey(f"{DOMAIN}_failures")
+# Entries whose map worked in the Xiaomi format since Home Assistant started: their failed downloads are
+# not the format's, also after a reload, when no map is shown.
+DATA_XIAOMI_FORMAT_WORKED: HassKey[set[str]] = HassKey(f"{DOMAIN}_xiaomi_format_worked")
 CLOUD_UNAVAILABLE = "cloud_unavailable"
 # How long Xiaomi Cloud may not answer before the warning: a short outage heals itself unnoticed, and
 # the backoff stretches attempts to one every 5 minutes, so it is timed, not counted.
@@ -226,7 +231,12 @@ def async_report_update(
     counters[entry.entry_id] = counts
     for failure, count in counts.items():
         threshold = LAN_UNREACHABLE_UPDATES if failure == VACUUM_UNREACHABLE else FAILURE_THRESHOLD
-        if count >= threshold:
+        if count < threshold:
+            continue
+        if failure == MAP_DOWNLOAD_FAILING and (detected := _untried_better_format(hass, entry)) is not None:
+            ir.async_delete_issue(hass, DOMAIN, entry_issue_id(MAP_DOWNLOAD_FAILING, entry.entry_id))
+            _async_offer_format(hass, entry, detected)
+        else:
             _async_raise(hass, entry, failure, count)
 
 
@@ -399,25 +409,34 @@ def _better_format(entry: ConfigEntry) -> VacuumApi | None:
     return detected
 
 
+def _untried_better_format(hass: HomeAssistant, entry: ConfigEntry) -> VacuumApi | None:
+    """`_better_format`, unless the vacuum's map has worked in the Xiaomi one."""
+    if entry.entry_id in hass.data.get(DATA_XIAOMI_FORMAT_WORKED, ()):
+        return None
+    return _better_format(entry)
+
+
 @callback
 def async_check_map_format(hass: HomeAssistant, entry: ConfigEntry, status: Status) -> None:
-    """Offer the vendor's map format after the Xiaomi one failed; withdraw it once the map works.
-
-    Only a real parse failure raises the issue, so a vacuum whose map works in the Xiaomi format
-    is never touched.
-    """
+    """Offer the vendor's map format when a map can't be read in the Xiaomi one; withdraw it once the map
+    works. Downloads that keep failing are counted in `async_report_update`."""
     async_check_format_upgrade(hass, entry)
     issue_id = wrong_map_format_issue_id(entry.entry_id)
     if status is Status.OK:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
+        if entry.data.get(CONF_USED_MAP_API) == VacuumApi.XIAOMI:
+            hass.data.setdefault(DATA_XIAOMI_FORMAT_WORKED, set()).add(entry.entry_id)
         return
-    if status is not Status.FAILED_MAP_PARSING or (detected := _better_format(entry)) is None:
-        return
+    if status is Status.FAILED_MAP_PARSING and (detected := _better_format(entry)) is not None:
+        _async_offer_format(hass, entry, detected)
 
+
+def _async_offer_format(hass: HomeAssistant, entry: ConfigEntry, detected: VacuumApi) -> None:
+    issue_id = wrong_map_format_issue_id(entry.entry_id)
     if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
         _LOGGER.warning(
-            "The map of %s (%s) could not be read in the Xiaomi map format; this model uses the %s "
-            "format. Open Settings → Repairs to switch it.",
+            "The map of %s (%s) could not be loaded in the Xiaomi map format; this model normally uses the "
+            "%s format. Open Settings → Repairs to switch it.",
             vacuum_name(entry), entry.data[CONF_MODEL], detected.title(),
         )
     ir.async_create_issue(

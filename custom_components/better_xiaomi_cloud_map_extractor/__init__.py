@@ -72,6 +72,7 @@ from .migration import (
 )
 from .original_yaml import async_check_original_yaml, async_find_original_yaml, original_yaml_issue_id
 from .issues import (
+    DATA_XIAOMI_FORMAT_WORKED,
     async_check_format_upgrade,
     async_check_unsupported,
     async_clear_entry_state,
@@ -181,6 +182,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
 
 async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> None:
     async_clear_entry_state(hass, entry.entry_id)
+    hass.data.get(DATA_XIAOMI_FORMAT_WORKED, set()).discard(entry.entry_id)
     for issue_id in issue_ids(entry.entry_id):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
     ir.async_delete_issue(hass, DOMAIN, original_yaml_issue_id(entry))

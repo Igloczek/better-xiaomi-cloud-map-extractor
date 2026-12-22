@@ -34,7 +34,7 @@ from .connector.xiaomi_cloud.client import XiaomiCloudClientConfig, XiaomiCloudD
 from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .flow.errors import valid_token
 from .flow.match import listings_of, same_value
-from .issues import CLOUD_REFUSED, LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
+from .issues import CLOUD_REFUSED, LAN_FAILURES, PERSISTENT_FAILURES, async_clear_entry_state, vacuum_name
 from .store import restore_connector_config, save_connector_config
 
 
@@ -51,6 +51,8 @@ class WrongMapFormatRepairFlow(RepairsFlow):
     async def async_step_confirm(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         entry = self.hass.config_entries.async_get_known_entry(self._entry_id)
         if user_input is not None:
+            # Failures counted in the old format say nothing about the new one: count again from zero.
+            async_clear_entry_state(self.hass, entry.entry_id)
             self.hass.config_entries.async_update_entry(
                 entry, data={**entry.data, CONF_USED_MAP_API: self._detected_api.value}
             )
