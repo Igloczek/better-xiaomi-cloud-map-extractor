@@ -23,6 +23,11 @@
       "id": "repaired-vacuum-new-entities",
       "summary": "A vacuum paired again gets a new device id, and its entities are created anew under new entity ids",
       "status": "open"
+    },
+    {
+      "id": "import-wording-and-offers",
+      "summary": "Import from the original: texts that promise too much, and a vacuum offered again after its address changes",
+      "status": "open"
     }
   ],
   "positions": [
@@ -67,6 +72,11 @@
       "at": "2026-12-22T13:59:20Z",
       "by": "workflow:b3984518cc63a77feca78c3ff9bb2cae/agent",
       "action": "item add repaired-vacuum-new-entities"
+    },
+    {
+      "at": "2026-12-22T13:59:23Z",
+      "by": "workflow:b3984518cc63a77feca78c3ff9bb2cae/agent",
+      "action": "item add import-wording-and-offers"
     }
   ]
 }
