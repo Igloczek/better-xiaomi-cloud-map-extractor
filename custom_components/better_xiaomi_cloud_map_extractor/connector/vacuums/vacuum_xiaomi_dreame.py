@@ -176,6 +176,8 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         # The upload shown, and those known to be older: listed below it, or shown before it.
         self._shown: Upload | None = None
         self._older: list[Upload] = []
+        # Uploads Xiaomi dated later than ones that came after them.
+        self._misdated: list[Upload] = []
         # Whether the shown upload came from a map request and the history has not listed it yet.
         self._unlisted = False
         # Whether the last update failed, or drew an upload below the newest.
@@ -281,18 +283,26 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
                 self._unlisted = False
                 self._remember_older(listing[index + 1:])
                 return listing[:index]
-        known = next((i for i, upload in enumerate(listing) if any(map(upload.is_same, self._older))), len(listing))
+        known = next((i for i, upload in enumerate(listing) if self._is_older(upload, shown)), len(listing))
         newer = listing[:known]
         if not newer:
             return [] if self._unlisted else None
         times = [upload.at for upload in newer if upload.at is not None]
         if shown.at is None or not times or max(times) >= shown.at:
             return newer
-        # Dated before the one shown: an older answer, which would list an upload known as older; or the
-        # shown one is dated wrong, and all of these came after the ones known as older.
-        older_times = [old.at for old in self._older if old.at is not None]
-        moved_on = known == len(listing) == len(times) and older_times and min(times) > max(older_times)
-        return newer if moved_on else None
+        # Dated before the one shown: an older answer, which would list an upload known as older. A full
+        # answer that lists none came after all of them, and the shown one is dated wrong.
+        older_times = [old.at for old in self._older if old.at is not None and old not in self._misdated]
+        is_full = known == len(listing) == len(times) >= _OBJECT_NAME_HISTORY_LIMIT
+        if not is_full or not older_times or min(times) <= max(older_times):
+            return None
+        self._misdated = [shown, *(upload for upload in self._misdated if upload != shown)][:_REMEMBERED_UPLOADS]
+        return newer
+
+    def _is_older(self: Self, upload: Upload, shown: Upload) -> bool:
+        """Whether the upload is known to be older than the one shown."""
+        dated_later = upload.at is not None and shown.at is not None and upload.at > shown.at
+        return any(upload.is_same(old) and not (dated_later and old.at is None) for old in self._older)
 
     async def _request_upload(self: Self) -> None:
         """Asks the vacuum to upload its map, and reads the history again, for a few seconds when it named an upload.

@@ -931,8 +931,29 @@ async def test_older_uploads_are_remembered_past_a_new_one() -> None:
 async def test_a_shown_upload_dated_ahead_does_not_hold_back_a_history_that_moved_on() -> None:
     updates = Updates(listing((9, -86400), (8, 900), (7, 960)), NAMES_NONE)
     await updates.run()
-    updates.answers(listing((12, 60), (11, 120), (10, 180)))
-    assert await updates.run() == "12"
+    updates.answers(listing(*((n, 60 * (20 - n)) for n in (15, 14, 13, 12, 11))))
+    assert await updates.run() == "15"
+    updates.answers(listing((16, -90000), (15, 300), (14, 360)))
+    assert await updates.run() == "16", "the next one dated ahead"
+    updates.answers(listing(*((n, 30 - n) for n in (22, 21, 20, 19, 18))))
+    assert await updates.run() == "22"
+
+
+async def test_a_short_answer_going_back_is_not_a_history_that_moved_on() -> None:
+    updates = Updates(listing((10, 60), (8, 180)), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((9, 120)))
+    with pytest.raises(MapNameLookupFailedException):
+        await updates.run()
+
+
+async def test_a_reused_name_once_known_without_a_time_is_new_when_dated_later() -> None:
+    updates = Updates(EMPTY, named_answer(upload(0)))
+    await updates.run(needed=True)
+    updates.answers(listing((1, 600)))
+    assert await updates.run() == "1"
+    updates.answers(listing((0, 60), (4, 120), (3, 180), (2, 240), (5, 300)))
+    assert await updates.run() == "0"
 
 
 async def test_a_repeat_download_that_fails_keeps_the_shown_map() -> None:
