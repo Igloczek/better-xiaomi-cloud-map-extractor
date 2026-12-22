@@ -66,6 +66,8 @@ _OBJECT_NAME_HISTORY_LIMIT = 5
 # an object name (`missing_map_names`): the update asks again while a map is needed, and the
 # `map_not_uploaded` repair counts it. Never a real name, the last segment of a "<uid>/<did>/<name>" path.
 NOT_UPLOADED: Final = "<not uploaded>"
+# Enough to tell an older upload from a new one; a cleaning vacuum uploads without end.
+_REMEMBERED_UPLOADS = 50
 # A history time above this is in milliseconds: in seconds it would be past the year 5000.
 _MILLISECONDS = 100_000_000_000
 # Asks for a full map (I-frame) upload, as the Xiaomi Home app does.
@@ -108,6 +110,19 @@ def _read_object_name(value: Any, *, missing: str) -> tuple[str, ObjectName | No
     return ("ok", named) if named is not None else ("unreadable_name", None)
 
 
+def _uploads(entries: list[Any]) -> dict[ObjectName, float | None]:
+    """The readable uploads of a history, newest first, and when they were uploaded."""
+    uploads: dict[ObjectName, float | None] = {}
+    for entry in entries:
+        named = parse_object_name(entry.get("value")) if isinstance(entry, dict) else None
+        if named is not None and named not in uploads:
+            uploaded_at = _code(entry.get("time"))
+            if uploaded_at is not None and uploaded_at > _MILLISECONDS:
+                uploaded_at //= 1000
+            uploads[named] = uploaded_at
+    return uploads
+
+
 def _code(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
@@ -146,8 +161,8 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         # The upload last drawn, and when it was uploaded (as far as known); the one last tried.
         self._drawn: ObjectName | None = None
         self._drawn_at: float | None = None
-        # The history's newest upload when the vacuum's was drawn instead of it.
-        self._superseded: ObjectName | None = None
+        # The history's uploads when the vacuum's newer one was drawn, for a history without times.
+        self._superseded: frozenset[ObjectName] = frozenset()
         self._tried: ObjectName | None = None
         self._last_failed = False
         self._ask_vacuum = False
@@ -156,8 +171,8 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         self._lookup: tuple[StageStatus, str, dict[str, Any]] | None = None
         self._fallback_reason = ""
         self._uploaded_at: float | None = None
-        self._in_history: ObjectName | None = None
-        self._older_in_history: frozenset[ObjectName] = frozenset()
+        # The uploads the history has listed, newest first, and when they were uploaded.
+        self._history: dict[ObjectName, float | None] = {}
 
     def _iv_source(self: Self) -> str:
         return "xiaomi_dreame"
@@ -184,9 +199,9 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             if self._lookup is not None and not not_uploaded:
                 self._record_health("map_name", *self._lookup)
         self._last_failed = False
-        self._drawn, self._drawn_at = self._tried, self._uploaded_at
-        if self._in_history is not None:
-            self._superseded = self._in_history if self._in_history != self._drawn else None
+        if self._tried != self._drawn:
+            self._drawn, self._drawn_at = self._tried, self._uploaded_at
+            self._superseded = frozenset() if self._drawn in self._history else frozenset(self._history)
         return download
 
     def _use(self: Self, named: ObjectName) -> str:
@@ -207,8 +222,8 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             return self._use(other)
         self._object_path, self._enc_key = None, None
         history_reason, in_history, history_outage = await self._object_name_from_history()
-        named = self._in_history = in_history
-        if in_history is not None and in_history != self._drawn and self._is_older(in_history, self._uploaded_at):
+        named = in_history
+        if in_history is not None and self._older_than_drawn(in_history):
             named, self._uploaded_at = self._drawn, self._drawn_at  # the vacuum named a newer one
         request_reason: str | None = None
         requested: ObjectName | None = None
@@ -225,8 +240,9 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
                 if history_outage is not None and request_outage is not None:
                     raise request_outage  # Xiaomi answered neither: the cloud is out of reach
                 raise MapNameLookupFailedException()
-        if named is not None and named == self._drawn and requested in self._older_in_history:
+        if requested is not None and named in (None, self._drawn) and self._older_than_drawn(requested):
             request_reason, requested = "older_upload", None
+            named, self._uploaded_at = self._drawn, self._drawn_at
         if requested is not None and requested != named:
             if named is not None:
                 self._fallback = named, self._uploaded_at
@@ -246,10 +262,18 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             self._lookup = ("degraded", "map_request_failed", detail)
         return self._use(named)
 
-    def _is_older(self: Self, in_history: ObjectName, uploaded_at: float | None) -> bool:
-        if uploaded_at is None or self._drawn_at is None:
-            return in_history == self._superseded
-        return uploaded_at < self._drawn_at
+    def _older_than_drawn(self: Self, named: ObjectName) -> bool:
+        """Whether the history shows an upload to be older than the one drawn."""
+        if named not in self._history or self._drawn is None or named == self._drawn:
+            return False
+        uploaded_at = self._history[named]
+        drawn_at = self._history.get(self._drawn) or self._drawn_at
+        if uploaded_at is not None and drawn_at is not None:
+            return uploaded_at < drawn_at
+        if self._drawn in self._history:
+            newest_first = list(self._history)
+            return newest_first.index(named) > newest_first.index(self._drawn)
+        return named in self._superseded
 
     async def _object_name_from_history(self: Self) -> LookupAnswer:
         url = self._client.get_api_url(self._server) + "/user/get_user_device_data"
@@ -263,7 +287,7 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
                 "limit": _OBJECT_NAME_HISTORY_LIMIT,
             }, separators=(",", ":"))
         }
-        self._uploaded_at, self._older_in_history = None, frozenset()
+        self._uploaded_at = None
         reply = await self._ask(self._client.call_api(url, params))
         if not isinstance(reply, ApiReply):
             return reply
@@ -277,12 +301,13 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         newest = entries[0]  # never an older one, whose map is out of date
         if not isinstance(newest, dict) or "value" not in newest:
             return "unreadable_name", None, None
-        uploaded_at = _code(newest.get("time"))
-        if uploaded_at is not None:
-            self._uploaded_at = uploaded_at / 1000 if uploaded_at > _MILLISECONDS else uploaded_at
-        older = (parse_object_name(entry.get("value")) for entry in entries[1:] if isinstance(entry, dict))
-        self._older_in_history = frozenset(named for named in older if named is not None)
-        return *_read_object_name(newest["value"], missing="empty"), None
+        reason, named = _read_object_name(newest["value"], missing="empty")
+        if named is not None:
+            if named not in self._history:  # else nothing new, or a history that went back
+                known = {**(uploads := _uploads(entries)), **self._history, **uploads}
+                self._history = dict(list(known.items())[:_REMEMBERED_UPLOADS])
+            self._uploaded_at = self._history[named]
+        return reason, named, None
 
     async def _object_name_from_map_request(self: Self) -> LookupAnswer:
         parameters = {

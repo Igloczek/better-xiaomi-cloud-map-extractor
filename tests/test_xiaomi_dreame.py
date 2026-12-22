@@ -709,6 +709,42 @@ async def test_an_older_upload_the_vacuum_names_is_not_drawn_over_the_newest() -
     assert await other.run() == "8", "the newest is gone: an older map beats none"
 
 
+@pytest.mark.parametrize("history_answer", [history_at(7, 600), timeout(), EMPTY], ids=["lagging", "timeout", "empty"])
+async def test_an_older_upload_the_vacuum_names_again_is_not_drawn_over_its_newer_one(history_answer: Any) -> None:
+    """CodeRabbit on #191: the history's newest entry was not among the older uploads."""
+    updates = Updates(history_at(7, 600), named_answer(upload(8)))
+    await updates.run(needed=True)
+    assert await updates.run(needed=True) == "8"
+
+    updates.answers(history_answer, named_answer(upload(7)))
+    assert await updates.run(needed=True) == "8"
+    assert updates.map_name()["detail"]["map_request"] == "older_upload"
+
+
+async def test_a_history_entry_losing_its_time_keeps_the_known_one() -> None:
+    updates = Updates(history_at(9, 60), NAMES_NONE)
+    await updates.run()
+    untimed = history_at(9, 60)
+    del untimed["result"][0]["time"]
+    updates.answers(untimed)
+    await updates.run()
+
+    updates.answers(history_at(8, 120))
+    assert await updates.run() == "9"
+
+
+async def test_a_history_going_back_without_times_does_not_bring_an_older_map_back() -> None:
+    def untimed(*numbers: int) -> dict[str, Any]:
+        return {"code": 0, "result": [{"value": f"{upload(number)},{MAP_KEY}"} for number in numbers]}
+
+    updates = Updates(untimed(8, 7), NAMES_NONE)
+    await updates.run()
+    updates.answers(untimed(9, 8))
+    assert await updates.run() == "9"
+    updates.answers(untimed(8, 7))
+    assert await updates.run() == "9"
+
+
 @pytest.mark.parametrize("unit", [1000, None], ids=["milliseconds", "no time"])
 async def test_history_times_in_another_form_do_not_bring_an_older_map_back(unit: int | None) -> None:
     def answer(number: int, age: int) -> dict[str, Any]:
