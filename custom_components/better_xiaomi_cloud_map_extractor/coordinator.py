@@ -1,6 +1,7 @@
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Self
+from typing import Any, Self
 
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
@@ -34,8 +35,9 @@ from .connector.utils.exceptions import (
     UserActionRequiredException,
     VacuumUnreachableException,
 )
-from .const import CONF_USED_MAP_API, DOMAIN, DEFAULT_UPDATE_INTERVAL
+from .const import DOMAIN, DEFAULT_UPDATE_INTERVAL
 from .issues import MAP_NOT_UPLOADED, async_check_map_format, async_report_update, entry_issue_id
+from .migration import async_map_shown, async_vacuum_listed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -121,11 +123,14 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             hass: HomeAssistant,
             connector: XiaomiCloudMapExtractorConnector,
             config_entry: ConfigEntry | None = None,
+            connector_settings: Mapping[str, Any] | None = None,
     ) -> None:
+        """`connector_settings`: the entry's data the connector was made from; the current data if not given."""
         self.connector = connector
         self.auth_issue: AuthIssue | None = None
-        # The format this coordinator's connector reads maps in; a reload makes a new coordinator.
-        self._map_format = config_entry.data.get(CONF_USED_MAP_API) if config_entry is not None else None
+        if connector_settings is None and config_entry is not None:
+            connector_settings = config_entry.data
+        self._connector_settings = connector_settings
         # always_update=False: an update that brings the same map and status writes no state.
         super().__init__(
             hass,
@@ -137,11 +142,12 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             always_update=False,
         )
 
-    def _reported_entry(self: Self) -> ConfigEntry | None:
-        """The entry whose repairs this update's outcome counts for. None once the entry has another map
-        format: a running "Force map update" outlives the reload, and says nothing about the new format."""
+    def _entry_with_connector_settings(self: Self) -> ConfigEntry | None:
+        """The entry, unless it changed since the connector was made: what the connector learned is then
+        about the settings before, and a reload makes a new one. A running "Force map update" outlives that
+        reload."""
         entry = self.config_entry
-        return entry if entry is not None and entry.data.get(CONF_USED_MAP_API) == self._map_format else None
+        return entry if entry is not None and entry.data == self._connector_settings else None
 
     async def update_data(self: Self) -> XiaomiCloudMapExtractorData:
         try:
@@ -158,7 +164,7 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 str(err), translation_domain=DOMAIN, translation_key=self.auth_issue.reason
             ) from err
         except Exception as err:  # every failure gets a translated message
-            if (entry := self._reported_entry()) is not None:
+            if (entry := self._entry_with_connector_settings()) is not None:
                 async_report_update(self.hass, entry, err)
             key = update_failure_key(err)
             # Only the integration's own messages are known to be redacted: python-miio's name the
@@ -171,10 +177,15 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 # Home Assistant waits this long before the next update instead of the update interval.
                 retry_after=err.retry_after if isinstance(err, RetryLaterException) else self.connector.retry_after(),
             ) from err
+        finally:
+            if (entry := self._entry_with_connector_settings()) is not None:
+                async_vacuum_listed(self.hass, entry, self.connector.listed_vacuum)
         self.auth_issue = None
-        if (entry := self._reported_entry()) is not None:
+        if (entry := self._entry_with_connector_settings()) is not None:
             async_check_map_format(self.hass, entry, data.status)
             async_report_update(self.hass, entry, data)
+            if data.shows_map:
+                async_map_shown(self.hass, entry, self.connector.map_source)
         return data
 
     async def force_update_data(self) -> None:

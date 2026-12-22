@@ -96,6 +96,16 @@ class XiaomiCloudMapExtractorData:
     # vacuum) repeats the last status without trying again, so it is no new failure (issues.py).
     map_requested: bool = field(default=False, compare=False)
 
+    @property
+    def shows_map(self: Self) -> bool:
+        """Whether the vacuum's own map is shown: not the "NO MAP" or unsupported-model picture."""
+        return (
+            self.status is XiaomiCloudMapExtractorConnectorStatus.OK
+            and self.map_data is not None
+            and self.map_data.image is not None
+            and not self.map_data.image.is_empty
+        )
+
     def as_dict(self: Self) -> dict[str, Any]:
         map_data_dict = self.map_data and {
             "blocks": self.map_data.blocks,

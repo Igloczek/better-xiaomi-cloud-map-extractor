@@ -98,14 +98,14 @@
       },
       "import_original": {
         "title": "Import from {original_name}",
-        "description": "Moves the vacuum's settings, map options, Xiaomi cloud session, device and entities here from {original_name}. Entity ids stay the same, so dashboards and automations keep working.\n\nIts entry in {original_name} is disabled (you can enable it again); nothing is deleted. Afterwards you can delete that entry and uninstall {original_name}.",
+        "description": "Moves the vacuum's settings, map options, Xiaomi cloud session, device and entities here from {original_name}. Entity ids stay the same, so dashboards and automations keep working.\n\nIts entry in {original_name} is disabled (you can enable it again); nothing is deleted. Keep that entry until the map shows here; Settings > Repairs then lists the steps to finish switching.",
         "data": {
           "original_entry": "Vacuum"
         }
       },
       "import_original_confirm": {
         "title": "Import {name}",
-        "description": "{name} is set up in {original_name}. Move its settings, map options, Xiaomi cloud session, device and entities here? Entity ids stay the same.\n\nIts entry in {original_name} is disabled (you can enable it again); nothing is deleted."
+        "description": "{name} is set up in {original_name}. Move its settings, map options, Xiaomi cloud session, device and entities here? Entity ids stay the same.\n\nIts entry in {original_name} is disabled (you can enable it again); nothing is deleted. Keep that entry until the map shows here; Settings > Repairs then lists the steps to finish switching."
       },
       "reauth_captcha": {
         "title": "Xiaomi asked for a captcha",
@@ -747,13 +747,17 @@
       "description": "Configuring {integration_title} using YAML is being removed.\n\nYour existing YAML configuration has been imported into the UI automatically.\n\nRemove the `{domain}` camera from your configuration.yaml file and restart Home Assistant to fix this issue.",
       "title": "The {integration_title} YAML configuration is being removed"
     },
+    "original_kept": {
+      "title": "Keep the Xiaomi Cloud Map Extractor entry of {name} for now",
+      "description": "{name} is now set up in Better Xiaomi Cloud Map Extractor, which has not shown its map yet since then or since the last restart of Home Assistant.\n\nIts entry in Xiaomi Cloud Map Extractor is disabled and kept, so you can go back. Don't delete that entry or uninstall Xiaomi Cloud Map Extractor yet. Once the map shows here, this message goes away. The steps to finish switching appear instead when it is certain that you no longer need that entry.\n\nIf the map doesn't show, follow any other repair for this vacuum first. Then open Better Xiaomi Cloud Map Extractor under Settings > Devices & services: its entry says what is wrong or asks you to log in.\n\nTo go back, delete the entry of {name} in Better Xiaomi Cloud Map Extractor, then enable its entry in Xiaomi Cloud Map Extractor (install it again first if you removed it). A device and entities that moved here are created again, so set up any names and entity ids you changed once more."
+    },
     "original_left": {
       "title": "{name} moved from Xiaomi Cloud Map Extractor",
-      "description": "{name} now runs in Better Xiaomi Cloud Map Extractor with the same device and entity ids. Its entry in Xiaomi Cloud Map Extractor is disabled and no longer needed.\n\nTo finish switching, delete the disabled Xiaomi Cloud Map Extractor entry under Settings > Devices & services (the device and entities stay here), then uninstall Xiaomi Cloud Map Extractor."
+      "description": "{name} now runs in Better Xiaomi Cloud Map Extractor and shows its map. Its entry in Xiaomi Cloud Map Extractor is disabled and no longer needed.\n\nIf you added this vacuum here yourself instead of importing it, its map options were not copied: set the ones you want here first.\n\nTo finish switching, delete the disabled Xiaomi Cloud Map Extractor entry under Settings > Devices & services (the device and entities here stay). When no other entry is left there, uninstall Xiaomi Cloud Map Extractor."
     },
     "original_left_yaml": {
       "title": "{name} moved from Xiaomi Cloud Map Extractor",
-      "description": "{name} now runs in Better Xiaomi Cloud Map Extractor with the same device and entity ids. Its entry in Xiaomi Cloud Map Extractor is disabled and no longer needed.\n\nTo finish switching, in this order:\n\n1. Delete the `xiaomi_cloud_map_extractor` camera from `{file}` (line {line}) — the **Remove the leftover YAML of the original Xiaomi Cloud Map Extractor** repair shows the block — and restart Home Assistant. If the original is uninstalled while the block is still there, Home Assistant reports an error at every start.\n2. Delete the disabled Xiaomi Cloud Map Extractor entry under Settings > Devices & services (the device and entities stay here).\n3. Uninstall Xiaomi Cloud Map Extractor."
+      "description": "{name} now runs in Better Xiaomi Cloud Map Extractor and shows its map. Its entry in Xiaomi Cloud Map Extractor is disabled and no longer needed.\n\nIf you added this vacuum here yourself instead of importing it, its map options were not copied: set the ones you want here first.\n\nTo finish switching, in this order:\n\n1. Delete the `xiaomi_cloud_map_extractor` camera from `{file}` (line {line}) — the **Remove the leftover YAML of the original Xiaomi Cloud Map Extractor** repair shows the block — and restart Home Assistant. If the original is uninstalled while the block is still there, Home Assistant reports an error at every start.\n2. Delete the disabled Xiaomi Cloud Map Extractor entry under Settings > Devices & services (the device and entities here stay).\n3. When no other entry is left there, uninstall Xiaomi Cloud Map Extractor."
     },
     "original_yaml": {
       "title": "Remove the leftover YAML of the original Xiaomi Cloud Map Extractor",

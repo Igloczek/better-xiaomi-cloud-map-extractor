@@ -3,13 +3,10 @@ from __future__ import annotations
 
 from homeassistant.helpers.device_registry import format_mac
 
+from ..connector.utils.compare import same_value
 from ..connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo
 
-
-def same_value(value: object) -> object:
-    """A stored or listed value as compared: a hex token typed in capitals or a host with spaces
-    around it (v2 YAML) is the same as the cloud's."""
-    return value.strip().lower() if isinstance(value, str) else value
+__all__ = ["listings_of", "same_value"]
 
 
 def listings_of(
