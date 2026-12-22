@@ -77,7 +77,12 @@
       "at": "2026-12-19T21:22:18Z",
       "by": "workflow:4e3e49e81fcfea1fadcf3a8ba4ed1576",
       "kind": "final-refused",
-      "detail": "REFUSED: a fixed issue closes only with the stable release that carries the fix: pass --release"
+      "detail": "REFUSED: a fixed issue closes only with the stable release that carries the fix: pass --release",
+      "resolved": {
+        "at": "2026-12-22T08:03:27Z",
+        "by": "sweep",
+        "evidence": "The resolution was corrected to answer and the final was posted on 2026-12-20: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/180#issuecomment-7883272264"
+      }
     },
     {
       "at": "2026-12-20T08:09:48Z",
@@ -216,6 +221,11 @@
       "at": "2026-12-20T08:20:34Z",
       "by": "workflow:6dca981ff9886d2da71bef2cc7b95fa2",
       "action": "final (closed by the reporter)"
+    },
+    {
+      "at": "2026-12-22T08:03:27Z",
+      "by": "sweep",
+      "action": "resolve flag final-refused"
     }
   ],
   "pending": {
