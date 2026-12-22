@@ -11,6 +11,7 @@ model's IV. Everything here is made up: no real account, key or map.
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -29,7 +30,9 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     FailedConnectionException,
     FailedLoginException,
     FailedMapParseException,
+    FailedMapDownloadException,
     MapNameLookupFailedException,
+    MapNotUploadedException,
     UnexpectedResponseError,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi, VacuumConfig
@@ -38,7 +41,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuu
     XiaomiDreameCloudVacuum,
     parse_object_name,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.api import ApiReply
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.api import ApiReply, FileDownload
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import (
     XiaomiCloudClient,
     XiaomiCloudDeviceInfo,
@@ -296,6 +299,19 @@ async def test_c102gl_history_failure_never_raises_the_not_uploaded_repair(
     assert issues.async_get_issue(DOMAIN, f"map_download_failing_{vacuum.entry.entry_id}") is not None
 
 
+async def test_c102gl_force_update_asks_the_vacuum_past_an_unchanged_history(
+    hass: HomeAssistant, setup_vacuum
+) -> None:
+    vacuum = c102gl_home(setup_vacuum, history(f"{OBJECT_NAME},{MAP_KEY}"))
+    await vacuum.setup()
+    assert not [c for c in vacuum.home.lan.cloud_calls if c["method"] == "action"]
+
+    with lan_vacuum(vacuum.home.lan):
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+
+    assert len([c for c in vacuum.home.lan.cloud_calls if c["method"] == "action"]) == 1
+
+
 async def test_c102gl_not_uploaded_counts_when_the_reask_fails(hass: HomeAssistant, setup_vacuum) -> None:
     """The vacuum said "not uploaded"; the same update's re-ask failing does not take that back."""
     vacuum = c102gl_home(setup_vacuum, EMPTY)
@@ -309,7 +325,8 @@ async def test_c102gl_not_uploaded_counts_when_the_reask_fails(hass: HomeAssista
     await vacuum.setup()
 
     connector = vacuum.entry.runtime_data.coordinator.connector
-    assert connector.health.as_dict()["stages"]["map_name"]["reason"] == "map_not_uploaded"
+    record = connector.health.as_dict()["stages"]["map_name"]
+    assert (record["reason"], record["counts"]["failed"]) == ("map_not_uploaded", 1), "one record per update"
     assert vacuum.entry.runtime_data.coordinator.data.map_not_uploaded_answer
 
 
@@ -460,9 +477,10 @@ async def test_not_uploaded_needs_both_lookups_to_say_so(empty_history: Any, nam
     health = HealthRecorder()
     vacuum = c102gl(lookup_client(empty_history, nameless), health=health)
 
-    name = await vacuum.get_map_name()
+    with pytest.raises(MapNotUploadedException) as raised:
+        await vacuum.get_map()
 
-    assert vacuum._map_name_answer(name) == "not_uploaded"
+    assert raised.value.explicit
     assert "map_name" not in health.as_dict()["stages"]  # recorded once, by the connector
 
 
@@ -479,6 +497,7 @@ HISTORY_FAILURES = {
     "unknown form": (history("7"), "unreadable_name"),
     "unknown form, older readable": (history("7", f"{OBJECT_NAME},{MAP_KEY}"), "unreadable_name"),
     "unknown entry": ({"code": 0, "result": [None]}, "unreadable_name"),
+    "entry without a value": ({"code": 0, "result": [{"time": 1}]}, "unreadable_name"),
 }
 REQUEST_FAILURES = {
     "timeout": (timeout(), "error_TimeoutError"),
@@ -512,7 +531,7 @@ async def test_a_failed_lookup_is_never_not_uploaded(history_case: str, request_
     outage = history_case in OUTAGES and request_case in OUTAGES
 
     with pytest.raises(FailedConnectionException if outage else MapNameLookupFailedException):
-        await vacuum.get_map_name()
+        await vacuum.get_map()
 
     stage = health.as_dict()["stages"]["map_name"]
     assert (stage["status"], stage["reason"]) == ("failed", "lookup_failed")
@@ -522,11 +541,13 @@ async def test_a_failed_lookup_is_never_not_uploaded(history_case: str, request_
 @pytest.mark.parametrize("history_case", [*HISTORY_FAILURES, "empty"])
 async def test_a_map_the_vacuum_names_is_used_whatever_the_history_said(history_case: str) -> None:
     history_answer, history_reason = HISTORY_FAILURES.get(history_case, (EMPTY, "empty"))
-    health = HealthRecorder()
+    updates = Updates(history_answer, named_answer(OBJECT_NAME))
 
-    assert await c102gl(lookup_client(history_answer, named_answer(OBJECT_NAME)), health=health).get_map_name() == "7"
-    assert health.as_dict()["stages"]["map_name"]["detail"] == {
-        "mode": "action_6_1", "encrypted": True, "history": history_reason, "map_request": "ok",
+    assert await updates.run() == "7"
+    record = updates.map_name()
+    assert record["status"] == "ok"
+    assert record["detail"] == {
+        "mode": "action_6_1", "encrypted": True, "history": history_reason, "map_request": "ok", "upload_age_s": 0,
     }
 
 
@@ -542,48 +563,135 @@ async def test_a_session_failure_is_left_to_the_session(where: str) -> None:
 
 # --- an upload the history keeps naming ----------------------------------------------------------------
 
-NEWER = f"{USER_ID}/{DEVICE_ID}/8"
+
+def upload(number: int) -> str:
+    return f"{USER_ID}/{DEVICE_ID}/{number}"
 
 
-async def ask(vacuum: XiaomiDreameCloudVacuum, *, needed: bool = False, failed: bool = False) -> str | None:
-    """A lookup of an update: whether it needs the map, and whether the update before it failed."""
-    vacuum._map_needed, vacuum._last_failed = needed, failed
-    return await vacuum.get_map_name()
+def history_at(number: int, age: int) -> dict[str, Any]:
+    """The history naming upload `number`, `age` seconds old."""
+    return {"code": 0, "result": [{"time": int(time.time()) - age, "value": f"{upload(number)},{MAP_KEY}"}]}
 
 
-@pytest.mark.parametrize("why", ["needed", "failed"])
-async def test_an_unchanged_history_asks_the_vacuum_when_its_map_will_not_do(why: str) -> None:
-    client = lookup_client(history(f"{OBJECT_NAME},{MAP_KEY}"), named_answer(NEWER))
-    vacuum = c102gl(client)
-    assert await ask(vacuum, needed=True) == "7"
-    assert client.call_device_rpc_reply.await_count == 0, "a new upload needs no request"
-    assert await ask(vacuum) == "7"
-    assert client.call_device_rpc_reply.await_count == 0, "an idle vacuum with its map shown is left alone"
+class Updates:
+    """Updates of one vacuum against a cloud that serves every upload but those in `gone`."""
 
-    assert await ask(vacuum, **{why: True}) == "8"
+    def __init__(self, history_answer: Any, request_answer: Any) -> None:
+        self.gone: set[int] = set()
+        self.health = HealthRecorder()
+        self.client = lookup_client(history_answer, request_answer)
+        self._history = self.client.call_api
+        self.client.call_api = self._call_api
+        self.client.download_file = AsyncMock(
+            side_effect=lambda url: FileDownload(None if url is None else c102gl_map(0)))
+        self.vacuum = c102gl(self.client, health=self.health)
+
+    async def _call_api(self, url: str, params: dict[str, str]) -> ApiReply:
+        if url.endswith("/user/get_user_device_data"):
+            return await self._history(url, params)
+        number = int(json.loads(params["data"])["obj_name"].rsplit("/", 1)[-1])
+        return ApiReply({"code": 0, "result": {} if number in self.gone else {"url": MAP_URL}})
+
+    def answers(self, history_answer: Any = None, request_answer: Any = None) -> None:
+        fresh = lookup_client(history_answer, request_answer)
+        if history_answer is not None:
+            self._history = fresh.call_api
+        if request_answer is not None:
+            self.client.call_device_rpc_reply = fresh.call_device_rpc_reply
+
+    async def run(self, *, needed: bool = False) -> str | None:
+        """One update: the name of the map drawn."""
+        return (await self.vacuum.get_map(map_needed=needed)).map_data.map_name
+
+    @property
+    def requests(self) -> int:
+        return self.client.call_device_rpc_reply.await_count
+
+    def map_name(self) -> dict[str, Any]:
+        return self.health.as_dict()["stages"]["map_name"]
+
+
+async def test_the_vacuum_is_asked_only_when_the_history_will_not_do() -> None:
+    updates = Updates(history_at(7, 600), named_answer(upload(8)))
+    assert await updates.run(needed=True) == "7"
+    assert updates.requests == 0, "a new upload needs no request"
+    assert await updates.run() == "7"
+    assert updates.requests == 0, "an idle vacuum with its map shown is left alone"
+
+    assert await updates.run(needed=True) == "8"
+    assert updates.requests == 1
 
     # The history still names the older one: never back to it, whether the vacuum is asked or not.
-    client.call_device_rpc_reply.return_value = ApiReply(NAMES_NONE)
-    assert await ask(vacuum) == "8"
-    assert await ask(vacuum, needed=True) == "8"
-    client.call_api.return_value = ApiReply(None, -8)
-    client.call_device_rpc_reply.return_value = ApiReply(named_answer(NEWER))
-    assert await ask(vacuum) == "8"
-    client.call_api.return_value = ApiReply(history(f"{OBJECT_NAME},{MAP_KEY}"))
-    assert await ask(vacuum) == "8", "a history read that failed in between"
-    client.call_api.return_value = ApiReply(history(f"{USER_ID}/{DEVICE_ID}/9,{MAP_KEY}"))
-    assert await ask(vacuum) == "9", "a new upload in the history"
+    updates.answers(request_answer=NAMES_NONE)
+    assert await updates.run() == "8"
+    assert updates.requests == 0
+    assert await updates.run(needed=True) == "8"
+    updates.answers(history_at(9, -60))
+    assert await updates.run() == "9", "a new upload in the history"
 
 
-@pytest.mark.parametrize("answer", [timeout(), NAMES_NONE, {"code": -2}], ids=["timeout", "names none", "offline"])
-async def test_an_unchanged_history_stands_when_the_vacuum_names_no_other(answer: Any) -> None:
-    health = HealthRecorder()
-    vacuum = c102gl(lookup_client(history(f"{OBJECT_NAME},{MAP_KEY}"), answer), health=health)
-    await ask(vacuum, needed=True)
+async def test_a_history_catching_up_never_brings_an_older_map_back() -> None:
+    updates = Updates(timeout(), named_answer(upload(9)))
+    assert await updates.run() == "9"
+    updates.answers(history_at(7, 600), NAMES_NONE)
+    assert await updates.run() == "9", "the first history that could be read"
+    updates.answers(history_at(8, 60))
+    assert await updates.run() == "9", "a newer one, still older than the vacuum's"
 
-    assert await ask(vacuum, needed=True) == "7"
-    detail = health.as_dict()["stages"]["map_name"]["detail"]
-    assert detail["mode"] == "history_6_3" and detail["map_request"] not in (None, "ok")
+
+async def test_a_failed_update_asks_the_vacuum_at_the_next_and_only_then() -> None:
+    updates = Updates(history_at(6, 600), named_answer(upload(7)))
+    updates.gone = {6}
+    with pytest.raises(FailedMapDownloadException):
+        await updates.run()
+    assert updates.requests == 0
+
+    assert await updates.run() == "7"
+    assert updates.requests == 1
+    assert await updates.run() == "7"
+    assert updates.requests == 1, "drawn: an idle vacuum is left alone again"
+
+
+async def test_an_upload_the_vacuum_names_too_early_does_not_cost_the_map() -> None:
+    """The independent review of #191: the update stayed on an upload Xiaomi did not have, for good."""
+    updates = Updates(history_at(7, 600), named_answer(upload(8)))
+    updates.gone = {8}
+    assert await updates.run(needed=True) == "7"
+
+    for _ in range(3):
+        assert await updates.run(needed=True) == "7"
+        assert (updates.map_name()["status"], updates.map_name()["reason"]) == (
+            "degraded", "vacuum_upload_unavailable")
+    events = [e for e in updates.health.as_dict()["recent_events"] if e["stage"] == "map_name"]
+    assert [e["count"] for e in events] == [3], "one record per update"
+
+    updates.gone = set()
+    updates.answers(history_at(8, 5), NAMES_NONE)
+    assert await updates.run() == "8", "the history names it, dated before the vacuum's last answer"
+
+
+async def test_an_upload_the_vacuum_named_early_is_drawn_once_xiaomi_has_it() -> None:
+    updates = Updates(history_at(7, 600), named_answer(upload(8)))
+    updates.gone = {8}
+    await updates.run(needed=True)
+    assert await updates.run(needed=True) == "7"
+    updates.gone = set()
+    assert await updates.run(needed=True) == "8"
+
+
+@pytest.mark.parametrize(
+    ("answer", "status"), [(timeout(), "degraded"), ({"code": -2}, "degraded"), (NAMES_NONE, "ok")],
+    ids=["timeout", "offline", "names none"],
+)
+async def test_an_unchanged_history_stands_when_the_vacuum_names_no_other(answer: Any, status: str) -> None:
+    updates = Updates(history_at(7, 600), answer)
+    await updates.run(needed=True)
+
+    assert await updates.run(needed=True) == "7"
+    record = updates.map_name()
+    assert record["status"] == status
+    assert record["detail"]["mode"] == "history_6_3" and record["detail"]["map_request"] not in (None, "ok")
+    assert record["detail"]["upload_age_s"] >= 600
 
 
 @pytest.mark.parametrize("pro_answers", [True, False], ids=["pro", "standard"])
