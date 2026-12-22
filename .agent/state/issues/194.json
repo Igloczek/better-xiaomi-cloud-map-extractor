@@ -88,12 +88,21 @@
       "at": "2026-12-22T13:59:40Z",
       "by": "workflow:b3984518cc63a77feca78c3ff9bb2cae",
       "action": "split repaired-vacuum-new-entities to #199"
+    },
+    {
+      "at": "2026-12-22T13:59:50Z",
+      "by": "workflow:b3984518cc63a77feca78c3ff9bb2cae",
+      "action": "about to post split-import-wording-and-offers"
     }
   ],
   "pending": {
     "b3984518cc63a77feca78c3ff9bb2cae:split-repaired-vacuum-new-entities": {
       "hash": "d09e3aa8e55cccca",
       "at": "2026-12-22T13:59:34Z"
+    },
+    "b3984518cc63a77feca78c3ff9bb2cae:split-import-wording-and-offers": {
+      "hash": "05d8dff4ea1a0544",
+      "at": "2026-12-22T13:59:49Z"
     }
   }
 }
