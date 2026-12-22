@@ -96,7 +96,12 @@
       "at": "2026-12-21T07:28:57Z",
       "by": "workflow:d085ab4b2e88b1cb8b30962db4f7c5f5",
       "kind": "research-incomplete",
-      "detail": "Research incomplete (d085ab4b2e88b1cb8b30962db4f7c5f5). Sweep: assign the missing check and nudge on evidence. Facts verified independently. The v1.4.0-alpha.28.1 tag and the PR #28 head are both 6ba5596; the PR is open and mergeable. PR #28 comment 7738061276, by smitec11 (a P20 Pro / xtl.vacuum.xm2216 owner), confirms the map, dock and calibration_points on that alpha. On the #29 thread nothing has come from an sdj60 owner since alpha comment 7736075452. feliperesilva's only report (7167375022) concerns an older beta. The diff shows base/interim_file.py changed on the shared path. In bin/oss"
+      "detail": "Research incomplete (d085ab4b2e88b1cb8b30962db4f7c5f5). Sweep: assign the missing check and nudge on evidence. Facts verified independently. The v1.4.0-alpha.28.1 tag and the PR #28 head are both 6ba5596; the PR is open and mergeable. PR #28 comment 7738061276, by smitec11 (a P20 Pro / xtl.vacuum.xm2216 owner), confirms the map, dock and calibration_points on that alpha. On the #29 thread nothing has come from an sdj60 owner since alpha comment 7736075452. feliperesilva's only report (7167375022) concerns an older beta. The diff shows base/interim_file.py changed on the shared path. In bin/oss",
+      "resolved": {
+        "at": "2026-12-22T08:03:33Z",
+        "by": "sweep",
+        "evidence": "Superseded: sdj60 split to #185 and #186, new P20 build v1.4.0-alpha.28.2 announced by a later run: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/29#issuecomment-7925315302"
+      }
     }
   ],
   "comments": [
@@ -232,6 +237,11 @@
       "at": "2026-12-21T20:18:58Z",
       "by": "workflow:27bdf3e78a2a1a57dabfdd4988098ced",
       "action": "post"
+    },
+    {
+      "at": "2026-12-22T08:03:33Z",
+      "by": "sweep",
+      "action": "resolve flag research-incomplete"
     }
   ],
   "pending": {
