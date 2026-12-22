@@ -446,8 +446,8 @@ def _async_offer_format(hass: HomeAssistant, entry: ConfigEntry, detected: Vacuu
     issue_id = wrong_map_format_issue_id(entry.entry_id)
     if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
         _LOGGER.warning(
-            "The map of %s (%s) could not be loaded in the Xiaomi map format; this model normally uses the "
-            "%s format. Open Settings → Repairs to switch it.",
+            "The map of %s (%s) could not be loaded in the Xiaomi map format; this model normally uses the %s "
+            "format. Open Settings → Repairs to switch it.",
             vacuum_name(entry), entry.data[CONF_MODEL], detected.title(),
         )
     ir.async_create_issue(
