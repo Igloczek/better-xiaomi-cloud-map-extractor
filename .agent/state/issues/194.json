@@ -77,6 +77,17 @@
       "at": "2026-12-22T13:59:23Z",
       "by": "workflow:b3984518cc63a77feca78c3ff9bb2cae/agent",
       "action": "item add import-wording-and-offers"
+    },
+    {
+      "at": "2026-12-22T13:59:36Z",
+      "by": "workflow:b3984518cc63a77feca78c3ff9bb2cae",
+      "action": "about to post split-repaired-vacuum-new-entities"
     }
-  ]
+  ],
+  "pending": {
+    "b3984518cc63a77feca78c3ff9bb2cae:split-repaired-vacuum-new-entities": {
+      "hash": "d09e3aa8e55cccca",
+      "at": "2026-12-22T13:59:34Z"
+    }
+  }
 }
