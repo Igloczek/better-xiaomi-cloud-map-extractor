@@ -34,7 +34,7 @@ from .connector.utils.exceptions import (
     UserActionRequiredException,
     VacuumUnreachableException,
 )
-from .const import DOMAIN, DEFAULT_UPDATE_INTERVAL
+from .const import CONF_USED_MAP_API, DOMAIN, DEFAULT_UPDATE_INTERVAL
 from .issues import MAP_NOT_UPLOADED, async_check_map_format, async_report_update, entry_issue_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -124,6 +124,8 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
     ) -> None:
         self.connector = connector
         self.auth_issue: AuthIssue | None = None
+        # The format this coordinator's connector reads maps in; a reload makes a new coordinator.
+        self._map_format = config_entry.data.get(CONF_USED_MAP_API) if config_entry is not None else None
         # always_update=False: an update that brings the same map and status writes no state.
         super().__init__(
             hass,
@@ -134,6 +136,12 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             update_method=self.update_data,
             always_update=False,
         )
+
+    def _reported_entry(self: Self) -> ConfigEntry | None:
+        """The entry whose repairs this update's outcome counts for. None once the entry has another map
+        format: a running "Force map update" outlives the reload, and says nothing about the new format."""
+        entry = self.config_entry
+        return entry if entry is not None and entry.data.get(CONF_USED_MAP_API) == self._map_format else None
 
     async def update_data(self: Self) -> XiaomiCloudMapExtractorData:
         try:
@@ -150,8 +158,8 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 str(err), translation_domain=DOMAIN, translation_key=self.auth_issue.reason
             ) from err
         except Exception as err:  # every failure gets a translated message
-            if self.config_entry is not None:
-                async_report_update(self.hass, self.config_entry, err)
+            if (entry := self._reported_entry()) is not None:
+                async_report_update(self.hass, entry, err)
             key = update_failure_key(err)
             # Only the integration's own messages are known to be redacted: python-miio's name the
             # vacuum's address, and Home Assistant logs this message with every failed update.
@@ -164,9 +172,9 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 retry_after=err.retry_after if isinstance(err, RetryLaterException) else self.connector.retry_after(),
             ) from err
         self.auth_issue = None
-        if self.config_entry is not None:
-            async_check_map_format(self.hass, self.config_entry, data.status)
-            async_report_update(self.hass, self.config_entry, data)
+        if (entry := self._reported_entry()) is not None:
+            async_check_map_format(self.hass, entry, data.status)
+            async_report_update(self.hass, entry, data)
         return data
 
     async def force_update_data(self) -> None:

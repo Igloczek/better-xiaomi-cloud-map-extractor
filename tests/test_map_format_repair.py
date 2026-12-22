@@ -10,6 +10,7 @@ works in the Xiaomi format is never touched.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import logging
 from unittest.mock import MagicMock
@@ -416,3 +417,40 @@ async def test_the_switch_does_not_restart_a_cloud_outage(hass: HomeAssistant, m
 
     assert entry.data[CONF_USED_MAP_API] == "ROBOROCK"
     assert hass.data[DATA_CLOUD_OUTAGE][entry.entry_id] == started
+
+
+async def test_an_update_that_ends_after_the_format_changed_does_not_count_for_the_new_one(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    """Force map update pressed, then Reconfigure saved while it still runs: the reload doesn't cancel it,
+    and its good map, read as Roborock, passed for one that worked in the Xiaomi format."""
+    _status(map_connector, Status.OK)
+    entry = _entry(hass, used_api="ROBOROCK")
+    await _setup(hass, entry)
+    old = entry.runtime_data.coordinator
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def slow_download() -> XiaomiCloudMapExtractorData:
+        map_connector.get_data.side_effect = lambda: XiaomiCloudMapExtractorData(
+            status=Status.FAILED_MAP_DOWNLOAD, lan_reachable=True, map_requested=True
+        )
+        started.set()
+        await finish.wait()
+        return XiaomiCloudMapExtractorData(status=Status.OK)
+
+    map_connector.get_data.side_effect = slow_download
+    pressed = hass.async_create_task(old.force_update_data())
+    await started.wait()
+    flow = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {"host": "192.168.1.50", "token": "0" * 32, CONF_USED_MAP_API: "XIAOMI"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    finish.set()
+    await pressed
+    await hass.async_block_till_done()
+    assert entry.runtime_data.coordinator is not old
+
+    for _ in range(FAILURE_THRESHOLD):
+        await entry.runtime_data.coordinator.async_refresh()
+    assert _issues(hass) == {"wrong_map_format"}
