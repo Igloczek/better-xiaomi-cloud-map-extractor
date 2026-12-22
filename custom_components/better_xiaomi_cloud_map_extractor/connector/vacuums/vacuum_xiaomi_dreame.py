@@ -83,6 +83,8 @@ _OBJECT_NAME_HISTORY_LIMIT = 5
 # (`missing_map_names`): the update asks again while a map is needed, and the `map_not_uploaded` repair
 # counts it. Never a real name, the last segment of a "<uid>/<did>/<name>" path.
 NOT_UPLOADED: Final = "<not uploaded>"
+# Uploads known to be older than the one shown; the history itself lists 5.
+_REMEMBERED_UPLOADS = 50
 # A history time above this is in milliseconds: in seconds it would be past the year 5000.
 _MILLISECONDS = 100_000_000_000
 # Asks for a full map (I-frame) upload, as the Xiaomi Home app does.
@@ -171,7 +173,7 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             self._health,
         )
         self._object_path: str | None = None
-        # The upload shown, and those the history listed below it: all older.
+        # The upload shown, and those known to be older: listed below it, or shown before it.
         self._shown: Upload | None = None
         self._older: list[Upload] = []
         # Whether the shown upload came from a map request and the history has not listed it yet.
@@ -185,6 +187,7 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         self._asked = False
         self._listing: list[Upload] = []
         self._history_reason = ""
+        self._history_outage: FailedConnectionException | None = None
         self._request_reason = ""
         self._request_outage: FailedConnectionException | None = None
         self._requested: ObjectName | None = None
@@ -219,17 +222,26 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         self._retry = bool(self._failed_upload)
         drawn = self._tried[-1]
         if drawn != self._shown:
+            before = [self._shown] if self._shown is not None else []
             self._shown = drawn
             self._unlisted = drawn not in self._listing
-            self._older = self._listing if self._unlisted else self._listing[self._listing.index(drawn) + 1:]
+            self._older = before + self._older
+            self._remember_older(self._listing if self._unlisted else self._listing[self._listing.index(drawn) + 1:])
         return download
+
+    def _remember_older(self: Self, listed: list[Upload]) -> None:
+        known = [old for old in self._older if not any(map(old.is_same, [*self._listing, *self._tried[-1:]]))]
+        self._older = (listed + known)[:_REMEMBERED_UPLOADS]
 
     async def get_map_name(self: Self) -> str | None:
         if not self._next:
             self._start_update(needed=self._needed)
-            history_outage = await self._read_history()
+            await self._read_history()
+            if self._history_reason not in ("ok", "empty") or (self._listing and self._newer() is None):
+                await vacuum_base.reask_sleep(NOT_UPLOADED_REASK[0])
+                await self._reread_history()  # one bad answer is not a failed update
             if not await self._find_next():
-                return self._no_upload(history_outage)
+                return self._no_upload()
         upload = self._next.pop(0)
         self._tried.append(upload)
         self._object_path, self._enc_key = upload.path, upload.key
@@ -267,17 +279,23 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
                 return listing[:index + 1]  # dated since: its name can have been used again
             if upload.is_same(shown):
                 self._unlisted = False
-                self._older = listing[index + 1:] + [old for old in self._older if old not in listing]
+                self._remember_older(listing[index + 1:])
                 return listing[:index]
         known = next((i for i, upload in enumerate(listing) if any(map(upload.is_same, self._older))), len(listing))
         newer = listing[:known]
         if not newer:
             return [] if self._unlisted else None
         times = [upload.at for upload in newer if upload.at is not None]
-        return None if shown.at is not None and times and max(times) < shown.at else newer
+        if shown.at is None or not times or max(times) >= shown.at:
+            return newer
+        # Dated before the one shown: an older answer, which would list an upload known as older; or the
+        # shown one is dated wrong, and all of these came after the ones known as older.
+        older_times = [old.at for old in self._older if old.at is not None]
+        moved_on = known == len(listing) == len(times) and older_times and min(times) > max(older_times)
+        return newer if moved_on else None
 
     async def _request_upload(self: Self) -> None:
-        """Asks the vacuum to upload its map, and reads the history again until it lists the upload.
+        """Asks the vacuum to upload its map, and reads the history again, for a few seconds when it named an upload.
 
         `map_request` in the health record says whether it did: whether this model's requested uploads
         reach the history at all is not known (#188).
@@ -289,16 +307,16 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         if self._request_reason not in ("ok", "no_object_name", "unreadable_name"):
             self._record_health("map_request", "failed", self._request_reason)
             return
-        readable = False
+        readable = is_new = False
+        newer: list[Upload] | None = None
         for wait in (0.0, *NOT_UPLOADED_REASK) if had_history else ():
             if wait:
                 await vacuum_base.reask_sleep(wait)
             readable = await self._reread_history()
-            listed = self._requested is None or any(upload.is_named(self._requested) for upload in self._listing)
-            if not readable or listed or self._shown is None:
+            newer = self._newer()
+            is_new = any(not any(map(upload.is_same, before)) for upload in newer or [])
+            if not readable or is_new or self._requested is None or self._shown is None:
                 break
-        newer = self._newer()
-        is_new = any(not any(map(upload.is_same, before)) for upload in newer or [])
         # No verdict from an answer that is missing or older than the map shown.
         is_judged = is_current and readable and newer is not None
         reason = "history_unavailable" if not is_judged else "new_upload" if is_new else "no_new_upload"
@@ -308,22 +326,22 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
 
     async def _reread_history(self: Self) -> bool:
         """Whether the history could be read again; what it said before stands when not."""
-        before = self._history_reason, self._listing
+        before = self._history_reason, self._listing, self._history_outage
         await self._read_history()
-        if self._history_reason == "ok" or (self._history_reason, before[0]) == ("empty", "empty"):
+        if self._history_reason == "ok" or (self._history_reason == "empty" and before[0] != "ok"):
             return True
-        self._history_reason, self._listing = before
+        self._history_reason, self._listing, self._history_outage = before
         return False
 
-    def _no_upload(self: Self, history_outage: FailedConnectionException | None) -> str:
+    def _no_upload(self: Self) -> str:
         if self._history_reason == "empty" and self._request_reason in ("", "no_object_name"):
             return NOT_UPLOADED  # the connector records it
         history = "older_answer" if self._history_reason == "ok" else self._history_reason
         self._lookup_failure = history
         _LOGGER.debug("The %s map name could not be looked up (history: %s, map request: %s)",
                       self.model, history, self._request_reason or "not sent")
-        if history_outage is not None and (not self._asked or self._request_outage is not None):
-            raise history_outage  # the cloud is out of reach
+        if self._history_outage is not None and (not self._asked or self._request_outage is not None):
+            raise self._history_outage  # the cloud is out of reach
         raise MapNameLookupFailedException()
 
     def _source(self: Self) -> str:
@@ -350,8 +368,8 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         else:
             self._record_health("map_name", "ok", "ok", detail)
 
-    async def _read_history(self: Self) -> FailedConnectionException | None:
-        """Reads `_listing` and `_history_reason`; the outage when Xiaomi was out of reach."""
+    async def _read_history(self: Self) -> None:
+        """Reads `_listing`, `_history_reason` and the outage when Xiaomi was out of reach."""
         url = self._client.get_api_url(self._server) + "/user/get_user_device_data"
         params = {
             "data": json.dumps({
@@ -363,11 +381,11 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
                 "limit": _OBJECT_NAME_HISTORY_LIMIT,
             }, separators=(",", ":"))
         }
-        self._listing = []
+        self._listing, self._history_outage = [], None
         reply = await self._ask(self._client.call_api(url, params))
         if not isinstance(reply, ApiReply):
-            self._history_reason, outage = reply
-            return outage
+            self._history_reason, self._history_outage = reply
+            return
         entries = path_extractor(reply.result, "result")
         if (refusal := _refusal(reply)) is not None:
             self._history_reason = refusal
@@ -381,7 +399,6 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             self._history_reason, newest = _read_object_name(entries[0]["value"], missing="empty")
             if newest is not None:  # never the next one, whose map is out of date
                 self._listing = _uploads(entries)
-        return None
 
     async def _object_name_from_map_request(
         self: Self,

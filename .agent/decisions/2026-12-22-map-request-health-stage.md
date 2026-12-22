@@ -24,9 +24,9 @@ gave a name in an unknown form.
   neither means they are not listed.
 - One later file: `map_name` `last_at` minus `upload_age_s` just after `map_request` `last_at` means the
   upload was listed late (a few seconds' difference proves nothing: Xiaomi's clock and Home Assistant's).
-- The history is read again for up to 3.5 s only while an upload the answer named is not listed. When it
-  named none, one already listed or one in an unknown form, there is a single read, so `no_new_upload`
-  is weak evidence there.
+- When the answer named an upload, the history is read again for up to 3.5 s until it lists a new one.
+  When it named none, or one in an unknown form, there is a single read, so `no_new_upload` is weak
+  evidence there.
 - While cleaning, one `ok` proves nothing (the vacuum also uploads by itself): compare the counts.
 
 **A stage, not a key in `map_name`.** It is written only when a request is sent, so the hourly idle

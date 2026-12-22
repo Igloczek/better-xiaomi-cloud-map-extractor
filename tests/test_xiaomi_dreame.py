@@ -623,6 +623,15 @@ class Updates:
         if request_answer is not None:
             self.client.call_device_rpc_reply = fresh.call_device_rpc_reply
 
+    def answers_in_turn(self, *history_answers: Any) -> None:
+        """One history answer per read; the last one stays."""
+        clients = [lookup_client(answer, None).call_api for answer in history_answers]
+
+        async def answer(url: str, params: Any) -> ApiReply:
+            return await (clients.pop(0) if len(clients) > 1 else clients[0])(url, params)
+
+        self._history = answer
+
     async def run(self, *, needed: bool = False) -> str | None:
         """One update: the name of the map drawn."""
         return (await self.vacuum.get_map(map_needed=needed)).map_data.map_name
@@ -667,12 +676,31 @@ async def test_a_requested_upload_is_drawn_as_soon_as_the_history_lists_it(rerea
     assert reads == rereads + 1
 
 
-async def test_a_vacuum_with_nothing_newer_is_not_waited_for() -> None:
-    updates = Updates(listing((7, 600)), named_answer(upload(7)))
+async def test_a_requested_upload_under_a_used_name_is_waited_for() -> None:
+    before = listing((1, 300), (0, 600))
+    updates = Updates(before, named_answer(upload(0)))
     await updates.run()
-    reads = updates.client.call_api.await_count if hasattr(updates.client.call_api, "await_count") else 0
-    assert await updates.run(needed=True) == "7"
-    assert updates.requests == 1 and reads == 0
+    updates.answers_in_turn(before, before, before, listing((0, 0), (1, 300)))
+    assert await updates.run(needed=True) == "0"
+    assert updates.health.as_dict()["stages"]["map_request"]["reason"] == "new_upload"
+
+
+@pytest.mark.parametrize("needed", [False, True], ids=["idle", "needed"])
+@pytest.mark.parametrize("bad", [listing((6, 900)), timeout(), {"code": -8}], ids=["older", "timeout", "refused"])
+async def test_one_bad_history_answer_does_not_fail_the_update(bad: Any, needed: bool) -> None:
+    updates = Updates(listing((7, 600), (6, 900)), NAMES_NONE)
+    await updates.run()
+    updates.answers_in_turn(bad, listing((8, 5), (7, 600)))
+    assert await updates.run(needed=needed) == "8"
+    assert updates.map_name()["counts"]["failed"] == 0
+    assert updates.requests == 0
+
+
+async def test_a_first_map_waits_for_the_second_history_answer() -> None:
+    updates = Updates(EMPTY, named_answer(upload(9)))
+    updates.answers_in_turn(timeout(), listing((8, 60)))
+    assert await updates.run(needed=True) == "8"
+    assert updates.requests == 0
 
 
 @pytest.mark.parametrize("answer", [timeout(), {"code": -2}, NAMES_NONE], ids=["timeout", "offline", "names none"])
@@ -887,6 +915,24 @@ async def test_uploads_known_as_older_stay_so_when_the_history_moves_past_them()
     updates.answers(listing((2, None)))
     with pytest.raises(MapNameLookupFailedException):
         await updates.run()
+
+
+async def test_older_uploads_are_remembered_past_a_new_one() -> None:
+    updates = Updates(listing(*((n, None) for n in (6, 5, 4, 3, 2))), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing(*((n, None) for n in (8, 7, 6, 5, 4))))
+    assert await updates.run() == "8"
+    for back in (listing((2, None), (1, None)), listing((6, None))):
+        updates.answers(back)
+        with pytest.raises(MapNameLookupFailedException):
+            await updates.run()
+
+
+async def test_a_shown_upload_dated_ahead_does_not_hold_back_a_history_that_moved_on() -> None:
+    updates = Updates(listing((9, -86400), (8, 900), (7, 960)), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((12, 60), (11, 120), (10, 180)))
+    assert await updates.run() == "12"
 
 
 async def test_a_repeat_download_that_fails_keeps_the_shown_map() -> None:
