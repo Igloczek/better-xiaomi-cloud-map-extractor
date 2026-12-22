@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 199,
+  "title": "A vacuum paired again gets a new device id, and its entities are created anew under new entity ids",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "A vacuum paired again gets a new device id, and its entities are created anew under new entity ids",
+  "acceptance": "After a vacuum is paired again and the login or the repair finds it, its existing entities keep their entity ids, names and history, and no second set of entities appears.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "A vacuum paired again gets a new device id, and its entities are created anew under new entity ids",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-22T13:59:45Z",
+      "by": "workflow:b3984518cc63a77feca78c3ff9bb2cae",
+      "action": "init"
+    }
+  ]
+}
