@@ -36,7 +36,13 @@ from .connector.utils.exceptions import (
     VacuumUnreachableException,
 )
 from .const import DOMAIN, DEFAULT_UPDATE_INTERVAL
-from .issues import MAP_NOT_UPLOADED, async_check_map_format, async_report_update, entry_issue_id
+from .issues import (
+    MAP_NOT_UPLOADED,
+    async_check_map_format,
+    async_report_update,
+    async_restart_download_count,
+    entry_issue_id,
+)
 from .migration import async_map_shown, async_vacuum_listed
 
 _LOGGER = logging.getLogger(__name__)
@@ -143,11 +149,15 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
         )
 
     def _entry_with_connector_settings(self: Self) -> ConfigEntry | None:
-        """The entry, unless it changed since the connector was made: what the connector learned is then
-        about the settings before, and a reload makes a new one. A running "Force map update" outlives that
-        reload."""
+        """The entry, while this is its coordinator and its data is what the connector was made from. A
+        running "Force map update" outlives a reload and the entry's removal: what it learned is then about
+        settings, or a connector, the entry no longer has."""
         entry = self.config_entry
-        return entry if entry is not None and entry.data == self._connector_settings else None
+        if entry is None or entry.data != self._connector_settings:
+            return None
+        # Home Assistant drops `runtime_data` when the entry unloads; the next setup stores its own.
+        runtime_data = getattr(entry, "runtime_data", None)
+        return entry if runtime_data is not None and runtime_data.coordinator is self else None
 
     async def update_data(self: Self) -> XiaomiCloudMapExtractorData:
         try:
@@ -159,6 +169,8 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 CaptchaRequiredException,
         ) as err:
             self.auth_issue = auth_issue_for(err)
+            if (entry := self._entry_with_connector_settings()) is not None:
+                async_restart_download_count(self.hass, entry.entry_id)  # no longer failures in a row
             _LOGGER.debug("Triggering reauth flow (%s)...", self.auth_issue.reason)
             raise ConfigEntryAuthFailed(
                 str(err), translation_domain=DOMAIN, translation_key=self.auth_issue.reason

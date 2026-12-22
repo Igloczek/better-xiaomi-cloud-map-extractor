@@ -30,11 +30,14 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
     XiaomiCloudMapExtractorConnectorStatus as Status,
     XiaomiCloudMapExtractorData,
 )
+from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import FailedLoginException
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi
 from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_USED_MAP_API, DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config
 from custom_components.better_xiaomi_cloud_map_extractor.issues import (
+    CLOUD_OUTAGE_REPAIR_AFTER,
     DATA_CLOUD_OUTAGE,
+    DATA_FAILURES,
     FAILURE_THRESHOLD,
     LAN_UNREACHABLE_UPDATES,
 )
@@ -236,6 +239,7 @@ async def test_failed_downloads_in_the_xiaomi_format_offer_the_format_that_loads
         await hass.async_block_till_done()
 
     assert vacuum.entry.data[CONF_USED_MAP_API] == "ROBOROCK"
+    assert "get_map_v1" in [call.command for call in vacuum.home.lan.calls]
     assert vacuum.entry.runtime_data.coordinator.data.status is Status.OK
     assert hass.states.get(IMAGE).state not in ("unknown", "unavailable")
     assert _issues(hass) == set()
@@ -454,3 +458,259 @@ async def test_an_update_that_ends_after_the_format_changed_does_not_count_for_t
     for _ in range(FAILURE_THRESHOLD):
         await entry.runtime_data.coordinator.async_refresh()
     assert _issues(hass) == {"wrong_map_format"}
+
+
+# --- one repair at a time, about the settings the entry has now ---------------------------------------
+
+
+def _outcome(map_connector: MagicMock, status: Status, **values: bool) -> None:
+    """What every update from now on brings, asked from the cloud."""
+    map_connector.get_data.side_effect = lambda: XiaomiCloudMapExtractorData(
+        **{"status": status, "lan_reachable": True, "map_requested": True, **values}
+    )
+
+
+async def _refresh(entry: MockConfigEntry, updates: int) -> None:
+    for _ in range(updates):
+        await entry.runtime_data.coordinator.async_refresh()
+
+
+async def _open_repair(hass: HomeAssistant, entry: MockConfigEntry) -> str:
+    assert await async_setup_component(hass, "repairs", {})
+    result = await repairs_flow_manager(hass).async_init(
+        DOMAIN, data={"issue_id": f"wrong_map_format_{entry.entry_id}"}
+    )
+    return result["flow_id"]
+
+
+async def test_a_second_confirmation_does_not_restart_the_count(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    """The repair open in two windows: the second one comes when the new format already fails."""
+    entry = _entry(hass)
+    await _failed_downloads(hass, map_connector, entry)
+    first, second = await _open_repair(hass, entry), await _open_repair(hass, entry)
+    await repairs_flow_manager(hass).async_configure(first, {})
+    await hass.async_block_till_done()
+    await _refresh(entry, FAILURE_THRESHOLD - 2)
+
+    result = await repairs_flow_manager(hass).async_configure(second, {})
+    await _refresh(entry, 1)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "no_longer_needed"
+    assert _issues(hass) == {"map_download_failing"}
+
+
+@pytest.mark.parametrize("change", ["map works", "reconfigured", "removed"])
+async def test_a_confirmation_that_comes_too_late_changes_nothing(
+    hass: HomeAssistant, map_connector: MagicMock, change: str
+) -> None:
+    entry = _entry(hass)
+    await _failed_downloads(hass, map_connector, entry)
+    window = await _open_repair(hass, entry)
+    expected = "XIAOMI"
+    if change == "map works":
+        _outcome(map_connector, Status.OK)
+        await _refresh(entry, 1)
+    elif change == "reconfigured":
+        expected = "DREAME"
+        flow = await entry.start_reconfigure_flow(hass)
+        await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"host": "192.168.1.50", "token": "0" * 32, CONF_USED_MAP_API: expected}
+        )
+    else:
+        assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await repairs_flow_manager(hass).async_configure(window, {})
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert entry.data[CONF_USED_MAP_API] == expected
+
+
+async def _finish_after(hass: HomeAssistant, map_connector: MagicMock, entry: MockConfigEntry, change,
+                        outcome: XiaomiCloudMapExtractorData | Exception) -> None:
+    """An update that starts before `change` (which a reload doesn't cancel) and ends with `outcome` after."""
+    old, later = entry.runtime_data.coordinator, map_connector.get_data.side_effect
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def slow() -> XiaomiCloudMapExtractorData:
+        map_connector.get_data.side_effect = later
+        started.set()
+        await finish.wait()
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    map_connector.get_data.side_effect = slow
+    running = hass.async_create_task(old.async_refresh())
+    await started.wait()
+    await change()
+    finish.set()
+    await running
+    await hass.async_block_till_done()
+
+
+async def test_an_update_from_before_a_reload_does_not_withdraw_the_repair(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    """The same settings, but another connector: its map is not the one the entities show."""
+    entry = _entry(hass)
+    await _failed_downloads(hass, map_connector, entry, updates=1)
+
+    async def reload_and_fail() -> None:
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await _refresh(entry, FAILURE_THRESHOLD)
+        assert _issues(hass) == {"wrong_map_format"}
+
+    await _finish_after(hass, map_connector, entry, reload_and_fail, XiaomiCloudMapExtractorData(status=Status.OK))
+    assert _issues(hass) == {"wrong_map_format"}
+
+    await _refresh(entry, FAILURE_THRESHOLD)
+    assert _issues(hass) == {"wrong_map_format"}
+
+
+@pytest.mark.parametrize(
+    "outcome", [XiaomiCloudMapExtractorData(status=Status.FAILED_MAP_PARSING), TimeoutError()], ids=["map", "error"]
+)
+async def test_an_update_that_ends_after_the_entry_was_removed_leaves_nothing_behind(
+    hass: HomeAssistant, map_connector: MagicMock, outcome: XiaomiCloudMapExtractorData | Exception
+) -> None:
+    entry = _entry(hass)
+    await _failed_downloads(hass, map_connector, entry, updates=1)
+
+    async def remove() -> None:
+        assert await hass.config_entries.async_remove(entry.entry_id)
+
+    await _finish_after(hass, map_connector, entry, remove, outcome)
+
+    assert _issues(hass) == set()
+    assert entry.entry_id not in hass.data[DATA_FAILURES]
+    assert entry.entry_id not in hass.data.get(DATA_CLOUD_OUTAGE, {})
+
+
+@pytest.mark.parametrize(
+    ("answer", "raised"),
+    [
+        (lambda _request: FakeResponse(status=404, body="Not Found"), "wrong_map_format"),
+        (bad_gateway, "map_download_failing"),
+    ],
+    ids=["no such map", "storage down"],
+)
+async def test_storage_that_is_down_says_nothing_about_the_format(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, answer, raised: str
+) -> None:
+    vacuum = setup_vacuum(_stored_as_xiaomi("roborock.vacuum.s5"))
+    vacuum.home.cloud.on("GET", MAP_URL, answer)
+    await vacuum.setup()
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD)
+
+    assert _issues(hass) == {raised}
+
+
+async def test_only_downloads_the_format_can_explain_count_towards_another_one(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    entry = _entry(hass)
+    _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD, map_storage_unavailable=True)
+    await _setup(hass, entry)
+    await _refresh(entry, FAILURE_THRESHOLD - 1)
+    _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    await _refresh(entry, FAILURE_THRESHOLD - 1)
+    assert _issues(hass) == {"map_download_failing"}
+
+    await _refresh(entry, 1)
+    assert _issues(hass) == {"wrong_map_format"}
+
+
+async def test_a_format_that_could_not_read_the_map_is_not_offered_again(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    _outcome(map_connector, Status.FAILED_MAP_PARSING)
+    entry = _entry(hass, used_api="ROBOROCK")
+    await _setup(hass, entry)
+    _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    flow = await entry.start_reconfigure_flow(hass)
+    await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {"host": "192.168.1.50", "token": "0" * 32, CONF_USED_MAP_API: "XIAOMI"}
+    )
+    await hass.async_block_till_done()
+    await _refresh(entry, FAILURE_THRESHOLD)
+
+    assert _issues(hass) == {"map_download_failing"}
+
+
+async def test_a_login_failure_ends_the_run_of_failed_downloads(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    entry = _entry(hass)
+    await _failed_downloads(hass, map_connector, entry, updates=FAILURE_THRESHOLD - 1)
+    map_connector.get_data.side_effect = FailedLoginException()
+    await _refresh(entry, 1)
+    _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    await _refresh(entry, 1)
+
+    assert _issues(hass) == set()
+
+
+async def test_the_offer_gives_way_to_a_long_cloud_outage(hass: HomeAssistant, map_connector: MagicMock) -> None:
+    """`cloud_unavailable` says nothing in the integration needs changing."""
+    entry = _entry(hass)
+    await _failed_downloads(hass, map_connector, entry)
+    _outcome(map_connector, Status.CLOUD_UNAVAILABLE)
+    await _refresh(entry, 1)
+    hass.data[DATA_CLOUD_OUTAGE][entry.entry_id] -= CLOUD_OUTAGE_REPAIR_AFTER.total_seconds()
+    await _refresh(entry, 1)
+
+    assert {(key or "").removesuffix("_no_map") for key in _issues(hass)} == {"cloud_unavailable"}
+
+
+async def test_the_offer_gives_way_to_the_lan_repair_and_comes_back(
+    hass: HomeAssistant, map_connector: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = _entry(hass)
+    await _failed_downloads(hass, map_connector, entry)
+    _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD, lan_reachable=False, map_requested=False)
+    await _refresh(entry, LAN_UNREACHABLE_UPDATES + 2)
+    assert _issues(hass) == {"vacuum_unreachable"}
+    warnings = [r for r in integration_records(caplog, logging.WARNING) if "Repairs" in r.getMessage()]
+    assert len(warnings) == 2, "each repair is logged once, not again at every update"
+
+    _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    await _refresh(entry, FAILURE_THRESHOLD)
+    assert _issues(hass) == {"wrong_map_format"}
+
+
+async def test_an_unreadable_map_keeps_its_offer_while_the_vacuum_is_off_the_lan(
+    hass: HomeAssistant, map_connector: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = _entry(hass)
+    _outcome(map_connector, Status.FAILED_MAP_PARSING, lan_reachable=False)
+    await _setup(hass, entry)
+    await _refresh(entry, LAN_UNREACHABLE_UPDATES + 2)
+
+    assert _issues(hass) == {"vacuum_unreachable", "wrong_map_format"}
+    warnings = [r for r in integration_records(caplog, logging.WARNING) if "Repairs" in r.getMessage()]
+    assert len(warnings) == 2
+
+
+async def test_an_unreadable_map_and_failed_downloads_never_show_two_repairs(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    """One would say the settings are fine while the other changes them."""
+    entry = _entry(hass)
+    _outcome(map_connector, Status.OK)
+    await _setup(hass, entry)
+    _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    await _refresh(entry, FAILURE_THRESHOLD)
+    assert _issues(hass) == {"map_download_failing"}
+
+    _outcome(map_connector, Status.FAILED_MAP_PARSING)
+    await _refresh(entry, 1)
+    assert _issues(hass) == {"wrong_map_format"}
+
+    _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    await _refresh(entry, FAILURE_THRESHOLD)
+    assert _issues(hass) == {"map_download_failing"}

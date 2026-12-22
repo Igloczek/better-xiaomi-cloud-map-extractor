@@ -769,8 +769,11 @@
         "step": {
           "confirm": {
             "title": "Switch {name} to the {detected_api} map format",
-            "description": "The map of {name} ({model}) could not be downloaded or read in the {used_api} map format. This model normally uses the {detected_api} format.\n\nSelect **Submit** to switch to the {detected_api} map format and reload the integration. Your entities, options and login stay as they are.\n\nIf the map has worked in the {used_api} format before, close this window without submitting. Check in the Xiaomi Home app that {name} is online and shows its map, then wait a little: the download may be failing only for now, and this issue goes away by itself once the map loads again."
+            "description": "The map of {name} ({model}) could not be downloaded or read in the {used_api} map format. This model normally uses the {detected_api} format.\n\nSelect **Submit** to switch to the {detected_api} map format and reload the integration. Your entities, options and login stay as they are.\n\nIf the map has worked in the {used_api} format before, close this window without submitting. Check in the Xiaomi Home app that {name} is online and shows its map, then press **Force map update** later: the map may be failing only for now, and this issue goes away by itself once it loads again."
           }
+        },
+        "abort": {
+          "no_longer_needed": "Nothing was changed. The vacuum's settings or its map changed while this window was open, so this switch is no longer offered."
         }
       }
     },
@@ -782,6 +785,9 @@
             "title": "Show the map of {name}",
             "description": "This version reads {model} maps in the {detected_api} format. {name} was added before that and is still set to unsupported.\n\nSelect **Submit** to switch it to the {detected_api} map format and reload the integration. Your entities, options and login stay as they are."
           }
+        },
+        "abort": {
+          "no_longer_needed": "Nothing was changed. The vacuum's settings or its map changed while this window was open, so this switch is no longer offered."
         }
       }
     },

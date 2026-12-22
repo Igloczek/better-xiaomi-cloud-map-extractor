@@ -10,8 +10,9 @@ Releases with the [#182](https://github.com/Igloczek/better-xiaomi-cloud-map-ext
 fix offer the switch in Settings → Repairs (`wrong_map_format`) after three failed downloads in a row.
 
 A failed download alone doesn't prove a wrong format (a file missing from storage gives the same
-status), so the repair is offered only when the map has not worked in the Xiaomi format since Home
-Assistant started, and the user confirms it. After a restart nothing remembers that it worked: the
+status), so the repair is offered only when, since Home Assistant started, the map has not worked in the
+Xiaomi format nor been unreadable in the vendor's, and the user confirms it. Storage that is down (a
+5xx, a timeout) doesn't count. After a restart nothing remembers that it worked: the
 repair text tells those users to wait instead of switching.
 
 Source: [#180](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/180)

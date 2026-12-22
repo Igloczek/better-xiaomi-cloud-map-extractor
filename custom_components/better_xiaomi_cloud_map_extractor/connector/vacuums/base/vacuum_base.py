@@ -373,7 +373,11 @@ class BaseXiaomiCloudVacuum(ABC):
                     reason, detail = self._download_failure()
                     self._record_health("map_download", "failed", reason, detail)
                 _LOGGER.debug("FailedMapDownloadException")
-                raise FailedMapDownloadException()
+                raise FailedMapDownloadException(
+                    storage_unavailable=self._last_download_had_url
+                    and self._last_download is not None
+                    and self._last_download.storage_unavailable
+                )
             self._record_health("map_download", "ok", "ok", {"http_status": 200, "bytes": len(raw_map_data)})
             _LOGGER.debug("Downloaded raw map: \"%d\".", len(raw_map_data))
 

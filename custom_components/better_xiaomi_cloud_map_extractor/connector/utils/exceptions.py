@@ -165,7 +165,11 @@ class VacuumUnreachableException(XiaomiCloudMapExtractorException):
 
 
 class FailedMapDownloadException(XiaomiCloudMapExtractorException):
-    pass
+    """`storage_unavailable`: the file storage did not answer or broke, so whether it has the map is unknown."""
+
+    def __init__(self, storage_unavailable: bool = False) -> None:
+        super().__init__()
+        self.storage_unavailable = storage_unavailable
 
 
 class MapNotUploadedException(FailedMapDownloadException):

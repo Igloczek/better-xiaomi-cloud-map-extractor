@@ -38,6 +38,11 @@ class FileDownload:
     # The kind of error of a download that broke off (`TimeoutError`, `ClientPayloadError`, ...).
     error_type: str | None = None
 
+    @property
+    def storage_unavailable(self) -> bool:
+        """The storage did not answer or broke (a 5xx), rather than refusing or not having the file."""
+        return self.error_type is not None or (self.http_status is not None and self.http_status >= 500)
+
 
 @dataclass(frozen=True)
 class ApiReply:

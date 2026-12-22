@@ -49,7 +49,11 @@ class WrongMapFormatRepairFlow(RepairsFlow):
         return await self.async_step_confirm()
 
     async def async_step_confirm(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
-        entry = self.hass.config_entries.async_get_known_entry(self._entry_id)
+        issue = ir.async_get(self.hass).async_get_issue(DOMAIN, self.issue_id)
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if issue is None or entry is None:
+            # Fixed, reconfigured or removed while this window was open: the offer no longer holds.
+            return self.async_abort(reason="no_longer_needed")
         if user_input is not None:
             async_restart_download_count(self.hass, entry.entry_id)
             self.hass.config_entries.async_update_entry(
@@ -60,11 +64,10 @@ class WrongMapFormatRepairFlow(RepairsFlow):
                 self.hass.config_entries.async_schedule_reload(entry.entry_id)
             return self.async_create_entry(data={})
 
-        issue = ir.async_get(self.hass).async_get_issue(DOMAIN, self.issue_id)
         return self.async_show_form(
             step_id="confirm",
             data_schema=vol.Schema({}),
-            description_placeholders=issue.translation_placeholders if issue else None,
+            description_placeholders=issue.translation_placeholders,
         )
 
 
