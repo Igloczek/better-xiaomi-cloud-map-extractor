@@ -956,12 +956,22 @@ async def test_a_reused_name_once_known_without_a_time_is_new_when_dated_later()
     assert await updates.run() == "0"
 
 
-async def test_a_shown_upload_dated_long_ago_does_not_let_an_older_one_back() -> None:
-    updates = Updates(listing((9, 10 * 86400), (8, None), (7, 180)), NAMES_NONE)
-    assert await updates.run() == "9"
-    updates.answers(listing((8, 120), (7, 180)))
-    with pytest.raises(MapNameLookupFailedException):
-        await updates.run()
+async def test_a_reused_name_is_new_although_an_older_upload_is_dated_later_than_the_shown_one() -> None:
+    updates = Updates(listing((1, 600)), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((1, None), (0, 300), (2, None), (1, 600)))
+    assert await updates.run() == "1", "the first one passes for the one shown"
+    updates.answers(listing((2, 60), (1, 120)))
+    assert await updates.run() == "2"
+
+
+async def test_two_uploads_dated_ahead_in_a_row_do_not_hold_back_a_history_that_moved_on() -> None:
+    updates = Updates(listing((9, -86400), (8, 900), (7, 960)), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((10, -90000), (9, -86400), (8, 900)))
+    assert await updates.run() == "10"
+    updates.answers(listing(*((n, 60 * (20 - n)) for n in (15, 14, 13, 12, 11))))
+    assert await updates.run() == "15"
 
 
 async def test_an_upload_dated_ahead_and_overtaken_in_the_list_blocks_nothing_later() -> None:

@@ -26,6 +26,7 @@ import json
 import logging
 import time
 from collections.abc import Awaitable, Hashable
+from statistics import median_low
 from typing import Any, Final, NamedTuple, Self
 
 from .base import vacuum_base
@@ -176,8 +177,6 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         # The upload shown, and those known to be older: listed below it, or shown before it.
         self._shown: Upload | None = None
         self._older: list[Upload] = []
-        # Uploads Xiaomi dated later than ones that came after them.
-        self._misdated: list[Upload] = []
         # Whether the shown upload came from a map request and the history has not listed it yet.
         self._unlisted = False
         # Whether the last update failed, or drew an upload below the newest.
@@ -234,13 +233,6 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
     def _remember_older(self: Self, listed: list[Upload]) -> None:
         known = [old for old in self._older if not any(map(old.is_same, [*self._listing, *self._tried[-1:]]))]
         self._older = (listed + known)[:_REMEMBERED_UPLOADS]
-        shown_at = self._shown.at if self._shown is not None else None
-        if shown_at is not None:
-            self._mark_misdated([upload for upload in listed if upload.at is not None and upload.at > shown_at])
-
-    def _mark_misdated(self: Self, uploads: list[Upload]) -> None:
-        known = [upload for upload in self._misdated if upload not in uploads]
-        self._misdated = (uploads + known)[:_REMEMBERED_UPLOADS]
 
     async def get_map_name(self: Self) -> str | None:
         if not self._next:
@@ -298,22 +290,17 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
         if shown.at is None or not times or max(times) >= shown.at:
             return newer
         # Dated before the one shown: an older answer, which would list an upload known as older. A full
-        # answer that lists none came after all of them, and the shown one is dated wrong.
-        older_times = [old.at for old in self._older if old.at is not None and old not in self._misdated]
+        # answer that lists none came after all of them, and the shown one is dated wrong. The middle times
+        # tell, as single uploads can be dated wrong.
+        older_times = [old.at for old in self._older if old.at is not None][:_OBJECT_NAME_HISTORY_LIMIT]
         is_full = known == len(listing) == len(times) >= _OBJECT_NAME_HISTORY_LIMIT
-        if not is_full or not older_times or min(times) <= max(older_times):
-            return None
-        self._mark_misdated([shown])
-        return newer
+        moved_on = is_full and older_times and median_low(times) > median_low(older_times)
+        return newer if moved_on else None
 
     def _is_older(self: Self, upload: Upload, shown: Upload) -> bool:
         """Whether the upload is known to be older than the one shown."""
-        same = [old for old in self._older if upload.is_same(old)]
-        if upload.at is None or shown.at is None or any(old.at is not None for old in same):
-            return bool(same)
-        # Known without a time only: a later one is a name used again, unless the shown one is dated wrong.
-        shown_dated_right = all(old.at is None or old.at <= shown.at for old in self._older)
-        return bool(same) and not (upload.at > shown.at and shown_dated_right)
+        dated_later = upload.at is not None and shown.at is not None and upload.at > shown.at
+        return any(upload.is_same(old) and not (dated_later and old.at is None) for old in self._older)
 
     async def _request_upload(self: Self) -> None:
         """Asks the vacuum to upload its map, and reads the history again, for a few seconds when it named an upload.
