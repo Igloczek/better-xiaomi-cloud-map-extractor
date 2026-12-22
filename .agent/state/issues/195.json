@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 195,
+  "title": "HACS checks a LICENSE-only change only on the next code push, and the three check workflows pin actions by tag or branch, with no explicit permissions or job timeouts (follow-up from #192)",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "HACS checks a LICENSE-only change only on the next code push, and the three check workflows pin actions by tag or branch, with no explicit permissions or job timeouts (follow-up from #192)",
+  "acceptance": "LICENSE is out of the shared paths-ignore and covered by tests/test_verify_script.py; the workflows pin actions by commit SHA and set minimal permissions and job timeouts; scripts/verify --ci and master CI pass",
+  "items": [
+    {
+      "id": "original",
+      "summary": "HACS checks a LICENSE-only change only on the next code push, and the three check workflows pin actions by tag or branch, with no explicit permissions or job timeouts (follow-up from #192)",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-22T08:03:20Z",
+      "by": "sweep",
+      "action": "init"
+    }
+  ]
+}
