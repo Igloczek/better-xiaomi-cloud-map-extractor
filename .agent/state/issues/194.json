@@ -17,7 +17,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-22T08:08:36Z",
+      "by": "Build #194",
+      "text": "Being built by thread Build #194: the advice to delete the original waits for the imported entry's first map; until then a repair says the disabled original is kept.",
+      "evidence": "Build thread mcp:launch:942c7fecc0a929e6196f8c45c2c99122f6511063db73a25a89851a055b2fecd5, branch fix/194-original-cleanup-after-map; on master fe38f33 migration.py async_disable_original raises original_left inside the import flow, before the new entry exists."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -26,6 +33,11 @@
       "at": "2026-12-21T21:32:08Z",
       "by": "workflow:002cb86c8f9e986961aad3421ddead7a",
       "action": "init"
+    },
+    {
+      "at": "2026-12-22T08:08:36Z",
+      "by": "Build #194",
+      "action": "position"
     }
   ]
 }
