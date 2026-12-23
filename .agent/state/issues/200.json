@@ -35,7 +35,20 @@
     {
       "id": "delete-original-text",
       "summary": "The repair that advises deleting the original's entry (with or without leftover YAML) says the vacuum shows its map, and still says so after the map stops loading.",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-23T03:20:45Z",
+        "by": "Build #200",
+        "test": "tests/test_original_kept_until_map.py::test_texts_only_say_what_holds_for_every_vacuum_they_are_shown_for"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-23T03:20:45Z",
+          "by": "Build #200",
+          "test": "tests/test_original_kept_until_map.py::test_texts_only_say_what_holds_for_every_vacuum_they_are_shown_for"
+        }
+      ]
     }
   ],
   "positions": [
@@ -74,6 +87,11 @@
       "at": "2026-12-23T03:20:43Z",
       "by": "Build #200",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-23T03:20:45Z",
+      "by": "Build #200",
+      "action": "item set delete-original-text"
     }
   ]
 }
