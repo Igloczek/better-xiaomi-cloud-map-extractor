@@ -17,7 +17,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-23T10:36:54Z",
+      "by": "Chief of staff",
+      "text": "Confirmed defect, no build before v1.4.0 is out. Cause: _create_device in connector/__init__.py passes the entry's region (None) instead of device_details.server, so map address requests use the login's region. Changing only that is not enough: call_device_rpc in connector/xiaomi_cloud/client.py always uses the login's region, and #205 keeps that on purpose when the entry has none. Happens after a YAML import without country while Xiaomi lists the vacuum in several regions and does not show which one it uses; later exactly one listing is online, so the lookup finds the vacuum, and the login has another region or none. Found in our own review of #191; no user reported it.",
+      "evidence": "Reproduced on 1d0eddb with the simulated cloud only, vacuum in de: a cn login sends the requests to cn, a login without a region to none.api.io.mi.com, and no map is downloaded; with a de login they go to de. Handoff of the #188 workflow run 53a8cc9991053a31b69e5122e6678b26."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -26,6 +33,11 @@
       "at": "2026-12-23T10:36:10Z",
       "by": "workflow:53a8cc9991053a31b69e5122e6678b26",
       "action": "init"
+    },
+    {
+      "at": "2026-12-23T10:36:54Z",
+      "by": "Chief of staff",
+      "action": "position"
     }
   ]
 }
