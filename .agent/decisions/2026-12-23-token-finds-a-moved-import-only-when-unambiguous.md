@@ -12,8 +12,9 @@ therefore also matches by token (`_imported_and_moved` in `migration.py`).
   bring advice about the original
   ([decision](2026-12-22-original-kept-until-the-first-map.md)).
 - **Nothing is stored**, so two gaps stay. A login that changes both address and token gets the vacuum
-  offered again. An original that was disabled by hand, never imported, and shares a made-up token with a
-  vacuum here is hidden when no other original has that token; enabling it brings the offer back.
+  offered again. An original that was disabled (by hand, or by an import that Home Assistant stopped before
+  the new entry existed), never imported, and shares a made-up token with a vacuum here is hidden when no
+  other original has that token; enabling it brings the offer back.
 - **Texts say what holds the whole time they are shown.** The delete advice stays through later failures and
   the leftover-YAML repair does not wait for a map, so neither says that the vacuum runs or shows its map now.
 - **The leftover YAML block follows the same principle** (`original_yaml_block`): showing none is better than
