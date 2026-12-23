@@ -101,6 +101,17 @@
       "at": "2026-12-23T00:24:02Z",
       "by": "workflow:4923d13866c1061988004f213822e648/agent",
       "action": "item add left-behind"
+    },
+    {
+      "at": "2026-12-23T00:24:17Z",
+      "by": "workflow:4923d13866c1061988004f213822e648",
+      "action": "about to post split-lan-and-token"
     }
-  ]
+  ],
+  "pending": {
+    "4923d13866c1061988004f213822e648:split-lan-and-token": {
+      "hash": "6679b4148618481e",
+      "at": "2026-12-23T00:24:15Z"
+    }
+  }
 }
