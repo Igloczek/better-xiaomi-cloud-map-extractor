@@ -141,8 +141,57 @@ def importable_original_entries(hass: HomeAssistant) -> list[ConfigEntry]:
     return [
         original
         for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN, include_ignore=False)
-        if not any(_same_vacuum(original, entry) for entry in ours)
+        if not any(_same_vacuum(original, entry) for entry in ours) and not _imported_and_moved(hass, original, ours)
     ]
+
+
+def _imported_and_moved(hass: HomeAssistant, original: ConfigEntry, ours: list[ConfigEntry]) -> bool:
+    """Whether an original without a MAC was imported and the login then saved another address.
+
+    Only the token is left to find its entry here. v2 YAML users repeat made-up tokens, so it counts
+    only for an original that is disabled, as the import leaves it, and the only one with that token.
+    Offering a vacuum again is harmless next to hiding one that was never imported.
+    """
+    if vacuum_mac(original) is not None or original.disabled_by is None:
+        return False
+    if any(
+        other.entry_id != original.entry_id and _same_token(original, other.data.get(CONF_TOKEN))
+        for other in hass.config_entries.async_entries(ORIGINAL_DOMAIN)
+    ):
+        return False
+    return any(_same_token(original, entry.data.get(CONF_TOKEN)) for entry in ours)
+
+
+def entries_of_other_vacuums(hass: HomeAssistant, entry: ConfigEntry) -> list[ConfigEntry]:
+    """The entries of both integrations that are not surely for the vacuum of `entry`."""
+    return [
+        other
+        for domain in (DOMAIN, ORIGINAL_DOMAIN)
+        for other in hass.config_entries.async_entries(domain)
+        if other.entry_id != entry.entry_id and not _surely_same_vacuum(hass, entry, other)
+    ]
+
+
+def _surely_same_vacuum(hass: HomeAssistant, entry: ConfigEntry, other: ConfigEntry) -> bool:
+    """Whether two entries hold the settings of one vacuum, as far as the YAML block to show needs it.
+
+    An original without a MAC counts only while it is disabled, as the import leaves it.
+    """
+    mac, other_mac = _settings_mac(entry), _settings_mac(other)
+    if mac is not None and other_mac is not None:
+        return mac == other_mac
+    if entry.domain == other.domain:
+        return False
+    original, ours = (entry, other) if entry.domain == ORIGINAL_DOMAIN else (other, entry)
+    if original.disabled_by is not None and _same_vacuum(original, ours):
+        return True
+    return _imported_and_moved(hass, original, [ours])
+
+
+def _settings_mac(entry: ConfigEntry) -> str | None:
+    """The MAC stored next to the address: the original can put another vacuum's settings into an entry
+    and leave its unique id."""
+    return format_mac(mac) if (mac := entry.data.get(CONF_MAC)) else entry.unique_id
 
 
 def unknown_map_format(entry: ConfigEntry) -> str | None:
@@ -295,7 +344,7 @@ def _async_create_original_left_issue(hass: HomeAssistant, original: ConfigEntry
     Uninstalling the original with its YAML block still there logs a platform error at every start.
     """
     placeholders = {"name": original_label(original)}
-    if (block := original_yaml_block(hass, dict(original.data))) is not None:
+    if (block := original_yaml_block(hass, original, entries_of_other_vacuums(hass, original))) is not None:
         placeholders |= {"file": block.file, "line": block.line}
     ir.async_create_issue(
         hass,
