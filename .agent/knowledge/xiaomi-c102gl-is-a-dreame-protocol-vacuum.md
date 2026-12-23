@@ -30,6 +30,11 @@ reporter's diagnostics answers it (how to read it:
 [decision](../decisions/2026-12-22-map-request-health-stage.md)). The alternative lookup, which also
 compared the names the vacuum gives, kept drawing older maps in reviews of #191.
 
+**Accepted limit, reopen on evidence:** when the history stays empty although the vacuum uploads, only the
+first map is drawn (from the name in the action's answer, which has no time) and later updates fail visibly.
+Drawing later unlisted uploads could bring an older map back. Reopen it if a report's diagnostics show an empty
+history (`map_name` detail `history: empty`) while `map_request` says the vacuum named an upload (`named_upload: true`).
+
 The other `_C102CN` models (c102cn, d103cn, d110ch) are probably the same, but nobody has tested
 them, so they stay on the Xiaomi class until an owner asks.
 
