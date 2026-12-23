@@ -106,6 +106,12 @@
       "evidence": "The reporter tested v1.4.0-alpha.188.1 on two X20+ vacuums and wrote \"It works on both, thank you!\" (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188#issuecomment-7982260412); the docked check is still to come, and they did not mention the map_download_failing repair. PR #191 at dd9b9bd has the same integration changes as that build. With a mocked cloud and vacuum, when the integration had loaded without a map, the first map failed to render and the upload history was then empty or listed only an older upload, 400 updates and Force map update brought no map, while a reload did. It recovers by itself once the history lists the same or a newer upload. Nothing suggests the reporter hit this, and how often rendering fails on a real setup is unknown.",
       "newEvidence": "Our review of PR #191, reproduced with a mocked cloud and vacuum, found that the code in v1.4.0-alpha.188.1 marks an upload as shown before its map is rendered. If the first map fails to render while the upload history is empty or behind, the X20+ stays without a map until a reload. Shipped code therefore has to change, so the earlier plan to merge it unchanged no longer holds and the confirmation of that build does not cover the changed code.",
       "replaces": "Confirmed bug, and the fix is confirmed by the reporter on v1.4.0-alpha.188.1. xiaomi.vacuum.c102gl (X20+) uses the Dreame map service, and the Dreame-style download in PR #191 brings its map. PR #191 should be rebased on master with its shipped code otherwise unchanged from the tested alpha, pass the full checks again, merge and ship in a stable release; the final comment follows once that release is out. If shipped code has to be changed by hand, it needs a new alpha and a new confirmation. The reporter's promised docked check does not hold the release, but a failure there would be investigated first. The \"Vacuum room name\" sensor staying unknown is a separate problem of maps read by the Dreame parser and gets its own issue."
+    },
+    {
+      "at": "2026-12-23T18:23:46Z",
+      "by": "workflow:cf460608d37a4e9f9ac0c5d81d463636",
+      "text": "Confirmed bug. xiaomi.vacuum.c102gl (X20+) uses the Dreame map service, and the Dreame-style download in PR #191 brings its map: the reporter confirmed that on v1.4.0-alpha.188.1. PR #191 does not merge as tested, because our review found a rare case in it where the X20+ stays without a map until the integration is reloaded. The fix is to count an upload as shown only once its map has been rendered and stored. That changes shipped code, so it needs a new test build and a new confirmation from the reporter; only then does PR #191 merge and ship in a stable release, and the final comment follows that release. X20+ support is not part of v1.4.0. The \"Vacuum room name\" sensor staying unknown is a separate problem, handled in #204.",
+      "evidence": "The new test build v1.5.0-alpha.188.2 is published from PR #191 at 7131c31 with green checks, and its zip matches that commit except for the version number. With a mocked cloud and vacuum, all 387 tests in tests/test_xiaomi_dreame.py pass on it, while the tests for a first map that is not rendered fail on the code of v1.4.0-alpha.188.1. Force map update now also shows an error when no newer map could be fetched. The reporter confirmed only v1.4.0-alpha.188.1 (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188#issuecomment-7982260412). Nobody has reported testing the new build on a real X20+ yet. The docked check and whether the map_download_failing repair cleared are still open."
     }
   ],
   "flags": [
@@ -274,6 +280,11 @@
       "at": "2026-12-23T18:20:58Z",
       "by": "workflow:cf460608d37a4e9f9ac0c5d81d463636",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T18:23:46Z",
+      "by": "workflow:cf460608d37a4e9f9ac0c5d81d463636",
+      "action": "position"
     }
   ],
   "pending": {
