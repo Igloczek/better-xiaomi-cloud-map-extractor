@@ -35,7 +35,8 @@
           "at": "2026-12-23T03:29:36Z",
           "by": "workflow:6ac0b88f79b50d69cf4ee182dd5c5c47/agent"
         }
-      ]
+      ],
+      "commit": "ea88f0241337e8ae3f1d912f0ba80f82401a5fcb"
     },
     {
       "id": "delete-original-text",
@@ -237,6 +238,11 @@
       "at": "2026-12-23T08:44:41Z",
       "by": "workflow:89d19a2bd5d1813057ca8d775d9a6a72",
       "action": "position"
+    },
+    {
+      "at": "2026-12-23T08:44:57Z",
+      "by": "workflow:89d19a2bd5d1813057ca8d775d9a6a72/agent",
+      "action": "item commit original"
     }
   ]
 }
