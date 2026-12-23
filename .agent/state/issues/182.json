@@ -112,12 +112,21 @@
       "at": "2026-12-23T00:24:21Z",
       "by": "workflow:4923d13866c1061988004f213822e648",
       "action": "split lan-and-token to #201"
+    },
+    {
+      "at": "2026-12-23T00:24:31Z",
+      "by": "workflow:4923d13866c1061988004f213822e648",
+      "action": "about to post split-left-behind"
     }
   ],
   "pending": {
     "4923d13866c1061988004f213822e648:split-lan-and-token": {
       "hash": "6679b4148618481e",
       "at": "2026-12-23T00:24:15Z"
+    },
+    "4923d13866c1061988004f213822e648:split-left-behind": {
+      "hash": "9386d1fa035f159f",
+      "at": "2026-12-23T00:24:29Z"
     }
   }
 }
