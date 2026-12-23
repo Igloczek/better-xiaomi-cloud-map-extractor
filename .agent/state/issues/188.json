@@ -13,7 +13,7 @@
   },
   "resolution": "fix",
   "problem": "xiaomi.vacuum.c102gl (Xiaomi Robot Vacuum X20+), two units, v1.3.1, Xiaomi map format, server de: the map never downloads. The Live map image stays unknown with no successful update, Repairs shows map_download_failing, and Force map update says the map could not be downloaded from Xiaomi Cloud. Diagnostics: cloud session, device lookup and map name (default \"0\" from LAN) are ok; map_url fails with no_url, get_interim_file_url_pro answers HTTP 200 without a URL. The Xiaomi Home app shows the map with rooms. Reporter offers to test builds (relates to upstream #558).",
-  "acceptance": "On the reporter's c102gl vacuums, the integration downloads and shows the map (Live map image updates, map_download_failing repair clears), or, if the Xiaomi cloud genuinely holds no map for this model, Home Assistant says so plainly and actionably instead of a generic download failure. Uncertain which outcome applies until investigated.",
+  "acceptance": "On the reporter's c102gl vacuums, the integration downloads and shows the map (Live map image updates, map_download_failing repair clears), or, if the Xiaomi cloud genuinely holds no map for this model, Home Assistant says so plainly and actionably instead of a generic download failure.",
   "items": [
     {
       "id": "original",
@@ -46,7 +46,8 @@
     {
       "id": "room-name",
       "summary": "Dreame maps: the \"Vacuum room name\" sensor stays unknown during a clean although the vacuum position and the rooms list are correct",
-      "status": "open"
+      "status": "moved",
+      "movedTo": 204
     }
   ],
   "positions": [
@@ -145,6 +146,16 @@
       "at": "2026-12-23T08:41:45Z",
       "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c",
       "action": "about to post split-room-name"
+    },
+    {
+      "at": "2026-12-23T08:41:50Z",
+      "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c",
+      "action": "acceptance restated on split: \"On the reporter's c102gl vacuums, the integration downloads and shows the map (Live map image updates, map_download_failing repair clears), or, if the Xiaomi cloud genuinely holds no map for this model, Home Assistant says so plainly and actionably instead of a generic download failure. Uncertain which outcome applies until investigated.\" -> \"On the reporter's c102gl vacuums, the integration downloads and shows the map (Live map image updates, map_download_failing repair clears), or, if the Xiaomi cloud genuinely holds no map for this model, Home Assistant says so plainly and actionably instead of a generic download failure.\""
+    },
+    {
+      "at": "2026-12-23T08:41:50Z",
+      "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c",
+      "action": "split room-name to #204"
     }
   ],
   "pending": {
@@ -156,5 +167,6 @@
       "hash": "38ba49ffe864f8ed",
       "at": "2026-12-23T08:41:44Z"
     }
-  }
+  },
+  "originalAcceptance": "On the reporter's c102gl vacuums, the integration downloads and shows the map (Live map image updates, map_download_failing repair clears), or, if the Xiaomi cloud genuinely holds no map for this model, Home Assistant says so plainly and actionably instead of a generic download failure. Uncertain which outcome applies until investigated."
 }
