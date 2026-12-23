@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-23T00:21:42Z",
+      "by": "workflow:7b051d5abe7ee91358807c8eec397524",
+      "text": "Confirmed on master, to be fixed in one change: make the import steps, the leftover-YAML repair and the repair about deleting the original's entry say only what is true for that vacuum, and stop offering an already imported vacuum again after its address changes. The delete advice stays in place when a later map update fails; only its wording changes.",
+      "evidence": "Checked on master at 4acbc55 with a mocked Xiaomi Cloud, not on a real vacuum. An original entry without a MAC had no entities to keep. The leftover-YAML repair was shown while login or the first map had failed. After a login that saved a new address, the vacuum was offered again under Discovered, and accepting created a second entry that failed to set up. The delete-the-original texts say the vacuum shows its map, while an existing test keeps that advice after later failures, as decided in .agent/decisions/2026-12-22-original-kept-until-the-first-map.md."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-23T00:19:08Z",
       "by": "workflow:7b051d5abe7ee91358807c8eec397524",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T00:21:42Z",
+      "by": "workflow:7b051d5abe7ee91358807c8eec397524",
+      "action": "position"
     }
   ]
 }
