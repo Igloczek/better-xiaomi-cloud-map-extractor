@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 204,
+  "title": "Dreame maps: the \"Vacuum room name\" sensor stays unknown during a clean although the vacuum position and the rooms list are correct",
+  "kind": "issue",
+  "reporter": "pchatzi",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Dreame maps: the \"Vacuum room name\" sensor stays unknown during a clean although the vacuum position and the rooms list are correct",
+  "acceptance": "On the reporter's c102gl vacuums, during a clean, the \"Vacuum room name\" sensor shows the name of the room the vacuum is in and changes when it moves to another room.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Dreame maps: the \"Vacuum room name\" sensor stays unknown during a clean although the vacuum position and the rooms list are correct",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-23T08:41:55Z",
+      "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c",
+      "action": "init"
+    }
+  ]
+}
