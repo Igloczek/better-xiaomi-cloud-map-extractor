@@ -40,6 +40,12 @@
       "by": "workflow:80394dc4ad6c5e66c6ab574e92005579",
       "text": "This is a real gap, worth a fix. A vacuum saved with the Xiaomi map format, whose vendor has its own format, should be offered the existing one-click switch to that format when its map download keeps failing and no map is shown, instead of a repair that says its settings are not the problem. The switch stays the user's choice: nothing changes automatically, and a vacuum whose map works in the Xiaomi format is left alone.",
       "evidence": "Reproduced on master in a simulated setup with roborock.vacuum.a65 and roborock.vacuum.s5 saved as Xiaomi: the vacuum is never asked for its map name, the cloud returns no map URL, and only map_download_failing appears. When the settings match, its fix says they are not the problem. Changing only the map format to Roborock made the download succeed and cleared the repair; map decoding was stubbed. In #180 the reporter confirmed the same switch fixed both real vacuums. The wrong_map_format repair in issues.py covers only maps that cannot be read, not failed downloads. A Dreame model saved as Xiaomi shows the same gap. A failed download alone does not prove a wrong format, so the offer needs repeated failures and the user's confirmation."
+    },
+    {
+      "at": "2026-12-23T00:23:49Z",
+      "by": "workflow:4923d13866c1061988004f213822e648",
+      "text": "This is a real gap, worth a fix. A vacuum saved with the Xiaomi map format, whose vendor has its own format, should be offered the existing one-click switch to that format when its map download keeps failing and no map is shown, instead of a repair that says its settings are not the problem. The switch stays the user's choice: nothing changes automatically, and a vacuum whose map works in the Xiaomi format is left alone.",
+      "evidence": "On the open PR #198 (6c5b06e), all 56 tests in tests/test_map_format_repair.py pass. They cover the offer, the switch and Force map update for roborock.vacuum.a65 and roborock.vacuum.s5, and a Roborock that works in the Xiaomi format being left alone. Roborock map decoding is stubbed, and the fix is not merged or confirmed on a real vacuum. The two side findings were reproduced on master in simulated setups, so they are separate from this fix."
     }
   ],
   "flags": [],
@@ -70,6 +76,11 @@
       "at": "2026-12-23T00:19:44Z",
       "by": "workflow:4923d13866c1061988004f213822e648",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T00:23:49Z",
+      "by": "workflow:4923d13866c1061988004f213822e648",
+      "action": "position"
     }
   ]
 }
