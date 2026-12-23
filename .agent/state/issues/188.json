@@ -48,6 +48,11 @@
       "summary": "Dreame maps: the \"Vacuum room name\" sensor stays unknown during a clean although the vacuum position and the rooms list are correct",
       "status": "moved",
       "movedTo": 204
+    },
+    {
+      "id": "entry-without-region",
+      "summary": "An entry without a Xiaomi region sends its map address request and cloud commands to the login's region, not the one the vacuum was found in (older defect found while reviewing PR #191, not the reporter's problem)",
+      "status": "open"
     }
   ],
   "positions": [
@@ -172,6 +177,11 @@
       "at": "2026-12-23T09:36:40Z",
       "by": "workflow:fd9a2071ddfb9cd6f285699970a77de9",
       "action": "position"
+    },
+    {
+      "at": "2026-12-23T09:36:55Z",
+      "by": "workflow:fd9a2071ddfb9cd6f285699970a77de9/agent",
+      "action": "item add entry-without-region"
     }
   ],
   "pending": {
