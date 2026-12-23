@@ -110,11 +110,11 @@ classes in [autonomy](.agent/oss/topics/autonomy.md#the-three-buckets).
   of DejaVu; test with a room name per script through the real parser.
 - **Ijai fit on by default for new setups.** "Fit to the explored area" is off for everyone (fork
   PR for upstream #794). New Ijai setups could start with it on; the maintainer's call.
-- **Waiting for a capture**: 20 upstream items need a raw map, a debug log or a tester before they
+- **Waiting for a capture**: 19 upstream items need a raw map, a debug log or a tester before they
   can be fixed with a test; [TRIAGE.md](TRIAGE.md) says what each needs. The biggest groups: Dreame
   encrypted maps ("incorrect header check", #459 with #571, #607, #608; md1808 #450 with #757, #772,
   where Repairs now says the map can't be decrypted yet: the IV and a map key are needed) and Viomi maps (#315, #534,
-  #613, #746); Xiaomi models not yet confirmed on v3 (#558, #602, #706, #751); Roidmi v62 and v66
+  #613, #746); Xiaomi models not yet confirmed on v3 (#538, #602, #706, #751); Roidmi v62 and v66
   (#477, #710); the Dreame fresh-map request (#655: python-miio maps `map_view` as a property, so
   `call_action("map_view")` raises before anything is sent; needs a p2008 owner, pre-release).
 - **README for v3 in depth**: options flow, every entity and attribute, and the card integration.

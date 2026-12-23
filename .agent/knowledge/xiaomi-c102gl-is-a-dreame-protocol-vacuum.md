@@ -11,19 +11,21 @@ Since #188 the entry keeps `XIAOMI` and `connector/platforms.py` `vacuum_class` 
 `XiaomiDreameCloudVacuum`. The 6/3 history (`/user/get_user_device_data`, key `6.3`) alone orders the
 uploads. The map-req action only makes the vacuum upload. The map is a Dreame I-frame, AES-CBC with key sha256(key)[:32].
 
-**Where the IV came from:** `OFULk9To37qRdXY3`, from public decoders, not checked against the plugin (Chief of staff accepted that for the #188 alpha). The model's Xiaomi Home plugin was not read: the
+**Where the IV came from:** `OFULk9To37qRdXY3`, from public decoders, not checked against the plugin. Confirmed on 2026-12-23:
+1.4.0-alpha.188.1 drew the maps of two c102gl vacuums (server de) with it (#188). The model's Xiaomi Home plugin was not read: the
 download needs a signed-in account, and home.miot-spec.com no longer links plugins. Several
 independent open decoders use this value for c102gl, and the same value for c102cn, d103cn, d110ch
 and dreame r2210. A c102gl owner reports that it opens the map with rooms
-(letitbe-dull/xiaomi-vac#99). The alpha for #188 is the first confirmation in this project; until a
-reporter confirms it, treat the IV as reported, not verified. Another public decoder
+(letitbe-dull/xiaomi-vac#99). Another public decoder
 (roquerodrigo/xiaomi-vacuum-sdk#14) saw unencrypted c102gl uploads (no key, plain base64 zlib) on
 firmware 4.5.6_1087, so both forms are read.
 
 **Not known: do uploads made on a map request appear in the 6/3 history?** Public sources read on
 2026-12-22 don't settle it: Tasshack's dreame-vacuum takes the name from the action's answer or from
-the history, and letitbe-dull/xiaomi-vac reads only the history. If they don't appear, there is no live
-map while cleaning and "Force map update" brings nothing. `health` → `stages` → `map_request` in a
+the history, and letitbe-dull/xiaomi-vac reads only the history. During a clean it doesn't matter: the
+vacuum uploads by itself, the map refreshed about every 21 s, and one came about 11 s after "Force map
+update" (#188, 2026-12-23), which therefore doesn't settle it. It decides what "Force map update"
+brings on a docked vacuum, not reported yet. `health` → `stages` → `map_request` in a
 reporter's diagnostics answers it (how to read it:
 [decision](../decisions/2026-12-22-map-request-health-stage.md)). The alternative lookup, which also
 compared the names the vacuum gives, kept drawing older maps in reviews of #191.
