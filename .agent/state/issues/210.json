@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-23T18:24:51Z",
+      "by": "workflow:63d1a86fdbb6d2928b041180f47b9843",
+      "text": "deerma.vacuum.a2514 is not supported automatically in 1.4.0, and which map format it uses is not known yet. Before choosing any fix we need to know from the reporter whether a map appears with the Xiaomi map format selected, plus the diagnostics file taken with that format selected after a map update. The reply links the FAQ for diagnostics and warns that, if the map does appear, the file contains the floor plan, so they should not post it publicly unless they are comfortable with that; in that case saying that the map appears is enough for now.",
+      "evidence": "Model detection in 1.4.0 has no entry for deerma.vacuum models, so a2514 is detected as unsupported, though a map format can be picked by hand. The request form's label says 'Map formats tried' while its description says to check the formats that show a map, so the ticked Xiaomi box can mean either. No a2514 map sample was found in upstream issues #687, #651 and #738 (other Deerma models) or in limited public searches, and the published MIoT spec of a2514 differs from that of a2507, the Deerma model with a public capture."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-23T18:21:01Z",
       "by": "workflow:63d1a86fdbb6d2928b041180f47b9843",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T18:24:51Z",
+      "by": "workflow:63d1a86fdbb6d2928b041180f47b9843",
+      "action": "position"
     }
   ]
 }
