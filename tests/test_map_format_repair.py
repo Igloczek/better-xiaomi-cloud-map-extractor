@@ -811,3 +811,21 @@ async def test_an_update_that_ends_while_the_entry_unloads_does_not_count(
     entry.mock_state(hass, ConfigEntryState.LOADED)
 
     assert hass.data[DATA_FAILURES][entry.entry_id] == before
+
+
+@pytest.mark.parametrize(
+    ("used_api", "storage_down", "counted"),
+    [("XIAOMI", False, True), ("ROBOROCK", False, False), ("XIAOMI", True, False)],
+    ids=["wrong format", "its own format", "storage down"],
+)
+async def test_diagnostics_count_the_format_only_where_it_can_be_wrong(
+    hass: HomeAssistant, map_connector: MagicMock, used_api: str, storage_down: bool, counted: bool
+) -> None:
+    """`failure_counters` in Download diagnostics: a `wrong_map_format` there points at the format."""
+    entry = _entry(hass, used_api=used_api)
+    _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD, map_storage_unavailable=storage_down)
+    await _setup(hass, entry)
+    await _refresh(entry, 1)
+
+    expected = {"map_download_failing": 2} | ({"wrong_map_format": 2} if counted else {})
+    assert hass.data[DATA_FAILURES][entry.entry_id] == expected

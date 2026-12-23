@@ -240,10 +240,11 @@ def async_report_update(
         counts[VACUUM_UNREACHABLE] = previous[VACUUM_UNREACHABLE]  # the cloud failed: nothing new
     if (failure := persistent_failure(counted)) is not None:
         counts[failure] = previous.get(failure, 0) + 1
-    if counted is Status.FAILED_MAP_DOWNLOAD:
+    if counted is Status.FAILED_MAP_DOWNLOAD and _better_format(entry) is not None:
         # The failed downloads the map format can explain; storage that is down neither adds nor ends one.
         assert isinstance(outcome, XiaomiCloudMapExtractorData)
-        counts[WRONG_MAP_FORMAT] = previous.get(WRONG_MAP_FORMAT, 0) + (not outcome.map_storage_unavailable)
+        if explained := previous.get(WRONG_MAP_FORMAT, 0) + (not outcome.map_storage_unavailable):
+            counts[WRONG_MAP_FORMAT] = explained
     counters[entry.entry_id] = counts
     detected = _untried_better_format(hass, entry) if counts.get(WRONG_MAP_FORMAT, 0) >= FAILURE_THRESHOLD else None
     raised = {
