@@ -917,6 +917,15 @@ def test_texts_only_say_what_holds_for_every_vacuum_they_are_shown_for() -> None
         assert "and shows its map" not in issues[key]["description"]
     for key in ("original_left", "original_left_yaml"):
         assert "has shown its map at least once since Home Assistant last started" in issues[key]["description"]
+    # Address and token don't prove whose block it is, so both texts that name one ask to check first.
+    for key in ("original_yaml", "original_left_yaml"):
+        description = issues[key]["description"]
+        assert "still sets it up" not in description
+        before, after = description.split("If it belongs to another vacuum, don't delete it because of this message")
+        assert "appears to be this vacuum's, going by its address or token" in before
+        assert "address" in before.rsplit("heck", 1)[1]
+        assert "elete" not in before
+        assert "elete" in after
     # Shown also when a block is left but nothing tells whose it is.
     assert "still has a `xiaomi_cloud_map_extractor` camera" in issues["original_left"]["description"]
     for step in ("import_original", "import_original_confirm"):

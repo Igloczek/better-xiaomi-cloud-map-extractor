@@ -17,9 +17,10 @@
   ([#200](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/200)).
 - **The import steps and its repairs no longer promise more than is true.** The import says that only a
   vacuum that has entities in the original keeps their ids. The leftover-YAML repair no longer says the
-  vacuum already runs here, and when vacuums share a token neither it nor the advice to delete
-  the original's entry points at another vacuum's block. That advice no longer says the map shows right
-  now ([#200](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/200)).
+  vacuum already runs here. It and the advice to delete the original's entry pick the YAML block more
+  carefully when vacuums share a token or changed addresses, and ask you to check that the block is this
+  vacuum's before you delete it. That advice no longer says the map shows right now
+  ([#200](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/200)).
 
 ## 1.3.1 - 2026-12-14
 

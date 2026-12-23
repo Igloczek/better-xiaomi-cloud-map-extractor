@@ -26,4 +26,7 @@ therefore also matches by token (`_imported_and_moved` in `migration.py`).
     same vacuum is the likely reason.
   - A moved vacuum whose old address another vacuum now has, with that one's own block gone, gets no block:
     it looks the same as two vacuums sharing a made-up token.
+  - Another vacuum's block can still be named: a vacuum at another's old address with the same made-up token
+    has the same data as one that never moved. A stricter rule would drop the right block in likelier cases,
+    so the texts say the block appears to be this vacuum's and ask to check it before deleting.
   - Without a certain block, `original_left` still says to delete any leftover block before the uninstall.
