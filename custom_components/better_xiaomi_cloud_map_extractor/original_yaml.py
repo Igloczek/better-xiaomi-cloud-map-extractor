@@ -42,12 +42,9 @@ class OriginalYamlBlock:
     file: str
     line: str
 
-    def is_for(self, data: dict[str, Any]) -> bool:
-        """Whether this block configures the vacuum of an entry with this data."""
-        host, token = self.config.get(CONF_HOST), self.config.get(CONF_TOKEN)
-        return (host is not None and host == data.get(CONF_HOST)) or (
-            token is not None and token == data.get(CONF_TOKEN)
-        )
+    def has_same(self, key: str, data: dict[str, Any]) -> bool:
+        """Whether this block has the address or token of an entry with this data."""
+        return (value := self.config.get(key)) is not None and value == data.get(key)
 
     def placeholders(self) -> dict[str, str]:
         return {"file": self.file, "line": self.line, "snippet": self.snippet()}
@@ -107,8 +104,12 @@ def async_find_original_yaml(hass: HomeAssistant, config: ConfigType) -> None:
 
 
 def original_yaml_block(hass: HomeAssistant, data: dict[str, Any]) -> OriginalYamlBlock | None:
-    """The original's YAML block for the vacuum of an entry (of either integration) with this data."""
-    return next((block for block in hass.data.get(DATA_ORIGINAL_YAML, []) if block.is_for(data)), None)
+    """The original's YAML block for the vacuum of an entry (of either integration) with this data.
+
+    By address first: blocks can share a made-up token.
+    """
+    blocks = hass.data.get(DATA_ORIGINAL_YAML, [])
+    return next((block for key in (CONF_HOST, CONF_TOKEN) for block in blocks if block.has_same(key, data)), None)
 
 
 def original_yaml_issue_id(entry: ConfigEntry) -> str:

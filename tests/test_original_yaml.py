@@ -226,3 +226,19 @@ async def test_leftover_original_yaml_is_instruction_only_and_never_touches_file
     assert (tmp_path / "configuration.yaml").read_text() == configuration
     names = await hass.async_add_executor_job(lambda: sorted(p.name for p in tmp_path.iterdir()))
     assert names == ["configuration.yaml", "secrets.yaml"]
+
+
+@pytest.mark.parametrize("own_first", [True, False])
+async def test_the_repair_shows_the_vacuums_own_block_when_blocks_share_a_token(
+    hass: HomeAssistant, map_connector: MagicMock, tmp_path: Path, own_first: bool
+) -> None:
+    """v2 YAML needs a token even where none is used, so users repeat one."""
+    entry = _imported_entry(hass)
+    other = ORIGINAL_BLOCK.replace(HOST, "192.168.1.77")
+    blocks = [ORIGINAL_BLOCK, other] if own_first else [other, ORIGINAL_BLOCK]
+
+    await _start(hass, tmp_path, "camera:\n" + "".join(blocks))
+
+    snippet = _yaml_issue(hass, entry).translation_placeholders["snippet"]
+    assert f"host: {HOST}\n" in snippet
+    assert "192.168.1.77" not in snippet

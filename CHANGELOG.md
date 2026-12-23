@@ -9,6 +9,17 @@
   right after the import, before the first map. Until that map, a repair now says to keep the disabled
   entry, what to check when no map shows and how to go back
   ([#194](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/194)).
+- **A vacuum imported from Xiaomi Cloud Map Extractor is no longer offered again under Discovered after
+  its address changes.** It happened when the original never got the vacuum running and logging in here
+  saved its new address; importing it again created a second entry that could not be set up. It can still
+  be offered when the login changed its token too, or when another vacuum in the original has the same
+  token. Importing it from the menu now also takes it off Discovered right away
+  ([#200](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/200)).
+- **The import steps and its repairs no longer promise more than is true.** The import says that only a
+  vacuum that has entities in the original keeps their ids. The leftover-YAML repair no longer says the
+  vacuum already runs here, and when vacuums share a token it shows the block of the right
+  one. The advice to delete the original's entry no longer says the map shows right now
+  ([#200](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/200)).
 
 ## 1.3.1 - 2026-12-14
 

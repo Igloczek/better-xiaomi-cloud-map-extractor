@@ -141,8 +141,25 @@ def importable_original_entries(hass: HomeAssistant) -> list[ConfigEntry]:
     return [
         original
         for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN, include_ignore=False)
-        if not any(_same_vacuum(original, entry) for entry in ours)
+        if not any(_same_vacuum(original, entry) for entry in ours) and not _imported_and_moved(hass, original, ours)
     ]
+
+
+def _imported_and_moved(hass: HomeAssistant, original: ConfigEntry, ours: list[ConfigEntry]) -> bool:
+    """Whether an original without a MAC was imported and the login then saved another address.
+
+    Only the token is left to find its entry here. v2 YAML users repeat made-up tokens, so it counts
+    only for an original that is disabled, as the import leaves it, and the only one with that token.
+    Offering a vacuum again is harmless next to hiding one that was never imported.
+    """
+    if vacuum_mac(original) is not None or original.disabled_by is None:
+        return False
+    if any(
+        other.entry_id != original.entry_id and _same_token(original, other.data.get(CONF_TOKEN))
+        for other in hass.config_entries.async_entries(ORIGINAL_DOMAIN)
+    ):
+        return False
+    return any(_same_token(original, entry.data.get(CONF_TOKEN)) for entry in ours)
 
 
 def unknown_map_format(entry: ConfigEntry) -> str | None:

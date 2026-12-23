@@ -6,7 +6,7 @@ from typing import Any, Self
 
 import voluptuous as vol
 from aiohttp import ClientSession
-from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_MAC
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.device_registry import format_mac
@@ -18,7 +18,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .base import FlowBase
-from ..const import NAME, ORIGINAL_NAME
+from ..const import DOMAIN, NAME, ORIGINAL_NAME
 from ..legacy import create_config_entry_data_from_yaml
 from ..migration import (
     async_copy_original_session,
@@ -134,5 +134,21 @@ class OriginalImportSteps(FlowBase):
         self._abort_if_unique_id_configured()
         if (mac := vacuum_mac(original)) is not None:
             await async_copy_original_session(self.hass, mac)
+        self._async_close_discovered(original.entry_id)
         await async_disable_original(self.hass, original)
         return self.async_create_entry(title=original.title, data=dict(original.data), options=dict(original.options))
+
+    def _async_close_discovered(self: Self, original_entry_id: str) -> None:
+        """Take the imported vacuum off "Discovered" when it was imported from the menu.
+
+        Home Assistant closes the other flows of a unique id, but an original without a MAC has none.
+        """
+        for flow in self.hass.config_entries.flow.async_progress_by_init_data_type(
+            dict, lambda data: data.get("entry_id") == original_entry_id
+        ):
+            if (
+                flow["handler"] == DOMAIN
+                and flow["context"].get("source") == SOURCE_INTEGRATION_DISCOVERY
+                and flow["flow_id"] != self.flow_id
+            ):
+                self.hass.config_entries.flow.async_abort(flow["flow_id"])

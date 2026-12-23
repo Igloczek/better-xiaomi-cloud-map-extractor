@@ -77,7 +77,9 @@ Switching keeps a user's setup (`migration.py`):
   shows the host next to the title. A YAML-imported original without a MAC (its cloud lookup
   failed, so it never had entities) is matched by host: it is imported as it is, and setup then asks
   to log in once (reauth, one click with the stored credentials), which fills in the MAC, device id
-  and unique id.
+  and unique id. When that login saves a new address, the original is still not offered again: its
+  token finds the imported entry, but only while the original is disabled and no other original has
+  that token (`_imported_and_moved`). When the login changes both address and token, it is offered again.
 - **Legacy YAML** keeps working by changing `platform: xiaomi_cloud_map_extractor` to
   `platform: better_xiaomi_cloud_map_extractor`; it is then imported like upstream's and takes over
   the original's entities for the same MAC. It is skipped, without logging in, when the host or MAC

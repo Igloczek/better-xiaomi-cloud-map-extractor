@@ -9,7 +9,9 @@ anew at each start, so users who imported with an earlier version get the same t
 from __future__ import annotations
 
 import dataclasses
+import json
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -17,12 +19,14 @@ import pytest
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry, ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import discovery_flow
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.better_xiaomi_cloud_map_extractor import to_configuration
+import custom_components.better_xiaomi_cloud_map_extractor as integration
+from custom_components.better_xiaomi_cloud_map_extractor import async_setup, to_configuration
 from custom_components.better_xiaomi_cloud_map_extractor.connector import XiaomiCloudMapExtractorConnector
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
     XiaomiCloudMapExtractorConnectorStatus as Status,
@@ -49,7 +53,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.
     XiaomiCloudClient,
     XiaomiCloudDeviceInfo,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, ORIGINAL_DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.migration import (
     async_disable_original,
     async_flag_leftover_originals,
@@ -797,3 +801,139 @@ async def test_after_a_restart_another_entry_for_the_same_vacuum_does_not_speak_
 
     assert by_hand.state is ConfigEntryState.LOADED
     assert _said(hass, original) == "kept"
+
+
+async def _offered(hass: HomeAssistant) -> tuple[set[str], set[str]]:
+    """The originals offered for import in the menu, and under Discovered by a start of Home Assistant."""
+    flow = hass.config_entries.flow
+    result = await flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    menu: set[str] = set()
+    if "import_original" in result["menu_options"]:
+        step = await flow.async_configure(result["flow_id"], {"next_step_id": "import_original"})
+        [field] = step["data_schema"].schema.values()
+        menu = {option["value"] for option in field.config["options"]}
+    flow.async_abort(result["flow_id"])
+
+    discovery = {"source": config_entries.SOURCE_INTEGRATION_DISCOVERY}
+    for progress in flow.async_progress_by_handler(DOMAIN, match_context=discovery):
+        flow.async_abort(progress["flow_id"])
+    with patch(
+        f"custom_components.{DOMAIN}.discovery_flow.async_create_flow", wraps=discovery_flow.async_create_flow
+    ) as create:
+        await async_setup(hass, {})
+        await hass.async_block_till_done()
+    started = {call.kwargs["data"]["entry_id"] for call in create.call_args_list}
+    assert len(flow.async_progress_by_handler(DOMAIN, match_context=discovery)) == len(started)
+    return menu, started
+
+
+def _add_original_without_mac(hass: HomeAssistant, host: str, token: str = TOKEN) -> MockConfigEntry:
+    original = MockConfigEntry(
+        domain=ORIGINAL_DOMAIN,
+        title=YAML_WITHOUT_MAC.title,
+        data={**YAML_WITHOUT_MAC.data, "host": host, "token": token},
+        options=OPTIONS,
+    )
+    original.add_to_hass(hass)
+    return original
+
+
+@pytest.mark.parametrize("cloud_values", ["use", "keep"])
+async def test_an_imported_vacuum_is_not_offered_again_after_a_login_saved_its_new_address(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    map_connector: MagicMock,
+    cloud_connector: MagicMock,
+    no_store: AsyncMock,
+    cloud_values: str,
+) -> None:
+    original = add_original(hass, hass_storage, YAML_WITHOUT_MAC)
+    entry = await _import(hass, original)
+    moved = make_device(local_ip="192.168.1.200")
+    cloud_connector.get_devices.return_value = [moved]
+    map_connector.map_source = moved
+    _answers(map_connector, shown_map())
+    await _log_in(hass, entry, cloud_values)
+    assert entry.data["host"] == ("192.168.1.200" if cloud_values == "use" else original.data["host"])
+
+    assert await _offered(hass) == (set(), set())
+
+    # Removed here, it can be imported again.
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await _offered(hass) == ({original.entry_id}, {original.entry_id})
+
+
+@pytest.mark.parametrize("disabled", [False, True], ids=["enabled", "disabled"])
+@pytest.mark.parametrize("sibling", ["without_mac", "with_mac"])
+async def test_another_vacuum_with_the_same_made_up_token_is_still_offered(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, disabled: bool, sibling: str
+) -> None:
+    """The entry here can be the import of either original, so the token does not tell which one."""
+    made_up = "0" * 32
+    shape = YAML_WITHOUT_MAC if sibling == "without_mac" else YAML
+    imported = add_original(hass, hass_storage, dataclasses.replace(shape, data={**shape.data, "token": made_up}))
+    entry = await _import(hass, imported)
+    hass.config_entries.async_update_entry(
+        entry, unique_id=MAC, data={**ENTRY_DATA, "host": "192.168.1.200", "token": made_up}
+    )
+    await hass.async_block_till_done()
+    other = _add_original_without_mac(hass, OTHER_DATA["host"], made_up)
+    if disabled:
+        await hass.config_entries.async_set_disabled_by(other.entry_id, ConfigEntryDisabler.USER)
+
+    menu, discovered = await _offered(hass)
+
+    assert other.entry_id in menu and other.entry_id in discovered
+
+
+async def test_an_enabled_original_sharing_a_token_with_a_vacuum_here_is_still_offered(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    """The import disables the original, so an enabled one was not imported or is used again."""
+    MockConfigEntry(domain=DOMAIN, unique_id=OTHER_MAC, data={**OTHER_DATA, "token": TOKEN}).add_to_hass(hass)
+    original = _add_original_without_mac(hass, YAML_WITHOUT_MAC.data["host"])
+
+    assert await _offered(hass) == ({original.entry_id}, {original.entry_id})
+
+
+async def test_an_original_disabled_by_the_user_but_never_imported_is_still_offered(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, original_shape: OriginalShape
+) -> None:
+    MockConfigEntry(domain=DOMAIN, unique_id=OTHER_MAC, data=OTHER_DATA).add_to_hass(hass)
+    original = add_original(hass, hass_storage, original_shape)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+
+    assert await _offered(hass) == ({original.entry_id}, {original.entry_id})
+
+
+def test_texts_only_say_what_holds_for_every_vacuum_they_are_shown_for() -> None:
+    """The leftover YAML repair is up before the first login and map, the advice to delete the original
+    stays up when a later map fails, and an original without a MAC has no entities to keep."""
+    texts = json.loads((Path(integration.__file__).parent / "translations" / "en.json").read_text())
+    issues = texts["issues"]
+    for key in ("original_left", "original_left_yaml", "original_yaml"):
+        assert "now runs in" not in issues[key]["description"]
+        assert "and shows its map" not in issues[key]["description"]
+    for key in ("original_left", "original_left_yaml"):
+        assert "has shown its map at least once since Home Assistant last started" in issues[key]["description"]
+    for step in ("import_original", "import_original_confirm"):
+        description = texts["config"]["step"][step]["description"]
+        assert "Entity ids stay the same" not in description
+        assert "if it has any there" in description
+
+
+async def test_importing_from_the_menu_takes_the_vacuum_off_discovered(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, original_shape: OriginalShape
+) -> None:
+    """Home Assistant closes the other flows of a unique id, which an original without a MAC lacks."""
+    original = add_original(hass, hass_storage, original_shape)
+    waiting = _add_original_without_mac(hass, OTHER_DATA["host"], OTHER_TOKEN)
+    assert await _offered(hass) == ({original.entry_id, waiting.entry_id}, {original.entry_id, waiting.entry_id})
+
+    await _import(hass, original)
+
+    [card] = hass.config_entries.flow.async_progress_by_handler(
+        DOMAIN, match_context={"source": config_entries.SOURCE_INTEGRATION_DISCOVERY}
+    )
+    assert OTHER_DATA["host"] in card["context"]["title_placeholders"]["name"]
