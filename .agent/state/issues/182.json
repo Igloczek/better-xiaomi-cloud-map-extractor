@@ -37,6 +37,11 @@
       "id": "lan-and-token",
       "summary": "A vacuum read in the Xiaomi map format that rejects get_properties is reported as not answering on the local network, and before a first map is shown a refused token never gets the token repair.",
       "status": "open"
+    },
+    {
+      "id": "left-behind",
+      "summary": "After the settings of a vacuum change, an outdated update can still ask for a login, a YAML import that was never looked up gets no login request after Reconfigure, and repairs about the old map format stay open.",
+      "status": "open"
     }
   ],
   "positions": [
@@ -91,6 +96,11 @@
       "at": "2026-12-23T00:23:59Z",
       "by": "workflow:4923d13866c1061988004f213822e648/agent",
       "action": "item add lan-and-token"
+    },
+    {
+      "at": "2026-12-23T00:24:02Z",
+      "by": "workflow:4923d13866c1061988004f213822e648/agent",
+      "action": "item add left-behind"
     }
   ]
 }
