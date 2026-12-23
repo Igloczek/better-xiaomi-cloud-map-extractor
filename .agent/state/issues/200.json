@@ -114,6 +114,14 @@
       "by": "workflow:2dc795fa95a431c47d2678722d0bdf53",
       "text": "Confirmed on master, to be fixed in one change: make the import steps, the leftover-YAML repair and the repair about deleting the original's entry say only what is true for that vacuum, and stop offering an already imported vacuum again after its address changes. The delete advice stays in place when a later map update fails; only its wording changes.",
       "evidence": "Checked with a mocked Xiaomi Cloud, not on a real vacuum. At 28dd4f9, PR #203 corrects the reported wording and stops the repeated offer after an address-only change. Both texts that name a YAML block now say it appears to be this vacuum's, going by its address or token, and ask the user to check before deleting it. The two related test files pass there (690 tests); 32 of those tests fail against master's code. The recorded acceptance is not fully met at that commit: an imported vacuum is still offered again when one login changes both its address and token, or when its address changed and another original entry has the same token. Both also happen on master. Another vacuum's YAML block can still be named when two vacuums share a made-up token and one has the other's old address; if the vacuum's own block comes first in the file, master names the right one and the PR does not. The PR is open and unreleased, and its new head is not yet reviewed by CodeRabbit."
+    },
+    {
+      "at": "2026-12-23T08:44:41Z",
+      "by": "workflow:89d19a2bd5d1813057ca8d775d9a6a72",
+      "text": "The import texts and the repeated offer after an address-only change are corrected on master by PR #203, not yet in a release. The issue stays open: the recorded acceptance is not fully met, and the maintainer, who reported it, has yet to decide whether the remaining documented exceptions are acceptable. The delete advice stays in place when a later map update fails; only its wording changed.",
+      "evidence": "Checked with a mocked Xiaomi Cloud, not on a real vacuum. PR #203 is merged as ea88f02 with GitHub CI green; the latest stable release, v1.3.1, predates it. The two related test files pass there (690 tests), and 32 of those tests fail against the integration code from before the merge. An address-only change no longer brings the offer back. An imported vacuum is still offered again when one login changes both its address and token, or when its address changes and another original entry has the same token. As documented in the PR, the leftover-YAML repair can still name another vacuum's block; its text now says the block appears to be this vacuum's and asks the user to check before deleting it.",
+      "newEvidence": "PR #203 was merged to master as ea88f02 on 2026-12-23, so the change the previous position described as still to be made is now on master. A check on the merged code reproduced the two remaining repeated-offer cases.",
+      "replaces": "Confirmed on master, to be fixed in one change: make the import steps, the leftover-YAML repair and the repair about deleting the original's entry say only what is true for that vacuum, and stop offering an already imported vacuum again after its address changes. The delete advice stays in place when a later map update fails; only its wording changes."
     }
   ],
   "flags": [],
@@ -224,6 +232,11 @@
       "at": "2026-12-23T08:38:15Z",
       "by": "workflow:89d19a2bd5d1813057ca8d775d9a6a72",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T08:44:41Z",
+      "by": "workflow:89d19a2bd5d1813057ca8d775d9a6a72",
+      "action": "position"
     }
   ]
 }
