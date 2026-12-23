@@ -740,6 +740,27 @@ async def test_an_update_that_ends_after_the_entry_changed_says_nothing(
     assert _said(hass, original) == before
 
 
+async def test_a_lookup_that_ends_after_a_reload_still_withdraws_the_advice(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock
+) -> None:
+    """The settings are the same, so what Xiaomi lists for them holds, whichever connector asked."""
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    entry = await _advised(hass, original, map_connector)
+    coordinator = entry.runtime_data.coordinator
+
+    async def reloaded_meanwhile() -> XiaomiCloudMapExtractorData:
+        map_connector.listed_vacuum = map_connector.map_source = None
+        _answers(map_connector, FailedConnectionException(TimeoutError()))
+        await hass.config_entries.async_reload(entry.entry_id)
+        map_connector.listed_vacuum = map_connector.map_source = OTHER_VACUUM
+        return shown_map()
+
+    map_connector.get_data.side_effect = reloaded_meanwhile
+    await coordinator.update_data()
+
+    assert _said(hass, original) is None
+
+
 async def test_an_entry_changed_while_it_is_set_up_brings_no_advice(
     hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock
 ) -> None:

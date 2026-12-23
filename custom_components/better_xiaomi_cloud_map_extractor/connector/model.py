@@ -95,6 +95,9 @@ class XiaomiCloudMapExtractorData:
     # Whether this update tried to download the map. An update that showed the cached map (a docked
     # vacuum) repeats the last status without trying again, so it is no new failure (issues.py).
     map_requested: bool = field(default=False, compare=False)
+    # The last download failed because the file storage was down or busy (a 5xx, 408, 429, a timeout), not
+    # because it has no such map: that says nothing about the map format (issues.py).
+    map_storage_unavailable: bool = field(default=False, compare=False)
 
     @property
     def shows_map(self: Self) -> bool:

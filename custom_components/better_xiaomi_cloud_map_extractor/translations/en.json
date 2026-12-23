@@ -764,13 +764,16 @@
       "description": "{name} now runs in Better Xiaomi Cloud Map Extractor, but `{file}` still sets it up for the original Xiaomi Cloud Map Extractor (line {line}):\n\n{snippet}\n\nBetter Xiaomi Cloud Map Extractor does not use this block. Without the original installed, it makes Home Assistant report \"Integration 'xiaomi_cloud_map_extractor' not found\" at every start.\n\nDelete this `- platform: xiaomi_cloud_map_extractor` item from `{file}` (and the `camera:` line, if nothing else is under it), then restart Home Assistant. Your vacuum, entities and settings stay as they are. The username, password and token are hidden above; your file may show them or use `!secret`."
     },
     "wrong_map_format": {
-      "title": "{name}: the map cannot be read in the {used_api} map format",
+      "title": "{name}: the map cannot be loaded in the {used_api} map format",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Switch {name} to the {detected_api} map format",
-            "description": "The map of {name} ({model}) could not be read in the {used_api} map format. This model uses the {detected_api} format.\n\nSelect **Submit** to switch to the {detected_api} map format and reload the integration. Your entities, options and login stay as they are."
+            "description": "The map of {name} ({model}) could not be downloaded or read in the {used_api} map format. This model normally uses the {detected_api} format.\n\nSelect **Submit** to switch to the {detected_api} map format and reload the integration. Your entities, options and login stay as they are.\n\nIf the map has worked in the {used_api} format before, close this window without submitting. Check in the Xiaomi Home app that {name} is online and shows its map, then press **Force map update** later: the map may be failing only for now, and this issue goes away by itself once it loads again."
           }
+        },
+        "abort": {
+          "no_longer_needed": "Nothing was changed: this switch is no longer offered. If the map still doesn't load, check **Settings → Repairs** again."
         }
       }
     },
@@ -782,6 +785,9 @@
             "title": "Show the map of {name}",
             "description": "This version reads {model} maps in the {detected_api} format. {name} was added before that and is still set to unsupported.\n\nSelect **Submit** to switch it to the {detected_api} map format and reload the integration. Your entities, options and login stay as they are."
           }
+        },
+        "abort": {
+          "no_longer_needed": "Nothing was changed: this switch is no longer offered. If the map still doesn't load, check **Settings → Repairs** again."
         }
       }
     },

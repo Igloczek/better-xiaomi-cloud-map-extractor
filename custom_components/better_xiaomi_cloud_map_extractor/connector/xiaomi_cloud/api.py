@@ -12,7 +12,7 @@ from typing import Any, Self
 from aiohttp import ClientTimeout
 
 from .const import SERVER_CN
-from .network import _is_refusal, _unavailable
+from .network import _is_outage, _is_refusal, _unavailable
 from .session import XiaomiCloudSession
 from .utils import generate_nonce, generate_enc_params, decrypt_rc4
 from ..utils.exceptions import (
@@ -37,6 +37,11 @@ class FileDownload:
     http_status: int | None = None
     # The kind of error of a download that broke off (`TimeoutError`, `ClientPayloadError`, ...).
     error_type: str | None = None
+
+    @property
+    def storage_unavailable(self) -> bool:
+        """The storage did not answer or was down or busy, rather than refusing or not having the file."""
+        return self.error_type is not None or (self.http_status is not None and _is_outage(self.http_status))
 
 
 @dataclass(frozen=True)

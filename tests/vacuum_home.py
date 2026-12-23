@@ -83,7 +83,7 @@ class Vendor:
         return self.model
 
 
-def _xiaomi_map(model: str) -> Callable[[int], bytes]:
+def xiaomi_map(model: str) -> Callable[[int], bytes]:
     def build(version: int) -> bytes:
         data = json.loads(MAP_JSON)
         data["version"] = version  # any change to the map JSON changes the upload
@@ -148,17 +148,17 @@ VENDORS = [
     # status is 2/2 (upstream #764); on the S20+ it is 2/1, where 4 is "Sweeping" (upstream PR #781).
     Vendor(
         "xiaomi.vacuum.ov81gl", "XIAOMI", {**OBJ_NAME, **SERVICE_10_MAP, (2, 1): "4.3.3_0016", (2, 2): 2},
-        {**OBJ_NAME, **SERVICE_10_MAP, (2, 1): "4.3.3_0016", (2, 2): 4}, _xiaomi_map("xiaomi.vacuum.ov81gl"),
+        {**OBJ_NAME, **SERVICE_10_MAP, (2, 1): "4.3.3_0016", (2, 2): 4}, xiaomi_map("xiaomi.vacuum.ov81gl"),
         edit=_write((2, 13), NO_GO_ZONE),
     ),
     Vendor(
         "xiaomi.vacuum.ov43gb", "XIAOMI", {**OBJ_NAME, **SERVICE_10_MAP, (2, 1): "4.3.3_0016", (2, 2): 9},
-        {**OBJ_NAME, **SERVICE_10_MAP, (2, 1): "4.3.3_0016", (2, 2): 16}, _xiaomi_map("xiaomi.vacuum.ov43gb"),
+        {**OBJ_NAME, **SERVICE_10_MAP, (2, 1): "4.3.3_0016", (2, 2): 16}, xiaomi_map("xiaomi.vacuum.ov43gb"),
         edit=_write((2, 16), json.dumps([{"id": 1, "name": "Kitchen"}, {"id": 2, "name": "Hall"}])),
     ),
     Vendor(
         "xiaomi.vacuum.b108gl", "XIAOMI", {(7, 1): OBJ_NAME[(10, 1)], **B108GL_MAP, (2, 1): 2},
-        {(7, 1): OBJ_NAME[(10, 1)], **B108GL_MAP, (2, 1): 4}, _xiaomi_map("xiaomi.vacuum.b108gl"),
+        {(7, 1): OBJ_NAME[(10, 1)], **B108GL_MAP, (2, 1): 4}, xiaomi_map("xiaomi.vacuum.b108gl"),
         edit=_write((2, 11), NO_GO_ZONE),
     ),
 ]

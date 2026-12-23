@@ -90,6 +90,8 @@ class BaseXiaomiCloudVacuum(ABC):
         # What the last download and the last map URL call of this vacuum returned when they failed,
         # read by `_download_failure` and `_api_error_code` right after them (the update holds a lock).
         self._last_download: FileDownload | None = None
+        # Whether any file asked for in the current map update met storage that was down.
+        self._storage_unavailable = False
         self._last_api_code: int | None = None
         self._idle = IdleDebounce()
         # Whether the vendor recorded the map name's outcome during the current `get_map`.
@@ -145,6 +147,7 @@ class BaseXiaomiCloudVacuum(ABC):
         """Downloads a file the cloud handed out; why it failed is kept for `_download_failure`."""
         download = await self._client.download_file(url)
         self._last_download = download
+        self._storage_unavailable |= download.storage_unavailable
         return download.data
 
     async def _call_api(self: Self, url: str, params: dict[str, str]) -> Any:
@@ -365,6 +368,7 @@ class BaseXiaomiCloudVacuum(ABC):
                 raise MapNotUploadedException(explicit=answer == "not_uploaded", recorded=self._map_name_recorded)
             _LOGGER.debug("Downloading map...")
             self._last_download_had_url = True
+            self._storage_unavailable = False
             raw_map_data = await self.get_raw_map_data(map_name)
             if raw_map_data is None:
                 if not self._last_download_had_url:
@@ -373,7 +377,7 @@ class BaseXiaomiCloudVacuum(ABC):
                     reason, detail = self._download_failure()
                     self._record_health("map_download", "failed", reason, detail)
                 _LOGGER.debug("FailedMapDownloadException")
-                raise FailedMapDownloadException()
+                raise FailedMapDownloadException(storage_unavailable=self._storage_unavailable)
             self._record_health("map_download", "ok", "ok", {"http_status": 200, "bytes": len(raw_map_data)})
             _LOGGER.debug("Downloaded raw map: \"%d\".", len(raw_map_data))
 

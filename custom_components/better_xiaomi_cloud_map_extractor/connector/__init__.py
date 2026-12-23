@@ -496,6 +496,9 @@ class XiaomiCloudMapExtractorConnector:
                 self._record_not_uploaded(err)
             if isinstance(err, TwoFactorAuthRequiredException):
                 self._map_cache.two_factor_url = err.url
+            self._map_cache.map_storage_unavailable = (
+                isinstance(err, FailedMapDownloadException) and err.storage_unavailable
+            )
             if on_failure is _OnFailure.RAISE or (
                 on_failure is _OnFailure.KEEP_SHOWN_MAP and self._map_cache.map_data is None
             ):
