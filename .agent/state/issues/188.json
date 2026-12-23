@@ -83,7 +83,14 @@
       "evidence": "The reporter tested v1.4.0-alpha.188.1 on both X20+ vacuums and wrote \"It works on both, thank you!\" (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188#issuecomment-7982260412). They did not mention the map_download_failing repair; a test with a mocked cloud shows a successful map update clears it. PR #191 is open at a442511 with green checks. Its first 21 commits match the tested alpha's integration code one for one, and the other differences in shipped files come from the newer master. v1.4.0 is not released yet. The room name problem is now #204."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-23T09:37:12Z",
+      "by": "workflow:fd9a2071ddfb9cd6f285699970a77de9",
+      "kind": "split-refused",
+      "detail": "An entry without a Xiaomi region sends its requests to the login's region, not the one the vacuum was found in: REFUSED: keep the new issue's body short: the problem, the evidence links, the credit"
+    }
+  ],
   "comments": [
     {
       "kind": "post",
@@ -182,6 +189,11 @@
       "at": "2026-12-23T09:36:55Z",
       "by": "workflow:fd9a2071ddfb9cd6f285699970a77de9/agent",
       "action": "item add entry-without-region"
+    },
+    {
+      "at": "2026-12-23T09:37:12Z",
+      "by": "workflow:fd9a2071ddfb9cd6f285699970a77de9",
+      "action": "flag split-refused"
     }
   ],
   "pending": {
