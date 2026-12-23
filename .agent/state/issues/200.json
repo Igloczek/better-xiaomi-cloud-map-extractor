@@ -7,9 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:89d19a2bd5d1813057ca8d775d9a6a72",
-    "since": "2026-12-23T08:38:15Z",
-    "from": "workflow:2dc795fa95a431c47d2678722d0bdf53"
+    "name": "workflow:ee4ce344e54451645f0c1ec134c50dda",
+    "since": "2026-12-23T08:46:14Z",
+    "from": "workflow:89d19a2bd5d1813057ca8d775d9a6a72"
   },
   "resolution": "fix",
   "problem": "Import from the original: texts that promise too much, and a vacuum offered again after its address changes",
@@ -243,6 +243,11 @@
       "at": "2026-12-23T08:44:57Z",
       "by": "workflow:89d19a2bd5d1813057ca8d775d9a6a72/agent",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-23T08:46:14Z",
+      "by": "workflow:ee4ce344e54451645f0c1ec134c50dda",
+      "action": "claim"
     }
   ]
 }
