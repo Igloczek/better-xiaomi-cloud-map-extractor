@@ -81,6 +81,12 @@
       "by": "workflow:fd9a2071ddfb9cd6f285699970a77de9",
       "text": "Confirmed bug, and the fix is confirmed by the reporter on v1.4.0-alpha.188.1. xiaomi.vacuum.c102gl (X20+) uses the Dreame map service, and the Dreame-style download in PR #191 brings its map. PR #191 should be rebased on master with its shipped code otherwise unchanged from the tested alpha, pass the full checks again, merge and ship in a stable release; the final comment follows once that release is out. If shipped code has to be changed by hand, it needs a new alpha and a new confirmation. The reporter's promised docked check does not hold the release, but a failure there would be investigated first. The \"Vacuum room name\" sensor staying unknown is a separate problem of maps read by the Dreame parser and gets its own issue.",
       "evidence": "The reporter tested v1.4.0-alpha.188.1 on both X20+ vacuums and wrote \"It works on both, thank you!\" (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188#issuecomment-7982260412). They did not mention the map_download_failing repair; a test with a mocked cloud shows a successful map update clears it. PR #191 is open at a442511 with green checks. Its first 21 commits match the tested alpha's integration code one for one, and the other differences in shipped files come from the newer master. v1.4.0 is not released yet. The room name problem is now #204."
+    },
+    {
+      "at": "2026-12-23T10:35:32Z",
+      "by": "workflow:53a8cc9991053a31b69e5122e6678b26",
+      "text": "Confirmed bug, and the fix is confirmed by the reporter on v1.4.0-alpha.188.1. xiaomi.vacuum.c102gl (X20+) uses the Dreame map service, and the Dreame-style download in PR #191 brings its map. PR #191 should be rebased on master with its shipped code otherwise unchanged from the tested alpha, pass the full checks again, merge and ship in a stable release; the final comment follows once that release is out. If shipped code has to be changed by hand, it needs a new alpha and a new confirmation. The reporter's promised docked check does not hold the release, but a failure there would be investigated first. The \"Vacuum room name\" sensor staying unknown is a separate problem of maps read by the Dreame parser and gets its own issue.",
+      "evidence": "The reporter tested v1.4.0-alpha.188.1 on both X20+ vacuums and wrote \"It works on both, thank you!\" (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188#issuecomment-7982260412). They did not mention the map_download_failing repair; a test with a mocked cloud shows a successful map update clears it. PR #191 was open at a442511 with green checks when investigated, and its integration commits match the tested alpha's. It needs another rebase because #205 was merged into master as 1d0eddb. v1.4.0 is not released yet. The room name problem is #204. An entry without a region sending its requests to the login's region is a separate defect found in our own review of PR #191; the reporter's vacuums use region de, so it does not affect them."
     }
   ],
   "flags": [
@@ -199,6 +205,11 @@
       "at": "2026-12-23T10:31:51Z",
       "by": "workflow:53a8cc9991053a31b69e5122e6678b26",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T10:35:32Z",
+      "by": "workflow:53a8cc9991053a31b69e5122e6678b26",
+      "action": "position"
     }
   ],
   "pending": {
