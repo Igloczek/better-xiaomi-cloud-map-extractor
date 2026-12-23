@@ -42,7 +42,8 @@
     {
       "id": "left-behind",
       "summary": "After the settings of a vacuum change, an outdated update can still ask for a login, a YAML import that was never looked up gets no login request after Reconfigure, and repairs about the old map format stay open.",
-      "status": "open"
+      "status": "moved",
+      "movedTo": 202
     }
   ],
   "positions": [
@@ -117,6 +118,11 @@
       "at": "2026-12-23T00:24:31Z",
       "by": "workflow:4923d13866c1061988004f213822e648",
       "action": "about to post split-left-behind"
+    },
+    {
+      "at": "2026-12-23T00:24:35Z",
+      "by": "workflow:4923d13866c1061988004f213822e648",
+      "action": "split left-behind to #202"
     }
   ],
   "pending": {
