@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 209,
+  "title": "A map that downloads but cannot be read, update after update, raises no repair on any vendor unless another map format fits (wrong_map_format). The last map stays, or none is shown, with nothing in Repairs. persistent_failure in issues.py does not count FAILED_MAP_PARSING. Found in our review of #191; the same in 1.4.0.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "A map that downloads but cannot be read, update after update, raises no repair on any vendor unless another map format fits (wrong_map_format). The last map stays, or none is shown, with nothing in Repairs. persistent_failure in issues.py does not count FAILED_MAP_PARSING. Found in our review of #191; the same in 1.4.0.",
+  "acceptance": "A map that cannot be read several updates in a row raises a repair that says what happened and what to do, on every vendor; wrong_map_format still takes its place when another format fits; the repair clears with the next map that can be read; one unreadable map raises nothing. Tests cover each.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "A map that downloads but cannot be read, update after update, raises no repair on any vendor unless another map format fits (wrong_map_format). The last map stays, or none is shown, with nothing in Repairs. persistent_failure in issues.py does not count FAILED_MAP_PARSING. Found in our review of #191; the same in 1.4.0.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-23T15:13:19Z",
+      "by": "Build #188",
+      "action": "init"
+    }
+  ]
+}
