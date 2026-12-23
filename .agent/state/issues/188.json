@@ -52,7 +52,8 @@
     {
       "id": "entry-without-region",
       "summary": "An entry without a Xiaomi region sends its map address request and cloud commands to the login's region, not the one the vacuum was found in (older defect found while reviewing PR #191, not the reporter's problem)",
-      "status": "open"
+      "status": "moved",
+      "movedTo": 206
     }
   ],
   "positions": [
@@ -215,6 +216,11 @@
       "at": "2026-12-23T10:36:01Z",
       "by": "workflow:53a8cc9991053a31b69e5122e6678b26",
       "action": "about to post split-entry-without-region"
+    },
+    {
+      "at": "2026-12-23T10:36:05Z",
+      "by": "workflow:53a8cc9991053a31b69e5122e6678b26",
+      "action": "split entry-without-region to #206"
     }
   ],
   "pending": {
