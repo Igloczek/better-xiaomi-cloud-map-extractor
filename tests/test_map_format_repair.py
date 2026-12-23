@@ -633,6 +633,10 @@ async def test_only_downloads_the_format_can_explain_count_towards_another_one(
     await _refresh(entry, 1)
     assert _issues(hass) == {"wrong_map_format"}
 
+    _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD, map_storage_unavailable=True)
+    await _refresh(entry, FAILURE_THRESHOLD)
+    assert _issues(hass) == {"wrong_map_format"}, "the three failures before the outage still point at the format"
+
 
 @pytest.mark.parametrize("stored", ["ROBOROCK", None], ids=["chosen", "detected at setup"])
 @pytest.mark.parametrize("failure", [Status.FAILED_MAP_PARSING, EncryptedMapUnsupportedException(ROBOROCK)], ids=["unreadable", "encrypted"])
