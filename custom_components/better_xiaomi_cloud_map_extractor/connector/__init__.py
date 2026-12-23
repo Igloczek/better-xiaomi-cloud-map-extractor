@@ -294,6 +294,7 @@ class XiaomiCloudMapExtractorConnector:
 
         self._map_cache.map_data = map_data
         self._map_cache.map_data_raw = download.raw_map_data
+        self._vacuum.map_shown()
         timings.total_ms = (time.perf_counter() - total_start) * 1000
 
         if timings.skipped_download:

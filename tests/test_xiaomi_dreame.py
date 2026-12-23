@@ -10,14 +10,17 @@ model's IV. Everything here is made up: no real account, key or map.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
+import threading
 import time
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
@@ -25,6 +28,7 @@ from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
 
+from custom_components.better_xiaomi_cloud_map_extractor import connector as connector_module
 from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
 from custom_components.better_xiaomi_cloud_map_extractor.connector.platforms import vacuum_class
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
@@ -53,8 +57,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_T
 from .const import TOKEN
 from .dreame_map import build_frame, encrypted_map, plain_map
 from .fake_miio import lan_vacuum
-from .fake_xiaomi import API, USER_ID, rc4_request_value
-from .harness import ClientSessionGenerator, get_diagnostics_for_config_entry
+from .fake_xiaomi import API, USER_ID, FakeResponse, rc4_request_value
+from .harness import ClientSessionGenerator, async_fire_time_changed, get_diagnostics_for_config_entry
 from .ijai_map import DEVICE_ID
 from .log_secrets import MAP_URL_QUERY
 from .vacuum_home import IMAGE, MAP_URL, Vendor
@@ -632,9 +636,12 @@ class Updates:
 
         self._history = answer
 
-    async def run(self, *, needed: bool = False) -> str | None:
-        """One update: the name of the map drawn."""
-        return (await self.vacuum.get_map(map_needed=needed)).map_data.map_name
+    async def run(self, *, needed: bool = False, rendered: bool = True) -> str | None:
+        """One update: the name of the map drawn, which the connector could render or not."""
+        name = (await self.vacuum.get_map(map_needed=needed)).map_data.map_name
+        if rendered:
+            self.vacuum.map_shown()
+        return name
 
     @property
     def requests(self) -> int:
@@ -1120,3 +1127,285 @@ async def test_the_fallback_endpoint_keeps_the_code_of_an_answer_without_a_url()
 
     assert await vacuum.get_fallback_map_url("0") is None
     assert vacuum._api_error_code(None) == -6
+
+
+# --- a map that is downloaded but not rendered --------------------------------------------------------
+
+
+@pytest.mark.parametrize("needed", [False, True], ids=["idle", "needed"])
+async def test_a_map_that_was_not_rendered_makes_nothing_older(needed: bool) -> None:
+    updates = Updates(listing((7, 600), (6, 900)), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((8, 5), (7, 600), (6, 900)))
+    assert await updates.run(needed=needed, rendered=False) == "8"
+
+    updates.answers(listing((7, 600), (6, 900)))
+    assert await updates.run(needed=needed) == "7", "the newest one listed, and the one on screen"
+    updates.answers(listing((6, 900)))
+    with pytest.raises(MapNameLookupFailedException):
+        await updates.run(needed=needed)
+    updates.answers(listing((8, 5), (7, 600)))
+    assert await updates.run(needed=needed) == "8"
+
+
+async def test_a_reused_name_that_was_not_rendered_leaves_the_shown_one_shown() -> None:
+    before = listing((0, 600), (1, 900))
+    updates = Updates(before, NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((0, 5), (0, 600), (1, 900)))
+    assert await updates.run(rendered=False) == "0"
+    updates.answers(before)
+    assert await updates.run() == "0"
+    assert updates.map_name()["detail"]["upload_age_s"] >= 600
+    updates.answers(listing((0, 5), (0, 600), (1, 900)))
+    assert await updates.run() == "0"
+    assert updates.map_name()["detail"]["upload_age_s"] < 600
+
+
+async def test_a_map_that_was_not_rendered_is_not_downloaded_again() -> None:
+    updates = Updates(listing((7, 600)), NAMES_NONE)
+    await updates.run()
+    updates.answers(listing((8, 5), (7, 600)))
+    for rendered in (False, False, True, True):
+        assert await updates.run(rendered=rendered) == "8"
+    assert updates.downloads == 2
+
+
+async def test_the_vacuums_name_gives_the_first_map_until_one_is_rendered() -> None:
+    updates = Updates(EMPTY, named_answer(upload(8)))
+    assert await updates.run(needed=True, rendered=False) == "8"
+    updates.answers(request_answer=named_answer(upload(9)))
+    assert await updates.run(needed=True) == "9"
+
+
+def listed(*numbers: int) -> dict[str, Any]:
+    """A history of uploads, each with its own time: a higher number is a later one."""
+    return {"code": 0, "message": "ok", "result": [
+        {"value": f"{upload(n)},{MAP_KEY}", "time": 1_700_000_000 + 100 * n} for n in numbers
+    ]}
+
+
+class Rendering:
+    """The connector's rendering, which can fail or hang."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.fails = False
+        self.hangs = False
+        self.started = asyncio.Event()
+        self._loop = asyncio.get_running_loop()
+        self._release = threading.Event()
+        self._render = connector_module.to_image
+        monkeypatch.setattr(connector_module, "to_image", self._to_image)
+
+    def _to_image(self, map_data: Any) -> bytes:
+        if self.fails:
+            raise RuntimeError("made-up render failure")
+        if self.hangs:
+            self._loop.call_soon_threadsafe(self.started.set)
+            self._release.wait(5)
+        return self._render(map_data)
+
+    async def cancel_an_update(self, vacuum: Any) -> None:
+        """An update cancelled while its map is rendered."""
+        self.hangs = True
+        connector = vacuum.entry.runtime_data.coordinator.connector
+        connector.force_refresh()
+        with lan_vacuum(vacuum.home.lan):
+            update = asyncio.create_task(connector.get_data())
+            await asyncio.wait_for(self.started.wait(), 5)
+            update.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await update
+        self._release.set()
+        self.hangs = False
+
+
+@pytest.fixture
+async def rendering(monkeypatch: pytest.MonkeyPatch) -> Rendering:
+    return Rendering(monkeypatch)
+
+
+def uploads_home(setup_vacuum: Any, history_answer: Any) -> Any:
+    """A c102gl whose cloud serves every upload as a file of its own, `number` + 3 pixels wide."""
+    vacuum = setup_vacuum(C102GL_VENDOR)
+    cloud = vacuum.home.cloud
+
+    def url(data: dict[str, Any]) -> dict[str, Any]:
+        number = data["obj_name"].rsplit("/", 1)[-1]
+        return {"code": 0, "message": "ok", "result": {"url": f"{MAP_URL}/{number}?{MAP_URL_QUERY}"}}
+
+    for endpoint in ("/v2/home/get_interim_file_url", "/v2/home/get_interim_file_url_pro"):
+        cloud.encrypted_rpc(endpoint, url)
+    for number in range(1, 6):
+        body = encrypted_map(build_frame(map_id=number, width=number + 3), MAP_KEY, C102GL_IV)
+        cloud.on("GET", f"{MAP_URL}/{number}", lambda _request, body=body: FakeResponse(body=body))
+    answers(vacuum, history_answer)
+    return vacuum
+
+
+def answers(vacuum: Any, history_answer: Any, named: int | None = None) -> None:
+    """What the history lists and which upload the vacuum names when asked for one."""
+    vacuum.home.cloud.encrypted_api("/user/get_user_device_data", history_answer)
+    vacuum.home.cloud.encrypted_rpc(
+        f"/v2/home/rpc/{DEVICE_ID}",
+        lambda request: vacuum.home.lan.cloud_rpc(request) if request["method"] != "action"
+        else NAMES_NONE if named is None else named_answer(upload(named)),
+    )
+
+
+def shown(vacuum: Any) -> int | None:
+    """The upload on screen, None without a map."""
+    data = vacuum.entry.runtime_data.coordinator.data
+    if data.map_data is None:
+        assert data.map_image is None
+        return None
+    assert data.map_data.image.dimensions.width == int(data.map_data.map_name) + 3
+    return int(data.map_data.map_name)
+
+
+async def force(vacuum: Any) -> None:
+    """"Force map update"; what it raises tells the user."""
+    with lan_vacuum(vacuum.home.lan):
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+    await vacuum.hass.async_block_till_done()
+
+
+def repairs(vacuum: Any) -> set[str]:
+    return {issue_id.removesuffix(f"_{vacuum.entry.entry_id}") for domain, issue_id in ir.async_get(vacuum.hass).issues
+            if domain == DOMAIN}
+
+
+# What Xiaomi and the vacuum say after upload 2 was not rendered: (history, named by the vacuum, map then shown).
+AFTER_A_FIRST_MAP = {
+    "same listed": (listed(2), None, 2),
+    "newer listed": (listed(3, 2), None, 3),
+    "only an older one listed": (listed(1), None, 1),
+    "an older one listed, a newer one named": (listed(1), 3, 1),
+    "same named": (EMPTY, 2, 2),
+    "newer named": (EMPTY, 3, 3),
+}
+
+
+@pytest.mark.parametrize("then", AFTER_A_FIRST_MAP)
+@pytest.mark.parametrize("first", ["listed", "named"])
+@pytest.mark.parametrize("why", ["failed", "cancelled"])
+async def test_c102gl_first_map_not_rendered_never_leaves_it_without_a_map(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, rendering: Rendering,
+    why: str, first: str, then: str,
+) -> None:
+    """The review of #191: a first map that was not rendered counted as shown, so only a newer listed upload
+    could replace it, and the vacuum had no map until a reload."""
+    vacuum = uploads_home(setup_vacuum, EMPTY)
+    await vacuum.setup()
+    assert shown(vacuum) is None
+    answers(vacuum, *((listed(2), None) if first == "listed" else (EMPTY, 2)))
+    if why == "failed":
+        rendering.fails = True
+        with pytest.raises(HomeAssistantError):
+            await force(vacuum)
+        rendering.fails = False
+    else:
+        await rendering.cancel_an_update(vacuum)
+    assert shown(vacuum) is None
+
+    history_answer, named, expected = AFTER_A_FIRST_MAP[then]
+    answers(vacuum, history_answer, named)
+    await force(vacuum)
+    assert shown(vacuum) == expected
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD)
+    assert shown(vacuum) == expected
+    if history_answer is not EMPTY:  # an empty history cannot say whether the shown map is still the newest
+        assert repairs(vacuum) == set()
+
+    answers(vacuum, listed(4, 3, 2, 1))
+    await force(vacuum)
+    assert shown(vacuum) == 4
+
+
+@pytest.mark.parametrize("why", ["failed", "cancelled"])
+async def test_c102gl_first_map_not_rendered_and_then_no_upload_is_not_uploaded(
+    hass: HomeAssistant, setup_vacuum, rendering: Rendering, why: str
+) -> None:
+    vacuum = uploads_home(setup_vacuum, EMPTY)
+    await vacuum.setup()
+    answers(vacuum, EMPTY, 2)
+    if why == "failed":
+        rendering.fails = True
+        with pytest.raises(HomeAssistantError):
+            await force(vacuum)
+        rendering.fails = False
+    else:
+        await rendering.cancel_an_update(vacuum)
+
+    answers(vacuum, EMPTY)
+    with pytest.raises(HomeAssistantError) as raised:
+        await force(vacuum)
+    assert raised.value.translation_key == "map_not_uploaded"
+    answers(vacuum, EMPTY, 2)
+    await force(vacuum)
+    assert shown(vacuum) == 2
+
+
+@pytest.mark.parametrize("cleaning", [False, True], ids=["docked", "cleaning"])
+@pytest.mark.parametrize("why", ["failed", "cancelled"])
+async def test_c102gl_later_map_not_rendered_leaves_the_shown_one_current(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, rendering: Rendering, why: str, cleaning: bool
+) -> None:
+    """The review of #191: the shown map counted as older than one that was not rendered, so updates failed while
+    it was the newest one Xiaomi listed."""
+    vacuum = uploads_home(setup_vacuum, listed(1))
+    await vacuum.setup()
+    coordinator = vacuum.entry.runtime_data.coordinator
+    image = coordinator.data.map_image
+    if cleaning:
+        vacuum.home.start_cleaning()
+    answers(vacuum, listed(2, 1))
+    if why == "failed":
+        rendering.fails = True
+        with pytest.raises(HomeAssistantError):
+            await force(vacuum)
+        await vacuum.cycles(freezer, FAILURE_THRESHOLD, failing=None)
+        rendering.fails = False
+    else:
+        await rendering.cancel_an_update(vacuum)
+
+    answers(vacuum, listed(1))
+    await force(vacuum)
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD * 3)
+    assert shown(vacuum) == 1
+    assert coordinator.data.map_image == image
+    assert coordinator.data.status.name == "OK"
+    assert hass.states.get(IMAGE).state not in ("unavailable", "unknown")
+    assert repairs(vacuum) == set()
+
+    for history_answer, expected in ((listed(2, 1), 2), (listed(3, 2, 1), 3)):
+        answers(vacuum, history_answer)
+        await force(vacuum)
+        assert shown(vacuum) == expected
+    answers(vacuum, listed(1))
+    with pytest.raises(HomeAssistantError):  # older than the map shown now
+        await force(vacuum)
+    assert shown(vacuum) == 3
+
+
+@pytest.mark.parametrize(("history_answer", "named", "expected"), AFTER_A_FIRST_MAP.values(), ids=AFTER_A_FIRST_MAP)
+async def test_c102gl_map_not_rendered_during_setup_is_drawn_by_the_retry(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, rendering: Rendering,
+    history_answer: Any, named: int | None, expected: int,
+) -> None:
+    vacuum = uploads_home(setup_vacuum, listed(2))
+    vacuum.entry.add_to_hass(hass)
+    rendering.fails = True
+    with lan_vacuum(vacuum.home.lan):
+        await hass.config_entries.async_setup(vacuum.entry.entry_id)
+        await hass.async_block_till_done()
+        assert vacuum.entry.state is ConfigEntryState.SETUP_RETRY
+
+        rendering.fails = False
+        answers(vacuum, history_answer, named)
+        freezer.tick(60)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert vacuum.entry.state is ConfigEntryState.LOADED
+    assert shown(vacuum) == expected
+    assert hass.states.get(IMAGE).state not in ("unavailable", "unknown")

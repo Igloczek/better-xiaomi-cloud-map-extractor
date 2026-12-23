@@ -311,6 +311,9 @@ class BaseXiaomiCloudVacuum(ABC):
             self._health.record_map_name_request(answer)
         return map_name, answer
 
+    def map_shown(self: Self) -> None:  # noqa: B027 - most vendors remember nothing about the shown map
+        """Vendor hook called once the map the last get_map returned is rendered and shown."""
+
     async def get_map(self: Self, *, map_needed: bool = False) -> MapDownload:
         """Download, parse and cache the map.
 

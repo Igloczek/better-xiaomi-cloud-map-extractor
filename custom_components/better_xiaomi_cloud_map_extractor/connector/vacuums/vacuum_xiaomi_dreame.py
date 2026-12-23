@@ -220,6 +220,10 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
                     self._record_name()
                     raise
         self._record_name()
+        return download
+
+    def map_shown(self: Self) -> None:
+        # Only now: an update whose map was not rendered leaves the one shown before, or none, as it was.
         self._retry = bool(self._failed_upload)
         drawn = self._tried[-1]
         if drawn != self._shown:
@@ -228,7 +232,6 @@ class XiaomiDreameCloudVacuum(DreameCloudVacuum):
             self._unlisted = drawn not in self._listing
             self._older = before + self._older
             self._remember_older(self._listing if self._unlisted else self._listing[self._listing.index(drawn) + 1:])
-        return download
 
     def _remember_older(self: Self, listed: list[Upload]) -> None:
         known = [old for old in self._older if not any(map(old.is_same, [*self._listing, *self._tried[-1:]]))]
