@@ -773,7 +773,7 @@
           }
         },
         "abort": {
-          "no_longer_needed": "Nothing was changed. The vacuum's settings or its map changed while this window was open, so this switch is no longer offered."
+          "no_longer_needed": "Nothing was changed: this switch is no longer offered. If the map still doesn't load, check **Settings → Repairs** again."
         }
       }
     },
@@ -787,7 +787,7 @@
           }
         },
         "abort": {
-          "no_longer_needed": "Nothing was changed. The vacuum's settings or its map changed while this window was open, so this switch is no longer offered."
+          "no_longer_needed": "Nothing was changed: this switch is no longer offered. If the map still doesn't load, check **Settings → Repairs** again."
         }
       }
     },

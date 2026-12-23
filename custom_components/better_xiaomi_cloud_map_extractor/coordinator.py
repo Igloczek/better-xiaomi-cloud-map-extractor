@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any, Self
 
 from aiohttp import ClientError
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
@@ -149,11 +149,13 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
         )
 
     def _entry_with_connector_settings(self: Self) -> ConfigEntry | None:
-        """The entry, while this is its coordinator and its data is what the connector was made from. A
-        running "Force map update" outlives a reload and the entry's removal: what it learned is then about
-        settings, or a connector, the entry no longer has."""
+        """The entry, while it is set up with this coordinator and its data is what the connector was made
+        from. A running "Force map update" outlives a reload and the entry's removal: what it learned is then
+        about settings, or a connector, the entry no longer has."""
         entry = self.config_entry
         if entry is None or entry.data != self._connector_settings:
+            return None
+        if entry.state not in (ConfigEntryState.SETUP_IN_PROGRESS, ConfigEntryState.LOADED):
             return None
         # Home Assistant drops `runtime_data` when the entry unloads; the next setup stores its own.
         runtime_data = getattr(entry, "runtime_data", None)
@@ -194,7 +196,7 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 async_vacuum_listed(self.hass, entry, self.connector.listed_vacuum)
         self.auth_issue = None
         if (entry := self._entry_with_connector_settings()) is not None:
-            async_check_map_format(self.hass, entry, data.status)
+            async_check_map_format(self.hass, entry, data)
             async_report_update(self.hass, entry, data)
             if data.shows_map:
                 async_map_shown(self.hass, entry, self.connector.map_source)

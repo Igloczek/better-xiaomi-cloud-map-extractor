@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import itertools
 import logging
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -30,8 +31,13 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
     XiaomiCloudMapExtractorConnectorStatus as Status,
     XiaomiCloudMapExtractorData,
 )
-from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import FailedLoginException
+from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
+    CloudRefusedException,
+    EncryptedMapUnsupportedException,
+    FailedLoginException,
+)
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import XiaomiCloudVacuum
 from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_USED_MAP_API, DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_colors, default_image_config
 from custom_components.better_xiaomi_cloud_map_extractor.issues import (
@@ -51,7 +57,7 @@ from .vacuum_home import AsyncVacuum, IMAGE, MAP_URL, VENDORS, Vendor, xiaomi_ma
 ROBOROCK = "roborock.vacuum.s5e"
 
 
-def _entry(hass: HomeAssistant, model: str = ROBOROCK, used_api: str = "XIAOMI") -> MockConfigEntry:
+def _entry(hass: HomeAssistant, model: str = ROBOROCK, used_api: str | None = "XIAOMI") -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=MAC,
@@ -71,7 +77,7 @@ def _entry(hass: HomeAssistant, model: str = ROBOROCK, used_api: str = "XIAOMI")
 
 
 def _status(map_connector: MagicMock, status: Status) -> None:
-    map_connector.get_data.return_value = XiaomiCloudMapExtractorData(status=status)
+    map_connector.get_data.return_value = XiaomiCloudMapExtractorData(status=status, map_requested=True)
 
 
 def _issue(hass: HomeAssistant, entry: MockConfigEntry) -> ir.IssueEntry | None:
@@ -573,7 +579,9 @@ async def test_an_update_from_before_a_reload_does_not_withdraw_the_repair(
 
 
 @pytest.mark.parametrize(
-    "outcome", [XiaomiCloudMapExtractorData(status=Status.FAILED_MAP_PARSING), TimeoutError()], ids=["map", "error"]
+    "outcome",
+    [XiaomiCloudMapExtractorData(status=Status.FAILED_MAP_PARSING, map_requested=True), TimeoutError()],
+    ids=["map", "error"],
 )
 async def test_an_update_that_ends_after_the_entry_was_removed_leaves_nothing_behind(
     hass: HomeAssistant, map_connector: MagicMock, outcome: XiaomiCloudMapExtractorData | Exception
@@ -596,8 +604,9 @@ async def test_an_update_that_ends_after_the_entry_was_removed_leaves_nothing_be
     [
         (lambda _request: FakeResponse(status=404, body="Not Found"), "wrong_map_format"),
         (bad_gateway, "map_download_failing"),
+        (lambda _request: FakeResponse(status=429, body="Slow down"), "map_download_failing"),
     ],
-    ids=["no such map", "storage down"],
+    ids=["no such map", "storage down", "storage busy"],
 )
 async def test_storage_that_is_down_says_nothing_about_the_format(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, answer, raised: str
@@ -625,12 +634,19 @@ async def test_only_downloads_the_format_can_explain_count_towards_another_one(
     assert _issues(hass) == {"wrong_map_format"}
 
 
+@pytest.mark.parametrize("stored", ["ROBOROCK", None], ids=["chosen", "detected at setup"])
+@pytest.mark.parametrize("failure", [Status.FAILED_MAP_PARSING, EncryptedMapUnsupportedException(ROBOROCK)], ids=["unreadable", "encrypted"])
 async def test_a_format_that_could_not_read_the_map_is_not_offered_again(
-    hass: HomeAssistant, map_connector: MagicMock
+    hass: HomeAssistant, map_connector: MagicMock, stored: str | None, failure: Status | Exception
 ) -> None:
-    _outcome(map_connector, Status.FAILED_MAP_PARSING)
-    entry = _entry(hass, used_api="ROBOROCK")
+    _outcome(map_connector, Status.OK)
+    entry = _entry(hass, used_api=stored)
     await _setup(hass, entry)
+    if isinstance(failure, Exception):
+        map_connector.get_data.side_effect = failure
+    else:
+        _outcome(map_connector, failure)
+    await _refresh(entry, 1)
     _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD)
     flow = await entry.start_reconfigure_flow(hass)
     await hass.config_entries.flow.async_configure(
@@ -714,3 +730,84 @@ async def test_an_unreadable_map_and_failed_downloads_never_show_two_repairs(
     _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD)
     await _refresh(entry, FAILURE_THRESHOLD)
     assert _issues(hass) == {"map_download_failing"}
+
+
+async def test_storage_that_was_down_for_the_first_of_two_paths_says_nothing_about_the_format(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """The vacuum's own path is tried first; the account's then answers 404, as it always does for it."""
+    vacuum = setup_vacuum(_stored_as_xiaomi("roborock.vacuum.s5"))
+    answers = itertools.cycle([bad_gateway, lambda _request: FakeResponse(status=404, body="Not Found")])
+    vacuum.home.cloud.on("GET", MAP_URL, lambda request: next(answers)(request))
+    with patch(f"{XiaomiCloudVacuum.__module__}.object_path", return_value="1/2/0"):
+        await vacuum.setup()
+        await vacuum.cycles(freezer, FAILURE_THRESHOLD)
+
+    assert vacuum.home.downloads >= 2 * FAILURE_THRESHOLD
+    assert _issues(hass) == {"map_download_failing"}
+
+
+async def test_a_map_that_worked_in_both_formats_is_not_offered_the_switch(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    _outcome(map_connector, Status.OK)
+    entry = _entry(hass)
+    await _setup(hass, entry)
+    for used_api in ("ROBOROCK", "XIAOMI"):
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_USED_MAP_API: used_api})
+        await hass.async_block_till_done()
+        if used_api == "ROBOROCK":
+            _outcome(map_connector, Status.OK)
+            await _refresh(entry, 1)
+            _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    await _refresh(entry, FAILURE_THRESHOLD)
+
+    assert _issues(hass) == {"map_download_failing"}
+
+
+@pytest.mark.parametrize("specific", [Status.MAP_SAVING_DISABLED, Status.MAP_ENCRYPTED])
+async def test_the_offer_keeps_a_repair_that_explains_the_vendor_format(
+    hass: HomeAssistant, map_connector: MagicMock, specific: Status
+) -> None:
+    entry = _entry(hass, used_api="ROBOROCK")
+    _outcome(map_connector, specific)
+    await _setup(hass, entry)
+    await _refresh(entry, FAILURE_THRESHOLD)
+    _outcome(map_connector, Status.FAILED_MAP_DOWNLOAD)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_USED_MAP_API: "XIAOMI"})
+    await hass.async_block_till_done()
+    await _refresh(entry, FAILURE_THRESHOLD)
+
+    assert specific.name.lower() in _issues(hass)
+
+
+async def test_the_cached_map_shown_again_does_not_bring_a_withdrawn_offer_back(
+    hass: HomeAssistant, map_connector: MagicMock
+) -> None:
+    entry = _entry(hass)
+    _outcome(map_connector, Status.FAILED_MAP_PARSING)
+    await _setup(hass, entry)
+    assert _issues(hass) == {"wrong_map_format"}
+    map_connector.get_data.side_effect = CloudRefusedException(426)
+    await _refresh(entry, 1)
+    assert _issues(hass) == {"cloud_refused"}
+
+    _outcome(map_connector, Status.FAILED_MAP_PARSING, map_requested=False)
+    await _refresh(entry, 1)
+
+    assert _issues(hass) == {"cloud_refused"}
+
+
+@pytest.mark.parametrize("state", [ConfigEntryState.UNLOAD_IN_PROGRESS, ConfigEntryState.FAILED_UNLOAD])
+async def test_an_update_that_ends_while_the_entry_unloads_does_not_count(
+    hass: HomeAssistant, map_connector: MagicMock, state: ConfigEntryState
+) -> None:
+    entry = _entry(hass)
+    await _failed_downloads(hass, map_connector, entry, updates=1)
+    before = dict(hass.data[DATA_FAILURES][entry.entry_id])
+
+    entry.mock_state(hass, state)
+    await _refresh(entry, 1)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+
+    assert hass.data[DATA_FAILURES][entry.entry_id] == before

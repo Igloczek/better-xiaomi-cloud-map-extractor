@@ -2,8 +2,8 @@
 
 - `wrong_map_format`: a vacuum whose map fails in the Xiaomi format gets its vendor's format: at the first
   map that can't be read, or in place of `map_download_failing` once FAILURE_THRESHOLD downloads failed that
-  the format can explain (#182): the file storage answered, and since Home Assistant started the map has
-  not worked in the Xiaomi format, nor been unreadable in the vendor's. Raising another failure's issue
+  the format can explain (#182): the file storage was not down, and since Home Assistant started the map
+  has not worked in the Xiaomi format, nor been unreadable in the vendor's. Raising another failure's issue
   withdraws it, unless the map still can't be read.
 - `map_format_upgrade`: a vacuum added while its model was unsupported gets the format this version
   reads it in. Checked at every setup, so it shows up right after the update that adds the format.
@@ -109,9 +109,10 @@ FAILURE_THRESHOLD = 3
 # default interval, so a Wi-Fi drop or a restart of the vacuum raises nothing.
 LAN_UNREACHABLE_UPDATES = 30
 DATA_FAILURES: HassKey[dict[str, dict[str, int]]] = HassKey(f"{DOMAIN}_failures")
-# Entries whose map, since Home Assistant started, worked in the Xiaomi format or could not be read in the
-# vendor's: their failed downloads get no offer to switch, also after a reload, when no map is shown.
-DATA_FORMAT_SWITCH_RULED_OUT: HassKey[set[str]] = HassKey(f"{DOMAIN}_format_switch_ruled_out")
+# Entries whose map, since Home Assistant started, worked in the Xiaomi format, and those whose map was last
+# unreadable in the vendor's: their failed downloads get no offer to switch, also after a reload.
+DATA_XIAOMI_FORMAT_WORKED: HassKey[set[str]] = HassKey(f"{DOMAIN}_xiaomi_format_worked")
+DATA_VENDOR_FORMAT_FAILED: HassKey[set[str]] = HassKey(f"{DOMAIN}_vendor_format_failed")
 CLOUD_UNAVAILABLE = "cloud_unavailable"
 # How long Xiaomi Cloud may not answer before the warning: a short outage heals itself unnoticed, and
 # the backoff stretches attempts to one every 5 minutes, so it is timed, not counted.
@@ -207,6 +208,7 @@ def async_report_update(
     _async_track_cloud_outage(hass, entry, outcome)
     _async_track_cloud_refusal(hass, entry, outcome)
     _async_track_not_uploaded(hass, entry, outcome)
+    _async_track_formats(hass, entry, outcome)
     counters = hass.data.setdefault(DATA_FAILURES, {})
     previous = counters.get(entry.entry_id, {})
     counts: dict[str, int] = {}
@@ -425,10 +427,26 @@ def _stored_as_xiaomi(entry: ConfigEntry) -> bool:
     return VacuumApi.known(entry.data.get(CONF_USED_MAP_API) or "") is VacuumApi.XIAOMI
 
 
-def _stored_in_vendor_format(entry: ConfigEntry) -> bool:
-    """The entry already has the format `_better_format` would offer."""
-    stored = VacuumApi.known(entry.data.get(CONF_USED_MAP_API) or "")
-    return stored is not None and stored is VacuumApi.detect(entry.data.get(CONF_MODEL, ""))
+@callback
+def _async_track_formats(
+    hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
+) -> None:
+    """Remembers which format worked or failed, for `_untried_better_format`."""
+    status = outcome.status if isinstance(outcome, XiaomiCloudMapExtractorData) else None
+    if _stored_as_xiaomi(entry):
+        if status is Status.OK:
+            hass.data.setdefault(DATA_XIAOMI_FORMAT_WORKED, set()).add(entry.entry_id)
+        return
+    stored = entry.data.get(CONF_USED_MAP_API)
+    if stored and VacuumApi.known(stored) is not VacuumApi.detect(entry.data.get(CONF_MODEL) or ""):
+        return  # a third format; without a stored one, setup reads the map in the vendor's
+    failed = hass.data.setdefault(DATA_VENDOR_FORMAT_FAILED, set())
+    if status is Status.OK:
+        failed.discard(entry.entry_id)
+    elif status in (Status.FAILED_MAP_PARSING, Status.MAP_ENCRYPTED) or isinstance(
+        outcome, EncryptedMapUnsupportedException
+    ):
+        failed.add(entry.entry_id)
 
 
 def _better_format(entry: ConfigEntry) -> VacuumApi | None:
@@ -443,47 +461,43 @@ def _better_format(entry: ConfigEntry) -> VacuumApi | None:
 
 def _untried_better_format(hass: HomeAssistant, entry: ConfigEntry) -> VacuumApi | None:
     """`_better_format`, unless the map has worked in the Xiaomi one or could not be read in that one."""
-    if entry.entry_id in hass.data.get(DATA_FORMAT_SWITCH_RULED_OUT, ()):
+    if entry.entry_id in hass.data.get(DATA_XIAOMI_FORMAT_WORKED, ()):
+        return None
+    if entry.entry_id in hass.data.get(DATA_VENDOR_FORMAT_FAILED, ()):
         return None
     return _better_format(entry)
 
 
 @callback
-def async_check_map_format(hass: HomeAssistant, entry: ConfigEntry, status: Status) -> None:
+def async_check_map_format(hass: HomeAssistant, entry: ConfigEntry, data: XiaomiCloudMapExtractorData) -> None:
     """Offer the vendor's map format when a map can't be read in the Xiaomi one; withdraw it once the map
     works. Downloads that keep failing are counted in `async_report_update`."""
     async_check_format_upgrade(hass, entry)
     issue_id = wrong_map_format_issue_id(entry.entry_id)
-    ruled_out = hass.data.setdefault(DATA_FORMAT_SWITCH_RULED_OUT, set())
-    if status is Status.OK:
+    if data.status is Status.OK:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
-        if _stored_as_xiaomi(entry):
-            ruled_out.add(entry.entry_id)
-        elif _stored_in_vendor_format(entry):
-            ruled_out.discard(entry.entry_id)
         return
-    if status is not Status.FAILED_MAP_PARSING:
-        return
-    if (detected := _better_format(entry)) is not None:
+    if (
+        data.status is Status.FAILED_MAP_PARSING
+        and data.map_requested  # the cached map shown again brings back no offer another issue replaced
+        and (detected := _better_format(entry)) is not None
+    ):
         _async_offer_format(hass, entry, detected)
-    elif _stored_in_vendor_format(entry):
-        ruled_out.add(entry.entry_id)
 
 
 def _async_withdraw_format_offer(
     hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
 ) -> None:
     """Another issue now explains the missing map, and may say the settings are fine. An offer for a map that
-    still can't be read stays: every update raises it."""
+    still can't be read stays: that is no guess."""
     if isinstance(outcome, XiaomiCloudMapExtractorData) and outcome.status is Status.FAILED_MAP_PARSING:
         return
     ir.async_delete_issue(hass, DOMAIN, wrong_map_format_issue_id(entry.entry_id))
 
 
 def _async_offer_format(hass: HomeAssistant, entry: ConfigEntry, detected: VacuumApi) -> None:
-    """Replaces the issues that say the map fails with these settings."""
-    for key in (MAP_DOWNLOAD_FAILING, MAP_SAVING_DISABLED, MAP_ENCRYPTED):
-        ir.async_delete_issue(hass, DOMAIN, entry_issue_id(key, entry.entry_id))
+    """Replaces `map_download_failing`, which says the settings are not the problem."""
+    ir.async_delete_issue(hass, DOMAIN, entry_issue_id(MAP_DOWNLOAD_FAILING, entry.entry_id))
     issue_id = wrong_map_format_issue_id(entry.entry_id)
     if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
         _LOGGER.warning(
