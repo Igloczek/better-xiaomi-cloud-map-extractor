@@ -58,11 +58,10 @@
     {
       "id": "leftover-yaml-wrong-block",
       "summary": "The leftover-YAML repair, and step 1 of the advice to delete the original's entry, can show another vacuum's YAML block and tell the user to delete it: when the two share a token, or when this vacuum now has the address named in the other's block.",
-      "status": "test-passing",
+      "status": "open",
       "evidence": {
-        "at": "2026-12-23T03:38:24Z",
-        "by": "Build #200",
-        "test": "tests/test_original_yaml.py::test_both_repairs_only_name_the_vacuums_own_block"
+        "at": "2026-12-23T05:53:12Z",
+        "by": "workflow:5d2da9510fb784211677ccf258bfecee/agent"
       },
       "log": [
         {
@@ -70,6 +69,11 @@
           "at": "2026-12-23T03:38:24Z",
           "by": "Build #200",
           "test": "tests/test_original_yaml.py::test_both_repairs_only_name_the_vacuums_own_block"
+        },
+        {
+          "status": "open",
+          "at": "2026-12-23T05:53:12Z",
+          "by": "workflow:5d2da9510fb784211677ccf258bfecee/agent"
         }
       ]
     }
@@ -194,6 +198,11 @@
       "at": "2026-12-23T05:52:58Z",
       "by": "workflow:5d2da9510fb784211677ccf258bfecee",
       "action": "position"
+    },
+    {
+      "at": "2026-12-23T05:53:12Z",
+      "by": "workflow:5d2da9510fb784211677ccf258bfecee/agent",
+      "action": "item set leftover-yaml-wrong-block"
     }
   ]
 }
