@@ -7,9 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:6ac0b88f79b50d69cf4ee182dd5c5c47",
-    "since": "2026-12-23T03:21:33Z",
-    "from": "workflow:7b051d5abe7ee91358807c8eec397524"
+    "name": "workflow:040176e801b9562aac8b6dbc4aa57f23",
+    "since": "2026-12-23T03:39:05Z",
+    "from": "workflow:6ac0b88f79b50d69cf4ee182dd5c5c47"
   },
   "resolution": "fix",
   "problem": "Import from the original: texts that promise too much, and a vacuum offered again after its address changes",
@@ -146,6 +146,11 @@
       "at": "2026-12-23T03:38:24Z",
       "by": "Build #200",
       "action": "item set leftover-yaml-wrong-block"
+    },
+    {
+      "at": "2026-12-23T03:39:05Z",
+      "by": "workflow:040176e801b9562aac8b6dbc4aa57f23",
+      "action": "claim"
     }
   ]
 }
