@@ -210,6 +210,11 @@
       "at": "2026-12-23T10:35:32Z",
       "by": "workflow:53a8cc9991053a31b69e5122e6678b26",
       "action": "position"
+    },
+    {
+      "at": "2026-12-23T10:36:01Z",
+      "by": "workflow:53a8cc9991053a31b69e5122e6678b26",
+      "action": "about to post split-entry-without-region"
     }
   ],
   "pending": {
@@ -220,6 +225,10 @@
     "9c321c120a56d76ddf348b1f0ee7d66c:split-room-name": {
       "hash": "38ba49ffe864f8ed",
       "at": "2026-12-23T08:41:44Z"
+    },
+    "53a8cc9991053a31b69e5122e6678b26:split-entry-without-region": {
+      "hash": "f8d5d4d25c9ec94d",
+      "at": "2026-12-23T10:35:59Z"
     }
   },
   "originalAcceptance": "On the reporter's c102gl vacuums, the integration downloads and shows the map (Live map image updates, map_download_failing repair clears), or, if the Xiaomi cloud genuinely holds no map for this model, Home Assistant says so plainly and actionably instead of a generic download failure. Uncertain which outcome applies until investigated."
