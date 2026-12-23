@@ -54,9 +54,11 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.
     XiaomiCloudDeviceInfo,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, ORIGINAL_DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.coordinator import XiaomiCloudMapExtractorDataUpdateCoordinator
 from custom_components.better_xiaomi_cloud_map_extractor.migration import (
     async_disable_original,
     async_flag_leftover_originals,
+    original_label,
 )
 
 from .const import ENTRY_DATA, MAC, TOKEN
@@ -585,6 +587,11 @@ async def test_the_issue_tells_apart_originals_with_the_same_title(
     assert issue.translation_placeholders["name"] == f"{original.title} ({original.data['host']})"
 
 
+def test_an_original_without_an_address_is_named_by_its_title() -> None:
+    original = MockConfigEntry(domain=ORIGINAL_DOMAIN, title="Upstairs", data={"mac": MAC})
+    assert original_label(original) == "Upstairs"
+
+
 async def test_removing_the_imported_entry_before_its_first_setup_withdraws_the_issue(
     hass: HomeAssistant, hass_storage: dict[str, Any], original_shape: OriginalShape
 ) -> None:
@@ -742,6 +749,26 @@ async def test_an_update_that_ends_after_the_entry_changed_says_nothing(
         await hass.async_block_till_done()
 
     assert _said(hass, original) == before
+
+
+@pytest.mark.parametrize(("changed", "said"), [(False, "left"), (True, "kept")], ids=["unchanged", "changed"])
+async def test_a_coordinator_without_connector_settings_takes_the_entrys_current_ones(
+    hass: HomeAssistant, hass_storage: dict[str, Any], map_connector: MagicMock, changed: bool, said: str
+) -> None:
+    _answers(map_connector, NO_MAP["download_failed"])
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    entry = await _import(hass, original)
+    coordinator = XiaomiCloudMapExtractorDataUpdateCoordinator(hass, map_connector, entry)
+    assert _said(hass, original) == "kept"
+
+    _answers(map_connector, shown_map())
+    with patch.object(hass.config_entries, "async_reload"):  # it would replace the coordinator
+        if changed:
+            hass.config_entries.async_update_entry(entry, data=OTHER_DATA)
+        await coordinator.update_data()
+        await hass.async_block_till_done()
+
+    assert _said(hass, original) == said
 
 
 async def test_an_entry_changed_while_it_is_set_up_brings_no_advice(
