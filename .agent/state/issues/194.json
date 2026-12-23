@@ -67,6 +67,14 @@
       "evidence": "PR #197 merged as 4acbc55. tests/test_original_kept_until_map.py::test_the_original_is_kept_until_the_first_map fails on the code before the merge (Repairs says to delete the original although no map was shown) and passes on 4acbc55, against a mocked Xiaomi Cloud. Latest stable v1.3.1 and pre-release v1.4.0-alpha.188.1 both predate the merge. The Tests workflow on the merge commit was still running when checked.",
       "newEvidence": "PR #197, open and unmerged at the last recorded position, was merged to master as 4acbc55 on 2026-12-22, so the change is no longer being built.",
       "replaces": "Being built by thread Build #194: the advice to delete the original waits for the imported entry's first map; until then a repair says the disabled original is kept."
+    },
+    {
+      "at": "2026-12-23T14:23:00Z",
+      "by": "workflow:09ebedd1260f5d3064cc2eb2d16a6ce8",
+      "text": "Released in v1.4.0 (PR #197, 4acbc55): after an import, a repair says the disabled original is kept, and the advice to delete it can appear only once the imported entry has shown a map. Two documented limits are not yet reconciled with the acceptance. When Home Assistant restarts before the first map, no repair says the original is kept if (1) the original has no MAC and its imported entry's address or token changed, or (2) several entries here match the original. Nothing advises deleting it then either.",
+      "evidence": "v1.4.0, published 2026-12-23, contains 4acbc55, and its zip matches the tagged source. tests/test_original_kept_until_map.py::test_the_original_is_kept_until_the_first_map fails in all 12 cases on the code before PR #197 and passes on v1.4.0. Probes on v1.4.0 through the import, login and Reconfigure flows, with a simulated restart before the first map, showed no message in either limit; limit 2 was reached for originals with and without a MAC. All of this ran against a mocked Xiaomi Cloud. Both limits are described in PR #197, FORK.md and .agent/decisions/2026-12-22-original-kept-until-the-first-map.md. No reporter confirmation yet.",
+      "newEvidence": "v1.4.0 was published on 2026-12-23 and contains 4acbc55, so the fix is no longer unreleased. Probes on v1.4.0 also showed two documented limits that the last position did not mention: a changed address or token for an original without a MAC, and several entries matching the original.",
+      "replaces": "Fixed on master by PR #197 (4acbc55), not yet in any alpha or release: after an import, a repair says the disabled original is kept, and the advice to delete it can appear only once the imported entry has shown a map."
     }
   ],
   "flags": [],
@@ -147,6 +155,11 @@
       "at": "2026-12-23T14:13:55Z",
       "by": "workflow:09ebedd1260f5d3064cc2eb2d16a6ce8",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T14:23:00Z",
+      "by": "workflow:09ebedd1260f5d3064cc2eb2d16a6ce8",
+      "action": "position"
     }
   ],
   "pending": {
