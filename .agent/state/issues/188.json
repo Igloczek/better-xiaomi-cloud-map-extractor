@@ -140,12 +140,21 @@
       "at": "2026-12-23T08:41:17Z",
       "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c/agent",
       "action": "item add room-name"
+    },
+    {
+      "at": "2026-12-23T08:41:45Z",
+      "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c",
+      "action": "about to post split-room-name"
     }
   ],
   "pending": {
     "c67e1aed22a99d77398cf79a22397cc5:post": {
       "hash": "bd7629e8e7f2789d",
       "at": "2026-12-22T04:22:56Z"
+    },
+    "9c321c120a56d76ddf348b1f0ee7d66c:split-room-name": {
+      "hash": "38ba49ffe864f8ed",
+      "at": "2026-12-23T08:41:44Z"
     }
   }
 }
