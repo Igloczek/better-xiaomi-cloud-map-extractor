@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 201,
+  "title": "A vacuum read in the Xiaomi map format that rejects get_properties is reported as not answering on the local network, and before a first map is shown a refused token never gets the token repair.",
+  "kind": "issue",
+  "reporter": "Triplehxh",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "A vacuum read in the Xiaomi map format that rejects get_properties is reported as not answering on the local network, and before a first map is shown a refused token never gets the token repair.",
+  "acceptance": "A vacuum saved with the Xiaomi map format that answers on the local network is never reported as not answering, and one that refuses its token gets the token repair, also before a first map is shown and when Xiaomi Cloud supplies the vacuum's state instead.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "A vacuum read in the Xiaomi map format that rejects get_properties is reported as not answering on the local network, and before a first map is shown a refused token never gets the token repair.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-23T00:24:26Z",
+      "by": "workflow:4923d13866c1061988004f213822e648",
+      "action": "init"
+    }
+  ]
+}
