@@ -18,11 +18,13 @@
     {
       "id": "original",
       "summary": "xiaomi.vacuum.c102gl (Xiaomi Robot Vacuum X20+), two units, v1.3.1, Xiaomi map format, server de: the map never downloads. The Live map image stays unknown with no successful update, Repairs shows map_download_failing, and Force map update says the map could not be downloaded from Xiaomi Cloud. Diagnostics: cloud session, device lookup and map name (default \"0\" from LAN) are ok; map_url fails with no_url, get_interim_file_url_pro answers HTTP 200 without a URL. The Xiaomi Home app shows the map with rooms. Reporter offers to test builds (relates to upstream #558).",
-      "status": "fix-in-build",
+      "status": "reporter-confirmed",
       "evidence": {
-        "at": "2026-12-22T04:17:29Z",
-        "by": "Build #188",
-        "version": "1.4.0-alpha.188.1"
+        "at": "2026-12-23T08:41:12Z",
+        "by": "pchatzi",
+        "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188#issuecomment-7982260412",
+        "quote": "Tested 1.4.0-alpha.188.1 on two X20+ (xiaomi.vacuum.c102gl), HA 2026.12.3, server de. It works on both, thank you!",
+        "commentAt": "2026-12-23T06:28:28Z"
       },
       "log": [
         {
@@ -30,6 +32,14 @@
           "at": "2026-12-22T04:17:29Z",
           "by": "Build #188",
           "version": "1.4.0-alpha.188.1"
+        },
+        {
+          "status": "reporter-confirmed",
+          "at": "2026-12-23T08:41:12Z",
+          "by": "pchatzi",
+          "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188#issuecomment-7982260412",
+          "quote": "Tested 1.4.0-alpha.188.1 on two X20+ (xiaomi.vacuum.c102gl), HA 2026.12.3, server de. It works on both, thank you!",
+          "commentAt": "2026-12-23T06:28:28Z"
         }
       ]
     }
@@ -115,6 +125,11 @@
       "at": "2026-12-23T08:40:54Z",
       "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c",
       "action": "position"
+    },
+    {
+      "at": "2026-12-23T08:41:14Z",
+      "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c/agent",
+      "action": "item set original"
     }
   ],
   "pending": {
