@@ -98,6 +98,12 @@
       "by": "workflow:a78f5c0ed20292bbd1849c6bf44f0cde",
       "text": "Confirmed on master, to be fixed in one change: make the import steps, the leftover-YAML repair and the repair about deleting the original's entry say only what is true for that vacuum, and stop offering an already imported vacuum again after its address changes. The delete advice stays in place when a later map update fails; only its wording changes.",
       "evidence": "Checked with a mocked Xiaomi Cloud, not on a real vacuum. At f338bfe, PR #203 corrects the reported wording, stops the repeated offer after an address-only change, and no longer names another vacuum's YAML block after two vacuums swapped addresses and one also got a new token. The two related test files pass there (690 tests); 32 of those tests fail against master's code. The recorded acceptance is not fully met at that commit. An imported vacuum is still offered again when the same login changes its token too, or when its address changed and another original entry has the same token. The leftover-YAML repair can still show another vacuum's block when that vacuum has no entry in either integration, or when its only entry is a disabled original without a MAC, never imported, at this vacuum's address. These cases also occur on master, and the PR lists them as known limits. The PR is open, its new head is not yet reviewed by CodeRabbit, and it is unreleased."
+    },
+    {
+      "at": "2026-12-23T05:52:58Z",
+      "by": "workflow:5d2da9510fb784211677ccf258bfecee",
+      "text": "Confirmed on master, to be fixed in one change: make the import steps, the leftover-YAML repair and the repair about deleting the original's entry say only what is true for that vacuum, and stop offering an already imported vacuum again after its address changes. The delete advice stays in place when a later map update fails; only its wording changes.",
+      "evidence": "Checked with a mocked Xiaomi Cloud, not on a real vacuum. A new probe at f338bfe (PR #203) confirms one more wrong-block case. When two vacuums share a made-up token and one now has the other's old address, the leftover-YAML repair and the delete advice name the other vacuum's block. With both blocks left, the PR does this in either file order, while master names the right block only when the vacuum's own block comes first. With only the other vacuum's block left, both name it. The recorded acceptance is not fully met at that commit. Besides wrong-block cases, an imported vacuum is still offered again when one login changes both its address and token, or when its address changed and another original entry has the same token. The matching rule stays. A wording change is in progress, so that both texts say the block appears to be this vacuum's and ask the user to check before deleting it; the wrong block can still be named. The PR is open and unreleased, and needs another CodeRabbit review after that change."
     }
   ],
   "flags": [],
@@ -183,6 +189,11 @@
       "at": "2026-12-23T05:51:06Z",
       "by": "workflow:5d2da9510fb784211677ccf258bfecee",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T05:52:58Z",
+      "by": "workflow:5d2da9510fb784211677ccf258bfecee",
+      "action": "position"
     }
   ]
 }
