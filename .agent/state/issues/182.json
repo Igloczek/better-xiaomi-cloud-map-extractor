@@ -32,6 +32,11 @@
           "test": "tests/test_map_format_repair.py::test_failed_downloads_in_the_xiaomi_format_offer_the_format_that_loads_the_map"
         }
       ]
+    },
+    {
+      "id": "lan-and-token",
+      "summary": "A vacuum read in the Xiaomi map format that rejects get_properties is reported as not answering on the local network, and before a first map is shown a refused token never gets the token repair.",
+      "status": "open"
     }
   ],
   "positions": [
@@ -81,6 +86,11 @@
       "at": "2026-12-23T00:23:49Z",
       "by": "workflow:4923d13866c1061988004f213822e648",
       "action": "position"
+    },
+    {
+      "at": "2026-12-23T00:23:59Z",
+      "by": "workflow:4923d13866c1061988004f213822e648/agent",
+      "action": "item add lan-and-token"
     }
   ]
 }
