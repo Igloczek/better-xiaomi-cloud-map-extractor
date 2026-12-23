@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:7b051d5abe7ee91358807c8eec397524",
+    "since": "2026-12-23T00:19:08Z"
+  },
   "resolution": "fix",
   "problem": "Import from the original: texts that promise too much, and a vacuum offered again after its address changes",
   "acceptance": "The import steps and the leftover-YAML repair only say what is true for that vacuum at that moment, and a vacuum that was already imported is not offered again under Discovered after its address changes.",
@@ -26,6 +29,11 @@
       "at": "2026-12-22T13:59:59Z",
       "by": "workflow:b3984518cc63a77feca78c3ff9bb2cae",
       "action": "init"
+    },
+    {
+      "at": "2026-12-23T00:19:08Z",
+      "by": "workflow:7b051d5abe7ee91358807c8eec397524",
+      "action": "claim"
     }
   ]
 }
