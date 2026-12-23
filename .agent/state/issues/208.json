@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 208,
+  "title": "The lowest pycryptodome (3.6.6) and protobuf (5.26.1) versions manifest.json allows have published advisories (GHSA-j225-cvw7-qrx7, GHSA-8qvm-5x2c-j2w7, GHSA-7gcm-g887-7qv7). None is reachable through this integration today; both minimums are the same in 1.3.1.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "The lowest pycryptodome (3.6.6) and protobuf (5.26.1) versions manifest.json allows have published advisories (GHSA-j225-cvw7-qrx7, GHSA-8qvm-5x2c-j2w7, GHSA-7gcm-g887-7qv7). None is reachable through this integration today; both minimums are the same in 1.3.1.",
+  "acceptance": "manifest.json allows no pycryptodome version with an open advisory; the protobuf minimum is raised as far as the minimum supported Home Assistant's pin allows, or that minimum is raised too, with any advisory left in range recorded as not reachable; RELEASING.md step 2 says what to do when an advisory is not reachable.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "The lowest pycryptodome (3.6.6) and protobuf (5.26.1) versions manifest.json allows have published advisories (GHSA-j225-cvw7-qrx7, GHSA-8qvm-5x2c-j2w7, GHSA-7gcm-g887-7qv7). None is reachable through this integration today; both minimums are the same in 1.3.1.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-23T14:14:13Z",
+      "by": "Chief of staff",
+      "action": "init"
+    }
+  ]
+}
