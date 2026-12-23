@@ -53,7 +53,7 @@ whose fix shipped to *fixed*. Update this header's date and counts and the ROADM
 | v2-only / obsolete on v3 | 38 |
 | **Total** | **177** |
 
-All 70 fixed items are released (0.1.0 to 1.3.1). Five planned items are built in fork PRs #22 and
+All 70 fixed items are released (0.1.0 to 1.4.0). Five planned items are built in fork PRs #22 and
 #28 and wait for owners to confirm their pre-releases; #558 (fork PR #191) waits for its second test build; #806 (added 2026-12-14) waits for its ROADMAP item. #807 and #808 were added on 2026-12-21.
 
 ## All items

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.0 - 2026-12-23
+## Unreleased
 
 ### Fixed
 
@@ -8,6 +8,11 @@
   Cloud had no map under the name the integration asked for. The map is now read the way this model
   stores it, also during a clean. Nothing to set up again. Thanks to @pchatzi for testing it on two vacuums
   ([#188](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188)).
+
+## 1.4.0 - 2026-12-23
+
+### Fixed
+
 - **After you change the vacuum's Xiaomi region with the repair, every request goes to the new region.** Some still
   went to the old one: a vacuum that Home Assistant asks through Xiaomi Cloud, such as some Dreame, Ijai and Xiaomi
   models, could stay without a map until you logged in again. Restarting Home Assistant did not help
