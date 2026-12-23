@@ -17,7 +17,20 @@
     {
       "id": "original",
       "summary": "Import from the original: texts that promise too much, and a vacuum offered again after its address changes",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-23T03:20:43Z",
+        "by": "Build #200",
+        "test": "tests/test_original_kept_until_map.py::test_an_imported_vacuum_is_not_offered_again_after_a_login_saved_its_new_address"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-23T03:20:43Z",
+          "by": "Build #200",
+          "test": "tests/test_original_kept_until_map.py::test_an_imported_vacuum_is_not_offered_again_after_a_login_saved_its_new_address"
+        }
+      ]
     },
     {
       "id": "delete-original-text",
@@ -56,6 +69,11 @@
       "at": "2026-12-23T00:21:59Z",
       "by": "workflow:7b051d5abe7ee91358807c8eec397524/agent",
       "action": "item add delete-original-text"
+    },
+    {
+      "at": "2026-12-23T03:20:43Z",
+      "by": "Build #200",
+      "action": "item set original"
     }
   ]
 }
