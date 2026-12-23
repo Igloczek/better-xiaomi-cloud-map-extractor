@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 202,
+  "title": "After the settings of a vacuum change, an outdated update can still ask for a login, a YAML import that was never looked up gets no login request after Reconfigure, and repairs about the old map format stay open.",
+  "kind": "issue",
+  "reporter": "Triplehxh",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "After the settings of a vacuum change, an outdated update can still ask for a login, a YAML import that was never looked up gets no login request after Reconfigure, and repairs about the old map format stay open.",
+  "acceptance": "After the settings of a vacuum change, only its current settings can start a login request or keep a repair open, and saving Reconfigure with any map format for a vacuum imported from YAML that was never looked up starts a login request instead of ending in a setup error.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "After the settings of a vacuum change, an outdated update can still ask for a login, a YAML import that was never looked up gets no login request after Reconfigure, and repairs about the old map format stay open.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-23T00:24:40Z",
+      "by": "workflow:4923d13866c1061988004f213822e648",
+      "action": "init"
+    }
+  ]
+}
