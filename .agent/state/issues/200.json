@@ -58,6 +58,12 @@
       "by": "workflow:7b051d5abe7ee91358807c8eec397524",
       "text": "Confirmed on master, to be fixed in one change: make the import steps, the leftover-YAML repair and the repair about deleting the original's entry say only what is true for that vacuum, and stop offering an already imported vacuum again after its address changes. The delete advice stays in place when a later map update fails; only its wording changes.",
       "evidence": "Checked on master at 4acbc55 with a mocked Xiaomi Cloud, not on a real vacuum. An original entry without a MAC had no entities to keep. The leftover-YAML repair was shown while login or the first map had failed. After a login that saved a new address, the vacuum was offered again under Discovered, and accepting created a second entry that failed to set up. The delete-the-original texts say the vacuum shows its map, while an existing test keeps that advice after later failures, as decided in .agent/decisions/2026-12-22-original-kept-until-the-first-map.md."
+    },
+    {
+      "at": "2026-12-23T03:28:55Z",
+      "by": "workflow:6ac0b88f79b50d69cf4ee182dd5c5c47",
+      "text": "Confirmed on master, to be fixed in one change: make the import steps, the leftover-YAML repair and the repair about deleting the original's entry say only what is true for that vacuum, and stop offering an already imported vacuum again after its address changes. The delete advice stays in place when a later map update fails; only its wording changes.",
+      "evidence": "Checked with a mocked Xiaomi Cloud, not on a real vacuum. At 9e5dff5, PR #203 corrects the reported wording and stops the repeated offer after an address-only change; its tests for these fail on master and pass there. The recorded acceptance is not fully met at that commit. The leftover-YAML repair can still show another vacuum's block when the two share a token, or when this vacuum now has the address named in the other's block. In one block order the second case is new in the PR. An imported vacuum is also still offered again when the same login changes its token too, or when another original entry has the same token. The PR is open, unreviewed on GitHub and unreleased."
     }
   ],
   "flags": [],
@@ -98,6 +104,11 @@
       "at": "2026-12-23T03:21:33Z",
       "by": "workflow:6ac0b88f79b50d69cf4ee182dd5c5c47",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T03:28:55Z",
+      "by": "workflow:6ac0b88f79b50d69cf4ee182dd5c5c47",
+      "action": "position"
     }
   ]
 }
