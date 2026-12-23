@@ -753,7 +753,7 @@
     },
     "original_left": {
       "title": "Finish switching {name} from Xiaomi Cloud Map Extractor",
-      "description": "{name} is set up in Better Xiaomi Cloud Map Extractor, which has shown its map at least once since Home Assistant last started. Its entry in Xiaomi Cloud Map Extractor is disabled and no longer needed.\n\nIf you added this vacuum here yourself instead of importing it, its map options were not copied: set the ones you want here first.\n\nTo finish switching, delete the disabled Xiaomi Cloud Map Extractor entry under Settings > Devices & services (the device and entities here stay). When no other entry is left there, uninstall Xiaomi Cloud Map Extractor."
+      "description": "{name} is set up in Better Xiaomi Cloud Map Extractor, which has shown its map at least once since Home Assistant last started. Its entry in Xiaomi Cloud Map Extractor is disabled and no longer needed.\n\nIf you added this vacuum here yourself instead of importing it, its map options were not copied: set the ones you want here first.\n\nTo finish switching, delete the disabled Xiaomi Cloud Map Extractor entry under Settings > Devices & services (the device and entities here stay). When no other entry is left there, uninstall Xiaomi Cloud Map Extractor. If your YAML configuration still has a `xiaomi_cloud_map_extractor` camera, delete it before that and restart Home Assistant, or it reports an error at every start."
     },
     "original_left_yaml": {
       "title": "Finish switching {name} from Xiaomi Cloud Map Extractor",

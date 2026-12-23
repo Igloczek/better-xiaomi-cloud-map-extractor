@@ -120,11 +120,9 @@ def original_yaml_block(
     if both := [block for block in by_host if block in by_token]:
         return both[0]
     of_others = [block for other in others for block in _best_blocks(blocks, other)]
-    # The token of this vacuum's own block outweighs an address another vacuum had before.
-    for matches in (by_token, by_host):
-        if left := [block for block in matches if block not in of_others]:
-            return left[0] if len(left) == 1 else None
-    return None
+    # When a block has this vacuum's token, one with only its address is of the vacuum that had it before.
+    left = [block for block in by_token or by_host if block not in of_others]
+    return left[0] if len(left) == 1 else None
 
 
 def _best_blocks(blocks: list[OriginalYamlBlock], entry: ConfigEntry) -> list[OriginalYamlBlock]:

@@ -335,6 +335,8 @@ CASES: dict[str, tuple[Settings, Settings | None, list[Settings], Settings | Non
     "new_address": ((MOVED, TOKEN), None, [X_BLOCK], X_BLOCK),
     "new_address_next_to_another": ((MOVED, TOKEN), Y_BLOCK, [Y_BLOCK, X_BLOCK], X_BLOCK),
     "swapped_addresses": ((MOVED, TOKEN), (HOST, NEW_TOKEN), [Y_BLOCK, X_BLOCK], X_BLOCK),
+    "swapped_addresses_other_token_new": ((OTHER_HOST, TOKEN), (HOST, "d" * 32), [X_BLOCK, Y_BLOCK], None),
+    "swapped_addresses_other_token_new_own_last": ((OTHER_HOST, TOKEN), (HOST, "d" * 32), [Y_BLOCK, X_BLOCK], None),
     "made_up_token_new_address": ((MOVED, Z), (OTHER_HOST, Z), [(OTHER_HOST, Z), (HOST, Z)], (HOST, Z)),
     "made_up_token_real_one_saved": ((HOST, TOKEN), (OTHER_HOST, Z), [(OTHER_HOST, Z), (HOST, Z)], (HOST, Z)),
     "made_up_token_real_one_saved_other_moved": ((HOST, TOKEN), (MOVED, Z), [(OTHER_HOST, Z), (HOST, Z)], (HOST, Z)),

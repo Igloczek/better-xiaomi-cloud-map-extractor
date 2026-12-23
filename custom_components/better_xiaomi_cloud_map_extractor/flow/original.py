@@ -134,8 +134,8 @@ class OriginalImportSteps(FlowBase):
         self._abort_if_unique_id_configured()
         if (mac := vacuum_mac(original)) is not None:
             await async_copy_original_session(self.hass, mac)
-        self._async_close_discovered(original.entry_id)
         await async_disable_original(self.hass, original)
+        self._async_close_discovered(original.entry_id)
         return self.async_create_entry(title=original.title, data=dict(original.data), options=dict(original.options))
 
     def _async_close_discovered(self: Self, original_entry_id: str) -> None:

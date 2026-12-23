@@ -917,6 +917,8 @@ def test_texts_only_say_what_holds_for_every_vacuum_they_are_shown_for() -> None
         assert "and shows its map" not in issues[key]["description"]
     for key in ("original_left", "original_left_yaml"):
         assert "has shown its map at least once since Home Assistant last started" in issues[key]["description"]
+    # Shown also when a block is left but nothing tells whose it is.
+    assert "still has a `xiaomi_cloud_map_extractor` camera" in issues["original_left"]["description"]
     for step in ("import_original", "import_original_confirm"):
         description = texts["config"]["step"][step]["description"]
         assert "Entity ids stay the same" not in description
