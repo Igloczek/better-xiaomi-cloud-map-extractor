@@ -74,6 +74,9 @@ class BaseXiaomiCloudVacuum(ABC):
     # Whether the map needs the vacuum on the local network (a Roborock names its map only there): a
     # status read the LAN cannot answer is then a failure and the map waits, instead of following the cloud.
     map_needs_lan: bool = False
+    # Why the last update could not look for a newer map and kept the shown one, as the message key
+    # "Force map update" answers with; None when nothing failed. Not a failed update.
+    newer_map_failure: str | None = None
 
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
         self.model = vacuum_config.model

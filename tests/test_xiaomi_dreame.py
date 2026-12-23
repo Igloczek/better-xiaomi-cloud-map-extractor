@@ -40,6 +40,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.excepti
     MapNotUploadedException,
     UnexpectedResponseError,
 )
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.cloud_run_state import OFF_UPDATES
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.model import VacuumApi, VacuumConfig
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi import XiaomiCloudVacuum
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_xiaomi_dreame import (
@@ -61,7 +62,7 @@ from .fake_xiaomi import API, USER_ID, FakeResponse, rc4_request_value
 from .harness import ClientSessionGenerator, async_fire_time_changed, get_diagnostics_for_config_entry
 from .ijai_map import DEVICE_ID
 from .log_secrets import MAP_URL_QUERY
-from .vacuum_home import IMAGE, MAP_URL, Vendor
+from .vacuum_home import IMAGE, MAP_URL, VENDORS, Vendor
 
 C102GL = "xiaomi.vacuum.c102gl"
 # The c102gl IV. Written out here, not imported, so a typo in the integration's table fails the tests.
@@ -858,16 +859,20 @@ async def test_a_reused_upload_name_is_a_new_upload(key: str) -> None:
 async def test_an_upload_that_cannot_be_drawn_gives_way_to_the_next(why: str) -> None:
     updates = Updates(listing((9, 60), (8, 120)), NAMES_NONE)
     (updates.gone if why == "unavailable" else updates.garbled).add(9)
-    for _ in range(3):
-        assert await updates.run(needed=True) == "8"
+    failure = FailedMapDownloadException if why == "unavailable" else FailedMapParseException
+    assert await updates.run(needed=True) == "8"
+    assert updates.map_name()["detail"]["upload_age_s"] >= 120, "describes the map drawn"
+    for _ in range(2):
+        with pytest.raises(failure):  # the shown map is not up to date
+            await updates.run(needed=True)
         record = updates.map_name()
         assert (record["status"], record["reason"]) == ("degraded", f"history_upload_{why}")
-        assert record["detail"]["upload_age_s"] >= 120, "describes the map drawn"
     events = [e for e in updates.health.as_dict()["recent_events"] if e["stage"] == "map_name"]
     assert [e["count"] for e in events] == [3], "one record per update"
 
     requests = updates.requests
-    assert await updates.run() == "8"
+    with pytest.raises(failure):
+        await updates.run()
     assert updates.requests == requests + 1, "an idle vacuum too is asked for another upload"
     updates.gone, updates.garbled = set(), set()
     assert await updates.run() == "9"
@@ -1087,15 +1092,30 @@ async def test_an_upload_first_listed_without_a_time_is_not_a_new_one() -> None:
     updates.client.call_device_rpc_reply = AsyncMock(
         side_effect=lambda *_, **__: updates.answers(listing((8, 300), (7, 600))) or ApiReply(NAMES_NONE)
     )
-    await updates.run(needed=True)
+    with pytest.raises(FailedMapDownloadException):
+        await updates.run(needed=True)
     assert updates.health.as_dict()["stages"]["map_request"]["reason"] == "no_new_upload"
+
+
+async def test_one_upload_that_cannot_be_drawn_after_another_failure_keeps_the_shown_map() -> None:
+    updates = Updates(listing((8, 60)), NAMES_NONE)
+    await updates.run()
+    updates.answers(timeout())
+    with pytest.raises(FailedConnectionException):
+        await updates.run()
+    updates.gone = {9}
+    updates.answers(listing((9, 5), (8, 60)))
+    assert await updates.run() == "8", "its file can come a moment later"
+    with pytest.raises(FailedMapDownloadException):
+        await updates.run()
 
 
 async def test_an_upload_that_stays_unavailable_does_not_flush_the_diagnostics() -> None:
     updates = Updates(listing((9, 60), (8, 120)), NAMES_NONE)
     updates.gone = {9}
     for _ in range(30):
-        await updates.run(needed=True)
+        with contextlib.suppress(FailedMapDownloadException):
+            await updates.run(needed=True)
     assert len(updates.health.as_dict()["recent_events"]) <= 10
 
 
@@ -1409,3 +1429,179 @@ async def test_c102gl_map_not_rendered_during_setup_is_drawn_by_the_retry(
     assert vacuum.entry.state is ConfigEntryState.LOADED
     assert shown(vacuum) == expected
     assert hass.states.get(IMAGE).state not in ("unavailable", "unknown")
+
+
+# --- a failure the user would otherwise see as success, or not at all ----------------------------------
+
+
+OFFLINE = {"code": -2, "message": "device offline"}
+
+
+def file_answers(vacuum: Any, number: int, answer: str) -> None:
+    """Whether the cloud has the file of an upload: `ok`, `unavailable` or `unreadable`."""
+    body = encrypted_map(build_frame(map_id=number, width=number + 3), MAP_KEY, C102GL_IV)
+    response = {"ok": {"body": body}, "unavailable": {"status": 404}, "unreadable": {"body": b"garbled"}}[answer]
+    vacuum.home.cloud.on("GET", f"{MAP_URL}/{number}", lambda _request: FakeResponse(**response))
+
+
+def request_answers(vacuum: Any, answer: Any, *, then_history: Any = None) -> None:
+    """The vacuum's answer to a map request (an exception: the call itself fails), and what the history says from then on."""
+    def respond(request: dict[str, Any]) -> Any:
+        if request["method"] != "action":
+            return vacuum.home.lan.cloud_rpc(request)
+        if then_history is not None:
+            vacuum.home.cloud.encrypted_api("/user/get_user_device_data", then_history)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    vacuum.home.cloud.encrypted_rpc(f"/v2/home/rpc/{DEVICE_ID}", respond)
+
+
+def map_requests(vacuum: Any) -> int:
+    calls = vacuum.home.cloud.calls(f"{API}/v2/home/rpc/{DEVICE_ID}")
+    return sum(json.loads(rc4_request_value(call, "data"))["method"] == "action" for call in calls)
+
+
+FAILED_REQUESTS = {
+    "offline": (OFFLINE, "api_code_-2"),
+    "refused": ({"code": 0, "result": {"code": -4004}}, "result_code_-4004"),
+    "unreadable": ({"code": 0, "result": None}, "unreadable"),
+    "outage": (TimeoutError(), "error_TimeoutError"),
+}
+
+
+@pytest.mark.parametrize("cleaning", [False, True], ids=["docked", "cleaning"])
+@pytest.mark.parametrize(("answer", "reason"), FAILED_REQUESTS.values(), ids=FAILED_REQUESTS)
+async def test_c102gl_force_update_says_when_the_vacuum_could_not_be_asked(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, answer: Any, reason: str, cleaning: bool
+) -> None:
+    """CodeRabbit on #191: the button succeeded although the vacuum refused, and the map stayed the old one."""
+    vacuum = uploads_home(setup_vacuum, listed(1))
+    await vacuum.setup()
+    if cleaning:
+        vacuum.home.start_cleaning()
+    coordinator = vacuum.entry.runtime_data.coordinator
+    request_answers(vacuum, answer)
+    with pytest.raises(HomeAssistantError) as raised:
+        await force(vacuum)
+    assert raised.value.translation_key == "map_request_failed"
+    stage = coordinator.connector.health.as_dict()["stages"]["map_request"]
+    assert (stage["status"], stage["reason"]) == ("failed", reason)
+
+    def is_untroubled() -> bool:
+        return (
+            shown(vacuum) == 1 and coordinator.last_update_success and coordinator.data.status.name == "OK"
+            and hass.states.get(IMAGE).state not in ("unavailable", "unknown") and repairs(vacuum) == set()
+        )
+
+    assert is_untroubled()
+    asked = map_requests(vacuum)
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD * 3)
+    assert is_untroubled(), "automatic updates count no failure"
+    if not cleaning:
+        assert map_requests(vacuum) - asked <= OFF_UPDATES, "only while the vacuum counts as just stopped"
+
+    answers(vacuum, listed(2, 1))
+    request_answers(vacuum, answer)
+    await force(vacuum)
+    assert shown(vacuum) == 2, "a newer upload is drawn without asking"
+
+
+@pytest.mark.parametrize("answer", [NAMES_NONE, named_answer(upload(2))], ids=["names none", "names one"])
+async def test_c102gl_force_update_without_a_new_upload_listed_is_no_failure(
+    hass: HomeAssistant, setup_vacuum, answer: Any
+) -> None:
+    vacuum = uploads_home(setup_vacuum, listed(1))
+    await vacuum.setup()
+    request_answers(vacuum, answer)
+    await force(vacuum)
+    assert shown(vacuum) == 1
+
+
+@pytest.mark.parametrize("after", [{"code": -8, "message": "refused"}, {"code": 0, "result": None}],
+                         ids=["refused", "unreadable"])
+async def test_c102gl_force_update_says_when_xiaomi_did_not_tell_whether_a_new_map_came(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, after: Any
+) -> None:
+    vacuum = uploads_home(setup_vacuum, listed(1))
+    await vacuum.setup()
+    request_answers(vacuum, NAMES_NONE, then_history=after)
+    with pytest.raises(HomeAssistantError) as raised:
+        await force(vacuum)
+    assert raised.value.translation_key == "map_download_failed"
+    assert shown(vacuum) == 1
+
+    answers(vacuum, listed(1))
+    await vacuum.cycles(freezer, 1)
+    await force(vacuum)
+    assert shown(vacuum) == 1
+
+
+@pytest.mark.parametrize("answer", [answer for answer, _ in FAILED_REQUESTS.values()], ids=FAILED_REQUESTS)
+async def test_c102gl_force_update_without_a_map_keeps_its_errors(
+    hass: HomeAssistant, setup_vacuum, answer: Any
+) -> None:
+    vacuum = uploads_home(setup_vacuum, EMPTY)
+    await vacuum.setup()
+    request_answers(vacuum, answer)
+    with pytest.raises(HomeAssistantError) as raised:
+        await force(vacuum)
+    assert raised.value.translation_key == "map_download_failed"
+    assert shown(vacuum) is None
+
+
+@pytest.mark.parametrize(("why", "key"), [("unavailable", "map_download_failed"), ("unreadable", "map_parse_failed")])
+async def test_c102gl_force_update_says_when_the_newer_map_cannot_be_drawn(
+    hass: HomeAssistant, setup_vacuum, why: str, key: str
+) -> None:
+    vacuum = uploads_home(setup_vacuum, listed(1))
+    await vacuum.setup()
+    file_answers(vacuum, 2, why)
+    answers(vacuum, listed(2, 1))
+    for _ in range(2):
+        with pytest.raises(HomeAssistantError) as raised:
+            await force(vacuum)
+        assert raised.value.translation_key == key
+        assert shown(vacuum) == 1
+    file_answers(vacuum, 2, "ok")
+    await force(vacuum)
+    assert shown(vacuum) == 2
+
+
+@pytest.mark.parametrize(
+    ("why", "status", "raised"),
+    [("unavailable", "FAILED_MAP_DOWNLOAD", {"map_download_failing"}),
+     ("unreadable", "FAILED_MAP_PARSING", set())],  # no vendor's unreadable map raises one, unless another format fits
+)
+async def test_c102gl_newer_maps_that_never_can_be_drawn_are_a_failure(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, why: str, status: str, raised: set[str]
+) -> None:
+    """The map froze in silence: every update went back to the shown map and passed as up to date."""
+    vacuum = uploads_home(setup_vacuum, listed(1))
+    await vacuum.setup()
+    vacuum.home.start_cleaning()
+    file_answers(vacuum, 2, why)
+    answers(vacuum, listed(2, 1))
+    await vacuum.cycles(freezer, 1)
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK", "a file can come a moment later"
+    await vacuum.cycles(freezer, FAILURE_THRESHOLD, failing=None)
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == status
+    assert repairs(vacuum) == raised
+    assert shown(vacuum) == 1
+    assert hass.states.get(IMAGE).state not in ("unavailable", "unknown")
+
+    answers(vacuum, listed(3, 2, 1))
+    await force(vacuum)
+    assert shown(vacuum) == 3
+    assert repairs(vacuum) == set()
+
+
+@pytest.mark.parametrize("vendor", VENDORS, ids=str)
+async def test_force_update_of_the_other_vendors_succeeds_with_an_unchanged_map(
+    hass: HomeAssistant, setup_vacuum, vendor: Vendor
+) -> None:
+    vacuum = setup_vacuum(vendor)
+    await vacuum.setup()
+    for _ in range(2):
+        await force(vacuum)
+        assert vacuum.entry.runtime_data.coordinator.connector.newer_map_failure is None

@@ -224,6 +224,7 @@ def map_connector() -> Generator[MagicMock]:
         connector.is_auto_updating = MagicMock(return_value=True)
         connector.retry_after = MagicMock(return_value=None)
         connector.map_source = connector.listed_vacuum = make_device()
+        connector.newer_map_failure = None
         from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
 
         connector.health = HealthRecorder()

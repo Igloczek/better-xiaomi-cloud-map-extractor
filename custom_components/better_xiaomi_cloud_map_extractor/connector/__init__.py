@@ -571,6 +571,11 @@ class XiaomiCloudMapExtractorConnector:
         )
         return vacuum_class(self._used_api, self._config.model)(vacuum_config)
 
+    @property
+    def newer_map_failure(self: Self) -> str | None:
+        """Why the last download kept the shown map without having looked for a newer one."""
+        return self._vacuum.newer_map_failure if self._vacuum is not None else None
+
     def force_refresh(self):
         self._policy.force()
 

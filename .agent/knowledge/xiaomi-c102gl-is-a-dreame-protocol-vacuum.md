@@ -9,7 +9,9 @@ has no Xiaomi map property. It has the Dreame map service 6 instead: 1 map-data,
 
 Since #188 the entry keeps `XIAOMI` and `connector/platforms.py` `vacuum_class` routes the model to
 `XiaomiDreameCloudVacuum`. The 6/3 history (`/user/get_user_device_data`, key `6.3`) alone orders the
-uploads. The map-req action only makes the vacuum upload. The map is a Dreame I-frame, AES-CBC with key sha256(key)[:32].
+uploads. The map-req action makes the vacuum upload; the name in its answer
+is used only for the first map, when the history has none. The map is a Dreame I-frame; an upload with a key is
+AES-CBC encrypted with sha256(key)[:32], one without a key is not encrypted.
 
 **Where the IV came from:** `OFULk9To37qRdXY3`, from public decoders, not checked against the plugin. Confirmed on 2026-12-23:
 1.4.0-alpha.188.1 drew the maps of two c102gl vacuums (server de) with it (#188). The model's Xiaomi Home plugin was not read: the
