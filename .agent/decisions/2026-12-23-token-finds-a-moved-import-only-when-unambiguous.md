@@ -16,3 +16,13 @@ therefore also matches by token (`_imported_and_moved` in `migration.py`).
   vacuum here is hidden when no other original has that token; enabling it brings the offer back.
 - **Texts say what holds the whole time they are shown.** The delete advice stays through later failures and
   the leftover-YAML repair does not wait for a map, so neither says that the vacuum runs or shows its map now.
+- **The leftover YAML block follows the same principle** (`original_yaml_block`): showing none is better than
+  advice to delete another vacuum's. A block with both the address and the token wins. Otherwise blocks that
+  fit another vacuum's entry are dropped, and the only one left is shown, by token before address: a vacuum
+  can now have another's old address. Several left means none is shown.
+  - The original's entry of the same vacuum (same MAC; without one, disabled and with the same address, or
+    recognised as above) is not another vacuum.
+  - An address match with another token is shown when nothing else claims the block: a new token for the
+    same vacuum is the likely reason.
+  - A moved vacuum whose old address another vacuum now has, with that one's own block gone, gets no block:
+    it looks the same as two vacuums sharing a made-up token.

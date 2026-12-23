@@ -98,7 +98,7 @@ The card on your dashboard is a separate project: please report it on the [Bette
 
 ## How do I switch from the original Xiaomi Cloud Map Extractor?
 
-Install this integration next to the original, then use **Import from Xiaomi Cloud Map Extractor** in its setup (or **Discovered** under Devices & services). Your entity ids, dashboards and automations keep working, and no new login is needed. Details: [Coming from Xiaomi Cloud Map Extractor](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor#coming-from-xiaomi-cloud-map-extractor).
+Install this integration next to the original, then use **Import from Xiaomi Cloud Map Extractor** in its setup (or **Discovered** under Devices & services). A vacuum that worked there keeps its entity ids, so dashboards and automations keep working, and usually no new login is needed. A vacuum the original never got running has no entities to keep: they are created once you log in. Details: [Coming from Xiaomi Cloud Map Extractor](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor#coming-from-xiaomi-cloud-map-extractor).
 
 <a id="upstream-issue"></a>
 

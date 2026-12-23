@@ -37,7 +37,7 @@ Compared with the original [Xiaomi Cloud Map Extractor](https://github.com/Piotr
 | 🔒 Privacy in logs & diagnostics | ⚠️ leaks session tokens, map keys & signed URLs | ✅ secrets automatically redacted |
 | 🐛 Bug reports | ✍️ manual forms & logs | 🤖 [your AI agent files them](#reporting-a-problem) |
 
-Installs alongside the original and keeps your login, entity IDs and dashboards: [switching takes a minute](#coming-from-xiaomi-cloud-map-extractor).
+Installs alongside the original and keeps the login, entity IDs and dashboards you already use: [switching takes a minute](#coming-from-xiaomi-cloud-map-extractor).
 
 <a href="https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/releases">
   <picture>
@@ -156,7 +156,8 @@ rotation and trim anytime under **Configure**.
 
 This integration installs side by side with the original — nothing is overwritten or deleted. Your
 vacuums move over with their settings, Xiaomi login, device and entity IDs, so dashboards,
-automations and the map card keep working without changes.
+automations and the map card that use them keep working without changes. A vacuum the original never
+got running has no entities to keep: they are created here once you log in.
 
 Keep the original integration installed until the final step:
 
@@ -166,10 +167,12 @@ Keep the original integration installed until the final step:
    pick **Import from Xiaomi Cloud Map Extractor**. Choose your vacuum and confirm. Any additional
    vacuums then appear under **Discovered** for the same one-click import.
 3. The import disables the vacuum's entry in the original integration (reversible at any time —
-   nothing is deleted) and moves its device and entities here. No new login is needed. Keep that
+   nothing is deleted) and moves its device and entities here, if it has any. You are asked to log in
+   only when Xiaomi or a vacuum the original never got running needs it. Keep that
    disabled entry until the vacuum's map shows here; a repair reminds you while it doesn't, and
    says how to go back.
-4. Once the map shows, open **Settings → Repairs** and follow the cleanup steps shown for your vacuum:
+4. Once the map shows, open **Settings → Repairs** and follow the cleanup steps if they are shown for
+   your vacuum (they appear only when it is certain that you no longer need the old entry):
    - If an old v2 YAML `camera:` block is still in your configuration, follow the repair's
      instructions to delete that block from the listed file and restart Home Assistant.
    - Delete the disabled entry in **Xiaomi Cloud Map Extractor** (your device and entities stay
