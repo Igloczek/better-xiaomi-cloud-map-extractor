@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 210,
+  "title": "New vacuum support request for the \"dem-x80 pro\" (model deerma.vacuum.a2514): the reporter asks for this model to be supported by the integration. They ticked only the Xiaomi map format as tried and gave no error text or description of what happened.",
+  "kind": "issue",
+  "reporter": "Rozerfrodi",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "New vacuum support request for the \"dem-x80 pro\" (model deerma.vacuum.a2514): the reporter asks for this model to be supported by the integration. They ticked only the Xiaomi map format as tried and gave no error text or description of what happened.",
+  "acceptance": "The reporter sees their deerma.vacuum.a2514 vacuum's map in Home Assistant through this integration. (Goal inferred from the new-vacuum request form; the reporter did not describe the result they expect.)",
+  "items": [
+    {
+      "id": "original",
+      "summary": "New vacuum support request for the \"dem-x80 pro\" (model deerma.vacuum.a2514): the reporter asks for this model to be supported by the integration. They ticked only the Xiaomi map format as tried and gave no error text or description of what happened.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-23T18:20:45Z",
+      "by": "workflow:63d1a86fdbb6d2928b041180f47b9843/agent",
+      "action": "init"
+    }
+  ]
+}
