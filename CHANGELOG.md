@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- **After you change the vacuum's Xiaomi region with the repair, every request goes to the new region.** Some still
+  went to the old one: a vacuum that Home Assistant asks through Xiaomi Cloud, such as some Dreame, Ijai and Xiaomi
+  models, could stay without a map until you logged in again. Restarting Home Assistant did not help.
 - **After an import from Xiaomi Cloud Map Extractor, you are asked to delete the original only once the
   vacuum's map shows here.** The repair saying the original's entry is no longer needed came up
   right after the import, before the first map. Until that map, a repair now says to keep the disabled
