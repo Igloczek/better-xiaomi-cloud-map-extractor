@@ -86,6 +86,12 @@
       "by": "workflow:6ac0b88f79b50d69cf4ee182dd5c5c47",
       "text": "Confirmed on master, to be fixed in one change: make the import steps, the leftover-YAML repair and the repair about deleting the original's entry say only what is true for that vacuum, and stop offering an already imported vacuum again after its address changes. The delete advice stays in place when a later map update fails; only its wording changes.",
       "evidence": "Checked with a mocked Xiaomi Cloud, not on a real vacuum. At 9e5dff5, PR #203 corrects the reported wording and stops the repeated offer after an address-only change; its tests for these fail on master and pass there. The recorded acceptance is not fully met at that commit. The leftover-YAML repair can still show another vacuum's block when the two share a token, or when this vacuum now has the address named in the other's block. In one block order the second case is new in the PR. An imported vacuum is also still offered again when the same login changes its token too, or when another original entry has the same token. The PR is open, unreviewed on GitHub and unreleased."
+    },
+    {
+      "at": "2026-12-23T03:44:50Z",
+      "by": "workflow:040176e801b9562aac8b6dbc4aa57f23",
+      "text": "Confirmed on master, to be fixed in one change: make the import steps, the leftover-YAML repair and the repair about deleting the original's entry say only what is true for that vacuum, and stop offering an already imported vacuum again after its address changes. The delete advice stays in place when a later map update fails; only its wording changes.",
+      "evidence": "Checked with a mocked Xiaomi Cloud, not on a real vacuum. At 22aedbe, PR #203 corrects the reported wording, stops the repeated offer after an address-only change, and no longer shows another vacuum's YAML block when that vacuum has an entry. The two related test files pass there (686 tests); 28 of those tests fail against master's code. The recorded acceptance is not fully met at that commit. An imported vacuum is still offered again when the same login changes its token too, or when another original entry has the same token. The leftover-YAML repair can still show another vacuum's block when that vacuum has no entry in either integration. The PR is open, not yet reviewed by CodeRabbit, and unreleased."
     }
   ],
   "flags": [],
@@ -151,6 +157,11 @@
       "at": "2026-12-23T03:39:05Z",
       "by": "workflow:040176e801b9562aac8b6dbc4aa57f23",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T03:44:50Z",
+      "by": "workflow:040176e801b9562aac8b6dbc4aa57f23",
+      "action": "position"
     }
   ]
 }
