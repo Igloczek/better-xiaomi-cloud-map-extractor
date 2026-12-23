@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Rozerfrodi",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:63d1a86fdbb6d2928b041180f47b9843",
+    "since": "2026-12-23T18:21:01Z"
+  },
   "resolution": "fix",
   "problem": "New vacuum support request for the \"dem-x80 pro\" (model deerma.vacuum.a2514): the reporter asks for this model to be supported by the integration. They ticked only the Xiaomi map format as tried and gave no error text or description of what happened.",
   "acceptance": "The reporter sees their deerma.vacuum.a2514 vacuum's map in Home Assistant through this integration. (Goal inferred from the new-vacuum request form; the reporter did not describe the result they expect.)",
@@ -26,6 +29,11 @@
       "at": "2026-12-23T18:20:45Z",
       "by": "workflow:63d1a86fdbb6d2928b041180f47b9843/agent",
       "action": "init"
+    },
+    {
+      "at": "2026-12-23T18:21:01Z",
+      "by": "workflow:63d1a86fdbb6d2928b041180f47b9843",
+      "action": "claim"
     }
   ]
 }
