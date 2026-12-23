@@ -50,6 +50,11 @@
           "test": "tests/test_original_kept_until_map.py::test_texts_only_say_what_holds_for_every_vacuum_they_are_shown_for"
         }
       ]
+    },
+    {
+      "id": "leftover-yaml-wrong-block",
+      "summary": "The leftover-YAML repair, and step 1 of the advice to delete the original's entry, can show another vacuum's YAML block and tell the user to delete it: when the two share a token, or when this vacuum now has the address named in the other's block.",
+      "status": "open"
     }
   ],
   "positions": [
@@ -109,6 +114,11 @@
       "at": "2026-12-23T03:28:55Z",
       "by": "workflow:6ac0b88f79b50d69cf4ee182dd5c5c47",
       "action": "position"
+    },
+    {
+      "at": "2026-12-23T03:29:33Z",
+      "by": "workflow:6ac0b88f79b50d69cf4ee182dd5c5c47/agent",
+      "action": "item add leftover-yaml-wrong-block"
     }
   ]
 }
