@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 206,
+  "title": "An entry without a Xiaomi region sends its map address request and cloud commands to the login's region, not the one the vacuum was found in (older defect found while reviewing PR #191, not the reporter's problem)",
+  "kind": "issue",
+  "reporter": "pchatzi",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "An entry without a Xiaomi region sends its map address request and cloud commands to the login's region, not the one the vacuum was found in (older defect found while reviewing PR #191, not the reporter's problem)",
+  "acceptance": "For an entry without a stored region whose vacuum the lookup finds in one region, map address requests and commands sent through the Xiaomi cloud go to that region, whether the saved login has another region or none, and the map downloads without logging in again. Entries with a stored region behave as before.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "An entry without a Xiaomi region sends its map address request and cloud commands to the login's region, not the one the vacuum was found in (older defect found while reviewing PR #191, not the reporter's problem)",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-23T10:36:10Z",
+      "by": "workflow:53a8cc9991053a31b69e5122e6678b26",
+      "action": "init"
+    }
+  ]
+}
