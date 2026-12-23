@@ -107,7 +107,12 @@
       "at": "2026-12-23T09:37:12Z",
       "by": "workflow:fd9a2071ddfb9cd6f285699970a77de9",
       "kind": "split-refused",
-      "detail": "An entry without a Xiaomi region sends its requests to the login's region, not the one the vacuum was found in: REFUSED: keep the new issue's body short: the problem, the evidence links, the credit"
+      "detail": "An entry without a Xiaomi region sends its requests to the login's region, not the one the vacuum was found in: REFUSED: keep the new issue's body short: the problem, the evidence links, the credit",
+      "resolved": {
+        "at": "2026-12-23T14:14:09Z",
+        "by": "Chief of staff",
+        "evidence": "The retry with a shorter body succeeded: the item moved to #206 on 2026-12-23 (run 53a8cc9991053a31b69e5122e6678b26)."
+      }
     }
   ],
   "comments": [
@@ -248,6 +253,11 @@
       "at": "2026-12-23T13:28:49Z",
       "by": "workflow:8c7bc091ff207d3cab8d7f63f90619d2/agent",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-23T14:14:09Z",
+      "by": "Chief of staff",
+      "action": "resolve flag split-refused"
     }
   ],
   "pending": {
