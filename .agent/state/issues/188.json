@@ -46,6 +46,14 @@
       "by": "workflow:c67e1aed22a99d77398cf79a22397cc5",
       "text": "Confirmed bug, build recommended. v1.3.1 treats xiaomi.vacuum.c102gl (X20+) as a Xiaomi-layout vacuum with no map property, so it requests the default map \"0\" and the cloud returns no URL. The model actually uses the Dreame map service (object name with key in 6.3 or from the map-req action 6.1, encrypted payload). The fix is a Dreame-style download for c102gl with the model's AES IV, shipped as an alpha for the reporter to test. If no IV can be found or the payload cannot be drawn, the fallback is a plain, actionable no-map message.",
       "evidence": "Test build v1.4.0-alpha.188.1 is published from PR #191 at 7e18aa9 with all checks green. Its c102gl tests pass, and with the new model routing switched off three of them fail, one with the reporter's own error text. The tests use a mocked cloud and made-up maps, so the download, the IV and whether requested uploads get listed are unproven on a real X20+."
+    },
+    {
+      "at": "2026-12-23T08:40:54Z",
+      "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c",
+      "text": "Confirmed bug, and the fix is confirmed by the reporter on v1.4.0-alpha.188.1. xiaomi.vacuum.c102gl (X20+) uses the Dreame map service, and the Dreame-style download in PR #191 brings its map. PR #191 should be rebased on master with its shipped code otherwise unchanged from the tested alpha, pass the full checks again, merge and ship in a stable release; the final comment follows once that release is out. If shipped code has to be changed by hand, it needs a new alpha and a new confirmation. The reporter's promised docked check does not hold the release, but a failure there would be investigated first. The \"Vacuum room name\" sensor staying unknown is a separate problem of maps read by the Dreame parser and gets its own issue.",
+      "evidence": "The reporter tested v1.4.0-alpha.188.1 on both X20+ vacuums and wrote \"It works on both, thank you!\": the map appears and refreshes during a clean, and Force map update brings a new one (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188#issuecomment-7982260412). They did not mention the map_download_failing repair; a test with a mocked cloud shows a successful map update clears it. PR #191 is still at the tested commit 7e18aa9 with green checks on that commit. It conflicts with master at ea88f02 in FORK.md only (documentation, after #203); the shipped files merge automatically and the 316 tests in tests/test_xiaomi_dreame.py pass on the merged code. The full verify and guard have not run on a rebased head yet. vacuum-map-parser-dreame 0.1.3 never sets the current room, and a made-up map reproduces the empty sensor.",
+      "newEvidence": "The reporter's test of v1.4.0-alpha.188.1 on two real X20+ vacuums (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188#issuecomment-7982260412) shows that the Dreame-style download and the model's IV work, which was unproven when the earlier position was recorded. The no-map fallback is not needed for this reporter.",
+      "replaces": "Confirmed bug, build recommended. v1.3.1 treats xiaomi.vacuum.c102gl (X20+) as a Xiaomi-layout vacuum with no map property, so it requests the default map \"0\" and the cloud returns no URL. The model actually uses the Dreame map service (object name with key in 6.3 or from the map-req action 6.1, encrypted payload). The fix is a Dreame-style download for c102gl with the model's AES IV, shipped as an alpha for the reporter to test. If no IV can be found or the payload cannot be drawn, the fallback is a plain, actionable no-map message."
     }
   ],
   "flags": [],
@@ -102,6 +110,11 @@
       "at": "2026-12-23T08:35:59Z",
       "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T08:40:54Z",
+      "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c",
+      "action": "position"
     }
   ],
   "pending": {
