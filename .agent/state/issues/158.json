@@ -67,6 +67,12 @@
       "by": "workflow:3c0bf3be8e117650c3ca8b71f5a1c689",
       "text": "Same cause as #135. v1.3.0 does not stop all the repeated asking: a Roborock without a map shown was still asked 4 times per try while docked. Test build v1.3.2-alpha.169.1 (PR #170) fixes that and covers rockrobo.vacuum.v1 in tests. While cleaning it is asked every update, then every 30 s once stuck. Not yet verified on the reporter's setup: ask @YanisKyr to test the alpha for a day or two, with diagnostics if the map stops.",
       "evidence": "No reply since the reporter's comment 7810549242 (2026-12-17), in which they installed v1.3.2-alpha.169.1 and said they would report back in a couple of days. PR #170 is open with CI green; its head 563f46f differs from the alpha tag (8aca65a) only in CHANGELOG.md and FORK.md. The rockrobo.vacuum.v1 tests are in tests/test_update_cycle.py (RETRY_ROBOROCKS, line 1920). Not merged into master or a stable release."
+    },
+    {
+      "at": "2026-12-24T09:29:35Z",
+      "by": "workflow:ff1431c0b3c567f8eb641eb578683876",
+      "text": "Same cause as #135. v1.3.0 does not stop all the repeated asking: a Roborock without a map shown was still asked 4 times per try while docked. Test build v1.3.2-alpha.169.1 (PR #170) fixes that and covers rockrobo.vacuum.v1 in tests. While cleaning it is asked every update, then every 30 s once stuck. Not yet verified on the reporter's setup: ask @YanisKyr to test the alpha for a day or two, with diagnostics if the map stops.",
+      "evidence": "No result since the reporter's comment 7810549242 (2026-12-17), in which they had just installed v1.3.2-alpha.169.1; no reminder has been posted. PR #170 is open and its shipped code is identical to the alpha. Stable v1.4.0 (2026-12-23) does not contain the change. With PR #170 merged onto master b3483c1, 373 tests pass in the 3 affected test files; with master's integration code 15 of them fail, including the rockrobo.vacuum.v1 cases. The tests model a likely case, not the reporter's exact failure."
     }
   ],
   "flags": [],
@@ -173,6 +179,11 @@
       "at": "2026-12-24T09:21:21Z",
       "by": "workflow:ff1431c0b3c567f8eb641eb578683876",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-24T09:29:35Z",
+      "by": "workflow:ff1431c0b3c567f8eb641eb578683876",
+      "action": "position"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
