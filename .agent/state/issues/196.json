@@ -40,6 +40,12 @@
       "by": "Build #199/#196",
       "text": "Map downloads get no HTTPS check and no size limit, for every map format: storage URLs are unknown for ru, tw, sg, in and i2, and neither a tight nor a very generous cap has a basis or would protect memory. The wrong 'over HTTPS' wording is corrected.",
       "evidence": "Decision note .agent/decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md, commit https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/commit/8684ea3a93d3e83efe0f9a1ca99063f5836210cd"
+    },
+    {
+      "at": "2026-12-24T20:20:06Z",
+      "by": "workflow:704fd06c1f91ab544ba7332f8d79b3fb",
+      "text": "Map downloads get no HTTPS check and no size limit, for every map format: storage URLs are unknown for ru, tw, sg, in and i2, and neither a tight nor a very generous cap has a basis or would protect memory. The wrong 'over HTTPS' wording is corrected.",
+      "evidence": "Decision note .agent/decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md, commit https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/commit/8684ea3a93d3e83efe0f9a1ca99063f5836210cd"
     }
   ],
   "flags": [],
@@ -80,6 +86,11 @@
       "at": "2026-12-24T20:17:58Z",
       "by": "workflow:704fd06c1f91ab544ba7332f8d79b3fb",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-24T20:20:06Z",
+      "by": "workflow:704fd06c1f91ab544ba7332f8d79b3fb",
+      "action": "position"
     }
   ],
   "own": {
