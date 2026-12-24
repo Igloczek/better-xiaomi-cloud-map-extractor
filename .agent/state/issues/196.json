@@ -91,6 +91,11 @@
       "at": "2026-12-24T20:20:06Z",
       "by": "workflow:704fd06c1f91ab544ba7332f8d79b3fb",
       "action": "position"
+    },
+    {
+      "at": "2026-12-24T20:20:48Z",
+      "by": "workflow:704fd06c1f91ab544ba7332f8d79b3fb",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -98,5 +103,11 @@
     "by": "Chief of staff",
     "evidence": "An agent opened it as a follow-up from the review of our own https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/190; no person reported it",
     "reporterWas": "Igloczek"
+  },
+  "pending": {
+    "704fd06c1f91ab544ba7332f8d79b3fb:own-done": {
+      "hash": "8cccdba3987772eb",
+      "at": "2026-12-24T20:20:47Z"
+    }
   }
 }
