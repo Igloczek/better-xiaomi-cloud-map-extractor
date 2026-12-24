@@ -277,6 +277,17 @@
       "at": "2026-12-23T14:18:07Z",
       "by": "workflow:e37d1f2692c83f9caf08b87a2796c2b7",
       "action": "position"
+    },
+    {
+      "at": "2026-12-24T20:11:43Z",
+      "by": "Chief of staff",
+      "action": "our own issue (An agent found it while building our own https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/197 for #194; no person reported it)"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-24T20:11:43Z",
+    "by": "Chief of staff",
+    "evidence": "An agent found it while building our own https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/197 for #194; no person reported it",
+    "reporterWas": "Igloczek"
+  }
 }
