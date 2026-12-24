@@ -15,4 +15,4 @@ is no parser for it: it stays the translated `map_parse_failed`, with health `ma
 `unsupported_layout`, `layout: grid_json`. The commenter's description and stop-gap patch are on
 the upstream issue; a capture (scrubbed) is what support for it needs.
 
-The inflate has no output-size limit; whether to add one is [pending](map-download-size-and-https-unchecked.md).
+The inflate has no output-size limit, [on purpose](../decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md).
