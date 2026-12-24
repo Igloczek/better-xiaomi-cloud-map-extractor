@@ -346,6 +346,11 @@
       "at": "2026-12-24T20:29:44Z",
       "by": "workflow:31d2aaab84373d609671a1ac856bd3f2",
       "action": "position"
+    },
+    {
+      "at": "2026-12-24T20:30:43Z",
+      "by": "workflow:31d2aaab84373d609671a1ac856bd3f2",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -367,5 +372,11 @@
       "text": "The repair can still name another vacuum's YAML block when two vacuums share an address or token, so its text asks to check the block before deleting it.",
       "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/203"
     }
-  ]
+  ],
+  "pending": {
+    "31d2aaab84373d609671a1ac856bd3f2:own-done": {
+      "hash": "98e38b1be439a534",
+      "at": "2026-12-24T20:30:41Z"
+    }
+  }
 }
