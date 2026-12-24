@@ -7,9 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:09ebedd1260f5d3064cc2eb2d16a6ce8",
-    "since": "2026-12-23T14:13:55Z",
-    "from": "workflow:451a0a43ebdb097cfe3380799114f1ec"
+    "name": "workflow:aa573dde3f25e90abd4a87da472afc01",
+    "since": "2026-12-24T20:18:04Z",
+    "from": "workflow:09ebedd1260f5d3064cc2eb2d16a6ce8"
   },
   "resolution": "fix",
   "problem": "Import: the 'original entry disabled and no longer needed, delete it' Repairs issue is raised right after the import confirms, before the imported entry has loaded and shown a map. If that first map fails, the owner may already have deleted the original (re-enabling it does not get the entity ids back). Same for every map format, not only XTL. Found by CodeRabbit on PR #28 (review 6447491735).",
@@ -170,6 +170,11 @@
       "at": "2026-12-24T20:11:39Z",
       "by": "Chief of staff",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-24T20:18:04Z",
+      "by": "workflow:aa573dde3f25e90abd4a87da472afc01",
+      "action": "claim"
     }
   ],
   "pending": {
