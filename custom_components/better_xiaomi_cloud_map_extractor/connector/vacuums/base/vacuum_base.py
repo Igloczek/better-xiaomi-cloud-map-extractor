@@ -18,6 +18,7 @@ from ...utils.exceptions import (
     FailedMapParseException,
     InvalidDeviceTokenException,
     MapNotUploadedException,
+    VacuumRefusedCommandException,
     VacuumUnreachableException,
     redact_device_id,
 )
@@ -158,6 +159,9 @@ class BaseXiaomiCloudVacuum(ABC):
         refused token leaves it as it was: the vacuum answered, only not to this token."""
         try:
             result = await call_lan(func, *args)
+        except VacuumRefusedCommandException:
+            self.lan_reachable = True
+            raise
         except VacuumUnreachableException:
             self.lan_reachable = False
             raise
@@ -168,7 +172,7 @@ class BaseXiaomiCloudVacuum(ABC):
         """`read`, a status read on the LAN, recording `run_state` when it fails; the failure is raised.
 
         Without an answer the vacuum is not moving when `map_needs_lan`, and unknown otherwise (the map
-        keeps following the cloud).
+        keeps following the cloud). Unknown too when it answered but refused the command.
         """
         moving = False if self.map_needs_lan else None
         try:
@@ -179,12 +183,13 @@ class BaseXiaomiCloudVacuum(ABC):
             )
             raise
         except VacuumUnreachableException as err:
+            answered = isinstance(err, VacuumRefusedCommandException)
             self._record_lan_run_state(
                 "failed" if self.map_needs_lan else "degraded",
-                "lan_unreachable",
-                moving=moving,
+                "command_refused" if answered else "lan_unreachable",
+                moving=None if answered else moving,
                 status_code=None,
-                lan_reachable=False,
+                lan_reachable=answered,
                 error_type=err.error_type,
             )
             raise

@@ -10,6 +10,7 @@ from .base.model import VacuumConfig, VacuumApi
 from .base.vacuum_base import BaseXiaomiCloudVacuum
 from ..utils.exceptions import InvalidDeviceTokenException, VacuumUnreachableException
 from ..utils.dict_operations import path_extractor
+from ..utils.exceptions import FailedMapDownloadException, VacuumRefusedCommandException
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,6 +76,9 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
     async def should_update_map(self: Self) -> bool | None:
         try:
             status = await self._lan_status(self._lan(self._vacuum.status))
+        except VacuumRefusedCommandException:
+            self._map_status = None
+            return None  # it answers, only not whether it moves
         except VacuumUnreachableException:
             self._map_status = None
             return False
@@ -112,6 +116,9 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
         except InvalidDeviceTokenException:
             self._record_health("map_name", "failed", "invalid_token")
             raise
+        except VacuumRefusedCommandException as exc:
+            self._record_health("map_name", "failed", "command_refused", {"error_type": exc.error_type})
+            raise FailedMapDownloadException() from None
         except VacuumUnreachableException as exc:
             _LOGGER.debug("The vacuum did not give the map name over the local network (%s)", exc.error_type)
             self._record_health("map_name", "failed", "lan_unreachable", {"error_type": exc.error_type})

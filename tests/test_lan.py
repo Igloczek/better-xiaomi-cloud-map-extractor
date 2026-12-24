@@ -12,10 +12,11 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from miio.exceptions import DeviceError, DeviceException
+from miio.exceptions import DeviceError, DeviceException, PayloadDecodeException
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     InvalidDeviceTokenException,
+    VacuumRefusedCommandException,
     VacuumUnreachableException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import (
@@ -63,10 +64,12 @@ async def test_call_lan_runs_off_the_event_loop() -> None:
     [
         (DeviceException(TOKEN_REFUSED), InvalidDeviceTokenException, "DeviceException"),
         (DeviceException("Unable to discover the device 192.168.1.50"), VacuumUnreachableException, "DeviceException"),
-        (DeviceError({"code": -9999, "message": "user ack timeout"}), VacuumUnreachableException, "DeviceError"),
+        (DeviceException("Unable to recover failed command"), VacuumUnreachableException, "DeviceException"),
+        (DeviceError({"code": -32601, "message": "Method not found."}), VacuumRefusedCommandException, "DeviceError"),
+        (PayloadDecodeException("not JSON"), VacuumRefusedCommandException, "PayloadDecodeException"),
         (OSError("Network is unreachable"), VacuumUnreachableException, "OSError"),
     ],
-    ids=["token refused", "no answer", "error answer", "socket error"],
+    ids=["token refused", "no answer", "retried error", "error answer", "unreadable answer", "socket error"],
 )
 async def test_call_lan_raises_the_integrations_exception(
     raised: Exception, expected: type[Exception], error_type: str
@@ -77,6 +80,7 @@ async def test_call_lan_raises_the_integrations_exception(
     with pytest.raises(expected) as caught:
         await call_lan(fail)
 
+    assert type(caught.value) is expected
     assert caught.value.error_type == error_type
     assert caught.value.__cause__ is None and caught.value.__suppress_context__
 
