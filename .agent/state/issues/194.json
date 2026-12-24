@@ -75,6 +75,14 @@
       "evidence": "v1.4.0, published 2026-12-23, contains 4acbc55, and its zip matches the tagged source. tests/test_original_kept_until_map.py::test_the_original_is_kept_until_the_first_map fails in all 12 cases on the code before PR #197 and passes on v1.4.0. Probes on v1.4.0 through the import, login and Reconfigure flows, with a simulated restart before the first map, showed no message in either limit; limit 2 was reached for originals with and without a MAC. All of this ran against a mocked Xiaomi Cloud. Both limits are described in PR #197, FORK.md and .agent/decisions/2026-12-22-original-kept-until-the-first-map.md. No reporter confirmation yet.",
       "newEvidence": "v1.4.0 was published on 2026-12-23 and contains 4acbc55, so the fix is no longer unreleased. Probes on v1.4.0 also showed two documented limits that the last position did not mention: a changed address or token for an original without a MAC, and several entries matching the original.",
       "replaces": "Fixed on master by PR #197 (4acbc55), not yet in any alpha or release: after an import, a repair says the disabled original is kept, and the advice to delete it can appear only once the imported entry has shown a map."
+    },
+    {
+      "at": "2026-12-24T20:24:48Z",
+      "by": "workflow:aa573dde3f25e90abd4a87da472afc01",
+      "text": "Done in v1.4.0 (PR #197, 4acbc55): after an import, a repair says the disabled original is kept, and the advice to delete it can appear only once the imported entry has shown a map. Documented exception, left as it is: when Home Assistant restarts before the first map, no repair says the original is kept if (1) the original has no MAC and its imported entry's address or token changed, or (2) several entries here match the original. Nothing advises deleting it then either.",
+      "evidence": "v1.4.0, a stable release published 2026-12-23, contains 4acbc55, and its zip matches the tagged source. tests/test_original_kept_until_map.py::test_the_original_is_kept_until_the_first_map fails on the code before PR #197 (Repairs says to delete the original although no map was shown) and passes on v1.4.0 (12 cases); the whole test file passes there too. All of this ran against a mocked Xiaomi Cloud. The exception is described in PR #197, FORK.md and .agent/decisions/2026-12-22-original-kept-until-the-first-map.md.",
+      "newEvidence": "On 2026-12-24 the ledger recorded this as our own issue (found by CodeRabbit in the review of PR #28, no person reported it) and recorded the two limits as a documented exception, so they no longer wait to be reconciled with the acceptance and no reporter confirmation is needed.",
+      "replaces": "Released in v1.4.0 (PR #197, 4acbc55): after an import, a repair says the disabled original is kept, and the advice to delete it can appear only once the imported entry has shown a map. Two documented limits are not yet reconciled with the acceptance. When Home Assistant restarts before the first map, no repair says the original is kept if (1) the original has no MAC and its imported entry's address or token changed, or (2) several entries here match the original. Nothing advises deleting it then either."
     }
   ],
   "flags": [],
@@ -175,6 +183,11 @@
       "at": "2026-12-24T20:18:04Z",
       "by": "workflow:aa573dde3f25e90abd4a87da472afc01",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-24T20:24:48Z",
+      "by": "workflow:aa573dde3f25e90abd4a87da472afc01",
+      "action": "position"
     }
   ],
   "pending": {
