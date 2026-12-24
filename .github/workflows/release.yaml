@@ -16,15 +16,17 @@ jobs:
   release:
     name: Prepare release
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # Full history and tags: the pre-release cleanup below checks which pre-releases the
           # released commit contains.
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version-file: .python-version
           cache: pip
@@ -40,8 +42,10 @@ jobs:
           pytest
 
       - name: Set the manifest version to the tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          version="${{ github.event.release.tag_name }}"
+          version="$RELEASE_TAG"
           version="${version#v}"
           manifest="custom_components/${COMPONENT_NAME}/manifest.json"
           jq --arg version "$version" '.version = $version' "$manifest" > "$manifest.tmp"
@@ -58,7 +62,7 @@ jobs:
           unzip -l "${GITHUB_WORKSPACE}/${COMPONENT_NAME}.zip" | grep -q ' manifest.json$'
 
       - name: Upload the zip to the release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3  # v3.1.0
         with:
           files: ${{ env.COMPONENT_NAME }}.zip
 

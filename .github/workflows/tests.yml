@@ -11,7 +11,6 @@ on:
       - master
     paths-ignore:
       - '*.md'
-      - 'LICENSE'
       - '.coderabbit.yaml'
       - '.agent/**'
       - '.agents/skills/sync-upstream/**'
@@ -24,7 +23,6 @@ on:
       - master
     paths-ignore:
       - '*.md'
-      - 'LICENSE'
       - '.coderabbit.yaml'
       - '.agent/**'
       - '.agents/skills/sync-upstream/**'
@@ -33,10 +31,14 @@ on:
       - '.github/*.md'
       - '.github/ISSUE_TEMPLATE/**'
 
+permissions:
+  contents: read
+
 jobs:
   tests:
     name: Lint and test (Home Assistant ${{ matrix.homeassistant }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -46,9 +48,11 @@ jobs:
         # requirements_test_min.txt, the oldest Home Assistant that hacs.json declares.
         homeassistant: [latest, minimum]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version-file: .python-version
           cache: pip

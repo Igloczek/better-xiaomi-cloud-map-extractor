@@ -67,7 +67,7 @@ CI_WORKFLOWS = {
 }
 VENVS = {"latest": ".venv", "minimum": ".venv-ha-min"}
 HASSFEST_IMAGE = "ghcr.io/home-assistant/hassfest"  # what home-assistant/actions/hassfest runs
-HACS_IMAGE = "ghcr.io/hacs/action:main"  # what hacs/action@main runs
+HACS_IMAGE = "ghcr.io/hacs/action:main"  # what hacs/action runs, whichever commit hacs.yaml pins
 INCOMPLETE = 2  # exit status of a --ci run with a skipped leg
 # The latest leg's harness: Home Assistant's own test plugin, released with each Home Assistant and
 # pinning it exactly. The minimum leg swaps this line for requirements_test_min.txt.
