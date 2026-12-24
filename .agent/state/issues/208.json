@@ -26,6 +26,17 @@
       "at": "2026-12-23T14:14:13Z",
       "by": "Chief of staff",
       "action": "init"
+    },
+    {
+      "at": "2026-12-24T21:13:10Z",
+      "by": "Chief of staff",
+      "action": "our own issue (An agent opened it as a follow-up from our own 1.4.0 release check (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/releases/tag/v1.4.0); no person reported it)"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-24T21:13:10Z",
+    "by": "Chief of staff",
+    "evidence": "An agent opened it as a follow-up from our own 1.4.0 release check (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/releases/tag/v1.4.0); no person reported it",
+    "reporterWas": "Igloczek"
+  }
 }
