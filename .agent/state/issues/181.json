@@ -208,12 +208,21 @@
       "at": "2026-12-24T20:14:54Z",
       "by": "workflow:86e15dff4a18336cc3e537443abdcb3d",
       "action": "position"
+    },
+    {
+      "at": "2026-12-24T20:15:29Z",
+      "by": "workflow:86e15dff4a18336cc3e537443abdcb3d",
+      "action": "about to post own-done"
     }
   ],
   "pending": {
     "b4eb438ab739da892144fb5c3775ba4b:split-scanner-resolution-edge-cases": {
       "hash": "c85f97402a717de9",
       "at": "2026-12-20T09:28:35Z"
+    },
+    "86e15dff4a18336cc3e537443abdcb3d:own-done": {
+      "hash": "b36b20e667f59353",
+      "at": "2026-12-24T20:15:28Z"
     }
   },
   "own": {
