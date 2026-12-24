@@ -43,6 +43,17 @@
       "at": "2026-12-24T19:52:18Z",
       "by": "Chief of staff",
       "action": "resolution -> answer (Decided without a code change: .agent/decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md, commit 8684ea3a93d3e83efe0f9a1ca99063f5836210cd on master, independently reviewed)"
+    },
+    {
+      "at": "2026-12-24T20:12:09Z",
+      "by": "Chief of staff",
+      "action": "our own issue (An agent opened it as a follow-up from the review of our own https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/190; no person reported it)"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-24T20:12:09Z",
+    "by": "Chief of staff",
+    "evidence": "An agent opened it as a follow-up from the review of our own https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/190; no person reported it",
+    "reporterWas": "Igloczek"
+  }
 }
