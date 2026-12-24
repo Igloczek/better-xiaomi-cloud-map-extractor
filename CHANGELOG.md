@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The "Vacuum room name" and "Vacuum room ID" sensors now work for Dreame vacuums.** They stayed
+  unknown, although the vacuum position and the rooms were right. They now show the room the vacuum is in,
+  and are unknown when it is in none or the map doesn't say where it is. Thanks to @pchatzi for reporting it
+  ([#204](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/204)).
+
 ## 1.4.0 - 2026-12-23
 
 ### Fixed
