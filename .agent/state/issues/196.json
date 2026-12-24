@@ -19,8 +19,8 @@
       "summary": "Map downloads check neither HTTPS (URL and redirects) nor size, and the #190 decision note implied HTTPS is enforced",
       "status": "decided",
       "evidence": {
-        "at": "2026-12-24T20:12:12Z",
-        "by": "Chief of staff",
+        "at": "2026-12-24T20:35:00Z",
+        "by": "Build #199/#196",
         "decision": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md"
       },
       "log": [
@@ -28,6 +28,12 @@
           "status": "decided",
           "at": "2026-12-24T20:12:12Z",
           "by": "Chief of staff",
+          "decision": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md"
+        },
+        {
+          "status": "decided",
+          "at": "2026-12-24T20:35:00Z",
+          "by": "Build #199/#196",
           "decision": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md"
         }
       ],
@@ -125,6 +131,11 @@
       "at": "2026-12-24T20:34:57Z",
       "by": "Build #199/#196",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-24T20:35:01Z",
+      "by": "Build #199/#196",
+      "action": "item set original"
     }
   ],
   "own": {
