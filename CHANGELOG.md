@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Newer `pycryptodome` and `protobuf` are required, past published security advisories.** The minimums are
+  now `pycryptodome` 3.19.1 ([GHSA-j225-cvw7-qrx7](https://github.com/advisories/GHSA-j225-cvw7-qrx7)) and
+  `protobuf` 6.32.0 ([GHSA-8qvm-5x2c-j2w7](https://github.com/advisories/GHSA-8qvm-5x2c-j2w7)), the version
+  Home Assistant 2026.9 comes with. That one still has
+  [GHSA-7gcm-g887-7qv7](https://github.com/advisories/GHSA-7gcm-g887-7qv7), in a JSON function this
+  integration doesn't use; Home Assistant 2026.10 and newer have it fixed
+  ([#208](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/208)).
+
 ## 1.4.0 - 2026-12-23
 
 ### Fixed
