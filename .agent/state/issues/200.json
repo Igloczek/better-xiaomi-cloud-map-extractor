@@ -61,7 +61,8 @@
           "by": "Build #200",
           "test": "tests/test_original_kept_until_map.py::test_texts_only_say_what_holds_for_every_vacuum_they_are_shown_for"
         }
-      ]
+      ],
+      "commit": "ea88f0241337e8ae3f1d912f0ba80f82401a5fcb"
     },
     {
       "id": "leftover-yaml-wrong-block",
@@ -312,6 +313,11 @@
       "at": "2026-12-24T20:11:53Z",
       "by": "Chief of staff",
       "action": "item commit leftover-yaml-wrong-block"
+    },
+    {
+      "at": "2026-12-24T20:11:56Z",
+      "by": "Chief of staff",
+      "action": "item commit delete-original-text"
     }
   ],
   "own": {
