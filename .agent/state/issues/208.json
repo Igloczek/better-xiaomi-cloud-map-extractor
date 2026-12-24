@@ -55,6 +55,11 @@
       "at": "2026-12-24T21:13:17Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-24T21:13:22Z",
+      "by": "Chief of staff",
+      "action": "exception"
     }
   ],
   "own": {
@@ -62,5 +67,13 @@
     "by": "Chief of staff",
     "evidence": "An agent opened it as a follow-up from our own 1.4.0 release check (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/releases/tag/v1.4.0); no person reported it",
     "reporterWas": "Igloczek"
-  }
+  },
+  "exceptions": [
+    {
+      "at": "2026-12-24T21:13:22Z",
+      "by": "Chief of staff",
+      "text": "protobuf 6.32.0 to 6.33.4 stays allowed despite GHSA-7gcm-g887-7qv7: Home Assistant 2026.9 pins 6.32.0, and the integration doesn't use the affected function.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-dependency-floors-and-unreachable-advisories.md"
+    }
+  ]
 }
