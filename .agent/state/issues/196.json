@@ -27,7 +27,8 @@
           "by": "Chief of staff",
           "decision": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md"
         }
-      ]
+      ],
+      "commit": "8684ea3a93d3e83efe0f9a1ca99063f5836210cd"
     }
   ],
   "positions": [
@@ -66,6 +67,11 @@
       "at": "2026-12-24T20:12:13Z",
       "by": "Chief of staff",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-24T20:12:16Z",
+      "by": "Chief of staff",
+      "action": "item commit original"
     }
   ],
   "own": {
