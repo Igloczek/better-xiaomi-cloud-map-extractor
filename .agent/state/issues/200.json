@@ -18,10 +18,11 @@
     {
       "id": "original",
       "summary": "Import from the original: texts that promise too much, and a vacuum offered again after its address changes",
-      "status": "open",
+      "status": "test-passing",
       "evidence": {
-        "at": "2026-12-23T03:29:36Z",
-        "by": "workflow:6ac0b88f79b50d69cf4ee182dd5c5c47/agent"
+        "at": "2026-12-24T20:11:46Z",
+        "by": "Chief of staff",
+        "test": "tests/test_original_kept_until_map.py::test_an_imported_vacuum_is_not_offered_again_after_a_login_saved_its_new_address"
       },
       "log": [
         {
@@ -34,6 +35,12 @@
           "status": "open",
           "at": "2026-12-23T03:29:36Z",
           "by": "workflow:6ac0b88f79b50d69cf4ee182dd5c5c47/agent"
+        },
+        {
+          "status": "test-passing",
+          "at": "2026-12-24T20:11:46Z",
+          "by": "Chief of staff",
+          "test": "tests/test_original_kept_until_map.py::test_an_imported_vacuum_is_not_offered_again_after_a_login_saved_its_new_address"
         }
       ],
       "commit": "ea88f0241337e8ae3f1d912f0ba80f82401a5fcb"
@@ -282,6 +289,11 @@
       "at": "2026-12-24T20:11:43Z",
       "by": "Chief of staff",
       "action": "our own issue (An agent found it while building our own https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/197 for #194; no person reported it)"
+    },
+    {
+      "at": "2026-12-24T20:11:46Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ],
   "own": {
