@@ -165,6 +165,11 @@
       "at": "2026-12-24T20:11:35Z",
       "by": "Chief of staff",
       "action": "our own issue (Found by CodeRabbit in the review of our own https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#pullrequestreview-6447491735 and split by an agent; no person reported it)"
+    },
+    {
+      "at": "2026-12-24T20:11:39Z",
+      "by": "Chief of staff",
+      "action": "exception"
     }
   ],
   "pending": {
@@ -182,5 +187,13 @@
     "by": "Chief of staff",
     "evidence": "Found by CodeRabbit in the review of our own https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#pullrequestreview-6447491735 and split by an agent; no person reported it",
     "reporterWas": "Igloczek"
-  }
+  },
+  "exceptions": [
+    {
+      "at": "2026-12-24T20:11:39Z",
+      "by": "Chief of staff",
+      "text": "After a restart before the first map, no repair says to keep the original if it has no MAC and its imported entry got another address or token, or if several entries match it. Nothing advises deleting it then either.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/197"
+    }
+  ]
 }
