@@ -17,6 +17,7 @@ from vacuum_map_parser_dreame.map_data_parser import DreameMapDataParser
 from .base.model import VacuumConfig, VacuumApi
 from .base.cloud_run_state import DREAME_RUN_STATES, CloudRunState
 from .base.interim_file import BaseInterimFileVacuum
+from .dreame_parser import DreameRoomMapDataParser
 from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import EncryptedMapUnsupportedException, FailedMapParseException
 
@@ -92,7 +93,7 @@ def _looks_encrypted(raw_map: bytes) -> bool:
 
 
 class DreameCloudVacuum(BaseInterimFileVacuum):
-    _dreame_map_data_parser: DreameMapDataParser
+    _dreame_map_data_parser: DreameRoomMapDataParser
     _robot_stamp: int
     _enc_key: str | None
 
@@ -100,7 +101,7 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         super().__init__(vacuum_config)
         self._run_state = CloudRunState(
             self._client, self._server, self._device_id, DREAME_RUN_STATES.get(self.model), self._health)
-        self._dreame_map_data_parser = DreameMapDataParser(
+        self._dreame_map_data_parser = DreameRoomMapDataParser(
             vacuum_config.palette,
             vacuum_config.sizes,
             vacuum_config.drawables,
@@ -135,7 +136,10 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
         return "none"
 
     def _parse_health_detail(self: Self) -> dict[str, Any]:
-        return {"iv_source": self._iv_source()}
+        return {
+            "iv_source": self._iv_source(),
+            "vacuum_room_lookup": self._dreame_map_data_parser.vacuum_room_lookup,
+        }
 
     def decode_and_parse(self: Self, raw_map: bytes) -> MapData:
         # vacuum-map-parser-dreame raises whatever its decoding hits (zlib, base64, JSON, an

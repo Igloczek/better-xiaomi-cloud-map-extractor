@@ -14,6 +14,7 @@ import json
 import struct
 import zlib
 from pathlib import Path
+from typing import Any
 
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad
@@ -27,18 +28,43 @@ UNKNOWN_IV_ENCRYPTED_MAP = FIXTURES / "md1808_encrypted_map.b64.txt"
 MD1808_IV = "OWJlY2QzZDM4MDc0"
 
 I_FRAME = 73
+PIXEL_SIZE = 50  # mm
 
 
-def build_frame(map_id: int = 0, width: int = 2, height: int = 2) -> bytes:
-    """An I-frame of `width` x `height` empty pixels; `map_id` makes a different map."""
+def build_frame(
+    map_id: int = 0,
+    width: int = 2,
+    height: int = 2,
+    *,
+    vacuum_position: tuple[int, int, int] = (0, 0, 0),
+    left: int = 0,
+    top: int = 0,
+    pixels: bytes | None = None,
+    additional_data: dict[str, Any] | None = None,
+) -> bytes:
+    """An I-frame of `width` x `height` pixels (empty by default); `map_id` makes a different map.
+
+    `left` and `top` are the map coordinates (mm) of the first pixel; rows go up the y axis."""
+    pixels = bytes(width * height) if pixels is None else pixels
+    assert len(pixels) == width * height
     header = struct.pack(
         "<hhB3h3h5h",
         map_id, 0, I_FRAME,
-        0, 0, 0,  # robot x, y, angle
+        *vacuum_position,
         0, 0, 0,  # charger x, y, angle
-        50, width, height, 0, 0,  # pixel size, width, height, left, top
+        PIXEL_SIZE, width, height, left, top,
     )
-    return header + bytes(width * height) + json.dumps({}).encode()
+    return header + pixels + json.dumps(additional_data or {}).encode()
+
+
+def room_names(names: dict[int, str]) -> dict[str, Any]:
+    """The rooms' names the way the map's JSON (`seg_inf`) carries them."""
+    return {str(room): {"name": base64.b64encode(name.encode()).decode()} for room, name in names.items()}
+
+
+def with_saved_map(saved_frame: bytes) -> dict[str, Any]:
+    """The JSON of a frame that carries the saved map (`rism`), whose rooms and image the parser shows."""
+    return {"ris": 2, "rism": plain_map(saved_frame).decode()}
 
 
 def plain_map(frame: bytes) -> bytes:
