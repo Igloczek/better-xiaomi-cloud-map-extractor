@@ -39,7 +39,7 @@ from .utils.exceptions import (
     FailedLoginException,
     FailedMapDownloadException,
     FailedMapParseException,
-    MapNameRefusedException,
+    MapNameLookupFailedException,
     MapNotUploadedException,
     MapSavingDisabledException,
     EncryptedMapUnsupportedException,
@@ -467,7 +467,7 @@ class XiaomiCloudMapExtractorConnector:
         was_not_uploaded = self._map_cache.map_not_uploaded
         self._map_cache.map_not_uploaded = False
         self._map_cache.map_not_uploaded_answer = False
-        self._map_cache.map_name_refused = False
+        self._map_cache.map_name_lookup_failed = False
         try:
             download = await self._update()
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.OK
@@ -494,7 +494,7 @@ class XiaomiCloudMapExtractorConnector:
             if status is not None:
                 self._map_cache.status = status
             self._map_cache.map_not_uploaded = isinstance(err, MapNotUploadedException)
-            self._map_cache.map_name_refused = isinstance(err, MapNameRefusedException)
+            self._map_cache.map_name_lookup_failed = isinstance(err, MapNameLookupFailedException)
             if isinstance(err, MapNotUploadedException):
                 self._record_not_uploaded(err)
             if isinstance(err, TwoFactorAuthRequiredException):

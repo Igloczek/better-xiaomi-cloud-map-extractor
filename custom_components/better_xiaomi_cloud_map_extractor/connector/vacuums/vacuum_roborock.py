@@ -10,7 +10,7 @@ from .base.model import VacuumConfig, VacuumApi
 from .base.vacuum_base import BaseXiaomiCloudVacuum
 from ..utils.exceptions import InvalidDeviceTokenException, VacuumUnreachableException
 from ..utils.dict_operations import path_extractor
-from ..utils.exceptions import MapNameRefusedException, VacuumRefusedCommandException
+from ..utils.exceptions import MapNameLookupFailedException, VacuumRefusedCommandException
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -118,7 +118,7 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
             raise
         except VacuumRefusedCommandException as exc:
             self._record_health("map_name", "failed", "command_refused", {"error_type": exc.error_type})
-            raise MapNameRefusedException() from None
+            raise MapNameLookupFailedException() from None
         except VacuumUnreachableException as exc:
             _LOGGER.debug("The vacuum did not give the map name over the local network (%s)", exc.error_type)
             self._record_health("map_name", "failed", "lan_unreachable", {"error_type": exc.error_type})

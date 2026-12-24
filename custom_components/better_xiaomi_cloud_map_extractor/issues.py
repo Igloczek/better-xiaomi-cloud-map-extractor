@@ -238,12 +238,13 @@ def _async_track_not_uploaded(
     it names one."""
     if not isinstance(outcome, XiaomiCloudMapExtractorData) or not outcome.map_requested:
         return  # a failure before the vacuum was asked, or the cached map shown again: nothing new
+    if outcome.map_name_lookup_failed:
+        return  # neither a map name nor "not uploaded": nothing new either
     all_answers = hass.data.setdefault(DATA_NOT_UPLOADED, {})
     issue_id = entry_issue_id(MAP_NOT_UPLOADED, entry.entry_id)
     if not outcome.map_not_uploaded_answer:
         if outcome.status is Status.OK or not (
             outcome.map_not_uploaded
-            or outcome.map_name_refused
             or outcome.lan_reachable is False
             or outcome.status is Status.CLOUD_UNAVAILABLE
         ):

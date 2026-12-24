@@ -176,8 +176,8 @@ class FailedMapDownloadException(XiaomiCloudMapExtractorException):
     pass
 
 
-class MapNameRefusedException(FailedMapDownloadException):
-    """The vacuum answered the request for its map name with an error: whether it uploads is not known."""
+class MapNameLookupFailedException(FailedMapDownloadException):
+    """Nothing usable answered which map to download: neither a map name nor "not uploaded"."""
 
 
 class MapNotUploadedException(FailedMapDownloadException):
