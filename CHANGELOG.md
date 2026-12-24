@@ -12,6 +12,14 @@
   integration doesn't use; Home Assistant 2026.10 and newer have it fixed
   ([#208](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/208)).
 
+### Fixed
+
+- **A vacuum paired again in Xiaomi Home keeps its entities.** Xiaomi Cloud can list it with a new device
+  id. After the login or the repair that finds it again, its entities now keep their ids, names and
+  history. Before, a second set was created and dashboards kept pointing at the first, unavailable one.
+  If you already have two sets, nothing changes: the one in use stays, and you can delete the other
+  ([#199](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/199)).
+
 ## 1.4.0 - 2026-12-23
 
 ### Fixed
