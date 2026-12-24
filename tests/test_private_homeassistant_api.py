@@ -22,8 +22,10 @@ Home Assistant. This check reads the integration's source and fails on:
 Classes are told apart by file and name; a base counts when it is defined in the same file or imported
 from another module of the integration (`from .base import Base`, `from . import base` and `base.Base`),
 also through a re-export. What the scanner can't resolve is not the integration's: a base class or module
-whose name has more than one binding in its file, a key passed through a call other than `HassKey`, or a
-constant whose name is also a parameter, a local variable or bound by a star import. Give it its own name.
+whose name has more than one binding in its file, a key passed through a call other than `HassKey` or
+`HassEntryKey`, or a constant named like a Python builtin, a parameter or a local variable, or in a file
+with a star import. A local name in a package's `__init__.py` hides the submodule of that name too. Give
+each its own name.
 
 Not covered: attribute names computed at runtime, `hass.data` reached through another variable,
 public-looking internals of modules not listed in `INTERNAL_MODULES`, aliases bound in one scope
@@ -34,6 +36,7 @@ and used in another (bindings are read by line, not by scope), and a constant an
 from __future__ import annotations
 
 import ast
+import builtins
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -76,7 +79,8 @@ HOW_TO_FIX = (
     "RestoreStateData.last_states, which broke setup for every user of v1.4.0-alpha.172.1). Use a public "
     "API instead: an entity's own RestoreEntity.async_get_last_state()/async_get_last_extra_data(), the "
     "registries' async_get helpers, or data the integration stores itself. A name the integration owns is "
-    "reported when something else in its file is bound to it too: give it its own name."
+    "reported when something else in its file, or in its package's __init__.py, is bound to it too: give it "
+    "its own name."
 )
 ATTRIBUTE_FUNCTIONS = {"getattr", "hasattr", "setattr", "delattr"}
 HASS_DATA_METHODS = {"get", "setdefault", "pop"}
@@ -199,10 +203,12 @@ class Names:
         names = self.files[file]
         return names.get(name, []) + ([None] if "*" in names else [])
 
-    def source(self, file: str, imported: Imported) -> Ref | None:
+    def source(self, imported: Imported) -> Ref | None:
         """Where an imported name is bound, or None when it is a submodule, not a name its package binds."""
-        if imported.file is None or (imported.submodule is not None and (
-                imported.file == file or not self.bindings(imported.file, imported.name))):
+        if imported.file is None:
+            return None
+        others = [binding for binding in self.bindings(imported.file, imported.name) if binding is not imported]
+        if imported.submodule is not None and not others:
             return None
         return imported.file, imported.name
 
@@ -216,7 +222,7 @@ class Names:
             return file, name
         if not isinstance(binding, Imported):
             return None
-        if (source := self.source(file, binding)) is not None:
+        if (source := self.source(binding)) is not None:
             return self.follow(*source, seen | {(file, name)})
         return None if binding.submodule is None else (binding.submodule, None)
 
@@ -332,7 +338,7 @@ class Keys:
 
     def binds_own(self, path: str, binding: Binding) -> bool:
         if isinstance(binding, Imported):
-            return self.names.source(path, binding) in self.constants
+            return self.names.source(binding) in self.constants
         return isinstance(binding, ast.expr) and self.own(path, binding)
 
 
@@ -342,8 +348,12 @@ def own_keys(names: Names) -> Keys:
     A constant counts by its value, not its name (`RESTORE = "restore_state"` is Home Assistant's
     key). Names derived from others (`f"{DOMAIN}_x"`, imported ones) are added until nothing changes. One
     may build on its own earlier value (`KEY = f"{KEY}_x"`), but not on that alone.
+    A name Python itself defines (`id`, `__name__`) never counts: before its first binding it is not ours.
     """
-    candidates = {(path, name) for path, bound in names.files.items() for name in bound}
+    candidates = {
+        (path, name) for path, bound in names.files.items() for name in bound
+        if not hasattr(builtins, name) and not name.startswith("__")
+    }
     keys = Keys(set(), names)
     added = candidates
     while added:
@@ -638,7 +648,11 @@ def test_an_allowance_counts_only_in_its_file() -> None:
         "KEY = 'better_xiaomi_cloud_map_extractor_x'\ndef change():\n    global KEY\n    KEY = 'restore_state'\n"
         "def restored(hass):\n    return hass.data[KEY]\n",
         # nor when it is only ever defined by itself
+        "KEY = KEY\ndef restored(hass):\n    return hass.data[KEY]\n",
+        # or is a builtin until the integration binds it
         "id = id\ndef restored(hass):\n    return hass.data[id]\n",
+        "__file__ = __file__\nselected = hass.data[__file__]\n__file__ = 'better_xiaomi_cloud_map_extractor_x'\n",
+        "id = id\nselected = hass.data[id]\nid = 'better_xiaomi_cloud_map_extractor_x'\n",
         # an f-string conversion changes how the key starts
         "KEY = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass):\n    return hass.data[f'{KEY!r}']\n",
         # a name its package binds wins over the submodule of the same name
@@ -646,6 +660,9 @@ def test_an_allowance_counts_only_in_its_file() -> None:
          "pkg/base.py": "class Base:\n    _async_write_ha_state = None\n",
          "pkg/child.py": "from . import base\nclass Child(base.Base):\n    def run(self):\n"
                          "        self._async_write_ha_state()\n"},
+        {"pkg/__init__.py": "from homeassistant.example import entity as base\nfrom . import base as exported\n"
+                            "class Child(exported.Base):\n    def run(self):\n        self._async_write_ha_state()\n",
+         "pkg/base.py": "class Base:\n    _async_write_ha_state = None\n"},
     ],
 )
 def test_internals_are_caught(source: str | dict[str, str]) -> None:
@@ -703,6 +720,12 @@ def test_internals_are_caught(source: str | dict[str, str]) -> None:
         {"pkg/base.py": "class Base:\n    def __init__(self):\n        self._lock = None\n",
          "pkg/api.py": "from . import base\n",
          "pkg/child.py": "from .api import base\nclass Child(base.Base):\n    def run(self):\n        return self._lock\n"},
+        {"pkg/__init__.py": "from . import base\nfrom . import base as exported\n",
+         "pkg/base.py": "class Base:\n    def __init__(self):\n        self._lock = None\n",
+         "pkg/child.py": "from . import exported\nclass Child(exported.Base):\n    def run(self):\n"
+                         "        return self._lock\n"},
+        "from homeassistant.util.hass_dict import HassEntryKey\nKEY = HassEntryKey('better_xiaomi_cloud_map_extractor')\n"
+        "def cache(hass):\n    return hass.data[KEY]\n",
         # a constant extended from its own earlier value
         "KEY = 'better_xiaomi_cloud_map_extractor_a'\nKEY = f'{KEY}_x'\ndef cache(hass):\n    return hass.data[KEY]\n",
     ],
