@@ -6,6 +6,8 @@ answer, and a refused token was only tried on a vacuum whose map already showed.
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
@@ -15,7 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_THRESHOLD, LAN_UNREACHABLE_UPDATES
 
-from .fake_miio import lan_vacuum
+from .fake_miio import ROBOROCK_MAP_NAME, lan_vacuum
 from .fake_xiaomi import FakeResponse
 from .vacuum_home import MAP_URL, OBJ_NAME, VENDORS, AsyncVacuum, Vendor
 
@@ -122,3 +124,27 @@ async def test_a_roborock_that_rejects_a_command_does_not_pass_for_idle(
     else:  # its state is unknown, so the map keeps being asked for
         assert _issues(hass) == set()
         assert vacuum.home.downloads - downloads >= 3
+
+
+async def test_a_refused_map_name_is_no_proof_that_the_vacuum_uploads_again(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """The vacuum named no map, so the repair and the answers it is based on stay until it names one."""
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.model.startswith("roborock.")))
+    vacuum.home.lan.roborock_map_name = "retry"
+    await vacuum.setup()
+    await vacuum.cycles(freezer, 40 * 60 // 10, failing=None)
+    assert _issues(hass) == {"map_not_uploaded_no_map"}
+
+    vacuum.home.lan.unknown_commands = frozenset({"get_map_v1"})
+    freezer.tick(timedelta(minutes=5))  # past the wait after failed downloads
+    asked = len(vacuum.home.lan.calls)
+    await vacuum.cycles(freezer, failing=None)
+    assert "get_map_v1" in {call.command for call in vacuum.home.lan.calls[asked:]}
+    assert _issues(hass) == {"map_not_uploaded_no_map"}
+
+    vacuum.home.lan.unknown_commands = frozenset()
+    vacuum.home.lan.roborock_map_name = ROBOROCK_MAP_NAME
+    freezer.tick(timedelta(minutes=5))
+    await vacuum.cycles(freezer, failing=None)
+    assert _issues(hass) == set()

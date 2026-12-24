@@ -243,6 +243,7 @@ def _async_track_not_uploaded(
     if not outcome.map_not_uploaded_answer:
         if outcome.status is Status.OK or not (
             outcome.map_not_uploaded
+            or outcome.map_name_refused
             or outcome.lan_reachable is False
             or outcome.status is Status.CLOUD_UNAVAILABLE
         ):

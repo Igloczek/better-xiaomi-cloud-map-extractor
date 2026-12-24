@@ -176,6 +176,10 @@ class FailedMapDownloadException(XiaomiCloudMapExtractorException):
     pass
 
 
+class MapNameRefusedException(FailedMapDownloadException):
+    """The vacuum answered the request for its map name with an error: whether it uploads is not known."""
+
+
 class MapNotUploadedException(FailedMapDownloadException):
     """The vacuum names no map to download (a Roborock's "retry"): it has not uploaded one to Xiaomi Cloud.
 
