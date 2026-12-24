@@ -17,7 +17,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-24T09:54:07Z",
+      "by": "Build #204",
+      "text": "The integration works out the Dreame vacuum's current room itself, from the room pixel under the vacuum in the map the rooms list comes from. Ships as an alpha that also contains #191. buildThread: mcp:launch:53be8e1a6a7c04620f7f0ab8a21baea4163dbcc6839739eb35f426d12dd46d4a",
+      "evidence": "PR #211 at 8dace24; tests/test_dreame_vacuum_room.py::test_the_sensors_follow_the_vacuum_during_a_clean is red on master and passes there. Synthetic maps only, no real map yet."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -26,6 +33,11 @@
       "at": "2026-12-23T08:41:55Z",
       "by": "workflow:9c321c120a56d76ddf348b1f0ee7d66c",
       "action": "init"
+    },
+    {
+      "at": "2026-12-24T09:54:07Z",
+      "by": "Build #204",
+      "action": "position"
     }
   ]
 }
