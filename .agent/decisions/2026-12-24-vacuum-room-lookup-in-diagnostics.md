@@ -11,7 +11,7 @@ applies:
   first, because the misread map can also come out without rooms;
 - `no_rooms`;
 - `position_unknown`: `nr`, or 32767 as a coordinate or angle;
-- `no_room_nearby`: no room pixel within the vacuum's radius;
+- `no_room_nearby`: no room pixel within the vacuum's radius (175 mm, measured from its position);
 - `room_not_listed`: a room pixel, but not in the parsed rooms (trimmed off the map);
 - `found_nearby`: the nearest room pixel, not the one under the centre;
 - `found`.
@@ -22,7 +22,9 @@ It is additive, so the schema version stays 1. No room id, name or coordinate go
 failed parse; `degraded` would fill the event buffer as the vacuum moves. The value describes the current map,
 so a later one replacing it is right.
 
-**Always present, so its absence means an old version, another vendor or no parsed map.** It is not called
+**Always present after a good parse, so its absence means an old version, another vendor, or that the last
+parse failed.** After a failed parse, a map that is again the same as the one shown is not parsed, and the
+detail stays the failure's until the next new map. It is not called
 `vacuum_room`, which is already the room id in the same file.
 
 **Other vendors do not have it**: their parsers set the room without saying how. A later one reuses the key and

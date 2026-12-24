@@ -127,6 +127,26 @@ def test_the_map_does_not_start_at_the_origin(frame, left: int, top: int) -> Non
 
 
 @pytest.mark.parametrize("frame", [live_frame, saved_map_frame], ids=["live", "saved map"])
+@pytest.mark.parametrize(("position", "rooms_at", "expected"), [
+    ((25, 25), {(3, 1): KITCHEN}, IN_KITCHEN),  # 158 mm away, though 3 pixels across and 1 up
+    ((99, 25), {(0, 0): KITCHEN, (2, 0): HALL}, IN_HALL),  # 74 mm and 26 mm away, both one pixel off
+    ((51, 25), {(0, 0): KITCHEN, (2, 0): HALL}, IN_KITCHEN),
+    ((49, 25), {(4, 0): HALL}, NO_ROOM),  # 176 mm away
+    ((51, 25), {(4, 0): HALL}, IN_HALL),  # 174 mm away
+    ((49, 25), {(0, 0): KITCHEN, (1, 0): HALL}, IN_KITCHEN),  # the pixel under it wins
+])
+def test_the_nearest_room_is_measured_from_the_vacuum(
+    frame, position: tuple[int, int], rooms_at: dict[tuple[int, int], int], expected: tuple[int | None, str | None],
+) -> None:
+    """In millimetres from where it stands, not in whole pixels."""
+    pixels = bytearray(WIDTH * HEIGHT)
+    for (x, y), room_id in rooms_at.items():
+        pixels[y * WIDTH + x] = room_id << 2 if frame is live_frame else room_id
+
+    assert room(read(frame((*position, 0), pixels=bytes(pixels)))) == expected
+
+
+@pytest.mark.parametrize("frame", [live_frame, saved_map_frame], ids=["live", "saved map"])
 @pytest.mark.parametrize("axis", ["x", "y"])
 def test_two_rooms_meet_at_the_edge_of_a_pixel(frame, axis: str) -> None:
     """To the millimetre, on a map that starts below zero: neither rounding nor truncating to zero."""

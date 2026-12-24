@@ -76,17 +76,22 @@ def _room_at(position: Point, frame: _Frame, room_of: Callable[[int], int]) -> t
     """The room of the pixel under the vacuum's centre, or of the nearest one the vacuum covers: in a
     doorway or on its dock the centre can be over a wall or an unmapped pixel. And whether it is the
     pixel under the centre."""
-    center_x = int(position.x // frame.pixel_size) - frame.left
-    center_y = int(position.y // frame.pixel_size) - frame.top
-    reach = _VACUUM_RADIUS // frame.pixel_size
-    nearest = (reach * reach + 1, _NO_ROOM)
+    size = frame.pixel_size
+    vacuum_x, vacuum_y = position.x - frame.left * size, position.y - frame.top * size  # mm on the grid
+    center_x, center_y = int(vacuum_x // size), int(vacuum_y // size)
+    reach = _VACUUM_RADIUS // size + 1
+    nearest, nearest_room = float(_VACUUM_RADIUS**2), _NO_ROOM
     for y in range(max(center_y - reach, 0), min(center_y + reach + 1, frame.height)):
         for x in range(max(center_x - reach, 0), min(center_x + reach + 1, frame.width)):
             room = room_of(frame.pixels[y * frame.width + x])
-            distance = (x - center_x) ** 2 + (y - center_y) ** 2
-            if room != _NO_ROOM and distance < nearest[0]:
-                nearest = (distance, room)
-    return nearest[1], nearest[0] == 0
+            if room == _NO_ROOM:
+                continue
+            if (x, y) == (center_x, center_y):
+                return room, True
+            distance = ((x + 0.5) * size - vacuum_x) ** 2 + ((y + 0.5) * size - vacuum_y) ** 2
+            if distance <= nearest:
+                nearest, nearest_room = distance, room
+    return nearest_room, False
 
 
 class DreameRoomMapDataParser(DreameMapDataParser):
