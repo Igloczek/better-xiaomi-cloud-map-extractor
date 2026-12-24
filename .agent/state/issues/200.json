@@ -318,6 +318,11 @@
       "at": "2026-12-24T20:11:56Z",
       "by": "Chief of staff",
       "action": "item commit delete-original-text"
+    },
+    {
+      "at": "2026-12-24T20:12:01Z",
+      "by": "Chief of staff",
+      "action": "exception"
     }
   ],
   "own": {
@@ -325,5 +330,13 @@
     "by": "Chief of staff",
     "evidence": "An agent found it while building our own https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/197 for #194; no person reported it",
     "reporterWas": "Igloczek"
-  }
+  },
+  "exceptions": [
+    {
+      "at": "2026-12-24T20:12:01Z",
+      "by": "Chief of staff",
+      "text": "An original without a MAC is still offered again if a login changes both its address and token, or if another original has the same token.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/203"
+    }
+  ]
 }
