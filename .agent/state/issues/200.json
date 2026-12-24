@@ -90,7 +90,8 @@
           "by": "Chief of staff",
           "test": "tests/test_original_yaml.py::test_both_repairs_only_name_the_vacuums_own_block"
         }
-      ]
+      ],
+      "commit": "ea88f0241337e8ae3f1d912f0ba80f82401a5fcb"
     }
   ],
   "positions": [
@@ -306,6 +307,11 @@
       "at": "2026-12-24T20:11:49Z",
       "by": "Chief of staff",
       "action": "item set leftover-yaml-wrong-block"
+    },
+    {
+      "at": "2026-12-24T20:11:53Z",
+      "by": "Chief of staff",
+      "action": "item commit leftover-yaml-wrong-block"
     }
   ],
   "own": {
