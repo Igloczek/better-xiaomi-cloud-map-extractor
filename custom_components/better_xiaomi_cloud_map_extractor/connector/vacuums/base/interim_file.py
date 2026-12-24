@@ -59,7 +59,11 @@ class BaseInterimFileVacuum(BaseXiaomiCloudVacuum, ABC):
                                separators=(",", ":"))
         }
         api_response = await self._call_api(url, params)
-        return path_extractor(api_response, "result.url")
+        signed = path_extractor(api_response, "result.url")
+        if signed is None:
+            # An answer without a URL may still carry a code (#188): kept for `_api_error_code`.
+            self._last_api_code = self._api_error_code(api_response)
+        return signed
 
     def additional_data(self: Self) -> dict[str, Any]:
         super_data = super().additional_data()

@@ -134,11 +134,17 @@ class XiaomiCloudClient:
             self: Self, device_id: str, method: str, parameters: dict[str, Any] | list[Any]
     ) -> Any:
         """A miIO or MIoT command (`method`) sent to the vacuum through the cloud: the result, or None."""
+        return (await self.call_device_rpc_reply(device_id, method, parameters)).result
+
+    async def call_device_rpc_reply(
+            self: Self, device_id: str, method: str, parameters: dict[str, Any] | list[Any]
+    ) -> ApiReply:
+        """`call_device_rpc`, with the error code Xiaomi answered with."""
         url = self.get_api_url() + "/v2/home/rpc/" + device_id
         params = {
             "data": json.dumps({"method": method, "params": parameters}, separators=(",", ":"))
         }
-        return await self.execute_api_call_encrypted(url, params)
+        return await self.call_api(url, params)
 
     async def download_file(self: Self, url: str | None) -> FileDownload:
         """A file from an address the cloud handed out, or why the download failed."""

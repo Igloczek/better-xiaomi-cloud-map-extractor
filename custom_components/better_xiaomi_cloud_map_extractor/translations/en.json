@@ -1026,11 +1026,11 @@
     },
     "map_not_uploaded": {
       "title": "{name} has stopped uploading its map",
-      "description": "For over 30 minutes, {name} has kept answering Home Assistant's map requests that it has no map uploaded, while Home Assistant reaches it on your network and Xiaomi Cloud answers. The vacuum has stopped uploading its map to Xiaomi Cloud.\n\nThe map shown is the last one, from {last_map}. Open the vacuum in the Xiaomi Home app. If the app has no map either, the problem is between the vacuum and Xiaomi Cloud, not in Home Assistant, and nothing in this integration needs changing. Home Assistant keeps trying in the background, and this warning goes away by itself with the first new map.\n\nWhat to try: restart the vacuum (switch it off and on again); this brings the upload back for some vacuums, not all. If the Xiaomi Home app still shows no map a day later, contact the support of the vacuum's maker (Roborock or Xiaomi) and tell them the {model} no longer uploads its map to Xiaomi Cloud."
+      "description": "For over 30 minutes, {name} has kept answering Home Assistant's map requests that it has no map uploaded, while Xiaomi Cloud answers. The vacuum has stopped uploading its map to Xiaomi Cloud.\n\nThe map shown is the last one, from {last_map}. Open the vacuum in the Xiaomi Home app. If the app has no map either, the problem is between the vacuum and Xiaomi Cloud, not in Home Assistant, and nothing in this integration needs changing. Home Assistant keeps trying in the background, and this warning goes away by itself with the first new map.\n\nWhat to try: restart the vacuum (switch it off and on again); this brings the upload back for some vacuums, not all. If the Xiaomi Home app still shows no map a day later, contact the support of the vacuum's maker (Roborock or Xiaomi) and tell them the {model} no longer uploads its map to Xiaomi Cloud."
     },
     "map_not_uploaded_no_map": {
       "title": "{name} has stopped uploading its map",
-      "description": "For over 30 minutes, {name} has kept answering Home Assistant's map requests that it has no map uploaded, while Home Assistant reaches it on your network and Xiaomi Cloud answers. The vacuum has stopped uploading its map to Xiaomi Cloud.\n\nThere is no map to show until the vacuum uploads one. Open the vacuum in the Xiaomi Home app. If the app has no map either, the problem is between the vacuum and Xiaomi Cloud, not in Home Assistant, and nothing in this integration needs changing. Home Assistant keeps trying in the background, and this warning goes away by itself with the first new map.\n\nWhat to try: restart the vacuum (switch it off and on again); this brings the upload back for some vacuums, not all. If the Xiaomi Home app still shows no map a day later, contact the support of the vacuum's maker (Roborock or Xiaomi) and tell them the {model} no longer uploads its map to Xiaomi Cloud."
+      "description": "For over 30 minutes, {name} has kept answering Home Assistant's map requests that it has no map uploaded, while Xiaomi Cloud answers. The vacuum has stopped uploading its map to Xiaomi Cloud.\n\nThere is no map to show until the vacuum uploads one. Open the vacuum in the Xiaomi Home app. If the app has no map either, the problem is between the vacuum and Xiaomi Cloud, not in Home Assistant, and nothing in this integration needs changing. Home Assistant keeps trying in the background, and this warning goes away by itself with the first new map.\n\nWhat to try: restart the vacuum (switch it off and on again); this brings the upload back for some vacuums, not all. If the Xiaomi Home app still shows no map a day later, contact the support of the vacuum's maker (Roborock or Xiaomi) and tell them the {model} no longer uploads its map to Xiaomi Cloud."
     }
   },
   "exceptions": {
@@ -1066,6 +1066,9 @@
     },
     "map_download_failed": {
       "message": "The map could not be downloaded from Xiaomi Cloud. It is retried on the next update."
+    },
+    "map_request_failed": {
+      "message": "The vacuum was asked for a new map, but the request failed, so the map shown is still the newest one in Xiaomi Cloud. Check in the Xiaomi Home app that the vacuum is online, then try again."
     },
     "map_not_uploaded": {
       "message": "The vacuum has not uploaded a map to Xiaomi Cloud, so there is nothing to download. Open the vacuum in the Xiaomi Home app. If it shows as offline there, restart the vacuum and check that it can reach the internet: Home Assistant may still reach it on your local network, but the map only comes through Xiaomi Cloud. If it is online, open its map in the app once or let it finish a cleaning. The map appears on the next update."

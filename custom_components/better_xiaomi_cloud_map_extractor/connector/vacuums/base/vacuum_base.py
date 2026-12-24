@@ -16,6 +16,7 @@ from ...health import HealthRecorder, MapNameAnswer, StageStatus, http_failure_r
 from ...utils.exceptions import (
     FailedMapDownloadException,
     FailedMapParseException,
+    MapNameLookupFailedException,
     InvalidDeviceTokenException,
     MapNotUploadedException,
     VacuumUnreachableException,
@@ -31,7 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 # (#117 removed that); a few seconds keep the update short while a healthy upload completes (#135).
 NOT_UPLOADED_REASK = (0.5, 1.0, 2.0)
 # The wait between re-asks; tests replace it to move a frozen clock instead of sleeping.
-_reask_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+reask_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 
 
 @dataclass
@@ -73,6 +74,9 @@ class BaseXiaomiCloudVacuum(ABC):
     # Whether the map needs the vacuum on the local network (a Roborock names its map only there): a
     # status read the LAN cannot answer is then a failure and the map waits, instead of following the cloud.
     map_needs_lan: bool = False
+    # Why the last update could not look for a newer map and kept the shown one, as the message key
+    # "Force map update" answers with; None when nothing failed. Not a failed update.
+    newer_map_failure: str | None = None
 
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
         self.model = vacuum_config.model
@@ -310,6 +314,9 @@ class BaseXiaomiCloudVacuum(ABC):
             self._health.record_map_name_request(answer)
         return map_name, answer
 
+    def map_shown(self: Self) -> None:  # noqa: B027 - most vendors remember nothing about the shown map
+        """Vendor hook called once the map the last get_map returned is rendered and shown."""
+
     async def get_map(self: Self, *, map_needed: bool = False) -> MapDownload:
         """Download, parse and cache the map.
 
@@ -332,8 +339,11 @@ class BaseXiaomiCloudVacuum(ABC):
                 if self._health is not None:
                     self._health.record_map_name_request("not_uploaded")
                 _LOGGER.debug("The %s has not uploaded its map yet, asking again in %.1f s", self.model, wait)
-                await _reask_sleep(wait)
-                map_name, answer = await self._ask_map_name()
+                await reask_sleep(wait)
+                try:
+                    map_name, answer = await self._ask_map_name()
+                except MapNameLookupFailedException:
+                    break  # the vacuum's "not uploaded" a moment ago still stands
             timings.name_ms = max(
                 0.0,
                 (time.perf_counter() - name_start) * 1000 - timings.url_ms - timings.download_ms,

@@ -116,7 +116,7 @@ def map_name_reask_waits(request: pytest.FixtureRequest) -> Generator[list[float
         await asyncio.sleep(0)
 
     with patch(
-        "custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base._reask_sleep",
+        "custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.vacuum_base.reask_sleep",
         wait,
     ):
         yield waits
@@ -224,6 +224,7 @@ def map_connector() -> Generator[MagicMock]:
         connector.is_auto_updating = MagicMock(return_value=True)
         connector.retry_after = MagicMock(return_value=None)
         connector.map_source = connector.listed_vacuum = make_device()
+        connector.newer_map_failure = None
         from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
 
         connector.health = HealthRecorder()

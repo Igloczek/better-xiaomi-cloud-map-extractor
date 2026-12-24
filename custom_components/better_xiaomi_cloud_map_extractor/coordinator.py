@@ -221,6 +221,8 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 translation_domain=DOMAIN,
                 translation_key=status_key,
             )
+        if (newer_map_failure := self.connector.newer_map_failure) is not None:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key=newer_map_failure)
 
     async def set_auto_updating(self, updating: bool) -> None:
         self.connector.set_auto_updating(updating)

@@ -33,7 +33,7 @@ Where things live in `custom_components/better_xiaomi_cloud_map_extractor/`.
   password login, storing new sessions). `CloudSession.call` runs a cloud call and recovers a
   rejected session once, for the map update and, with `StoredSessionOnly`, the Repairs vacuum
   lookup.
-- `connector/platforms.py`: map format → vendor class.
+- `connector/platforms.py`: map format and model → vendor class (`vacuum_class`; the Dreame-built Xiaomi models keep the Xiaomi format and use `vacuum_xiaomi_dreame.py`).
 - `connector/health.py`: `HealthRecorder`, the always-on, redacted record of every update stage and
   failure that one-click **Download diagnostics** carries.
 - `coordinator.py` maps connector exceptions to `ConfigEntryAuthFailed` (reauth) or `UpdateFailed`

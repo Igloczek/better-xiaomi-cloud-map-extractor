@@ -1,7 +1,7 @@
 """The map update: downloading the map, and what its status is.
 
 When to download is decided by `update_policy.MapUpdatePolicy`. The cloud session it downloads with is kept working by `cloud_session.CloudSession`; the vendor class
-that downloads and parses the map is picked from `platforms.AVAILABLE_VACUUM_PLATFORMS`.
+that downloads and parses the map is picked from `platforms.vacuum_class`.
 """
 import asyncio
 import dataclasses
@@ -23,7 +23,7 @@ from .model import (
     XiaomiCloudMapExtractorConnectorConfiguration,
     XiaomiCloudMapExtractorConnectorStatus
 )
-from .platforms import AVAILABLE_VACUUM_PLATFORMS
+from .platforms import vacuum_class
 from .utils import to_image
 from .utils.exceptions import (
     CaptchaRequiredException,
@@ -39,6 +39,7 @@ from .utils.exceptions import (
     FailedLoginException,
     FailedMapDownloadException,
     FailedMapParseException,
+    MapNameLookupFailedException,
     MapNotUploadedException,
     MapSavingDisabledException,
     EncryptedMapUnsupportedException,
@@ -58,7 +59,7 @@ from .update_policy import (
     UpdateDecision,
 )
 from .vacuums.base.vacuum_base import BaseXiaomiCloudVacuum, MapDownload
-from .vacuums.vacuum_unsupported import UnsupportedCloudVacuum, placeholder_map
+from .vacuums.vacuum_unsupported import placeholder_map
 from .xiaomi_cloud.client import (
     XiaomiCloudClient,
     XiaomiCloudClientConfig,
@@ -293,6 +294,7 @@ class XiaomiCloudMapExtractorConnector:
 
         self._map_cache.map_data = map_data
         self._map_cache.map_data_raw = download.raw_map_data
+        self._vacuum.map_shown()
         timings.total_ms = (time.perf_counter() - total_start) * 1000
 
         if timings.skipped_download:
@@ -466,6 +468,7 @@ class XiaomiCloudMapExtractorConnector:
         was_not_uploaded = self._map_cache.map_not_uploaded
         self._map_cache.map_not_uploaded = False
         self._map_cache.map_not_uploaded_answer = False
+        self._map_cache.map_name_lookup_failed = False
         try:
             download = await self._update()
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.OK
@@ -492,6 +495,7 @@ class XiaomiCloudMapExtractorConnector:
             if status is not None:
                 self._map_cache.status = status
             self._map_cache.map_not_uploaded = isinstance(err, MapNotUploadedException)
+            self._map_cache.map_name_lookup_failed = isinstance(err, MapNameLookupFailedException)
             if isinstance(err, MapNotUploadedException):
                 self._record_not_uploaded(err)
             if isinstance(err, TwoFactorAuthRequiredException):
@@ -565,8 +569,12 @@ class XiaomiCloudMapExtractorConnector:
             fit_to_explored=self._config.fit_to_explored,
             health=self._health,
         )
-        vacuum_class = AVAILABLE_VACUUM_PLATFORMS.get(self._used_api, UnsupportedCloudVacuum)
-        return vacuum_class(vacuum_config)
+        return vacuum_class(self._used_api, self._config.model)(vacuum_config)
+
+    @property
+    def newer_map_failure(self: Self) -> str | None:
+        """Why the last download kept the shown map without having looked for a newer one."""
+        return self._vacuum.newer_map_failure if self._vacuum is not None else None
 
     def force_refresh(self):
         self._policy.force()

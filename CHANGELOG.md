@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The Xiaomi Robot Vacuum X20+ (`xiaomi.vacuum.c102gl`) now shows its map.** It never got one: Xiaomi
+  Cloud had no map under the name the integration asked for. The map is now read the way this model
+  stores it, also during a clean. Nothing to set up again. Thanks to @pchatzi for testing it on two vacuums
+  ([#188](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188)).
+
 ## 1.4.0 - 2026-12-23
 
 ### Fixed
