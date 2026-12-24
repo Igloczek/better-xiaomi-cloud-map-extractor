@@ -149,6 +149,8 @@ class XiaomiCloudMapExtractorConnector:
         self._cloud = CloudSession(session_creator, config, session_config, on_session_changed, self._health)
         self._vacuum: BaseXiaomiCloudVacuum | None = None
         self._device: XiaomiCloudDeviceInfo | None = None
+        # When a failed download last had the vacuum looked up again (time.monotonic()).
+        self._looked_up_at: float | None = None
         self._map_cache = XiaomiCloudMapExtractorData()
         self._server = self._config.server
         self._used_api = self._config.used_api
@@ -207,6 +209,8 @@ class XiaomiCloudMapExtractorConnector:
             if decision.download:
                 _LOGGER.debug("Downloading new map.")
                 self._map_cache.map_requested = True
+                if forced:
+                    self._looked_up_at = None  # the user asks now: no waiting
                 self._map_needed = forced or self._moving is True or self._map_cache.map_data is None
                 await self._get_map()
             else:
@@ -256,6 +260,8 @@ class XiaomiCloudMapExtractorConnector:
             _LOGGER.debug("Initializing...")
             self._vacuum = await self._initialize(client)
             _LOGGER.debug("Initialized.")
+        elif self._may_be_a_stale_copy():
+            await self._leave_stale_copy(client)
 
         total_start = time.perf_counter()
         _LOGGER.debug("Downloading map...")
@@ -314,6 +320,42 @@ class XiaomiCloudMapExtractorConnector:
         )
         return download
 
+    def _may_be_a_stale_copy(self: Self) -> bool:
+        """Whether a failed download may be the region's fault: the entry has none, and the listing found was not
+        online. The region the vacuum is online in may not have answered that lookup. Asked at most as often as the longest backoff: a vacuum that is
+        off can fail every update without one."""
+        return (
+            self._config.server is None
+            and self._map_cache.status is not XiaomiCloudMapExtractorConnectorStatus.OK
+            and self._device is not None
+            and not self._device.is_online
+            and (self._looked_up_at is None or time.monotonic() - self._looked_up_at >= FAILURE_BACKOFF[-1].total_seconds())
+        )
+
+    async def _leave_stale_copy(self: Self, client: XiaomiCloudClient) -> None:
+        """Moves to the region the vacuum is online in. Any other answer changes nothing: the region found first
+        may be the right one, only down now, and a rebuilt vacuum forgets what it was told so far."""
+        self._looked_up_at = time.monotonic()
+        try:
+            listing = await client.get_device_details(self._config.device_id)
+        except Exception as err:
+            _LOGGER.debug("Looking the vacuum up again failed (%s)", type(err).__name__)
+            self._health.record(
+                "device_lookup", "degraded", "cloud_unavailable",
+                {"server": self._server, "error_type": type(err).__name__},
+            )
+            return
+        if listing is None or not listing.is_online:
+            return
+        self._device = listing
+        if listing.server != self._server:
+            _LOGGER.debug("The vacuum is online in the %s region, not %s", listing.server, self._server)
+            self._server = client.server = listing.server
+            self._vacuum = self._create_device(client, listing)
+            self._health.record(
+                "device_lookup", "ok", "ok", {"server": self._server, "platform": str(self._used_api)}
+            )
+
     async def _initialize(self: Self, client: XiaomiCloudClient) -> BaseXiaomiCloudVacuum:
         _LOGGER.debug("Retrieving device info, server: %s", self._config.server)
         self._device = None
@@ -344,6 +386,9 @@ class XiaomiCloudMapExtractorConnector:
             raise DeviceNotFoundException()
         self._server = device_details.server
         self._device = device_details
+        if self._config.server is None:
+            # Requests and commands go to the client's region: the login's, which need not be the one the vacuum is in.
+            client.server = device_details.server
         _LOGGER.debug("Retrieved device model: %s", device_details.model)
         vacuum = self._create_device(client, device_details)
         _LOGGER.debug("Created device, used api: %s", self._used_api)
