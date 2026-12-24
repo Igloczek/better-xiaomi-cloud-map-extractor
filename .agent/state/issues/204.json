@@ -23,6 +23,14 @@
       "by": "Build #204",
       "text": "The integration works out the Dreame vacuum's current room itself, from the room pixel under the vacuum in the map the rooms list comes from. Ships as an alpha that also contains #191. buildThread: mcp:launch:53be8e1a6a7c04620f7f0ab8a21baea4163dbcc6839739eb35f426d12dd46d4a",
       "evidence": "PR #211 at 8dace24; tests/test_dreame_vacuum_room.py::test_the_sensors_follow_the_vacuum_during_a_clean is red on master and passes there. Synthetic maps only, no real map yet."
+    },
+    {
+      "at": "2026-12-24T11:09:30Z",
+      "by": "Build #204",
+      "text": "The integration works out the Dreame vacuum's current room itself, from the room pixel under the vacuum in the map the rooms list comes from (PR #211, alpha path, parked). Order: the reporter confirms 1.5.0-alpha.188.2, #191 merges and its stable ships; then #211 is rebased on that master (with three wording fixes: the decision note's pixel-centre distance and its never-parsed-map case, and the comment on the (49, 25) test case), verify --ci, guard, CI and the CodeRabbit gate run again, and the first alpha for #204 is cut from the next minor. No combined build with #191. The test request also asks whether the rooms list shows any extra or duplicate room (a carpet may be listed as id + 64); a yes gets its own issue. If 188.2 fails, #211 waits. buildThread: mcp:launch:53be8e1a6a7c04620f7f0ab8a21baea4163dbcc6839739eb35f426d12dd46d4a",
+      "evidence": "PR #211 at 376cfd7: verify --ci, GitHub CI and the CodeRabbit gate pass; synthetic maps only, no real map yet.",
+      "newEvidence": "Chief of staff reviewed #211 at 376cfd7 on 2026-12-24, approved the design and code, and set the build order: one unmerged change per confirmation.",
+      "replaces": "The integration works out the Dreame vacuum's current room itself, from the room pixel under the vacuum in the map the rooms list comes from. Ships as an alpha that also contains #191. buildThread: mcp:launch:53be8e1a6a7c04620f7f0ab8a21baea4163dbcc6839739eb35f426d12dd46d4a"
     }
   ],
   "flags": [],
@@ -36,6 +44,11 @@
     },
     {
       "at": "2026-12-24T09:54:07Z",
+      "by": "Build #204",
+      "action": "position"
+    },
+    {
+      "at": "2026-12-24T11:09:30Z",
       "by": "Build #204",
       "action": "position"
     }
