@@ -27,7 +27,8 @@
           "by": "Chief of staff",
           "test": "tests/test_manifest_requirements.py::test_manifest_allows_no_release_with_a_known_advisory"
         }
-      ]
+      ],
+      "commit": "6c011e6264f0c87048bd7990dd2d021e66116c7c"
     }
   ],
   "positions": [],
@@ -49,6 +50,11 @@
       "at": "2026-12-24T21:13:13Z",
       "by": "Chief of staff",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-24T21:13:17Z",
+      "by": "Chief of staff",
+      "action": "item commit original"
     }
   ],
   "own": {
