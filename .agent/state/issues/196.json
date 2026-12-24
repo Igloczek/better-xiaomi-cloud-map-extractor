@@ -17,7 +17,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-24T19:52:04Z",
+      "by": "Build #199/#196",
+      "text": "Map downloads get no HTTPS check and no size limit, for every map format: storage URLs are unknown for ru, tw, sg, in and i2, and neither a tight nor a very generous cap has a basis or would protect memory. The wrong 'over HTTPS' wording is corrected.",
+      "evidence": "Decision note .agent/decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md, commit https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/commit/8684ea3a93d3e83efe0f9a1ca99063f5836210cd"
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -26,6 +33,11 @@
       "at": "2026-12-22T08:03:24Z",
       "by": "sweep",
       "action": "init"
+    },
+    {
+      "at": "2026-12-24T19:52:04Z",
+      "by": "Build #199/#196",
+      "action": "position"
     }
   ]
 }
