@@ -97,6 +97,39 @@ def test_integration_imports_are_direct_manifest_or_homeassistant_requirements()
     assert not indirect, f"imported from transitive requirement not in manifest.json or Home Assistant: {indirect}"
 
 
+# Published advisories for what the manifest requires (GitHub advisory database, OSV): the last affected
+# release of each line. One the integration cannot reach may stay only when Home Assistant's own pin on
+# the oldest supported version is affected (.agent/decisions/2026-12-24-dependency-floors-and-unreachable-advisories.md).
+AFFECTED = {
+    "GHSA-hgg3-g7gr-66r7": ("pycryptodome", ["3.6.5"]),
+    "GHSA-j225-cvw7-qrx7": ("pycryptodome", ["3.19.0"]),
+    "GHSA-8qvm-5x2c-j2w7": ("protobuf", ["5.29.4", "6.31.0"]),
+    "GHSA-7gcm-g887-7qv7": ("protobuf", ["5.29.5"]),  # and 6.30.0 to 6.33.4, unreachable: 2026.9 pins 6.32.0
+}
+
+
+def test_manifest_allows_no_release_with_a_known_advisory() -> None:
+    specifiers = {Requirement(r).name: Requirement(r).specifier for r in MANIFEST["requirements"]}
+    allowed = {
+        advisory: versions
+        for advisory, (name, affected) in AFFECTED.items()
+        if (versions := [version for version in affected if version in specifiers[name]])
+    }
+    assert allowed == {}, "raise the minimum in manifest.json and requirements_test.txt"
+
+
+def test_the_tests_run_with_the_manifests_minimums() -> None:
+    """requirements_test.txt repeats the manifest's ranges; only the Roborock parser is pinned there."""
+    lines = (INTEGRATION.parents[1] / "requirements_test.txt").read_text().splitlines()
+    tested = {r.name: r for r in map(Requirement, filter(None, (line.split("#")[0].strip() for line in lines)))}
+    different = {
+        requirement: str(tested.get(requirement.name))
+        for requirement in map(Requirement, MANIFEST["requirements"])
+        if requirement.name != "vacuum-map-parser-roborock" and tested.get(requirement.name) != requirement
+    }
+    assert different == {}
+
+
 def _homeassistant_pins() -> dict[str, Requirement]:
     """What the installed Home Assistant pins: its package constraints and its own python-miio integration."""
     import homeassistant
