@@ -188,6 +188,11 @@
       "at": "2026-12-24T20:24:48Z",
       "by": "workflow:aa573dde3f25e90abd4a87da472afc01",
       "action": "position"
+    },
+    {
+      "at": "2026-12-24T20:25:34Z",
+      "by": "workflow:aa573dde3f25e90abd4a87da472afc01",
+      "action": "about to post own-done"
     }
   ],
   "pending": {
@@ -198,6 +203,10 @@
     "b3984518cc63a77feca78c3ff9bb2cae:split-import-wording-and-offers": {
       "hash": "05d8dff4ea1a0544",
       "at": "2026-12-22T13:59:49Z"
+    },
+    "aa573dde3f25e90abd4a87da472afc01:own-done": {
+      "hash": "bee5e31ff67e3fe8",
+      "at": "2026-12-24T20:25:33Z"
     }
   },
   "own": {
