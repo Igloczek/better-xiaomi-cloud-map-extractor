@@ -73,6 +73,14 @@
       "evidence": "Probes of scan() for the three cases: 0 findings each on 702f657, 1 each on 7248fd3; the controls give 0 on both. The merged test module passes (64 tests), including the integration-code scan. Tests and integration code in 7248fd3 are identical to PR head e6cfb21, whose CI passed both Home Assistant legs and validate. On master, validate passed and both Lint and test legs were still running.",
       "newEvidence": "PR #183 was squash-merged to master as 7248fd3 with no closing keyword. The merged test was checked red-first against the pre-fix scanner (702f657).",
       "replaces": "Confirmed: all three scanner gaps from the #179 review are real on master. A constant set to a Home Assistant key, a same-named class in another module, and a nested class's self._x stores each give 0 findings where the matching control is caught. Nothing in the integration code hits them today. This is test hardening for Build, one problem with three parts, with no reporter input needed."
+    },
+    {
+      "at": "2026-12-24T20:14:54Z",
+      "by": "workflow:86e15dff4a18336cc3e537443abdcb3d",
+      "text": "Done: all three scanner gaps from the #179 review were real and are fixed on master by 7248fd3 (PR #183). A constant set to a Home Assistant key, a same-named class in another module, and a nested class's self._x stores were each missed by the old scanner and are caught by the merged one and by current master. Valid code, including the integration's own, still passes. The change is test-only, so no release is needed. The five other resolution edge cases are tracked in #184.",
+      "evidence": "The inputs of test_internals_are_caught were run against three scanner versions: the one before 7248fd3 missed 10 of 41, including all three cases; 7248fd3 and master d214a49 caught all 41 and reported nothing on the 20 valid inputs. The test module passes on d214a49 (64 tests), including the scan of the integration code. CI on 7248fd3 passed both Home Assistant legs and validate.",
+      "newEvidence": "Master CI on 7248fd3, which the previous position was waiting for, has passed. On 2026-12-24 the issue was recorded as our own, so it closes on proof instead of waiting for the maintainer.",
+      "replaces": "Confirmed: all three scanner gaps from the #179 review were real, and the fix is now on master as 7248fd3 (PR #183). A constant set to a Home Assistant key, a same-named class in another module, and a nested class's self._x stores each give 0 findings on the old scanner and 1 on the merged one. Domain-prefixed keys and a class's own private members are still allowed. Nothing in the integration code hits these patterns. The change is test-only, so no release is needed. The proof is complete once master CI on 7248fd3 passes, and closing is the maintainer's call."
     }
   ],
   "flags": [
@@ -195,6 +203,11 @@
       "at": "2026-12-24T20:13:20Z",
       "by": "workflow:86e15dff4a18336cc3e537443abdcb3d",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-24T20:14:54Z",
+      "by": "workflow:86e15dff4a18336cc3e537443abdcb3d",
+      "action": "position"
     }
   ],
   "pending": {
