@@ -89,7 +89,7 @@ Installs alongside the original and keeps the login, entity IDs and dashboards y
 - **Quick pickup when cleaning starts.** Supported Viomi, Roidmi and Dreame vacuums check their
   cleaning state through the cloud, so live tracking starts within seconds even across isolated
   networks.
-- **Safe to share diagnostics.** Account credentials, session tokens, map decryption keys and signed
+- **Diagnostics without secrets.** Account credentials, session tokens, map decryption keys and signed
   download URLs are stripped automatically from diagnostics and logs.
 
 ## Install
@@ -281,8 +281,9 @@ follow-up questions.
 
 No agent? Use the
 [bug form](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/new?template=bug_report.yml)
-and attach your diagnostics (**Settings → Devices & services → Better Xiaomi Cloud Map Extractor →
-⋮ → Download diagnostics** — credentials, tokens and map keys are removed automatically).
+and paste the `health` part of your diagnostics (**Settings → Devices & services → Better Xiaomi
+Cloud Map Extractor → ⋮ → Download diagnostics**; credentials, tokens and map keys are removed
+automatically). Don't attach the whole file: it holds your last map and room names.
 
 <details>
 <summary><b>How to capture a debug log manually</b></summary>
