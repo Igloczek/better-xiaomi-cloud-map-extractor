@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:704fd06c1f91ab544ba7332f8d79b3fb",
+    "since": "2026-12-24T20:17:58Z"
+  },
   "resolution": "answer",
   "problem": "Map downloads check neither HTTPS (URL and redirects) nor size, and the #190 decision note implied HTTPS is enforced",
   "acceptance": "HTTPS checks and size limits for map downloads are decided for every map format at once, from real map sizes and the storage URLs the regions use; any refusal has its own HealthRecorder reason and a red-first test; the note matches the code",
@@ -72,6 +75,11 @@
       "at": "2026-12-24T20:12:16Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-24T20:17:58Z",
+      "by": "workflow:704fd06c1f91ab544ba7332f8d79b3fb",
+      "action": "claim"
     }
   ],
   "own": {
