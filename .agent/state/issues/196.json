@@ -7,7 +7,7 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": null,
-  "resolution": "fix",
+  "resolution": "answer",
   "problem": "Map downloads check neither HTTPS (URL and redirects) nor size, and the #190 decision note implied HTTPS is enforced",
   "acceptance": "HTTPS checks and size limits for map downloads are decided for every map format at once, from real map sizes and the storage URLs the regions use; any refusal has its own HealthRecorder reason and a red-first test; the note matches the code",
   "items": [
@@ -38,6 +38,11 @@
       "at": "2026-12-24T19:52:04Z",
       "by": "Build #199/#196",
       "action": "position"
+    },
+    {
+      "at": "2026-12-24T19:52:18Z",
+      "by": "Chief of staff",
+      "action": "resolution -> answer (Decided without a code change: .agent/decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md, commit 8684ea3a93d3e83efe0f9a1ca99063f5836210cd on master, independently reviewed)"
     }
   ]
 }
