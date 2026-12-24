@@ -160,6 +160,11 @@
       "at": "2026-12-23T14:23:00Z",
       "by": "workflow:09ebedd1260f5d3064cc2eb2d16a6ce8",
       "action": "position"
+    },
+    {
+      "at": "2026-12-24T20:11:35Z",
+      "by": "Chief of staff",
+      "action": "our own issue (Found by CodeRabbit in the review of our own https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#pullrequestreview-6447491735 and split by an agent; no person reported it)"
     }
   ],
   "pending": {
@@ -171,5 +176,11 @@
       "hash": "05d8dff4ea1a0544",
       "at": "2026-12-22T13:59:49Z"
     }
+  },
+  "own": {
+    "at": "2026-12-24T20:11:35Z",
+    "by": "Chief of staff",
+    "evidence": "Found by CodeRabbit in the review of our own https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#pullrequestreview-6447491735 and split by an agent; no person reported it",
+    "reporterWas": "Igloczek"
   }
 }
