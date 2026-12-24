@@ -86,6 +86,11 @@
       "kind": "post",
       "url": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/158#issuecomment-7728326669",
       "at": "2026-12-15T08:17:41Z"
+    },
+    {
+      "kind": "post",
+      "url": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/158#issuecomment-8028234133",
+      "at": "2026-12-24T09:30:43Z"
     }
   ],
   "closed": null,
@@ -189,6 +194,11 @@
       "at": "2026-12-24T09:30:40Z",
       "by": "workflow:ff1431c0b3c567f8eb641eb578683876",
       "action": "about to post post"
+    },
+    {
+      "at": "2026-12-24T09:30:44Z",
+      "by": "workflow:ff1431c0b3c567f8eb641eb578683876",
+      "action": "post"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
