@@ -199,9 +199,17 @@ class Names:
     files: dict[str, dict[str, list[Binding]]]
 
     def bindings(self, file: str, name: str) -> list[Binding]:
-        """Every binding of a name in a file; a star import can bind any name."""
+        """Every binding of a name in a file; a star import can bind any name.
+
+        So can importing a submodule, from any file: it binds the submodule's name in its package.
+        """
         names = self.files[file]
-        return names.get(name, []) + ([None] if "*" in names else [])
+        bound = names.get(name, []) + ([None] if "*" in names else [])
+        if PurePosixPath(file).name == "__init__.py":
+            submodule = module_file(file, 1, name, set(self.files))
+            if submodule is not None and any(binding != Imported(file, name, submodule) for binding in bound):
+                bound.append(None)
+        return bound
 
     def source(self, imported: Imported) -> Ref | None:
         """The file and name an import reads, or None when a submodule has that name."""
@@ -258,12 +266,15 @@ def class_members(trees: dict[str, ast.Module], names: Names) -> dict[Ref, set[s
     Classes are keyed by file and name. Members are methods, class attributes and self./cls. stores,
     not those of nested classes. A class's bases count only when they are integration classes too: one in
     the same file, or one imported from another module of the integration; a Home Assistant base
-    contributes nothing.
+    contributes nothing. Neither do classes that share a name in one file.
     """
     own: dict[Ref, set[str]] = {}
     bases: dict[Ref, list[ast.expr]] = {}
+    repeated: set[Ref] = set()
     for path, tree in trees.items():
         for cls in (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)):
+            if (path, cls.name) in own:
+                repeated.add((path, cls.name))
             defined = own.setdefault((path, cls.name), set())
             for item in block_statements(cls.body):
                 if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
@@ -278,6 +289,8 @@ def class_members(trees: dict[str, ast.Module], names: Names) -> dict[Ref, set[s
             bases.setdefault((path, cls.name), []).extend(cls.bases)
 
     def members(cls: Ref, seen: frozenset[Ref] = frozenset()) -> set[str]:
+        if cls in repeated:
+            return set()
         found = {member for member in own.get(cls, set()) if private(member)}
         for base in bases.get(cls, []):
             match names.resolve(cls[0], base):
@@ -339,7 +352,8 @@ class Keys:
                 return isinstance(value, ast.Name | ast.Attribute) and self.own(path, value)
             case ast.JoinedStr(values=[ast.Constant() as start, *_]):
                 return self.own(path, start)
-            case ast.Call(func=ast.Name(id=function), args=[value], keywords=[]):
+            case ast.Call(func=ast.Name(id=function) | ast.Subscript(value=ast.Name(id=function)),
+                          args=[value], keywords=[]):
                 bindings = self.names.bindings(path, function)
                 return len(bindings) == 1 and bindings[0] in HASS_KEYS and self.own(path, value)
         return False
@@ -675,6 +689,21 @@ def test_an_allowance_counts_only_in_its_file() -> None:
                             "class Child(exported.Base):\n    def run(self):\n        self._async_write_ha_state()\n",
          "pkg/base.py": "from homeassistant.helpers.restore_state import RestoreEntity as Base\n",
          "pkg/decoy.py": "class Base:\n    _async_write_ha_state = None\n"},
+        # also when the package's name is read instead of the submodule imported
+        {"__init__.py": "", "pkg/__init__.py": "from . import decoy as base\nfrom .base import OTHER\n",
+         "pkg/decoy.py": "class Base:\n    _async_write_ha_state = None\n",
+         "pkg/base.py": "from homeassistant.helpers.restore_state import RestoreEntity as Base\nOTHER = 1\n",
+         "child.py": "from . import pkg\nclass Child(pkg.base.Base):\n    def run(self):\n"
+                     "        self._async_write_ha_state()\n"},
+        {"__init__.py": "", "pkg/__init__.py": "from . import decoy as const\n",
+         "pkg/decoy.py": "KEY = 'better_xiaomi_cloud_map_extractor_x'\n",
+         "pkg/const.py": "KEY = 'restore_state'\nOTHER = 1\n",
+         "child.py": "from . import pkg\nfrom .pkg.const import OTHER\n"
+                     "def restored(hass):\n    return hass.data[pkg.const.KEY]\n"},
+        # classes of one name in a file do not own each other's members
+        "from homeassistant.helpers.restore_state import RestoreEntity\nif OLD:\n    class Sensor:\n"
+        "        _async_write_ha_state = None\nelse:\n    class Sensor(RestoreEntity):\n        def run(self):\n"
+        "            self._async_write_ha_state()\n",
     ],
 )
 def test_internals_are_caught(source: str | dict[str, str]) -> None:
@@ -737,6 +766,8 @@ def test_internals_are_caught(source: str | dict[str, str]) -> None:
          "pkg/child.py": "from . import exported\nclass Child(exported.Base):\n    def run(self):\n"
                          "        return self._lock\n"},
         "from homeassistant.util.hass_dict import HassEntryKey\nKEY = HassEntryKey('better_xiaomi_cloud_map_extractor')\n"
+        "def cache(hass):\n    return hass.data[KEY]\n",
+        "from homeassistant.util.hass_dict import HassKey\nKEY = HassKey[dict]('better_xiaomi_cloud_map_extractor')\n"
         "def cache(hass):\n    return hass.data[KEY]\n",
         # a constant extended from its own earlier value
         "KEY = 'better_xiaomi_cloud_map_extractor_a'\nKEY = f'{KEY}_x'\ndef cache(hass):\n    return hass.data[KEY]\n",
