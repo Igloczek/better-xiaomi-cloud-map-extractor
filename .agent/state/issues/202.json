@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:2b139a6541f6fecac7b09869d1bf9b1f",
+    "since": "2026-12-25T12:54:13Z"
+  },
   "resolution": "fix",
   "problem": "After the settings of a vacuum change, an outdated update can still ask for a login, a YAML import that was never looked up gets no login request after Reconfigure, and repairs about the old map format stay open.",
   "acceptance": "After the settings of a vacuum change, only its current settings can start a login request or keep a repair open, and saving Reconfigure with any map format for a vacuum imported from YAML that was never looked up starts a login request instead of ending in a setup error.",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T02:35:34Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-25T12:54:13Z",
+      "by": "workflow:2b139a6541f6fecac7b09869d1bf9b1f",
+      "action": "claim"
     }
   ],
   "own": {
