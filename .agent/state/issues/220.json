@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 220,
+  "title": "Newer Viomi S9 (viomi.vacuum.v18) firmware uploads a grid + JSON map that the integration cannot read, so Home Assistant shows \"The downloaded map could not be read\" (unsupported_layout) instead of the map. The contributor asks to have their pull request that reads this layout accepted.",
+  "kind": "pr",
+  "reporter": "denymen",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Newer Viomi S9 (viomi.vacuum.v18) firmware uploads a grid + JSON map that the integration cannot read, so Home Assistant shows \"The downloaded map could not be read\" (unsupported_layout) instead of the map. The contributor asks to have their pull request that reads this layout accepted.",
+  "acceptance": "On a Viomi S9 (viomi.vacuum.v18) whose firmware uploads the grid + JSON map, the map renders in Home Assistant instead of the \"could not be read\" error, with rooms and restricted areas matching the home. Viomi maps in the older sectioned layout still work.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Newer Viomi S9 (viomi.vacuum.v18) firmware uploads a grid + JSON map that the integration cannot read, so Home Assistant shows \"The downloaded map could not be read\" (unsupported_layout) instead of the map. The contributor asks to have their pull request that reads this layout accepted.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-25T15:48:39Z",
+      "by": "workflow:49e654e530c055000e999240254e3b9e/agent",
+      "action": "init"
+    }
+  ]
+}
