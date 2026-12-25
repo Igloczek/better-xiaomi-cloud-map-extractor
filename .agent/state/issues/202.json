@@ -4,7 +4,7 @@
   "issue": 202,
   "title": "After the settings of a vacuum change, an outdated update can still ask for a login, a YAML import that was never looked up gets no login request after Reconfigure, and repairs about the old map format stay open.",
   "kind": "issue",
-  "reporter": "Triplehxh",
+  "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": null,
   "resolution": "fix",
@@ -26,6 +26,17 @@
       "at": "2026-12-23T00:24:40Z",
       "by": "workflow:4923d13866c1061988004f213822e648",
       "action": "init"
+    },
+    {
+      "at": "2026-12-25T02:35:27Z",
+      "by": "Chief of staff",
+      "action": "our own issue (An agent's workflow run (4923d13866c1061988004f213822e648) split it from #182 after our own review of #198 found it; the issue says no user has reported these problems (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202))"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-25T02:35:27Z",
+    "by": "Chief of staff",
+    "evidence": "An agent's workflow run (4923d13866c1061988004f213822e648) split it from #182 after our own review of #198 found it; the issue says no user has reported these problems (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202)",
+    "reporterWas": "Triplehxh"
+  }
 }
