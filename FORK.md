@@ -71,6 +71,13 @@ Switching keeps a user's setup (`migration.py`):
   ([Leftover original YAML](#original-yaml)). Proof: `tests/test_original_kept_until_map.py`.
 - **Enabling the original again** takes nothing back: it sets the vacuum up again next to this
   integration with its own device and new entity ids (`…_2`), and this integration keeps working.
+- **A vacuum paired again** keeps its MAC and can get a new device id, which the login or the repair
+  stores. The unique id format stays, so at setup, after the import's move,
+  `migration.async_follow_device_id` moves its entities to the new device id; entity ids, names and
+  history stay. Users who already got a second set keep both: the newest moves the next time. If Xiaomi
+  gives back the first device id, the first set is in use again, as in 1.4.0. Neither is merged or
+  deleted. An original's entity is not taken when this integration already has
+  the same one under another device id. Proof: `tests/test_paired_again.py`.
 - **Which vacuum an entry is for** (`migration.vacuum_mac`): its unique id, or for entries the
   original imported from v2 YAML (source `import`, no unique id, titled "Xiaomi Cloud Map
   Extractor") the MAC in `data`. The imported entry gets that MAC as unique id, and the import list
