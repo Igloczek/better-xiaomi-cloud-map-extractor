@@ -80,6 +80,11 @@
       "at": "2026-12-25T15:20:56Z",
       "by": "Build #201",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-25T15:21:00Z",
+      "by": "Build #201",
+      "action": "exception"
     }
   ],
   "own": {
@@ -93,6 +98,12 @@
       "at": "2026-12-25T15:20:56Z",
       "by": "Build #201",
       "text": "A vacuum that keeps answering with error -9999 (user ack timeout) or -30001 is still reported as not answering: python-miio retries these errors itself. Intended.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/knowledge/lan-replies-taken-for-no-answer-or-an-error.md"
+    },
+    {
+      "at": "2026-12-25T15:21:00Z",
+      "by": "Build #201",
+      "text": "About 0.4% of replies to a wrong token make python-miio 0.5.12 fail before its checksum check, so the token repair can come up to three updates later or, at first setup, stay missing. Seen only with simulated vacuums.",
       "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/knowledge/lan-replies-taken-for-no-answer-or-an-error.md"
     }
   ]
