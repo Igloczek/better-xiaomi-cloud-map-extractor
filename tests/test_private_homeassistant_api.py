@@ -204,13 +204,20 @@ class Names:
         return names.get(name, []) + ([None] if "*" in names else [])
 
     def source(self, imported: Imported) -> Ref | None:
-        """Where an imported name is bound, or None when it is a submodule, not a name its package binds."""
-        if imported.file is None:
-            return None
-        others = [binding for binding in self.bindings(imported.file, imported.name) if binding is not imported]
-        if imported.submodule is not None and not others:
+        """The file and name an import reads, or None when a submodule has that name."""
+        if imported.file is None or imported.submodule is not None:
             return None
         return imported.file, imported.name
+
+    def submodule(self, imported: Imported) -> str | None:
+        """The submodule an import names, or None when its package also binds that name to anything else.
+
+        Which of the two the import reads depends on what ran first, which is not worked out.
+        """
+        if imported.file is not None and any(
+                binding != imported for binding in self.bindings(imported.file, imported.name)):
+            return None
+        return imported.submodule
 
     def follow(self, file: str, name: str, seen: frozenset[Ref] = frozenset()) -> tuple[str, str | None] | None:
         """The class (file, name) or module (file, None) of the integration a name in a file is."""
@@ -224,7 +231,8 @@ class Names:
             return None
         if (source := self.source(binding)) is not None:
             return self.follow(*source, seen | {(file, name)})
-        return None if binding.submodule is None else (binding.submodule, None)
+        submodule = self.submodule(binding)
+        return None if submodule is None else (submodule, None)
 
     def resolve(self, file: str, node: ast.expr) -> tuple[str, str | None] | None:
         """The same for an expression: a name, or an attribute of a module."""
@@ -352,7 +360,7 @@ def own_keys(names: Names) -> Keys:
     """
     candidates = {
         (path, name) for path, bound in names.files.items() for name in bound
-        if not hasattr(builtins, name) and not name.startswith("__")
+        if not hasattr(builtins, name) and not (name.startswith("__") and name.endswith("__"))
     }
     keys = Keys(set(), names)
     added = candidates
@@ -655,7 +663,7 @@ def test_an_allowance_counts_only_in_its_file() -> None:
         "id = id\nselected = hass.data[id]\nid = 'better_xiaomi_cloud_map_extractor_x'\n",
         # an f-string conversion changes how the key starts
         "KEY = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass):\n    return hass.data[f'{KEY!r}']\n",
-        # a name its package binds wins over the submodule of the same name
+        # a submodule whose package also binds its name, before or after the import, can be either
         {"pkg/__init__.py": "from homeassistant.example import entity as base\n",
          "pkg/base.py": "class Base:\n    _async_write_ha_state = None\n",
          "pkg/child.py": "from . import base\nclass Child(base.Base):\n    def run(self):\n"
@@ -663,6 +671,10 @@ def test_an_allowance_counts_only_in_its_file() -> None:
         {"pkg/__init__.py": "from homeassistant.example import entity as base\nfrom . import base as exported\n"
                             "class Child(exported.Base):\n    def run(self):\n        self._async_write_ha_state()\n",
          "pkg/base.py": "class Base:\n    _async_write_ha_state = None\n"},
+        {"pkg/__init__.py": "from . import base as exported\nfrom . import decoy as base\n"
+                            "class Child(exported.Base):\n    def run(self):\n        self._async_write_ha_state()\n",
+         "pkg/base.py": "from homeassistant.helpers.restore_state import RestoreEntity as Base\n",
+         "pkg/decoy.py": "class Base:\n    _async_write_ha_state = None\n"},
     ],
 )
 def test_internals_are_caught(source: str | dict[str, str]) -> None:
@@ -728,6 +740,7 @@ def test_internals_are_caught(source: str | dict[str, str]) -> None:
         "def cache(hass):\n    return hass.data[KEY]\n",
         # a constant extended from its own earlier value
         "KEY = 'better_xiaomi_cloud_map_extractor_a'\nKEY = f'{KEY}_x'\ndef cache(hass):\n    return hass.data[KEY]\n",
+        "__DATA = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass):\n    return hass.data[__DATA]\n",
     ],
 )
 def test_public_api_and_own_names_pass(source: str | dict[str, str]) -> None:
