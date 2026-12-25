@@ -14,7 +14,20 @@
     {
       "id": "original",
       "summary": "A map that downloads but cannot be read, update after update, raises no repair on any vendor unless another map format fits (wrong_map_format). The last map stays, or none is shown, with nothing in Repairs. persistent_failure in issues.py does not count FAILED_MAP_PARSING. Found in our review of #191; the same in 1.4.0.",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-25T11:42:39Z",
+        "by": "Chief of staff",
+        "test": "tests/test_map_unreadable_repair.py"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-25T11:42:39Z",
+          "by": "Chief of staff",
+          "test": "tests/test_map_unreadable_repair.py"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -31,6 +44,11 @@
       "at": "2026-12-25T11:42:36Z",
       "by": "Chief of staff",
       "action": "our own issue (Our own review of PR #191 found it; opened by an agent, no user reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209))"
+    },
+    {
+      "at": "2026-12-25T11:42:39Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ],
   "own": {
