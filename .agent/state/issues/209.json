@@ -131,6 +131,11 @@
       "at": "2026-12-25T15:36:11Z",
       "by": "Chief of staff",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-25T15:36:15Z",
+      "by": "Chief of staff",
+      "action": "exception"
     }
   ],
   "own": {
@@ -144,6 +149,12 @@
       "at": "2026-12-25T15:36:11Z",
       "by": "Chief of staff",
       "text": "A vacuum stored in the Xiaomi map format whose model has its own is offered that format after one unreadable map, and never gets the unreadable-map repair.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-map-unreadable-repair.md"
+    },
+    {
+      "at": "2026-12-25T15:36:15Z",
+      "by": "Chief of staff",
+      "text": "After a restart, or a new region or device id, maps that stay unreadable can bring up an offer of another format, even if the current one worked before.",
       "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-map-unreadable-repair.md"
     }
   ]
