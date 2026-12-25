@@ -34,7 +34,14 @@
       "commit": "1aed9913796fdd45b5ee52d704165e363c17381b"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-25T12:56:38Z",
+      "by": "workflow:dee40acc76f33a327545c8e788153f8a",
+      "text": "Fixed in v1.5.0: a vacuum paired again in Xiaomi Home keeps its existing entities when the login or the repair finds it under its new device id. Vacuums that already had two sets of entities before v1.5.0 keep both, by decision.",
+      "evidence": "tests/test_paired_again.py::test_a_vacuum_paired_again_keeps_its_entities_and_device passes on v1.5.0 for both the login and the repair, and fails when the fix's call is removed. Commit 1aed9913 (PR #215) is in the stable v1.5.0 release. Tested with a mocked Xiaomi Cloud, not a real vacuum. The limit for existing second sets is documented in .agent/decisions/2026-12-24-entities-follow-a-new-device-id.md."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-25T12:54:17Z",
       "by": "workflow:dee40acc76f33a327545c8e788153f8a",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T12:56:38Z",
+      "by": "workflow:dee40acc76f33a327545c8e788153f8a",
+      "action": "position"
     }
   ],
   "own": {
