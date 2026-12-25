@@ -31,7 +31,14 @@
   ],
   "flags": [],
   "comments": [],
-  "closed": null,
+  "closed": {
+    "at": "2026-12-25T08:04:49Z",
+    "reason": "closed-unmerged",
+    "recorded": true,
+    "closedBy": "Igloczek",
+    "evidence": "GitHub shows the pull request closed unmerged on 2026-12-18T16:05:32Z: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/173; the request itself continues in #172",
+    "githubClosedAt": "2026-12-18T16:05:32Z"
+  },
   "history": [
     {
       "at": "2026-12-18T16:06:09Z",
@@ -52,6 +59,11 @@
       "at": "2026-12-18T16:12:09Z",
       "by": "workflow:19bb926d2ae8411902170ab8dd44cd4b",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T08:04:49Z",
+      "by": "Chief of staff",
+      "action": "close recorded"
     }
   ]
 }
