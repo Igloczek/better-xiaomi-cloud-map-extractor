@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 222,
+  "title": "Roidmi map format: room names show + instead of spaces (Viomi S9, 1.5.0)",
+  "kind": "issue",
+  "reporter": "denymen",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Roidmi map format: room names show + instead of spaces (Viomi S9, 1.5.0)",
+  "acceptance": "On a Viomi S9 (viomi.vacuum.v18) using the Roidmi map format, a room whose name contains a space shows with the space, not a +, wherever the integration shows room names.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Roidmi map format: room names show + instead of spaces (Viomi S9, 1.5.0)",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-25T16:20:22Z",
+      "by": "workflow:9d9e184115a83714435495d319f87c50",
+      "action": "init"
+    }
+  ]
+}
