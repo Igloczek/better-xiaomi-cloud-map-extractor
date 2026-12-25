@@ -42,7 +42,14 @@
       "evidence": "Merged in #212 (5b231ee2). tests/test_verify_script.py fails with the earlier workflow files and passes with the merged ones. scripts/verify --ci and the Tests, HACS and hassfest runs on master pass on that commit."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-25T10:42:06Z",
+      "by": "workflow:59c27e820b830df0b535d305c73961d4",
+      "kind": "own-done-refused",
+      "detail": "REFUSED: 5b231ee28631 changes what users get: pass --release with the stable release that has it"
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -75,6 +82,11 @@
       "at": "2026-12-25T10:41:37Z",
       "by": "workflow:59c27e820b830df0b535d305c73961d4",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T10:42:06Z",
+      "by": "workflow:59c27e820b830df0b535d305c73961d4",
+      "action": "flag own-done-refused"
     }
   ],
   "own": {
