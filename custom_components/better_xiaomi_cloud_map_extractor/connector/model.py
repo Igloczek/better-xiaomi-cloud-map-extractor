@@ -92,6 +92,9 @@ class XiaomiCloudMapExtractorData:
     # Roborock's "retry", not a missing answer), and the shown map was not kept: counted towards the
     # `map_not_uploaded` repair instead of `map_download_failing` (issues.py).
     map_not_uploaded_answer: bool = field(default=False, compare=False)
+    # The map name lookup itself failed: no evidence that the vacuum uploads again, so the
+    # `map_not_uploaded` repair and its count stay (issues.py).
+    map_name_lookup_failed: bool = field(default=False, compare=False)
     # Whether this update tried to download the map. An update that showed the cached map (a docked
     # vacuum) repeats the last status without trying again, so it is no new failure (issues.py).
     map_requested: bool = field(default=False, compare=False)

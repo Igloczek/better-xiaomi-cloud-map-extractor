@@ -37,7 +37,11 @@ from .xiaomi_miot import (
 )
 from ..utils.dict_operations import path_extractor
 from ..utils.exceptions import (
+    FailedMapDownloadException,
     FailedMapParseException,
+    InvalidDeviceTokenException,
+    MapFailedTokenRefusedException,
+    VacuumRefusedCommandException,
     VacuumUnreachableException,
     XiaomiCloudMapExtractorException,
 )
@@ -89,6 +93,8 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
         # Whether the last state read found the vacuum moving (a status outside `idle_at`).
         self._moving = False
         self._state_source: str = "lan"
+        # Whether the vacuum refused the token when this update's download asked it for its state.
+        self._token_refused = False
         self._last_encoding: str | None = None
 
     @property
@@ -122,7 +128,7 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
         try:
             values = await self._read_lan(properties)
         except LAN_FAILURES as err:
-            self._record_health("map_signal", "degraded", "lan_unreachable", {"error_type": err.error_type})
+            self._record_health("map_signal", "degraded", _lan_failure_reason(err), {"error_type": err.error_type})
             _LOGGER.debug("The vacuum did not report its map signal on the local network (%s)", err.error_type)
             return None
         if all(values.get(p) is None for p in properties):
@@ -195,13 +201,15 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
                                   layout.trajectory_obj_name, layout.vacuum_position) if p]
         map_properties = [p for p in (layout.map_obj_name, layout.current_map_id) if p]
         self._state_source = "lan"
+        self._token_refused = False
         try:
             values = await self._read_lan(properties)
         except LAN_FAILURES as lan_error:
+            self._token_refused = isinstance(lan_error, InvalidDeviceTokenException)
             if not map_properties:
                 return {}
-            _LOGGER.debug("The vacuum did not answer on the local network (%s), asking the cloud",
-                          lan_error.error_type)
+            _LOGGER.debug("The vacuum did not report its state on the local network (%s, %s), asking the cloud",
+                          _lan_failure_reason(lan_error), lan_error.error_type)
             try:
                 values = await self._read_cloud(properties)
                 self._state_source = "cloud_fallback"
@@ -209,23 +217,30 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
                 raise  # an expired session is renewed by the extractor
             except Exception as cloud_error:
                 if not self._last_map_state:
-                    self._record_health(
-                        "map_name", "failed", "lan_and_cloud_unreachable", {"error_type": type(cloud_error).__name__}
-                    )
-                    raise VacuumUnreachableException(lan_error.error_type) from None
+                    raise self._no_map_state(lan_error, {"error_type": type(cloud_error).__name__}) from None
                 values = {}
             if all(values.get(p) is None for p in map_properties):
                 if not self._last_map_state:
-                    # Never told which map is current: report the vacuum unreachable rather than show
-                    # map "0", which may be a deleted one (upstream #720).
-                    self._record_health("map_name", "failed", "lan_and_cloud_unreachable")
-                    raise VacuumUnreachableException(lan_error.error_type) from None
-                # The map the vacuum last reported; the vacuum_unreachable repair says why.
+                    # Never told which map is current: fail rather than show map "0", which may be a
+                    # deleted one (upstream #720).
+                    raise self._no_map_state(lan_error) from None
+                # The map the vacuum last reported; when it does not answer, the vacuum_unreachable repair says why.
                 self._state_source = "cached_state_fallback"
                 return {**values, **self._last_map_state}
         if any(values.get(p) is not None for p in map_properties):
             self._last_map_state = {p: values.get(p) for p in map_properties}
         return values
+
+    def _no_map_state(
+        self: Self, lan_error: InvalidDeviceTokenException | VacuumUnreachableException, detail: dict[str, Any] | None = None
+    ) -> XiaomiCloudMapExtractorException:
+        """The failure when neither the vacuum nor the cloud says which map is current: why the vacuum did not."""
+        reason = _lan_failure_reason(lan_error)
+        self._record_health(
+            "map_name", "failed", "lan_and_cloud_unreachable" if reason == "lan_unreachable" else reason, detail
+        )
+        # It answered, only not with its state: another map format may fit, its address and token are fine.
+        return FailedMapDownloadException() if reason == "command_refused" else lan_error
 
     async def _read_lan(self: Self, properties: list[Property]) -> dict[Property, Any]:
         """Properties from the vacuum on the LAN; `lan_reachable` says whether it answered (repairs.py)."""
@@ -353,6 +368,11 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
     async def get_map(self: Self, *, map_needed: bool = False) -> MapDownload:
         try:
             return await super().get_map(map_needed=map_needed)
+        except (FailedMapDownloadException, FailedMapParseException):
+            if self._token_refused:
+                # The cloud stood in for the vacuum, and that gave no map: the token is what the user can fix.
+                raise MapFailedTokenRefusedException() from None
+            raise
         finally:
             self._settle_trajectory(None)
 
@@ -580,6 +600,12 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
             enc_key = None
 
         return {**super_data, "enc_key": enc_key}
+
+
+def _lan_failure_reason(err: InvalidDeviceTokenException | VacuumUnreachableException) -> str:
+    if isinstance(err, InvalidDeviceTokenException):
+        return "invalid_token"
+    return "command_refused" if isinstance(err, VacuumRefusedCommandException) else "lan_unreachable"
 
 
 def _position_failure_reason(value: Any) -> str:

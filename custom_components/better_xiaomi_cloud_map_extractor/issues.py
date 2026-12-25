@@ -223,7 +223,7 @@ def persistent_failure(outcome: Exception | Status | None) -> str | None:
     """Which persistent failure an update outcome counts towards, if any."""
     if isinstance(outcome, DeviceNotFoundException):
         return DEVICE_NOT_FOUND
-    if isinstance(outcome, InvalidDeviceTokenException):
+    if isinstance(outcome, InvalidDeviceTokenException) or outcome is Status.INVALID_TOKEN:
         return VACUUM_TOKEN
     if outcome is Status.FAILED_MAP_DOWNLOAD:
         return MAP_DOWNLOAD_FAILING
@@ -288,6 +288,8 @@ def _async_track_not_uploaded(
     it names one."""
     if not isinstance(outcome, XiaomiCloudMapExtractorData) or not outcome.map_requested:
         return  # a failure before the vacuum was asked, or the cached map shown again: nothing new
+    if outcome.map_name_lookup_failed:
+        return  # neither a map name nor "not uploaded": nothing new either
     all_answers = hass.data.setdefault(DATA_NOT_UPLOADED, {})
     issue_id = entry_issue_id(MAP_NOT_UPLOADED, entry.entry_id)
     if not outcome.map_not_uploaded_answer:

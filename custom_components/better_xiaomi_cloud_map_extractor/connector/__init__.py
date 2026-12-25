@@ -35,10 +35,12 @@ from .utils.exceptions import (
     SessionExpiredException,
     SessionRefusedException,
     InvalidDeviceTokenException,
+    MapFailedTokenRefusedException,
     TwoFactorAuthRequiredException,
     FailedLoginException,
     FailedMapDownloadException,
     FailedMapParseException,
+    MapNameLookupFailedException,
     MapNotUploadedException,
     MapSavingDisabledException,
     EncryptedMapUnsupportedException,
@@ -98,6 +100,7 @@ _DOWNLOAD_FAILURES: tuple[tuple[type[Exception], Status | None, str | None, _OnF
     (DeviceNotFoundException, Status.DEVICE_NOT_FOUND, None, _OnFailure.RAISE),
     (InvalidCredentialsException, Status.INVALID_CREDENTIALS, None, _OnFailure.RAISE),
     (FailedLoginException, Status.FAILED_LOGIN, None, _OnFailure.RAISE),
+    (MapFailedTokenRefusedException, Status.INVALID_TOKEN, None, _OnFailure.KEEP_SHOWN_MAP),
     (InvalidDeviceTokenException, Status.INVALID_TOKEN, None, _OnFailure.RAISE),
     (TwoFactorAuthRequiredException, Status.TWO_FACTOR_REQUIRED, None, _OnFailure.RAISE),
     (FailedMapDownloadException, Status.FAILED_MAP_DOWNLOAD, None, _OnFailure.KEEP_MAP),
@@ -439,6 +442,7 @@ class XiaomiCloudMapExtractorConnector:
             last_failed=self._map_cache.status in (
                 XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD,
                 XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE,
+                XiaomiCloudMapExtractorConnectorStatus.INVALID_TOKEN,
             ),
         )
 
@@ -527,6 +531,7 @@ class XiaomiCloudMapExtractorConnector:
         was_not_uploaded = self._map_cache.map_not_uploaded
         self._map_cache.map_not_uploaded = False
         self._map_cache.map_not_uploaded_answer = False
+        self._map_cache.map_name_lookup_failed = False
         try:
             download = await self._update()
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.OK
@@ -553,6 +558,7 @@ class XiaomiCloudMapExtractorConnector:
             if status is not None:
                 self._map_cache.status = status
             self._map_cache.map_not_uploaded = isinstance(err, MapNotUploadedException)
+            self._map_cache.map_name_lookup_failed = isinstance(err, MapNameLookupFailedException)
             if isinstance(err, MapNotUploadedException):
                 self._record_not_uploaded(err)
             if isinstance(err, TwoFactorAuthRequiredException):

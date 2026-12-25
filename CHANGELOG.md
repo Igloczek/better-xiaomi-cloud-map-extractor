@@ -14,6 +14,11 @@
 
 ### Fixed
 
+- **A vacuum that answers with an error, or refuses its token, gets the repair that fits.** With the Xiaomi
+  map format it was reported as not answering on your network, where a new IP address can't help, and a
+  refused token got no repair before the first map. A Roborock that refuses to say what it is doing or which
+  map to download no longer keeps an old map without a word
+  ([#201](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/201)).
 - **After you change a vacuum's settings, only the current ones ask for a login or keep a repair open.** A
   map update still running with the old settings could ask for a login or raise a repair, and repairs for
   the old settings stayed until a map loaded. Repairs the change doesn't touch stay open. Reconfigure of a
