@@ -9,8 +9,16 @@ steps specific to this repository.
 
 1. Take everything merged since the last stable tag (`gh release list -R
    Igloczek/better-xiaomi-cloud-map-extractor --limit 1`, then `git log <tag>..origin/master`).
-2. Security: Ruff's Bandit rules pass (part of `scripts/verify`), the dependencies in `manifest.json`
-   have no open advisories, and no secret reaches logs or diagnostics.
+2. Security: Ruff's Bandit rules pass (part of `scripts/verify`), the versions `manifest.json` allows
+   have no open advisories, and no secret reaches logs or diagnostics. An advisory in range means a
+   higher minimum in `manifest.json` and `requirements_test.txt`, reachable or not. When Home Assistant's
+   own pin on the oldest supported version is affected, that minimum can't be installed there:
+   - **Not reachable:** check that neither our code nor the map parsers and `python-miio` use the affected
+     function, record it in a note in `.agent/decisions/`
+     ([example](.agent/decisions/2026-12-24-dependency-floors-and-unreachable-advisories.md)) and in
+     the README's requirements, with the Home Assistant version that fixes it, and release. Check it
+     again when that code or those packages change.
+   - **Reachable:** the release waits for a fix or a higher minimum Home Assistant version.
 3. The release commit adds the `CHANGELOG.md` section (`## X.Y.Z - YYYY-MM-DD`, `### Added` /
    `### Changed` / `### Fixed` in user language, crediting reporters, contributors and imported
    upstream pull requests with their authors) and sets `manifest.json` `version` to `X.Y.Z`

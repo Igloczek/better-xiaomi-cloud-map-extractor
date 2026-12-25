@@ -94,7 +94,10 @@ Installs alongside the original and keeps the login, entity IDs and dashboards y
 
 ## Install
 
-Requires Home Assistant 2026.9 or newer.
+Requires Home Assistant 2026.9 or newer. 2026.10 or newer is better: Home Assistant 2026.9 comes with a
+`protobuf` that has a known security problem
+([GHSA-7gcm-g887-7qv7](https://github.com/advisories/GHSA-7gcm-g887-7qv7)). This integration doesn't use the
+affected function.
 
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Igloczek&repository=better-xiaomi-cloud-map-extractor&category=integration)
 
