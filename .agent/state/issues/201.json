@@ -75,6 +75,11 @@
       "at": "2026-12-25T13:01:50Z",
       "by": "workflow:27095da76e2b1cb488f90459b59c94d2",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T15:20:56Z",
+      "by": "Build #201",
+      "action": "exception"
     }
   ],
   "own": {
@@ -82,5 +87,13 @@
     "by": "Chief of staff",
     "evidence": "An agent's workflow run (4923d13866c1061988004f213822e648) split it from #182 after our own review of #198 found it; the issue says no user has reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/201)",
     "reporterWas": "Triplehxh"
-  }
+  },
+  "exceptions": [
+    {
+      "at": "2026-12-25T15:20:56Z",
+      "by": "Build #201",
+      "text": "A vacuum that keeps answering with error -9999 (user ack timeout) or -30001 is still reported as not answering: python-miio retries these errors itself. Intended.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/knowledge/lan-replies-taken-for-no-answer-or-an-error.md"
+    }
+  ]
 }
