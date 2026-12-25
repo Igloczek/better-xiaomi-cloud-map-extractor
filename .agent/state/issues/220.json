@@ -125,12 +125,21 @@
       "at": "2026-12-25T16:19:48Z",
       "by": "workflow:9d9e184115a83714435495d319f87c50/agent",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-25T16:20:11Z",
+      "by": "workflow:9d9e184115a83714435495d319f87c50",
+      "action": "about to post split-roidmi-room-name-plus"
     }
   ],
   "pending": {
     "49e654e530c055000e999240254e3b9e:post": {
       "hash": "3c07b49382e7620a",
       "at": "2026-12-25T16:03:11Z"
+    },
+    "9d9e184115a83714435495d319f87c50:split-roidmi-room-name-plus": {
+      "hash": "aa9325326a7c0808",
+      "at": "2026-12-25T16:20:10Z"
     }
   }
 }
