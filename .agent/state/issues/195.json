@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:59c27e820b830df0b535d305c73961d4",
+    "since": "2026-12-25T10:21:52Z"
+  },
   "resolution": "fix",
   "problem": "HACS checks a LICENSE-only change only on the next code push, and the three check workflows pin actions by tag or branch, with no explicit permissions or job timeouts (follow-up from #192)",
   "acceptance": "LICENSE is out of the shared paths-ignore and covered by tests/test_verify_script.py; the workflows pin actions by commit SHA and set minimal permissions and job timeouts; scripts/verify --ci and master CI pass",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T08:35:05Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-25T10:21:52Z",
+      "by": "workflow:59c27e820b830df0b535d305c73961d4",
+      "action": "claim"
     }
   ],
   "own": {
