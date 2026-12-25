@@ -13,7 +13,7 @@ start over: with a reset on every other failure, alternating failures would neve
 
 **Another format that fits comes first.** Any stored format that differs from the model's own gets
 `wrong_map_format`, not only Xiaomi: a Viomi S9 stored as Viomi is one click from the Roidmi parser
-(tried only with a synthetic map in the layout upstream #746 describes, never a real capture). The
+(which reads a real S9 map: [confirmed on 1.5.0](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/220#issuecomment-8070832176)). The
 immediate offer for entries stored as Xiaomi stays as it was. A format that has read a map since
 Home Assistant started is not doubted: a damaged upload of a docked vacuum is downloaded for hours, and the offer (or "try the other
 formats") would break a setup that works.
