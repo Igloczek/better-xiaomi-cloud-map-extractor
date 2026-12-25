@@ -19,6 +19,9 @@
   the old settings stayed until a map loaded. Repairs the change doesn't touch stay open. Reconfigure of a
   vacuum imported from YAML that was never looked up now asks for a login; before, it could end in an error
   ([#202](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202)).
+- **A vacuum imported from YAML without a region gets its map when the Xiaomi login is for another region.**
+  It was found in its own region, but its map and commands were still asked for in the region of the login
+  ([#206](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/206)).
 - **A vacuum paired again in Xiaomi Home keeps its entities.** Xiaomi Cloud can list it with a new device
   id. After the login or the repair that finds it again, its entities now keep their ids, names and
   history. Before, a second set was created and dashboards kept pointing at the first, unavailable one.
