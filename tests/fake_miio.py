@@ -75,6 +75,8 @@ class FakeLanVacuum:
     token_refused: bool = False
     # Commands this firmware does not know: it answers them with an error, which python-miio raises.
     unknown_commands: frozenset[str] = frozenset()
+    # What python-miio raises for a read that asks for one of these MIoT properties; other reads work.
+    failing_properties: dict[tuple[int, int], DeviceException] = field(default_factory=dict)
     # Whether the vacuum is connected to the Xiaomi cloud, which forwards `/v2/home/rpc` to it.
     online: bool = True
     calls: list[LanCall] = field(default_factory=list)
@@ -89,6 +91,10 @@ class FakeLanVacuum:
             raise DeviceException(TOKEN_REFUSED)
         if command in self.unknown_commands:
             raise DeviceError({"code": -32601, "message": "Method not found."})
+        if command == "get_properties":
+            for asked in parameters:
+                if (error := self.failing_properties.get((asked["siid"], asked["piid"]))) is not None:
+                    raise error
         if command == "miIO.info":  # python-miio asks once for the model it was not given
             return {"model": self.model, "fw_ver": "3.5.8_0000", "hw_ver": "Linux", "mac": "AA:BB:CC:DD:EE:FF",
                     "token": "0" * 32, "ap": {"ssid": "home", "rssi": -50}, "netif": {"localIp": "192.168.1.50"}}

@@ -7,6 +7,7 @@ answer, and a refused token was only tried on a vacuum whose map already showed.
 from __future__ import annotations
 
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -14,13 +15,17 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
+from miio.exceptions import DeviceError, DeviceException
 
+from custom_components.better_xiaomi_cloud_map_extractor.connector import XiaomiCloudMapExtractorConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.model import XiaomiCloudMapExtractorData
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
+from custom_components.better_xiaomi_cloud_map_extractor.diagnostics import async_get_config_entry_diagnostics
 from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_THRESHOLD, LAN_UNREACHABLE_UPDATES
 
-from .fake_miio import ROBOROCK_MAP_NAME, lan_vacuum
+from .fake_miio import ROBOROCK_MAP_NAME, TOKEN_REFUSED, lan_vacuum
 from .fake_xiaomi import FakeResponse
-from .vacuum_home import MAP_URL, OBJ_NAME, VENDORS, AsyncVacuum, Vendor
+from .vacuum_home import DEVICE_ID, IMAGE, MAP_URL, OBJ_NAME, VENDORS, AsyncVacuum, Vendor
 
 ROBOROCK = Vendor("roborock.vacuum.s5", "XIAOMI", OBJ_NAME, OBJ_NAME, lambda version: b"not a Xiaomi map")
 GET_PROPERTIES = frozenset({"get_properties"})
@@ -211,3 +216,84 @@ async def test_a_refused_map_name_does_not_restart_the_wait_for_the_map_upload_r
     vacuum.home.lan.unknown_commands = frozenset()
     await vacuum.cycles(freezer, 15 * 60 // 10, failing=None)  # 40 minutes in all, 15 since the refusal
     assert "map_not_uploaded_no_map" in _issues(hass)
+
+
+@pytest.mark.parametrize(
+    ("error", "reason", "detail"),
+    [
+        (DeviceError({"code": -9999, "message": "error"}), "command_refused", {"error_type": "DeviceError"}),
+        (DeviceException(TOKEN_REFUSED), "invalid_token", {"error_type": "DeviceException"}),
+        (DeviceException("No response from the device"), "lan_unreachable", {"error_type": "DeviceException"}),
+        (None, "empty", {}),
+    ],
+    ids=["refused", "refused token", "no answer", "no values"],
+)
+async def test_a_docked_vacuum_that_does_not_tell_its_map_signal_keeps_its_map_updating(
+    hass: HomeAssistant,
+    setup_vacuum,
+    freezer: FrozenDateTimeFactory,
+    error: DeviceException | None,
+    reason: str,
+    detail: dict[str, str],
+) -> None:
+    """Its status is still read, so the map comes with the hourly check, and the diagnostics say why not sooner."""
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.model == "xiaomi.vacuum.ov81gl"))
+    if error is not None:
+        vacuum.home.lan.failing_properties = {(2, 13): error}  # the no-go zones: read for the map signal only
+    else:
+        vacuum.home.lan.properties = {(2, 2): 2}  # docked, and nothing else
+    await vacuum.setup()
+    await vacuum.cycles(freezer, 12)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, vacuum.entry)
+    stage = diagnostics["health"]["stages"]["map_signal"]
+    assert (stage["status"], stage["reason"]) == ("degraded", reason)
+    assert stage["detail"] == {"signal_misses": 0, "noisy_disabled": False, **detail}
+
+    vacuum.home.map_version += 1  # edited in the app
+    shown, downloads = hass.states.get(IMAGE).state, vacuum.home.downloads
+    await vacuum.cycles(freezer, 50 * 60 // 10)
+    assert vacuum.home.downloads == downloads
+    assert hass.states.get(IMAGE).state == shown
+    await vacuum.cycles(freezer, 10 * 60 // 10)
+    assert vacuum.home.downloads - downloads == 1
+    assert hass.states.get(IMAGE).state != shown
+    assert _issues(hass) == set()
+
+
+@pytest.mark.parametrize(
+    ("lan", "reason", "failure", "issue"),
+    [
+        ({"unknown_commands": GET_PROPERTIES}, "command_refused", None, "map_download_failing"),
+        ({"token_refused": True}, "invalid_token", "vacuum_token_refused", "vacuum_token"),
+        ({"reachable": False}, "lan_and_cloud_unreachable", "vacuum_unreachable", None),
+    ],
+    ids=["refused command", "refused token", "no answer"],
+)
+async def test_an_unreadable_cloud_state_before_a_first_map_leaves_the_vacuums_own_failure(
+    hass: HomeAssistant, setup_vacuum, lan: dict[str, object], reason: str, failure: str | None, issue: str | None
+) -> None:
+    """The cloud's answer has no property ids to read, which is no reason to hide why the vacuum gave no state."""
+    vacuum = setup_vacuum(ROBOROCK)
+    for name, value in lan.items():
+        setattr(vacuum.home.lan, name, value)
+    vacuum.home.cloud.encrypted_rpc(
+        f"/v2/home/rpc/{DEVICE_ID}", lambda _request: {"code": 0, "result": [{"siid": [10], "piid": [1], "code": 0}]}
+    )
+    vacuum.entry.add_to_hass(hass)
+    connectors: list[XiaomiCloudMapExtractorConnector] = []  # an entry that failed to set up keeps none
+    update = XiaomiCloudMapExtractorConnector.get_data
+
+    async def get_data(connector: XiaomiCloudMapExtractorConnector) -> XiaomiCloudMapExtractorData:
+        connectors.append(connector)
+        return await update(connector)
+
+    with lan_vacuum(vacuum.home.lan), patch.object(XiaomiCloudMapExtractorConnector, "get_data", get_data):
+        for _ in range(FAILURE_THRESHOLD):  # as Home Assistant retries the setup
+            await hass.config_entries.async_reload(vacuum.entry.entry_id)
+            await hass.async_block_till_done()
+
+    stage = connectors[-1].health.as_dict()["stages"]["map_name"]
+    assert (stage["status"], stage["reason"], stage["detail"].get("error_type")) == ("failed", reason, "TypeError")
+    assert vacuum.entry.error_reason_translation_key == failure
+    assert _issues(hass) == ({issue} if issue else set())

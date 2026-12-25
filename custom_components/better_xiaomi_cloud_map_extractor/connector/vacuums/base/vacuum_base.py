@@ -240,8 +240,8 @@ class BaseXiaomiCloudVacuum(ABC):
 
         Another map, rooms or no-go zones edited in the Xiaomi Home app while the vacuum stands still.
         Read once a minute while `should_update_map` says the vacuum is idle; None when the vendor has
-        no such value or it could not be read, and then the shown map is kept until the vacuum moves.
-        Never raises: the map download handles the session and reports failures.
+        no such value or the vacuum answered without one. Raises `LAN_FAILURES` when the read fails on the local
+        network, which the connector records; the shown map then stays until the vacuum moves or the hourly check.
         """
         return None
 

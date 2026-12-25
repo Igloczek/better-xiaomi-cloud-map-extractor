@@ -170,10 +170,8 @@ class VacuumUnreachableException(XiaomiCloudMapExtractorException):
 
 class VacuumRefusedCommandException(VacuumUnreachableException):
     """The vacuum answered on the local network, with an error instead of what was asked for (a command it
-    does not know). Handled like no answer where only the value matters; it is on the network, though."""
-
-    def __str__(self) -> str:
-        return f"The vacuum answered a local command with an error ({self.error_type})"
+    does not know). Handled like no answer where only the value matters; it is on the network, though.
+    Never shown: every caller turns it into the failure it means there."""
 
 
 class FailedMapDownloadException(XiaomiCloudMapExtractorException):
