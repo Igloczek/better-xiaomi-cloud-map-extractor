@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-25T16:01:56Z",
+      "by": "workflow:49e654e530c055000e999240254e3b9e",
+      "text": "Undecided on taking this pull request until we know whether the existing Roidmi map format, already the default for viomi.vacuum.v18, reads the contributor's real map. If it does, we don't need a second parser for the same layout. If it doesn't, the layout needs a fix that also covers the default Roidmi format, reusing this contribution where it fits.",
+      "evidence": "viomi.vacuum.v18 is detected as Roidmi (connector/vacuums/base/model.py) and the README lists the S9 there. The pinned vacuum-map-parser-roidmi 0.1.3 uses the same header, cell values and JSON keys, and read this pull request's synthetic fixture with the same rooms and restricted areas. It failed on two synthetic variants the new parser reads: a named room with no cells, and a last grid cell other than 127. No real map has been tested with it. scripts/verify --ci passes on head 799543b."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-25T15:49:00Z",
       "by": "workflow:49e654e530c055000e999240254e3b9e",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T16:01:56Z",
+      "by": "workflow:49e654e530c055000e999240254e3b9e",
+      "action": "position"
     }
   ]
 }
