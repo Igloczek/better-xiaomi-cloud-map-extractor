@@ -14,7 +14,20 @@
     {
       "id": "original",
       "summary": "Five resolution edge cases in the scanner logic PR #183 adds (found in its CodeRabbit review on e6cfb21, each reproduced with scan() probes against controls). Missed uses: a relative-import alias rebound to a Home Assistant class, a format spec that strips an own key, and any call on an own key. Valid code rejected: a base class reached through a module re-export, and a self-referencing constant. Master handles all five correctly, and the integration code has none of these patterns. Distinct from #181's three cases; reviewed for a split into its own issue.",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-25T08:34:50Z",
+        "by": "Chief of staff",
+        "test": "tests/test_private_homeassistant_api.py"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-25T08:34:50Z",
+          "by": "Chief of staff",
+          "test": "tests/test_private_homeassistant_api.py"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -31,6 +44,11 @@
       "at": "2026-12-25T08:34:46Z",
       "by": "Chief of staff",
       "action": "our own issue (An agent's workflow run (b4eb438ab739da892144fb5c3775ba4b) split it from our own #181 after CodeRabbit's review of our PR #183 (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/184); no person reported it)"
+    },
+    {
+      "at": "2026-12-25T08:34:50Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ],
   "own": {
