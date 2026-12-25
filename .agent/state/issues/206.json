@@ -27,7 +27,8 @@
           "by": "Chief of staff",
           "test": "tests/test_command_region.py::test_an_entry_without_a_region_uses_the_one_its_vacuum_is_found_in"
         }
-      ]
+      ],
+      "commit": "e0d21725f0fef070864639e79947cb30f6e8b0df"
     }
   ],
   "positions": [
@@ -61,6 +62,11 @@
       "at": "2026-12-25T07:32:39Z",
       "by": "Chief of staff",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-25T07:32:42Z",
+      "by": "Chief of staff",
+      "action": "item commit original"
     }
   ],
   "own": {
