@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any, Self
 
 from aiohttp import ClientError
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
@@ -143,10 +143,20 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
         )
 
     def _entry_with_connector_settings(self: Self) -> ConfigEntry | None:
-        """The entry, unless it changed since the connector was made: what the connector learned is then
-        about the settings before, and a reload makes a new one."""
+        """The entry, unless its data changed since the connector was made: what the connector learned is then
+        about the settings before."""
         entry = self.config_entry
         return entry if entry is not None and entry.data == self._connector_settings else None
+
+    def _entry_to_report(self: Self) -> ConfigEntry | None:
+        """`_entry_with_connector_settings`, while the entry is set up with this coordinator. A running "Force
+        map update" outlives a reload and the entry's removal: its result is then not the entry's any more."""
+        entry = self._entry_with_connector_settings()
+        if entry is None or entry.state not in (ConfigEntryState.SETUP_IN_PROGRESS, ConfigEntryState.LOADED):
+            return None
+        # Home Assistant drops `runtime_data` when the entry unloads; the next setup stores its own.
+        runtime_data = getattr(entry, "runtime_data", None)
+        return entry if runtime_data is not None and runtime_data.coordinator is self else None
 
     async def update_data(self: Self) -> XiaomiCloudMapExtractorData:
         try:
@@ -159,12 +169,15 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
         ) as err:
             self.auth_issue = auth_issue_for(err)
             _LOGGER.debug("Triggering reauth flow (%s)...", self.auth_issue.reason)
+            if self.config_entry is not None and self._entry_to_report() is None:
+                # The settings that could not log in are not the entry's any more: there is no login to ask for.
+                raise UpdateFailed(str(err), translation_domain=DOMAIN, translation_key="map_download_failed") from err
             raise ConfigEntryAuthFailed(
                 str(err), translation_domain=DOMAIN, translation_key=self.auth_issue.reason
             ) from err
         except Exception as err:  # every failure gets a translated message
-            if self.config_entry is not None:
-                async_report_update(self.hass, self.config_entry, err)
+            if (entry := self._entry_to_report()) is not None:
+                async_report_update(self.hass, entry, err)
             key = update_failure_key(err)
             # Only the integration's own messages are known to be redacted: python-miio's name the
             # vacuum's address, and Home Assistant logs this message with every failed update.
@@ -179,6 +192,8 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
         finally:
             if (entry := self._entry_with_connector_settings()) is not None:
                 async_vacuum_listed(self.hass, entry, self.connector.listed_vacuum)
+        if self._entry_to_report() is None:
+            return data
         self.auth_issue = None
         if self.config_entry is not None:
             async_check_map_format(self.hass, self.config_entry, data.status)

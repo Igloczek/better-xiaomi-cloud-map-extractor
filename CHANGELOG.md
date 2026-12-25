@@ -12,6 +12,19 @@
   integration doesn't use; Home Assistant 2026.10 and newer have it fixed
   ([#208](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/208)).
 
+### Fixed
+
+- **After you change a vacuum's settings, only the current ones ask for a login or keep a repair open.** A
+  map update still running with the old settings could ask for a login or raise a repair, and repairs for
+  the old settings stayed until a map loaded. Repairs the change doesn't touch stay open. Reconfigure of a
+  vacuum imported from YAML that was never looked up now asks for a login; before, it could end in an error
+  ([#202](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202)).
+- **A vacuum paired again in Xiaomi Home keeps its entities.** Xiaomi Cloud can list it with a new device
+  id. After the login or the repair that finds it again, its entities now keep their ids, names and
+  history. Before, a second set was created and dashboards kept pointing at the first, unavailable one.
+  If you already have two sets, nothing changes: the one in use stays, and you can delete the other
+  ([#199](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/199)).
+
 ## 1.4.0 - 2026-12-23
 
 ### Fixed

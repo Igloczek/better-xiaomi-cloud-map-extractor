@@ -20,7 +20,11 @@ from .harness import MockConfigEntry
 
 from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
-from custom_components.better_xiaomi_cloud_map_extractor.issues import DATA_FAILURES, VACUUM_UNREACHABLE
+from custom_components.better_xiaomi_cloud_map_extractor.issues import (
+    DATA_FAILURES,
+    VACUUM_UNREACHABLE,
+    async_check_settings,
+)
 
 from .const import ENTRY_DATA, HOST, MAC, PASSWORD, TOKEN, USERNAME
 from .entries import make_device, OPTIONS
@@ -380,6 +384,7 @@ async def test_reconfigure_clears_failures_counted_with_the_old_settings(
     """A Roborock switched to another format is never asked on the LAN again: its issue must not stay."""
     entry = _entry()
     entry.add_to_hass(hass)
+    async_check_settings(hass, entry)  # as the setup whose updates raised the issue
     hass.data.setdefault(DATA_FAILURES, {})[entry.entry_id] = {VACUUM_UNREACHABLE: 40}
     ir.async_create_issue(
         hass, DOMAIN, f"{VACUUM_UNREACHABLE}_{entry.entry_id}", is_fixable=True,
