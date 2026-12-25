@@ -27,6 +27,14 @@
       "by": "workflow:49e654e530c055000e999240254e3b9e",
       "text": "Undecided on taking this pull request until we know whether the existing Roidmi map format, already the default for viomi.vacuum.v18, reads the contributor's real map. If it does, we don't need a second parser for the same layout. If it doesn't, the layout needs a fix that also covers the default Roidmi format, reusing this contribution where it fits.",
       "evidence": "viomi.vacuum.v18 is detected as Roidmi (connector/vacuums/base/model.py) and the README lists the S9 there. The pinned vacuum-map-parser-roidmi 0.1.3 uses the same header, cell values and JSON keys, and read this pull request's synthetic fixture with the same rooms and restricted areas. It failed on two synthetic variants the new parser reads: a named room with no cells, and a last grid cell other than 127. No real map has been tested with it. scripts/verify --ci passes on head 799543b."
+    },
+    {
+      "at": "2026-12-25T16:19:06Z",
+      "by": "workflow:9d9e184115a83714435495d319f87c50",
+      "text": "We're not taking this pull request's separate grid + JSON parser: the existing Roidmi map format, already the default for viomi.vacuum.v18, reads the contributor's real S9 map on released 1.5.0. Room names that keep + instead of spaces, and floor in no room drawn black, are separate problems in that format and get their own issues. The map format option won't list model numbers, because 1.5.0 already offers a one-click switch when an S9 is set to Viomi. Roidmi room coordinates stay in millimetres.",
+      "evidence": "The contributor tested 1.5.0 without this branch on a real viomi.vacuum.v18 with Map format Roidmi: all 10 named rooms, the charger, 3 restricted areas and the cleaning path show, and room cleaning from the card works (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/220#issuecomment-8070832176). The + in names and the black floor both reproduce with vacuum-map-parser-roidmi 0.1.3 on an invented map. tests/test_map_unreadable_repair.py covers the switch offered to a v18 stored as Viomi.",
+      "newEvidence": "The contributor's real S9 map, which we had never been able to test, reads in the Roidmi format on released 1.5.0. The recorded position was undecided until exactly that was known.",
+      "replaces": "Undecided on taking this pull request until we know whether the existing Roidmi map format, already the default for viomi.vacuum.v18, reads the contributor's real map. If it does, we don't need a second parser for the same layout. If it doesn't, the layout needs a fix that also covers the default Roidmi format, reusing this contribution where it fits."
     }
   ],
   "flags": [],
@@ -68,6 +76,11 @@
       "at": "2026-12-25T16:15:39Z",
       "by": "workflow:9d9e184115a83714435495d319f87c50",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T16:19:06Z",
+      "by": "workflow:9d9e184115a83714435495d319f87c50",
+      "action": "position"
     }
   ],
   "pending": {
