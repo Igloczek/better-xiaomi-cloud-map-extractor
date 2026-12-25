@@ -85,6 +85,11 @@
       "at": "2026-12-25T15:20:47Z",
       "by": "Build #209",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-25T15:20:52Z",
+      "by": "Build #209",
+      "action": "exception"
     }
   ],
   "own": {
@@ -104,6 +109,12 @@
       "at": "2026-12-25T15:20:47Z",
       "by": "Build #209",
       "text": "A restart of Home Assistant forgets that the map format worked, so maps that stay unreadable after it bring up the offer of another format; the next readable map withdraws it.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-map-unreadable-repair.md"
+    },
+    {
+      "at": "2026-12-25T15:20:52Z",
+      "by": "Build #209",
+      "text": "A new region or device id forgets that the map format worked, so maps that stay unreadable after it bring up the offer of another format; the next readable map withdraws it.",
       "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-map-unreadable-repair.md"
     }
   ]
