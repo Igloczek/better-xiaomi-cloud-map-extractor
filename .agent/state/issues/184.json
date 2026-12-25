@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:a61520b8877fe9d9adcc4232b51b7b60",
+    "since": "2026-12-25T10:21:49Z"
+  },
   "resolution": "fix",
   "problem": "Five resolution edge cases in the scanner logic PR #183 adds (found in its CodeRabbit review on e6cfb21, each reproduced with scan() probes against controls). Missed uses: a relative-import alias rebound to a Home Assistant class, a format spec that strips an own key, and any call on an own key. Valid code rejected: a base class reached through a module re-export, and a self-referencing constant. Master handles all five correctly, and the integration code has none of these patterns. Distinct from #181's three cases; reviewed for a split into its own issue.",
   "acceptance": "Each of the five inputs is first added to the scanner's tests and gives the wrong result: a missed use for 1, 3 and 4, a false finding for 2 and 5. The scanner then reports 1, 3 and 4 and accepts 2 and 5. f\"{KEY}_x\" and HassKey(...) keys stay allowed, the scanner still reports nothing on the integration code, and scripts/verify --ci passes.",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T08:34:54Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-25T10:21:49Z",
+      "by": "workflow:a61520b8877fe9d9adcc4232b51b7b60",
+      "action": "claim"
     }
   ],
   "own": {
