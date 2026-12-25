@@ -15,22 +15,29 @@ Home Assistant. This check reads the integration's source and fails on:
   parent package (`helpers.restore_state.async_get`) or `getattr`. `restore_state.async_get` returns
   `RestoreStateData`, whose public-looking attributes like `last_states` are internal.
 - a `hass.data` key that is not the integration's own: a string starting with its domain, or a
-  module constant whose value is one (`HassKey(f"{DOMAIN}_x")`, also imported from another module of the
+  constant only ever bound to one (`HassKey(f"{DOMAIN}_x")`, also imported from another module of the
   integration). Other keys are Home Assistant's internal stores (`hass.data["restore_state"]`, also as
   `RESTORE = "restore_state"`).
 
 Classes are told apart by file and name; a base counts when it is defined in the same file or imported
-from another module of the integration (`from .base import Base`, `from . import base` and `base.Base`).
+from another module of the integration (`from .base import Base`, `from . import base` and `base.Base`),
+also through a re-export. What the scanner can't resolve is not the integration's: a base class or module
+whose name has more than one binding in its file, a key passed through a call other than `HassKey` or
+`HassEntryKey`, a constant named like a Python builtin, a parameter or a local variable, or in a file
+with a star import, or any of these named with `__` (in a class, `__X` is `_Class__X`). A local name in a
+package's `__init__.py` hides the submodule of that name too. Give each its own name.
 
 Not covered: attribute names computed at runtime, `hass.data` reached through another variable,
 public-looking internals of modules not listed in `INTERNAL_MODULES`, aliases bound in one scope
-and used in another (bindings are read by line, not by scope), absolute imports of the integration's own
-modules, and module names bound other than by an assignment or a relative import.
+and used in another (bindings are read by line, not by scope), Home Assistant
+aliases whose name Python mangles (`__X` in a class), and a constant another module assigns to
+(`const.DOMAIN = ...`).
 """
 
 from __future__ import annotations
 
 import ast
+import builtins
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -72,7 +79,9 @@ HOW_TO_FIX = (
     "Home Assistant can change or remove internals in any release without notice (2026.11 removed "
     "RestoreStateData.last_states, which broke setup for every user of v1.4.0-alpha.172.1). Use a public "
     "API instead: an entity's own RestoreEntity.async_get_last_state()/async_get_last_extra_data(), the "
-    "registries' async_get helpers, or data the integration stores itself."
+    "registries' async_get helpers, or data the integration stores itself. A name the integration owns is "
+    "reported when something else in its file, or in its package's __init__.py, is bound to it too, or when "
+    "it has __ in it: give it its own name."
 )
 ATTRIBUTE_FUNCTIONS = {"getattr", "hasattr", "setattr", "delattr"}
 HASS_DATA_METHODS = {"get", "setdefault", "pop"}
@@ -96,8 +105,21 @@ Position = tuple[int, int]
 Bindings = dict[str, list[tuple[Position, str | None]]]
 # A class or module constant of the integration: (file, name).
 Ref = tuple[str, str]
-# What a relative import binds a local name to: (file, name in it), or (file, None) for the module itself.
-Imports = dict[str, tuple[str, str | None]]
+HASS_KEYS = {"homeassistant.util.hass_dict.HassKey", "homeassistant.util.hass_dict.HassEntryKey"}
+
+
+@dataclass(frozen=True)
+class Imported:
+    """What a relative import binds a name to: `name` in the module `file`, or the submodule of that name."""
+
+    file: str | None
+    name: str
+    submodule: str | None
+
+
+# What binds a name: a relative import, an absolute one (its dotted path), a class, an assigned value,
+# or None for anything the scanner does not resolve.
+Binding = Imported | str | ast.ClassDef | ast.expr | None
 
 
 def module_file(path: str, level: int, module: str | None, files: set[str]) -> str | None:
@@ -110,73 +132,172 @@ def module_file(path: str, level: int, module: str | None, files: set[str]) -> s
     return next((str(candidate) for candidate in candidates if str(candidate) in files), None)
 
 
-def relative_imports(path: str, tree: ast.Module, files: set[str]) -> Imports:
-    """The module-level names a file binds by importing another module of the integration, or a name from one."""
-    found: Imports = {}
-    for node in block_statements(tree.body):
-        if not isinstance(node, ast.ImportFrom) or node.level == 0:
-            continue
-        for alias in node.names:
-            submodule = f"{node.module}.{alias.name}" if node.module else alias.name
-            if (file := module_file(path, node.level, submodule, files)) is not None:
-                found[alias.asname or alias.name] = (file, None)
-            elif (file := module_file(path, node.level, node.module, files)) is not None:
-                found[alias.asname or alias.name] = (file, alias.name)
+def bound_names(node: ast.AST) -> list[str]:
+    """The names a node binds, in whatever scope."""
+    match node:
+        case ast.Name(id=name, ctx=ast.Store() | ast.Del()):
+            return [name]
+        case ast.Import(names=aliases) | ast.ImportFrom(names=aliases):
+            return [alias.asname or alias.name.split(".")[0] for alias in aliases]
+        case ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name) | ast.ClassDef(name=name):
+            return [name]
+        case ast.arg(arg=name) | ast.MatchMapping(rest=str(name)):
+            return [name]
+        case ast.ExceptHandler(name=str(name)) | ast.MatchAs(name=str(name)) | ast.MatchStar(name=str(name)):
+            return [name]
+        case ast.TypeVar(name=name) | ast.ParamSpec(name=name) | ast.TypeVarTuple(name=name):
+            return [name]
+    return []
+
+
+def file_bindings(path: str, tree: ast.Module, files: set[str]) -> dict[str, list[Binding]]:
+    """Everything each name is bound to anywhere in a file.
+
+    Resolved are classes and the module's own imports and assignments of a value to a name. Any other
+    binding, such as a loop, an unpacking, a parameter or a local variable of the same name, is None.
+    """
+    found: dict[str, list[Binding]] = {}
+    resolved: set[int] = set()
+
+    def bind(name: str, node: ast.AST, binding: Binding) -> None:
+        found.setdefault(name, []).append(binding)
+        resolved.add(id(node))
+
+    for item in block_statements(tree.body):
+        if isinstance(item, ast.ImportFrom):
+            for alias in item.names:
+                name = alias.asname or alias.name
+                if item.level == 0:
+                    bind(name, item, f"{item.module}.{alias.name}")
+                else:
+                    submodule = f"{item.module}.{alias.name}" if item.module else alias.name
+                    bind(name, item, Imported(module_file(path, item.level, item.module, files), alias.name,
+                                              module_file(path, item.level, submodule, files)))
+        elif isinstance(item, ast.Assign):
+            for target in item.targets:
+                if isinstance(target, ast.Name):
+                    bind(target.id, target, item.value)
+        elif isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
+            if item.value is None:
+                resolved.add(id(item.target))  # a bare annotation binds nothing
+            else:
+                bind(item.target.id, item.target, item.value)
+    for node in ast.walk(tree):
+        if id(node) not in resolved:
+            for name in bound_names(node):
+                bind(name, node, node if isinstance(node, ast.ClassDef) else None)
     return found
 
 
-def all_imports(trees: dict[str, ast.Module]) -> dict[str, Imports]:
-    return {path: relative_imports(path, tree, set(trees)) for path, tree in trees.items()}
+@dataclass(frozen=True)
+class Names:
+    """What the names in the integration's files are bound to.
+
+    A module or class counts as the integration's only when its name has a single binding in its file,
+    in any scope: which of several is in force is not worked out.
+    """
+
+    files: dict[str, dict[str, list[Binding]]]
+
+    def bindings(self, file: str, name: str) -> list[Binding]:
+        """Every binding of a name in a file; a star import can bind any name.
+
+        So can importing a submodule, from any file: it binds the submodule's name in its package. A name
+        with `__` in it can be another one: in a class, `__X` is `_Class__X`.
+        """
+        names = self.files[file]
+        bound = names.get(name, []) + ([None] if "*" in names or "__" in name else [])
+        if PurePosixPath(file).name == "__init__.py":
+            submodule = module_file(file, 1, name, set(self.files))
+            if submodule is not None and any(binding != Imported(file, name, submodule) for binding in bound):
+                bound.append(None)
+        return bound
+
+    def source(self, imported: Imported) -> Ref | None:
+        """The file and name an import reads, or None when a submodule has that name."""
+        if imported.file is None or imported.submodule is not None:
+            return None
+        return imported.file, imported.name
+
+    def submodule(self, imported: Imported) -> str | None:
+        """The submodule an import names, or None when its package also binds that name to anything else.
+
+        Which of the two the import reads depends on what ran first, which is not worked out.
+        """
+        if imported.file is not None and any(
+                binding != imported for binding in self.bindings(imported.file, imported.name)):
+            return None
+        return imported.submodule
+
+    def follow(self, file: str, name: str, seen: frozenset[Ref] = frozenset()) -> tuple[str, str | None] | None:
+        """The class (file, name) or module (file, None) of the integration a name in a file is."""
+        bindings = self.bindings(file, name)
+        if len(bindings) != 1 or (file, name) in seen:
+            return None
+        binding = bindings[0]
+        if isinstance(binding, ast.ClassDef):
+            return file, name
+        if not isinstance(binding, Imported):
+            return None
+        if (source := self.source(binding)) is not None:
+            return self.follow(*source, seen | {(file, name)})
+        submodule = self.submodule(binding)
+        return None if submodule is None else (submodule, None)
+
+    def resolve(self, file: str, node: ast.expr) -> tuple[str, str | None] | None:
+        """The same for an expression: a name, or an attribute of a module."""
+        if isinstance(node, ast.Name):
+            return self.follow(file, node.id)
+        if isinstance(node, ast.Attribute) and (module := self.module(file, node.value)) is not None:
+            return self.follow(module, node.attr)
+        return None
+
+    def module(self, file: str, node: ast.expr) -> str | None:
+        """The file of the integration's module an expression names."""
+        found = self.resolve(file, node)
+        return found[0] if found is not None and found[1] is None else None
 
 
-def class_members(trees: dict[str, ast.Module], imports: dict[str, Imports]) -> dict[Ref, set[str]]:
+def all_names(trees: dict[str, ast.Module]) -> Names:
+    return Names({path: file_bindings(path, tree, set(trees)) for path, tree in trees.items()})
+
+
+def class_members(trees: dict[str, ast.Module], names: Names) -> dict[Ref, set[str]]:
     """Underscored members each of the integration's classes defines itself, with those of its own bases.
 
     Classes are keyed by file and name. Members are methods, class attributes and self./cls. stores,
     not those of nested classes. A class's bases count only when they are integration classes too: one in
     the same file, or one imported from another module of the integration; a Home Assistant base
-    contributes nothing.
+    contributes nothing. Neither do classes that share a name in one file.
     """
     own: dict[Ref, set[str]] = {}
     bases: dict[Ref, list[ast.expr]] = {}
+    repeated: set[Ref] = set()
     for path, tree in trees.items():
         for cls in (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)):
-            names = own.setdefault((path, cls.name), set())
+            if (path, cls.name) in own:
+                repeated.add((path, cls.name))
+            defined = own.setdefault((path, cls.name), set())
             for item in block_statements(cls.body):
                 if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-                    names.add(item.name)
+                    defined.add(item.name)
                 elif isinstance(item, ast.Assign | ast.AnnAssign):
                     targets = item.targets if isinstance(item, ast.Assign) else [item.target]
-                    names |= {target.id for target in targets if isinstance(target, ast.Name)}
+                    defined |= {target.id for target in targets if isinstance(target, ast.Name)}
             for node in in_class(cls):
                 if (isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store)
                         and isinstance(node.value, ast.Name) and node.value.id in ("self", "cls")):
-                    names.add(node.attr)
+                    defined.add(node.attr)
             bases.setdefault((path, cls.name), []).extend(cls.bases)
 
-    def defined(path: str, name: str, seen: frozenset[Ref] = frozenset()) -> Ref | None:
-        """The integration class a name in a file is: defined there, or imported (also re-exported)."""
-        if (path, name) in own:
-            return path, name
-        file, imported = imports[path].get(name, (path, None))
-        if imported is None or (file, imported) in seen:
-            return None
-        return defined(file, imported, seen | {(path, name)})
-
-    def base_class(path: str, base: ast.expr) -> Ref | None:
-        if isinstance(base, ast.Name):
-            return defined(path, base.id)
-        if isinstance(base, ast.Attribute) and isinstance(base.value, ast.Name):
-            module, name = imports[path].get(base.value.id, (path, ""))
-            if name is None:
-                return defined(module, base.attr)
-        return None
-
     def members(cls: Ref, seen: frozenset[Ref] = frozenset()) -> set[str]:
+        if cls in repeated:
+            return set()
         found = {member for member in own.get(cls, set()) if private(member)}
         for base in bases.get(cls, []):
-            if (resolved := base_class(cls[0], base)) is not None and resolved not in seen | {cls}:
-                found |= members(resolved, seen | {cls})
+            match names.resolve(cls[0], base):
+                case (str(file), str(name)) if (file, name) not in seen | {cls}:
+                    found |= members((file, name), seen | {cls})
         return found
 
     return {cls: members(cls) for cls in own}
@@ -209,61 +330,65 @@ def in_class(cls: ast.ClassDef) -> list[ast.AST]:
 
 @dataclass(frozen=True)
 class Keys:
-    """The integration's own hass.data keys among module constants, and how each file imports others."""
+    """The integration's own hass.data keys: the names, by file, that are only ever bound to one."""
 
     constants: set[Ref]
-    imports: dict[str, Imports]
+    names: Names
 
     def own(self, path: str, key: ast.expr) -> bool:
         """Whether a key read in `path` is the integration's: its domain, or a string starting with it.
 
-        Also a constant whose value is one, imported or as `module.NAME`, and a call wrapping one
-        (`HassKey(f"{DOMAIN}_x")`).
+        Also a constant whose value is one, imported or as `module.NAME`, and Home Assistant's `HassKey`
+        or `HassEntryKey`, imported by name, of one (`HassKey(f"{DOMAIN}_x")`). Nothing else keeps a key the integration's: no other call, and
+        no format spec or conversion on what an f-string starts with.
         """
-        if isinstance(key, ast.Name):
-            if (path, key.id) in self.constants:
-                return True
-            file, name = self.imports[path].get(key.id, (path, None))
-            return name is not None and (file, name) in self.constants
-        if isinstance(key, ast.Attribute) and isinstance(key.value, ast.Name):
-            module, name = self.imports[path].get(key.value.id, (path, ""))
-            return name is None and (module, key.attr) in self.constants
-        if isinstance(key, ast.Constant) and isinstance(key.value, str):
-            return key.value.startswith(DOMAIN)
-        if isinstance(key, ast.JoinedStr) and key.values:
-            first = key.values[0]
-            if isinstance(first, ast.FormattedValue):
-                return isinstance(first.value, ast.Name | ast.Attribute) and self.own(path, first.value)
-            return isinstance(first, ast.Constant) and str(first.value).startswith(DOMAIN)
-        if isinstance(key, ast.Call) and key.args:
-            return self.own(path, key.args[0])
+        match key:
+            case ast.Name(id=name):
+                return (path, name) in self.constants
+            case ast.Attribute(value=value, attr=name):
+                module = self.names.module(path, value)
+                return module is not None and (module, name) in self.constants
+            case ast.Constant(value=str(text)):
+                return text.startswith(DOMAIN)
+            case ast.JoinedStr(values=[ast.FormattedValue(value=value, conversion=-1, format_spec=None), *_]):
+                return isinstance(value, ast.Name | ast.Attribute) and self.own(path, value)
+            case ast.JoinedStr(values=[ast.Constant() as start, *_]):
+                return self.own(path, start)
+            case ast.Call(func=ast.Name(id=function) | ast.Subscript(value=ast.Name(id=function)),
+                          args=[value], keywords=[]):
+                bindings = self.names.bindings(path, function)
+                return len(bindings) == 1 and bindings[0] in HASS_KEYS and self.own(path, value)
         return False
 
+    def binds_own(self, path: str, binding: Binding) -> bool:
+        if isinstance(binding, Imported):
+            return self.names.source(binding) in self.constants
+        return isinstance(binding, ast.expr) and self.own(path, binding)
 
-def own_keys(trees: dict[str, ast.Module], imports: dict[str, Imports]) -> Keys:
-    """The module constants whose every binding is one of the integration's own keys.
+
+def own_keys(names: Names) -> Keys:
+    """The names whose every binding is one of the integration's own keys.
 
     A constant counts by its value, not its name (`RESTORE = "restore_state"` is Home Assistant's
-    key). Constants derived from others (`f"{DOMAIN}_x"`, imported ones) resolve until nothing changes.
+    key). Names derived from others (`f"{DOMAIN}_x"`, imported ones) are added until nothing changes. One
+    may build on its own earlier value (`KEY = f"{KEY}_x"`), but not on that alone.
+    A name Python itself defines (`id`) never counts: before its first binding it is not ours.
     """
-    unknown = ast.Constant(value=None)  # a binding by tuple unpacking: never the integration's key
-    bindings: dict[Ref, list[ast.expr]] = {}
-    for path, tree in trees.items():
-        for item in block_statements(tree.body):
-            if isinstance(item, ast.Assign | ast.AnnAssign) and item.value is not None:
-                for target in item.targets if isinstance(item, ast.Assign) else [item.target]:
-                    for name in (node for node in ast.walk(target) if isinstance(node, ast.Name)):
-                        bindings.setdefault((path, name.id), []).append(item.value if name is target else unknown)
-        for name in imports[path]:
-            bindings.setdefault((path, name), []).append(ast.Name(id=name))
-    keys = Keys(set(), imports)
-    changed = True
-    while changed:
-        changed = False
-        for (path, name), values in bindings.items():
-            if (path, name) not in keys.constants and all(keys.own(path, value) for value in values):
-                keys.constants.add((path, name))
-                changed = True
+    candidates = {
+        (path, name) for path, bound in names.files.items() for name in bound
+        if not hasattr(builtins, name)
+    }
+    keys = Keys(set(), names)
+    added = candidates
+    while added:
+        added = set()
+        for path, name in candidates - keys.constants:
+            bindings = names.bindings(path, name)
+            itself = Keys(keys.constants | {(path, name)}, names)
+            if (any(keys.binds_own(path, binding) for binding in bindings)
+                    and all(itself.binds_own(path, binding) for binding in bindings)):
+                added.add((path, name))
+        keys.constants.update(added)
     return keys
 
 
@@ -410,8 +535,8 @@ def internal_uses(path: str, tree: ast.Module, members: dict[Ref, set[str]], key
 
 def scan(sources: dict[str, str]) -> list[Use]:
     trees = {path: ast.parse(source, filename=path) for path, source in sources.items()}
-    imports = all_imports(trees)
-    members, keys = class_members(trees, imports), own_keys(trees, imports)
+    names = all_names(trees)
+    members, keys = class_members(trees, names), own_keys(names)
     return sorted(
         (use for path, tree in trees.items() for use in internal_uses(path, tree, members, keys)),
         key=lambda use: (use.file, use.line, use.what),
@@ -507,7 +632,8 @@ def test_an_allowance_counts_only_in_its_file() -> None:
         # a constant is the integration's key only by its value: this one is Home Assistant's
         "RESTORE = 'restore_state'\ndef restored(hass):\n    return hass.data[RESTORE].last_states\n",
         "RESTORE = f'restore_{1}'\ndef restored(hass):\n    return hass.data.get(RESTORE)\n",
-        "KEY = HassKey('restore_state')\ndef restored(hass):\n    return hass.data[KEY]\n",
+        "from homeassistant.util.hass_dict import HassKey\nKEY = HassKey('restore_state')\n"
+        "def restored(hass):\n    return hass.data[KEY]\n",
         "KEY = 'better_xiaomi_cloud_map_extractor_x'\nKEY = 'restore_state'\n"
         "def restored(hass):\n    return hass.data[KEY]\n",
         "DOMAIN = 'restore_state'\ndef restored(hass):\n    return hass.data[DOMAIN]\n",
@@ -522,6 +648,83 @@ def test_an_allowance_counts_only_in_its_file() -> None:
         # a directly nested class's members are not the outer class's
         "class Outer:\n    class Inner:\n        def __init__(self):\n            self._async_write_ha_state = None\n"
         "    def update(self):\n        self._async_write_ha_state()\n",
+        # a name bound to an integration class and then to a Home Assistant one is not the integration's
+        {"local.py": "class Local:\n    _async_write_ha_state = None\n",
+         "example.py": "from .local import Local as Parent\n"
+                       "from homeassistant.helpers.restore_state import RestoreEntity as Parent\n"
+                       "class Sensor(Parent):\n    def update(self):\n        self._async_write_ha_state()\n"},
+        # a key counts only when it keeps the integration's prefix: not cut by a format spec, nor passed
+        # through a call other than Home Assistant's HassKey
+        "KEY = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass):\n"
+        "    return hass.data[f'{KEY:.0}restore_state']\n",
+        "KEY = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass):\n"
+        "    return hass.data[KEY.replace(KEY, 'restore_state')]\n",
+        "KEY = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass):\n"
+        "    return hass.data[other_key(KEY)]\n",
+        "KEY = 'better_xiaomi_cloud_map_extractor_x'\ndef HassKey(key):\n    return 'restore_state'\n"
+        "def restored(hass):\n    return hass.data[HassKey(KEY)]\n",
+        # nor when its name can mean something else where it is read
+        "KEY = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass, KEY):\n    return hass.data[KEY]\n",
+        "from homeassistant.helpers.restore_state import DATA_RESTORE_STATE as KEY\nKEY = f'{KEY}'\n"
+        "def restored(hass):\n    return hass.data[KEY]\n",
+        "KEY = 'better_xiaomi_cloud_map_extractor_x'\nfrom homeassistant.example import *\n"
+        "def restored(hass):\n    return hass.data[KEY]\n",
+        "KEY = 'better_xiaomi_cloud_map_extractor_x'\ndef change():\n    global KEY\n    KEY = 'restore_state'\n"
+        "def restored(hass):\n    return hass.data[KEY]\n",
+        # nor when it is only ever defined by itself
+        "KEY = KEY\ndef restored(hass):\n    return hass.data[KEY]\n",
+        # or is a builtin until the integration binds it
+        "id = id\ndef restored(hass):\n    return hass.data[id]\n",
+        "__file__ = __file__\nselected = hass.data[__file__]\n__file__ = 'better_xiaomi_cloud_map_extractor_x'\n",
+        "id = id\nselected = hass.data[id]\nid = 'better_xiaomi_cloud_map_extractor_x'\n",
+        # Python reads __X in a class as _Sensor__X, so a key named that way can be another one
+        "__DATA = 'better_xiaomi_cloud_map_extractor_x'\n_Sensor__DATA = 'restore_state'\n"
+        "class Sensor:\n    def restored(self, hass):\n        return hass.data[__DATA]\n",
+        "_Sensor__DATA = 'better_xiaomi_cloud_map_extractor_x'\nclass Sensor:\n    def replace(self):\n        global __DATA\n"
+        "        __DATA = 'restore_state'\ndef restored(hass):\n    return hass.data[_Sensor__DATA]\n",
+        "from homeassistant.util.hass_dict import HassKey as __Key\n"
+        "def _Sensor__Key(key):\n    return 'restore_state'\n"
+        "class Sensor:\n    def restored(self, hass):\n        return hass.data[__Key('better_xiaomi_cloud_map_extractor_x')]\n",
+        {"pkg/const.py": "KEY = 'better_xiaomi_cloud_map_extractor_x'\n", "pkg/other.py": "KEY = 'restore_state'\n",
+         "pkg/sensor.py": "from . import const as __const\nfrom . import other as _Sensor__const\n"
+                          "class Sensor:\n    def restored(self, hass):\n        return hass.data[__const.KEY]\n"},
+        {"pkg/const.py": "KEY = 'better_xiaomi_cloud_map_extractor_x'\n", "pkg/other.py": "KEY = 'restore_state'\n",
+         "pkg/hub.py": "from . import const as _Hub__const\nclass Hub:\n    global __const\n"
+                       "    from . import other as __const\n",
+         "pkg/sensor.py": "from .hub import _Hub__const as keys\ndef restored(hass):\n    return hass.data[keys.KEY]\n"},
+        # nor is a base class named that way
+        "from homeassistant.helpers.restore_state import RestoreEntity as _Outer__Base\n"
+        "class __Base:\n    _async_write_ha_state = None\nclass Outer:\n    class Child(__Base):\n"
+        "        def update(self):\n            self._async_write_ha_state()\n",
+        # an f-string conversion changes how the key starts
+        "KEY = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass):\n    return hass.data[f'{KEY!r}']\n",
+        # a submodule whose package also binds its name, before or after the import, can be either
+        {"pkg/__init__.py": "from homeassistant.example import entity as base\n",
+         "pkg/base.py": "class Base:\n    _async_write_ha_state = None\n",
+         "pkg/child.py": "from . import base\nclass Child(base.Base):\n    def run(self):\n"
+                         "        self._async_write_ha_state()\n"},
+        {"pkg/__init__.py": "from homeassistant.example import entity as base\nfrom . import base as exported\n"
+                            "class Child(exported.Base):\n    def run(self):\n        self._async_write_ha_state()\n",
+         "pkg/base.py": "class Base:\n    _async_write_ha_state = None\n"},
+        {"pkg/__init__.py": "from . import base as exported\nfrom . import decoy as base\n"
+                            "class Child(exported.Base):\n    def run(self):\n        self._async_write_ha_state()\n",
+         "pkg/base.py": "from homeassistant.helpers.restore_state import RestoreEntity as Base\n",
+         "pkg/decoy.py": "class Base:\n    _async_write_ha_state = None\n"},
+        # also when the package's name is read instead of the submodule imported
+        {"__init__.py": "", "pkg/__init__.py": "from . import decoy as base\nfrom .base import OTHER\n",
+         "pkg/decoy.py": "class Base:\n    _async_write_ha_state = None\n",
+         "pkg/base.py": "from homeassistant.helpers.restore_state import RestoreEntity as Base\nOTHER = 1\n",
+         "child.py": "from . import pkg\nclass Child(pkg.base.Base):\n    def run(self):\n"
+                     "        self._async_write_ha_state()\n"},
+        {"__init__.py": "", "pkg/__init__.py": "from . import decoy as const\n",
+         "pkg/decoy.py": "KEY = 'better_xiaomi_cloud_map_extractor_x'\n",
+         "pkg/const.py": "KEY = 'restore_state'\nOTHER = 1\n",
+         "child.py": "from . import pkg\nfrom .pkg.const import OTHER\n"
+                     "def restored(hass):\n    return hass.data[pkg.const.KEY]\n"},
+        # classes of one name in a file do not own each other's members
+        "from homeassistant.helpers.restore_state import RestoreEntity\nif OLD:\n    class Sensor:\n"
+        "        _async_write_ha_state = None\nelse:\n    class Sensor(RestoreEntity):\n        def run(self):\n"
+        "            self._async_write_ha_state()\n",
     ],
 )
 def test_internals_are_caught(source: str | dict[str, str]) -> None:
@@ -554,13 +757,13 @@ def test_internals_are_caught(source: str | dict[str, str]) -> None:
         "class Child(Base):\n    def run(self):\n        return self._lock\n",
         "from homeassistant.helpers import restore_state\nrs: object = restore_state\nrs: int = 1\nrs.async_get\n",
         # constants whose value is the integration's key, directly or derived from DOMAIN
-        "from typing import Final\nDOMAIN: Final = 'better_xiaomi_cloud_map_extractor'\n"
+        "from typing import Final\nfrom homeassistant.util.hass_dict import HassKey\nDOMAIN: Final = 'better_xiaomi_cloud_map_extractor'\n"
         "DATA_X = HassKey(f'{DOMAIN}_x')\nKEY = DATA_X\n"
         "def cache(hass):\n    return hass.data[DOMAIN], hass.data.get(DATA_X), KEY in hass.data, hass.data[f'{DOMAIN}_y']\n",
         {"custom_components/better_xiaomi_cloud_map_extractor/const.py":
              "DOMAIN = 'better_xiaomi_cloud_map_extractor'\n",
          "custom_components/better_xiaomi_cloud_map_extractor/issues.py":
-             "from .const import DOMAIN\nDATA_FAILURES = HassKey(f'{DOMAIN}_failures')\n",
+             "from homeassistant.util.hass_dict import HassKey\nfrom .const import DOMAIN\nDATA_FAILURES = HassKey(f'{DOMAIN}_failures')\n",
          "custom_components/better_xiaomi_cloud_map_extractor/sub/diagnostics.py":
              "from ..issues import DATA_FAILURES as FAILURES\nfrom .. import const\n"
              "def failures(hass):\n    return hass.data.get(FAILURES), hass.data[const.DOMAIN]\n"},
@@ -575,6 +778,24 @@ def test_internals_are_caught(source: str | dict[str, str]) -> None:
          "b.py": "class Unrelated:\n    pass\n"},
         "class Outer:\n    class Inner:\n        def __init__(self):\n            self._x = None\n"
         "        def read(self):\n            return self._x\n    def make(self):\n        return self.Inner()\n",
+        # a base reached through a module another module re-exports
+        {"pkg/base.py": "class Base:\n    def __init__(self):\n        self._lock = None\n",
+         "pkg/api.py": "from . import base\n",
+         "pkg/child.py": "from .api import base\nclass Child(base.Base):\n    def run(self):\n        return self._lock\n"},
+        {"pkg/__init__.py": "from . import base\nfrom . import base as exported\n",
+         "pkg/base.py": "class Base:\n    def __init__(self):\n        self._lock = None\n",
+         "pkg/child.py": "from . import exported\nclass Child(exported.Base):\n    def run(self):\n"
+                         "        return self._lock\n"},
+        "from homeassistant.util.hass_dict import HassEntryKey\nKEY = HassEntryKey('better_xiaomi_cloud_map_extractor')\n"
+        "def cache(hass):\n    return hass.data[KEY]\n",
+        "from homeassistant.util.hass_dict import HassKey\nKEY = HassKey[dict]('better_xiaomi_cloud_map_extractor')\n"
+        "def cache(hass):\n    return hass.data[KEY]\n",
+        # a constant extended from its own earlier value
+        "KEY = 'better_xiaomi_cloud_map_extractor_a'\nKEY = f'{KEY}_x'\ndef cache(hass):\n    return hass.data[KEY]\n",
+        "_DATA = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass):\n    return hass.data[_DATA]\n",
+        # what follows the start of a key doesn't matter
+        "DOMAIN = 'better_xiaomi_cloud_map_extractor'\nclass Sensor:\n    def cached(self, hass):\n"
+        "        return hass.data[f'{DOMAIN}_{type(self).__name__}']\n",
     ],
 )
 def test_public_api_and_own_names_pass(source: str | dict[str, str]) -> None:

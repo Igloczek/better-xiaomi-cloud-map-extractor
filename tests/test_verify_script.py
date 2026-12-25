@@ -213,11 +213,12 @@ def test_ci_legs_cover_the_tests_matrix() -> None:
 # Path filters: a change that touches no code runs no workflow (.agent/oss/topics/engineering.md,
 # "Changes"); scripts/verify --ci still runs every leg locally before its direct push.
 
-# Code and CI config: every tracked file here must run every workflow (Tests, hassfest, HACS). The
+# Code and CI config: every tracked file here must run every workflow (Tests, hassfest, HACS). Only
+# HACS's action checks LICENSE, through GitHub's API: scripts/hacs_check.py cannot. The
 # report-problem skill is prose, but tests/test_agent_report.py checks it as a contract.
 CODE_AND_CI_CONFIG = re.compile(
     r"(custom_components|tests|scripts|\.github/workflows)/.*"
-    r"|requirements[^/]*|pyproject\.toml|\.python-version|hacs\.json|\.gitignore|\.github/dependabot\.yml"
+    r"|requirements[^/]*|pyproject\.toml|\.python-version|hacs\.json|LICENSE|\.gitignore|\.github/dependabot\.yml"
     r"|\.agents/skills/report-problem/SKILL\.md"
 )
 # Agent, docs and triage changes like the ones that ran (and failed) Tests on master. CI also skips
@@ -276,6 +277,35 @@ def test_every_code_and_ci_config_file_runs_every_workflow() -> None:
 def test_non_code_changes_run_no_workflow(path: str) -> None:
     assert not CODE_AND_CI_CONFIG.fullmatch(path)
     assert not _runs(path)
+
+
+# Every workflow, release.yaml and installs-chart.yml too: a tag or branch can be moved to other code.
+PINNED_ACTION = re.compile(r"uses: [\w.-]+/[\w./-]+@[0-9a-f]{40}  # \S+")
+
+
+@pytest.mark.parametrize("name", sorted(_workflows()))
+def test_workflows_pin_actions_and_bound_their_jobs(name: str) -> None:
+    text = (SCRIPT_PATH.parent.parent / ".github" / "workflows" / name).read_text(encoding="utf-8")
+    uses = [line.strip().removeprefix("- ") for line in text.splitlines() if re.match(r"\s*(- )?uses:", line)]
+    workflow = _workflows()[name]
+    assert len(uses) == sum("uses" in step for job in workflow["jobs"].values() for step in job["steps"])
+    assert [line for line in uses if not PINNED_ACTION.fullmatch(line)] == [], "pin the commit SHA, then its tag or branch"
+    assert [job for job, spec in workflow["jobs"].items() if "timeout-minutes" not in spec] == []
+
+
+def test_workflows_that_check_a_push_can_only_read_the_code() -> None:
+    for name in verify.CI_WORKFLOWS:
+        workflow = _workflows()[name]
+        assert workflow.get("permissions") == {"contents": "read"}, name
+        assert not any("permissions" in job for job in workflow["jobs"].values()), name
+
+
+def test_dependabot_moves_the_pinned_actions() -> None:
+    import yaml
+
+    config = yaml.safe_load((SCRIPT_PATH.parent.parent / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    (actions,) = [update for update in config["updates"] if update["package-ecosystem"] == "github-actions"]
+    assert not {"allow", "ignore"} & set(actions)
 
 
 def test_minimum_requirements_are_composed_like_ci() -> None:
