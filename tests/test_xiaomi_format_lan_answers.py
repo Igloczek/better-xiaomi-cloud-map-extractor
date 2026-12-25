@@ -12,6 +12,7 @@ import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
@@ -114,11 +115,33 @@ async def test_a_refused_token_keeps_the_shown_map_when_a_forced_update_gets_non
     _no_map_in_the_cloud(vacuum)
 
     for _ in range(FAILURE_THRESHOLD):
-        coordinator.connector.force_refresh()
-        await vacuum.cycles(freezer, 2)  # the forced update, and one that shows the map again
+        with lan_vacuum(vacuum.home.lan), pytest.raises(HomeAssistantError) as error:
+            await coordinator.force_update_data()
+        assert error.value.translation_key == "vacuum_token_refused"
+        await vacuum.cycles(freezer)  # shows the map again
         assert coordinator.data.map_image == shown
 
     assert _issues(hass) == {"vacuum_token"}
+
+
+async def test_a_docked_vacuum_gets_its_map_soon_after_the_token_works_again(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.model == "xiaomi.vacuum.ov81gl"))
+    await vacuum.setup()
+    await vacuum.cycles(freezer, 12)  # docked long enough to count as idle
+    coordinator = vacuum.entry.runtime_data.coordinator
+    map_file = vacuum.home.cloud.routes[("GET", MAP_URL)]
+    vacuum.home.lan.token_refused = True
+    _no_map_in_the_cloud(vacuum)
+    with lan_vacuum(vacuum.home.lan), pytest.raises(HomeAssistantError):
+        await coordinator.force_update_data()
+
+    vacuum.home.lan.token_refused = False
+    vacuum.home.cloud.on("GET", MAP_URL, map_file)
+    await vacuum.cycles(freezer, 12)  # two minutes
+
+    assert coordinator.data.shows_map
 
 
 @pytest.mark.parametrize(

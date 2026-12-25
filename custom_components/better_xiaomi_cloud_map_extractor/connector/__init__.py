@@ -383,6 +383,7 @@ class XiaomiCloudMapExtractorConnector:
             last_failed=self._map_cache.status in (
                 XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD,
                 XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE,
+                XiaomiCloudMapExtractorConnectorStatus.INVALID_TOKEN,
             ),
         )
 
