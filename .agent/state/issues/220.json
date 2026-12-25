@@ -7,8 +7,9 @@
   "reporter": "denymen",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:49e654e530c055000e999240254e3b9e",
-    "since": "2026-12-25T15:49:00Z"
+    "name": "workflow:9d9e184115a83714435495d319f87c50",
+    "since": "2026-12-25T16:15:39Z",
+    "from": "workflow:49e654e530c055000e999240254e3b9e"
   },
   "resolution": "fix",
   "problem": "Newer Viomi S9 (viomi.vacuum.v18) firmware uploads a grid + JSON map that the integration cannot read, so Home Assistant shows \"The downloaded map could not be read\" (unsupported_layout) instead of the map. The contributor asks to have their pull request that reads this layout accepted.",
@@ -62,6 +63,11 @@
       "at": "2026-12-25T16:03:16Z",
       "by": "workflow:49e654e530c055000e999240254e3b9e",
       "action": "post"
+    },
+    {
+      "at": "2026-12-25T16:15:39Z",
+      "by": "workflow:9d9e184115a83714435495d319f87c50",
+      "action": "claim"
     }
   ],
   "pending": {
