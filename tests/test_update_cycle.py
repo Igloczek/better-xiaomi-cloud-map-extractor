@@ -63,7 +63,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.
 
 from .const import HOST, MAC
 from .fake_miio import ROBOROCK_MAP_NAME, lan_vacuum
-from .dreame_map import object_name_history
+from .dreame_map import MD1808_IV, P_FRAME, build_frame, encrypted_map, object_name_history
 from .fake_xiaomi import (
     API, USER_ID, FakeResponse, bad_gateway, connection_timeout, rc4_request_value,
 )
@@ -544,6 +544,79 @@ async def test_md1808_saved_map_is_downloaded_and_drawn(hass: HomeAssistant, set
                  for r in vacuum.home.cloud.calls(f"{API}/v2/home/get_interim_file_url")}
     assert requested == {f"{USER_ID}/{DEVICE_ID}/1"}
 
+
+
+async def test_md1808_cleaning_draws_the_live_robot_position(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """The md1808's run state (3/2) comes through the cloud, so a docked md1808 stops downloading, and
+    while it cleans the map shows where it is: the robot pose of its live slot-0 P-frame is drawn on the
+    saved slot-1 map. Docked again, the saved map is drawn as it is."""
+    live_key = "made-up-md1808-live-key"
+    saved_raw = encrypted_map(build_frame(map_id=1, width=20, height=20), MD1808_MAP_KEY, MD1808_IV)
+    live_raw = encrypted_map(
+        build_frame(map_id=1, frame_id=3, frame_type=P_FRAME, vacuum_position=(250, -150, 90)),
+        live_key,
+        MD1808_IV,
+    )
+    vacuum = setup_vacuum(MD1808, ["vacuum_position"])
+    vacuum.home.cloud.encrypted_api(
+        "/user/get_user_device_data",
+        object_name_history(("0", live_key), ("1", MD1808_MAP_KEY), user_id=int(USER_ID), device_id=DEVICE_ID),
+    )
+    vacuum.home.cloud.encrypted_api("/v2/miotspec/action", {"code": 0, "result": {"code": 0}})
+    vacuum.home.cloud.encrypted_rpc(
+        "/v2/home/get_interim_file_url",
+        lambda req: {"result": {"url": f"{MAP_URL}/{req['obj_name'].rsplit('/', 1)[-1]}?{MAP_URL_QUERY}"}},
+    )
+    vacuum.home.cloud.on("GET", f"{MAP_URL}/0", lambda _r: FakeResponse(body=live_raw))
+    vacuum.home.cloud.on("GET", f"{MAP_URL}/1", lambda _r: FakeResponse(body=saved_raw))
+    action_url = f"{API}/v2/miotspec/action"
+    history_url = f"{API}/user/get_user_device_data"
+
+    await vacuum.setup()
+    await vacuum.cycles(freezer, 6)
+
+    # Docked: no live map request, and the unchanged saved map is downloaded once.
+    assert vacuum.home.cloud.calls(action_url) == []
+    assert len(vacuum.home.cloud.calls(f"{MAP_URL}/1")) == 1
+    assert vacuum.home.cloud.calls(f"{MAP_URL}/0") == []
+
+    changes = async_capture_events(hass, EVENT_STATE_CHANGED)
+    vacuum.home.start_cleaning()
+    await vacuum.cycles(freezer, 1)
+
+    assert len(vacuum.home.cloud.calls(action_url)) == 1
+    data = vacuum.entry.runtime_data.coordinator.data.map_data
+    assert (data.vacuum_position.x, data.vacuum_position.y, data.vacuum_position.a) == (250, -150, 90)
+    assert data.map_name == "1"
+    assert [e.data["entity_id"] for e in changes].count(IMAGE) == 1
+    # Diagnostics name the key of the map file shown (redacted there).
+    assert vacuum.entry.runtime_data.coordinator.data.additional_vacuum_data["enc_key"] == live_key
+
+    reads = len(vacuum.home.cloud.calls(history_url))
+    vacuum.home.dock()
+    await vacuum.cycles(freezer, 1)
+
+    assert len(vacuum.home.cloud.calls(action_url)) == 1
+    assert len(vacuum.home.cloud.calls(history_url)) == reads + 1
+    data = vacuum.entry.runtime_data.coordinator.data.map_data
+    assert (data.vacuum_position.x, data.vacuum_position.y, data.vacuum_position.a) == (0, 0, 0)
+
+    # "Force map update" skips the update's status read: the idle read of the last docked update, which
+    # downloaded nothing, does not decide it, so a clean started since draws the live position.
+    await vacuum.cycles(freezer, 6)
+    downloads = len(vacuum.home.cloud.calls(f"{MAP_URL}/1"))
+    await vacuum.cycles(freezer, 1)
+    assert len(vacuum.home.cloud.calls(f"{MAP_URL}/1")) == downloads  # an update that only read the status
+    vacuum.home.start_cleaning()
+    with lan_vacuum(vacuum.home.lan):
+        await vacuum.entry.runtime_data.coordinator.force_update_data()
+        await hass.async_block_till_done()
+
+    assert len(vacuum.home.cloud.calls(action_url)) == 2
+    data = vacuum.entry.runtime_data.coordinator.data.map_data
+    assert (data.vacuum_position.x, data.vacuum_position.y, data.vacuum_position.a) == (250, -150, 90)
 
 # --- times ----------------------------------------------------------------------------------------
 

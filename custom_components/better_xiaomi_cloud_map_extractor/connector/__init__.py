@@ -194,7 +194,7 @@ class XiaomiCloudMapExtractorConnector:
             self._map_cache.map_requested = False
             self._moving = None
             if self._vacuum is not None:
-                self._vacuum.lan_reachable = None
+                self._vacuum.begin_update()
             if self._used_api is VacuumApi.UNSUPPORTED:
                 await self._show_placeholder()
                 return dataclasses.replace(self._map_cache)
@@ -293,6 +293,7 @@ class XiaomiCloudMapExtractorConnector:
 
         self._map_cache.map_data = map_data
         self._map_cache.map_data_raw = download.raw_map_data
+        self._vacuum.map_shown()
         timings.total_ms = (time.perf_counter() - total_start) * 1000
 
         if timings.skipped_download:
