@@ -156,6 +156,11 @@
       "at": "2026-12-25T15:50:48Z",
       "by": "workflow:2e1a584f8f66f2e0ac481b2b4d978179",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T15:51:40Z",
+      "by": "workflow:2e1a584f8f66f2e0ac481b2b4d978179",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -171,5 +176,11 @@
       "text": "The private-API scanner rejects three valid HassKey forms: imported through another integration module (from .const import HassKey), called as const.HassKey(...), and called as hass_dict.HassKey(...). The integration uses none of them and no private use is missed.",
       "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/knowledge/private-api-scanner-hasskey-import.md"
     }
-  ]
+  ],
+  "pending": {
+    "2e1a584f8f66f2e0ac481b2b4d978179:own-done": {
+      "hash": "d64794a20d56d73e",
+      "at": "2026-12-25T15:51:38Z"
+    }
+  }
 }
