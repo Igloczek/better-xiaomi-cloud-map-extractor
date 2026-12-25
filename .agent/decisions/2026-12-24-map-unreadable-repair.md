@@ -16,8 +16,18 @@ start over: with a reset on every other failure, alternating failures would neve
 (tried only with a synthetic map in the layout upstream #746 describes, never a real capture). The
 immediate offer for entries stored as Xiaomi stays as it was. A format that has read a map since
 Home Assistant started is not doubted: a damaged upload of a docked vacuum is downloaded for hours, and the offer (or "try the other
-formats") would break a setup that works. Known limit: a restart forgets that the
-format worked, so a damaged upload right after one can still bring up the offer.
+formats") would break a setup that works.
+
+**Known limits, accepted in v1.5.0.** In three cases `wrong_map_format` can still be offered although the
+stored format has read maps. It changes nothing until the user confirms it, and the next readable map
+withdraws it.
+
+1. The entry is stored as Xiaomi and its model has its own format: `async_check_map_format` makes the offer
+   after a single unreadable map, also when earlier maps were readable, and `map_unreadable` never shows.
+   The same as in v1.4.0.
+2. A restart of Home Assistant forgets that the format worked, so maps that stay unreadable after it bring
+   up the offer.
+3. A new region or device id forgets it too, with the same result.
 
 **One explanation at a time.** `map_saving_disabled` and `map_encrypted` say why no map can be read, so they
 replace this one and start its count over. Three unreadable maps without either mean the cause is outdated
@@ -29,6 +39,7 @@ diagnostics file: `device_data` in it holds the last map picture and room names.
 goes into a public report. A model this version doesn't recognise has its own text
 (`map_unreadable_unknown_model`, same issue id): try the other formats, then request support.
 
-**Left out.** A `wrong_map_format` helper shared with `async_check_map_format`: #198 rewrites that
-function, so the two are joined after it. Leaving the map picture out of diagnostics changes their
+**Left out.** Joining `async_check_map_format` with the new check, its guard for a format that has worked
+included, which would end case 1. #198 rewrites that function but keeps case 1, so the thread "Build #182"
+owns this follow-up once #198 merges or is closed. Leaving the map picture out of diagnostics changes their
 shape and needs its own council.
