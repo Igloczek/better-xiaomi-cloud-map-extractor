@@ -272,32 +272,57 @@ async def test_diagnostics_forget_a_failed_lookup_once_one_answers(
     assert _lookup_stage(vacuum) == ("ok", "ok")
 
 
-async def test_diagnostics_say_that_the_vacuums_region_no_longer_lists_it(
-    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+@pytest.mark.parametrize("elsewhere", ["not listed", "offline copy"])
+async def test_diagnostics_do_not_call_the_vacuum_missing_when_its_region_is_down(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, elsewhere: str
 ) -> None:
     vacuum, listing, _ = await _failing_with_an_offline_listing(setup_vacuum, "viomi.vacuum.v8")
-    list_vacuum_in(vacuum.home.cloud, "de", isOnline=False, **{**listing, "did": "1"})
+    cloud = vacuum.home.cloud
+    cloud.on("POST", f"{api_host('de')}/v2/homeroom/gethome", lambda _request: FakeResponse(status=502))
+    list_vacuum_in(cloud, "cn", isOnline=False, **{**listing, **({"did": "1"} if elsewhere == "not listed" else {})})
 
     await vacuum.cycles(freezer, 60, failing=None)
 
-    assert _lookup_stage(vacuum) == ("degraded", "device_not_found")
+    assert _lookup_stage(vacuum) == ("degraded", "not_found_online")
 
 
-async def test_an_expired_session_found_by_the_second_lookup_is_renewed(
+async def test_a_session_that_expired_before_the_second_lookup_is_renewed_once(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
-    vacuum, listing, _ = await _failing_with_an_offline_listing(setup_vacuum, "viomi.vacuum.v8")
+    """The lookup leaves it to the map request, and diagnostics forget it once the map works again."""
+    vacuum, _, map_urls = await _failing_with_an_offline_listing(setup_vacuum, "viomi.vacuum.v8")
     cloud = vacuum.home.cloud
     cloud.pass_token_login()
     cloud.sts_issuing("renewed-service-token")
     cloud.valid_service_tokens.clear()
+    for url, handler in map_urls.items():
+        cloud.on("POST", url, handler)
 
     await vacuum.cycles(freezer, 60, failing=None)
 
-    events = vacuum.entry.runtime_data.coordinator.connector.health.as_dict()["recent_events"]
+    coordinator = vacuum.entry.runtime_data.coordinator
+    events = coordinator.connector.health.as_dict()["recent_events"]
     assert ("device_lookup", "session_expired") in {(event["stage"], event["reason"]) for event in events}
     assert pass_token_renewals(cloud) == 1
+    assert coordinator.data.status is Status.OK
     assert _lookup_stage(vacuum) == ("ok", "ok")
+
+
+async def test_another_region_that_rejects_the_session_starts_no_login(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """The vacuum's own region is down and one other region answers 403: the session is fine."""
+    vacuum, _, _ = await _failing_with_an_offline_listing(setup_vacuum, "viomi.vacuum.v8")
+    cloud = vacuum.home.cloud
+    cloud.pass_token_login()
+    cloud.sts_issuing("renewed-service-token")
+    cloud.on("POST", f"{api_host('de')}/v2/homeroom/gethome", lambda _request: FakeResponse(status=502))
+    cloud.on("POST", f"{api_host('ru')}/v2/homeroom/gethome", lambda _request: FakeResponse(status=403))
+
+    await vacuum.cycles(freezer, 60, failing=None)
+
+    assert _lookup_stage(vacuum)[0] == "degraded"
+    assert pass_token_renewals(cloud) == cloud.password_login_count() == 0
 
 
 async def test_a_refused_second_lookup_starts_no_login(

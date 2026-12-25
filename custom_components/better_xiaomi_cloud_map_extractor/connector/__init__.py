@@ -10,7 +10,7 @@ import logging
 import time
 from collections.abc import Callable
 from enum import Enum, auto
-from typing import Self
+from typing import Any, Self
 
 from aiohttp import ClientError, ClientSession
 from homeassistant.util import dt as dt_util
@@ -151,6 +151,7 @@ class XiaomiCloudMapExtractorConnector:
         self._device: XiaomiCloudDeviceInfo | None = None
         # When a failed download last had the vacuum looked up again (time.monotonic()).
         self._looked_up_at: float | None = None
+        self._lookup_degraded = False
         self._map_cache = XiaomiCloudMapExtractorData()
         self._server = self._config.server
         self._used_api = self._config.used_api
@@ -339,24 +340,21 @@ class XiaomiCloudMapExtractorConnector:
         self._looked_up_at = time.monotonic()
         try:
             listing = await client.get_device_details(self._config.device_id)
+        # One region can refuse a session the vacuum's own region accepts, so no session error here asks for a
+        # login: if the map's region refuses it too, the map request right after this one recovers the session.
         except SessionRefusedException as err:
-            # Perhaps only the lookup is refused: if the map is too, its own request recovers the session.
-            self._health.record(
-                "device_lookup", "degraded", "session_refused", {"server": self._server, "http_status": err.status}
-            )
+            self._second_lookup_failed("session_refused", {"http_status": err.status})
             return
         except SessionExpiredException:
-            self._health.record("device_lookup", "failed", "session_expired", {"server": self._server})
-            raise  # `CloudSession` renews it and asks for the map again
+            self._second_lookup_failed("session_expired")
+            return
         except Exception as err:
             _LOGGER.debug("Looking the vacuum up again failed (%s)", type(err).__name__)
-            self._health.record(
-                "device_lookup", "degraded", "cloud_unavailable",
-                {"server": self._server, "error_type": type(err).__name__},
-            )
+            self._second_lookup_failed("cloud_unavailable", {"error_type": type(err).__name__})
             return
         if listing is None or not (listing.is_online or listing.server == self._server):
-            self._health.record("device_lookup", "degraded", "device_not_found", {"server": self._server})
+            # Not `device_not_found`: a region that did not answer, or several offline listings, end here too.
+            self._second_lookup_failed("not_found_online")
             return
         if listing.is_online:
             moved = (listing.server, listing.user_id) != (self._device.server, self._device.user_id)
@@ -367,6 +365,14 @@ class XiaomiCloudMapExtractorConnector:
                 )
                 self._server = client.server = listing.server
                 self._vacuum = self._create_device(client, listing)
+        self._device_lookup_ok()
+
+    def _second_lookup_failed(self: Self, reason: str, detail: dict[str, Any] | None = None) -> None:
+        self._lookup_degraded = True
+        self._health.record("device_lookup", "degraded", reason, {"server": self._server, **(detail or {})})
+
+    def _device_lookup_ok(self: Self) -> None:
+        self._lookup_degraded = False
         self._health.record("device_lookup", "ok", "ok", {"server": self._server, "platform": str(self._used_api)})
 
     async def _initialize(self: Self, client: XiaomiCloudClient) -> BaseXiaomiCloudVacuum:
@@ -405,12 +411,7 @@ class XiaomiCloudMapExtractorConnector:
         _LOGGER.debug("Retrieved device model: %s", device_details.model)
         vacuum = self._create_device(client, device_details)
         _LOGGER.debug("Created device, used api: %s", self._used_api)
-        self._health.record(
-            "device_lookup",
-            "ok",
-            "ok",
-            {"server": self._server, "platform": str(self._used_api)},
-        )
+        self._device_lookup_ok()
         return vacuum
 
     def retry_after(self: Self) -> float | None:
@@ -513,6 +514,8 @@ class XiaomiCloudMapExtractorConnector:
             _LOGGER.info("The %s map updates again", self._config.model)
         self._failure = None
         self._failure_logged = False
+        if self._lookup_degraded:
+            self._device_lookup_ok()  # the map came from this region: no further lookup is needed to say so
 
     async def _try_download(self: Self) -> bool | None:
         """Download the map: whether it changed, None when it failed but the update keeps the map."""
