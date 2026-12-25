@@ -136,6 +136,11 @@
       "at": "2026-12-25T16:20:17Z",
       "by": "workflow:9d9e184115a83714435495d319f87c50",
       "action": "split roidmi-room-name-plus to #222"
+    },
+    {
+      "at": "2026-12-25T16:20:27Z",
+      "by": "workflow:9d9e184115a83714435495d319f87c50",
+      "action": "about to post split-roidmi-unassigned-floor-black"
     }
   ],
   "pending": {
@@ -146,6 +151,10 @@
     "9d9e184115a83714435495d319f87c50:split-roidmi-room-name-plus": {
       "hash": "aa9325326a7c0808",
       "at": "2026-12-25T16:20:10Z"
+    },
+    "9d9e184115a83714435495d319f87c50:split-roidmi-unassigned-floor-black": {
+      "hash": "fcacca7d844f7b3c",
+      "at": "2026-12-25T16:20:26Z"
     }
   }
 }
