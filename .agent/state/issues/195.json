@@ -41,6 +41,14 @@
       "by": "workflow:59c27e820b830df0b535d305c73961d4",
       "text": "Done in #212: LICENSE changes now run the checks, and the workflows pin their actions by commit SHA, with minimal permissions on the three check workflows and job timeouts. Only CI and tests changed, so no release is needed.",
       "evidence": "Merged in #212 (5b231ee2). tests/test_verify_script.py fails with the earlier workflow files and passes with the merged ones. scripts/verify --ci and the Tests, HACS and hassfest runs on master pass on that commit."
+    },
+    {
+      "at": "2026-12-25T12:56:25Z",
+      "by": "workflow:f15b05811e5335c6a097753e9cec3abb",
+      "text": "Done in #212 and included in v1.5.0: LICENSE changes now run the checks, and the workflows pin their actions by commit SHA, with minimal permissions on the three check workflows and job timeouts. Only CI, tests and a comment in a development script changed, so nothing changes for users.",
+      "evidence": "Merged in #212 (5b231ee2), which v1.5.0 contains. The workflow tests in tests/test_verify_script.py fail with the workflow files from before #212 and pass on v1.5.0. The Tests, HACS and hassfest runs on master pass on both the merge commit and the release commit. #212 records that scripts/verify --ci passed.",
+      "newEvidence": "Stable v1.5.0 was published on 2026-12-25 and contains the fix commit 5b231ee2. The earlier position said no release was needed; #212 also changed a comment in scripts/verify, so the closing names the release that has it.",
+      "replaces": "Done in #212: LICENSE changes now run the checks, and the workflows pin their actions by commit SHA, with minimal permissions on the three check workflows and job timeouts. Only CI and tests changed, so no release is needed."
     }
   ],
   "flags": [
@@ -93,6 +101,11 @@
       "at": "2026-12-25T12:54:24Z",
       "by": "workflow:f15b05811e5335c6a097753e9cec3abb",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T12:56:25Z",
+      "by": "workflow:f15b05811e5335c6a097753e9cec3abb",
+      "action": "position"
     }
   ],
   "own": {
