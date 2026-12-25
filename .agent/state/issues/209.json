@@ -126,6 +126,11 @@
       "at": "2026-12-25T15:36:03Z",
       "by": "Chief of staff",
       "action": "our own issue (Our own review of PR #191 found it; opened by an agent, no user reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209))"
+    },
+    {
+      "at": "2026-12-25T15:36:11Z",
+      "by": "Chief of staff",
+      "action": "exception"
     }
   ],
   "own": {
@@ -133,5 +138,13 @@
     "by": "Chief of staff",
     "evidence": "Our own review of PR #191 found it; opened by an agent, no user reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209)",
     "reporterWas": "Igloczek"
-  }
+  },
+  "exceptions": [
+    {
+      "at": "2026-12-25T15:36:11Z",
+      "by": "Chief of staff",
+      "text": "A vacuum stored in the Xiaomi map format whose model has its own is offered that format after one unreadable map, and never gets the unreadable-map repair.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-map-unreadable-repair.md"
+    }
+  ]
 }
