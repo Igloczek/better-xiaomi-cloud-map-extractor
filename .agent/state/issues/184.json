@@ -41,6 +41,14 @@
       "by": "workflow:a61520b8877fe9d9adcc4232b51b7b60",
       "text": "Done: the private Home Assistant API scanner now handles all five inputs correctly, merged in #212 (5b231ee2). It changes only tests and CI, so it needs no release.",
       "evidence": "The scanner before 5b231ee2 gets all five inputs wrong; the merged one reports inputs 1, 3 and 4 and accepts 2 and 5. f\"{KEY}_x\" and HassKey(...) keys stay allowed. All 97 tests in tests/test_private_homeassistant_api.py pass on 5b231ee2, including the scan of the integration code. GitHub CI passed on that commit: tests on the latest and minimum Home Assistant, hassfest and HACS. The build thread reports that scripts/verify --ci passed on the pull request head."
+    },
+    {
+      "at": "2026-12-25T13:04:11Z",
+      "by": "workflow:1c5f4ecc22308b6aabf24088d6579610",
+      "text": "The private Home Assistant API scanner handles all five inputs correctly since #212 (5b231ee2), released in v1.5.0. The issue stays open: the scanner now also rejects valid keys whose HassKey is not imported by name directly from Home Assistant. That limit must be accepted and documented as an exception, or fixed, before the issue closes.",
+      "evidence": "The scanner before 5b231ee2 gets all five inputs wrong; the one in v1.5.0 reports inputs 1, 3 and 4 and accepts 2 and 5. f\"{KEY}_x\" keys and HassKey(...) keys stay allowed when HassKey is imported by name directly from Home Assistant. A HassKey imported through another integration module, or called as module.HassKey(...), was accepted before 5b231ee2 and is rejected in v1.5.0. The integration uses neither form. On the v1.5.0 commit, all 97 scanner tests and scripts/verify --ci pass.",
+      "newEvidence": "Probes of the scanner before 5b231ee2 and in v1.5.0 show that #212 made it reject valid HassKey keys unless HassKey is imported by name directly from Home Assistant. CodeRabbit reported one of these forms on #212. The recorded position calls the work done and does not mention this. v1.5.0, published on 2026-12-25, also contains the fix, so 'needs no release' no longer describes the state.",
+      "replaces": "Done: the private Home Assistant API scanner now handles all five inputs correctly, merged in #212 (5b231ee2). It changes only tests and CI, so it needs no release."
     }
   ],
   "flags": [
@@ -93,6 +101,11 @@
       "at": "2026-12-25T12:54:29Z",
       "by": "workflow:1c5f4ecc22308b6aabf24088d6579610",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T13:04:11Z",
+      "by": "workflow:1c5f4ecc22308b6aabf24088d6579610",
+      "action": "position"
     }
   ],
   "own": {
