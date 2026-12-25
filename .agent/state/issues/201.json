@@ -104,6 +104,11 @@
       "at": "2026-12-25T15:25:15Z",
       "by": "workflow:b0766ae5cc08cc43a854a1b43b52b007",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T15:26:03Z",
+      "by": "workflow:b0766ae5cc08cc43a854a1b43b52b007",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -125,5 +130,11 @@
       "text": "About 0.4% of replies to a wrong token make python-miio 0.5.12 fail before its checksum check, so the token repair can come up to three updates later or, at first setup, stay missing. Seen only with simulated vacuums.",
       "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/knowledge/lan-replies-taken-for-no-answer-or-an-error.md"
     }
-  ]
+  ],
+  "pending": {
+    "b0766ae5cc08cc43a854a1b43b52b007:own-done": {
+      "hash": "c7bcaf92697b6f38",
+      "at": "2026-12-25T15:26:02Z"
+    }
+  }
 }
