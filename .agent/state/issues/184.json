@@ -49,6 +49,14 @@
       "evidence": "The scanner before 5b231ee2 gets all five inputs wrong; the one in v1.5.0 reports inputs 1, 3 and 4 and accepts 2 and 5. f\"{KEY}_x\" keys and HassKey(...) keys stay allowed when HassKey is imported by name directly from Home Assistant. A HassKey imported through another integration module, or called as module.HassKey(...), was accepted before 5b231ee2 and is rejected in v1.5.0. The integration uses neither form. On the v1.5.0 commit, all 97 scanner tests and scripts/verify --ci pass.",
       "newEvidence": "Probes of the scanner before 5b231ee2 and in v1.5.0 show that #212 made it reject valid HassKey keys unless HassKey is imported by name directly from Home Assistant. CodeRabbit reported one of these forms on #212. The recorded position calls the work done and does not mention this. v1.5.0, published on 2026-12-25, also contains the fix, so 'needs no release' no longer describes the state.",
       "replaces": "Done: the private Home Assistant API scanner now handles all five inputs correctly, merged in #212 (5b231ee2). It changes only tests and CI, so it needs no release."
+    },
+    {
+      "at": "2026-12-25T15:35:05Z",
+      "by": "workflow:f746d52cbc40894da3c2a434abc5331a",
+      "text": "Done: the private Home Assistant API scanner handles all five inputs correctly since #212 (5b231ee2), released in v1.5.0. It still rejects three valid HassKey import forms that the integration does not use. That limit is accepted and documented as an exception, so the issue can close.",
+      "evidence": "The scanner before 5b231ee2 gets all five inputs wrong; the one in v1.5.0 reports inputs 1, 3 and 4 and accepts 2 and 5. f\"{KEY}_x\" keys and HassKey(...) keys stay allowed when HassKey is imported by name directly from Home Assistant. The scan of the integration code reports nothing. scripts/verify --ci passes on 9fde719e, whose tests and integration code are the same as in v1.5.0. The accepted limit is documented in .agent/knowledge/private-api-scanner-hasskey-import.md on master.",
+      "newEvidence": "The previous position kept the issue open until the HassKey limit was fixed or accepted and documented. Commit 9fde719e on master now documents it as accepted, and the ledger records it as an exception. New probes confirm that the three forms are rejected as the note says and that the integration uses none of them.",
+      "replaces": "The private Home Assistant API scanner handles all five inputs correctly since #212 (5b231ee2), released in v1.5.0. The issue stays open: the scanner now also rejects valid keys whose HassKey is not imported by name directly from Home Assistant. That limit must be accepted and documented as an exception, or fixed, before the issue closes."
     }
   ],
   "flags": [
@@ -116,6 +124,11 @@
       "at": "2026-12-25T15:22:04Z",
       "by": "workflow:f746d52cbc40894da3c2a434abc5331a",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T15:35:05Z",
+      "by": "workflow:f746d52cbc40894da3c2a434abc5331a",
+      "action": "position"
     }
   ],
   "own": {
