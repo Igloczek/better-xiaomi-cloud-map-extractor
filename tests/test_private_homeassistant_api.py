@@ -23,13 +23,14 @@ Classes are told apart by file and name; a base counts when it is defined in the
 from another module of the integration (`from .base import Base`, `from . import base` and `base.Base`),
 also through a re-export. What the scanner can't resolve is not the integration's: a base class or module
 whose name has more than one binding in its file, a key passed through a call other than `HassKey` or
-`HassEntryKey`, or a constant named like a Python builtin, a parameter or a local variable, or in a file
-with a star import. A local name in a package's `__init__.py` hides the submodule of that name too. Give
-each its own name.
+`HassEntryKey`, a constant named like a Python builtin, a parameter or a local variable, or in a file
+with a star import, or any of these named with `__` (in a class, `__X` is `_Class__X`). A local name in a
+package's `__init__.py` hides the submodule of that name too. Give each its own name.
 
 Not covered: attribute names computed at runtime, `hass.data` reached through another variable,
 public-looking internals of modules not listed in `INTERNAL_MODULES`, aliases bound in one scope
-and used in another (bindings are read by line, not by scope), and a constant another module assigns to
+and used in another (bindings are read by line, not by scope), Home Assistant
+aliases whose name Python mangles (`__X` in a class), and a constant another module assigns to
 (`const.DOMAIN = ...`).
 """
 
@@ -79,8 +80,8 @@ HOW_TO_FIX = (
     "RestoreStateData.last_states, which broke setup for every user of v1.4.0-alpha.172.1). Use a public "
     "API instead: an entity's own RestoreEntity.async_get_last_state()/async_get_last_extra_data(), the "
     "registries' async_get helpers, or data the integration stores itself. A name the integration owns is "
-    "reported when something else in its file, or in its package's __init__.py, is bound to it too: give it "
-    "its own name."
+    "reported when something else in its file, or in its package's __init__.py, is bound to it too, or when "
+    "it has __ in it: give it its own name."
 )
 ATTRIBUTE_FUNCTIONS = {"getattr", "hasattr", "setattr", "delattr"}
 HASS_DATA_METHODS = {"get", "setdefault", "pop"}
@@ -201,10 +202,11 @@ class Names:
     def bindings(self, file: str, name: str) -> list[Binding]:
         """Every binding of a name in a file; a star import can bind any name.
 
-        So can importing a submodule, from any file: it binds the submodule's name in its package.
+        So can importing a submodule, from any file: it binds the submodule's name in its package. A name
+        with `__` in it can be another one: in a class, `__X` is `_Class__X`.
         """
         names = self.files[file]
-        bound = names.get(name, []) + ([None] if "*" in names else [])
+        bound = names.get(name, []) + ([None] if "*" in names or "__" in name else [])
         if PurePosixPath(file).name == "__init__.py":
             submodule = module_file(file, 1, name, set(self.files))
             if submodule is not None and any(binding != Imported(file, name, submodule) for binding in bound):
@@ -370,11 +372,11 @@ def own_keys(names: Names) -> Keys:
     A constant counts by its value, not its name (`RESTORE = "restore_state"` is Home Assistant's
     key). Names derived from others (`f"{DOMAIN}_x"`, imported ones) are added until nothing changes. One
     may build on its own earlier value (`KEY = f"{KEY}_x"`), but not on that alone.
-    A name Python itself defines (`id`, `__name__`) never counts: before its first binding it is not ours.
+    A name Python itself defines (`id`) never counts: before its first binding it is not ours.
     """
     candidates = {
         (path, name) for path, bound in names.files.items() for name in bound
-        if not hasattr(builtins, name) and not (name.startswith("__") and name.endswith("__"))
+        if not hasattr(builtins, name)
     }
     keys = Keys(set(), names)
     added = candidates
@@ -675,6 +677,25 @@ def test_an_allowance_counts_only_in_its_file() -> None:
         "id = id\ndef restored(hass):\n    return hass.data[id]\n",
         "__file__ = __file__\nselected = hass.data[__file__]\n__file__ = 'better_xiaomi_cloud_map_extractor_x'\n",
         "id = id\nselected = hass.data[id]\nid = 'better_xiaomi_cloud_map_extractor_x'\n",
+        # Python reads __X in a class as _Sensor__X, so a key named that way can be another one
+        "__DATA = 'better_xiaomi_cloud_map_extractor_x'\n_Sensor__DATA = 'restore_state'\n"
+        "class Sensor:\n    def restored(self, hass):\n        return hass.data[__DATA]\n",
+        "_Sensor__DATA = 'better_xiaomi_cloud_map_extractor_x'\nclass Sensor:\n    def replace(self):\n        global __DATA\n"
+        "        __DATA = 'restore_state'\ndef restored(hass):\n    return hass.data[_Sensor__DATA]\n",
+        "from homeassistant.util.hass_dict import HassKey as __Key\n"
+        "def _Sensor__Key(key):\n    return 'restore_state'\n"
+        "class Sensor:\n    def restored(self, hass):\n        return hass.data[__Key('better_xiaomi_cloud_map_extractor_x')]\n",
+        {"pkg/const.py": "KEY = 'better_xiaomi_cloud_map_extractor_x'\n", "pkg/other.py": "KEY = 'restore_state'\n",
+         "pkg/sensor.py": "from . import const as __const\nfrom . import other as _Sensor__const\n"
+                          "class Sensor:\n    def restored(self, hass):\n        return hass.data[__const.KEY]\n"},
+        {"pkg/const.py": "KEY = 'better_xiaomi_cloud_map_extractor_x'\n", "pkg/other.py": "KEY = 'restore_state'\n",
+         "pkg/hub.py": "from . import const as _Hub__const\nclass Hub:\n    global __const\n"
+                       "    from . import other as __const\n",
+         "pkg/sensor.py": "from .hub import _Hub__const as keys\ndef restored(hass):\n    return hass.data[keys.KEY]\n"},
+        # nor is a base class named that way
+        "from homeassistant.helpers.restore_state import RestoreEntity as _Outer__Base\n"
+        "class __Base:\n    _async_write_ha_state = None\nclass Outer:\n    class Child(__Base):\n"
+        "        def update(self):\n            self._async_write_ha_state()\n",
         # an f-string conversion changes how the key starts
         "KEY = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass):\n    return hass.data[f'{KEY!r}']\n",
         # a submodule whose package also binds its name, before or after the import, can be either
@@ -771,7 +792,10 @@ def test_internals_are_caught(source: str | dict[str, str]) -> None:
         "def cache(hass):\n    return hass.data[KEY]\n",
         # a constant extended from its own earlier value
         "KEY = 'better_xiaomi_cloud_map_extractor_a'\nKEY = f'{KEY}_x'\ndef cache(hass):\n    return hass.data[KEY]\n",
-        "__DATA = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass):\n    return hass.data[__DATA]\n",
+        "_DATA = 'better_xiaomi_cloud_map_extractor_x'\ndef restored(hass):\n    return hass.data[_DATA]\n",
+        # what follows the start of a key doesn't matter
+        "DOMAIN = 'better_xiaomi_cloud_map_extractor'\nclass Sensor:\n    def cached(self, hass):\n"
+        "        return hass.data[f'{DOMAIN}_{type(self).__name__}']\n",
     ],
 )
 def test_public_api_and_own_names_pass(source: str | dict[str, str]) -> None:
