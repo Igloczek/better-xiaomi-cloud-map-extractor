@@ -18,7 +18,26 @@
     {
       "id": "original",
       "summary": "Newer Viomi S9 (viomi.vacuum.v18) firmware uploads a grid + JSON map that the integration cannot read, so Home Assistant shows \"The downloaded map could not be read\" (unsupported_layout) instead of the map. The contributor asks to have their pull request that reads this layout accepted.",
-      "status": "open"
+      "status": "reporter-confirmed",
+      "evidence": {
+        "at": "2026-12-25T16:19:45Z",
+        "by": "denymen",
+        "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/220#issuecomment-8070832176",
+        "quote": "my real S9 (`viomi.vacuum.v18`) map reads fine. All 10 rooms with names, charger, the 3 restricted areas and the cleaning path show, and room cleaning from the map card works.",
+        "commentAt": "2026-12-25T16:14:37Z",
+        "version": "v1.5.0"
+      },
+      "log": [
+        {
+          "status": "reporter-confirmed",
+          "at": "2026-12-25T16:19:45Z",
+          "by": "denymen",
+          "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/220#issuecomment-8070832176",
+          "quote": "my real S9 (`viomi.vacuum.v18`) map reads fine. All 10 rooms with names, charger, the 3 restricted areas and the cleaning path show, and room cleaning from the map card works.",
+          "commentAt": "2026-12-25T16:14:37Z",
+          "version": "v1.5.0"
+        }
+      ]
     },
     {
       "id": "roidmi-room-name-plus",
@@ -101,6 +120,11 @@
       "at": "2026-12-25T16:19:24Z",
       "by": "workflow:9d9e184115a83714435495d319f87c50/agent",
       "action": "item add roidmi-unassigned-floor-black"
+    },
+    {
+      "at": "2026-12-25T16:19:48Z",
+      "by": "workflow:9d9e184115a83714435495d319f87c50/agent",
+      "action": "item set original"
     }
   ],
   "pending": {
