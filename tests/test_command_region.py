@@ -23,10 +23,12 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.const import AVAILABLE_SERVERS
 from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_SERVER, DOMAIN
 
-from .cloud import SessionSaver, list_vacuum_in, map_configuration, other_regions_empty, stored_session
+from .cloud import (
+    SessionSaver, list_vacuum_in, map_configuration, other_regions_empty, pass_token_renewals, stored_session,
+)
 from .const import MAC
 from .dreame_map import build_frame, encrypted_map
-from .fake_xiaomi import FakeResponse, FakeXiaomiCloud, api_host, connection_timeout
+from .fake_xiaomi import FakeResponse, FakeXiaomiCloud, api_host, connection_timeout, rc4_request_value
 from .harness import MockConfigEntry
 from .vacuum_home import DEVICE_ID, USER_ID, VENDORS, Vendor
 
@@ -230,6 +232,106 @@ async def test_the_lookup_after_a_failure_keeps_what_the_vacuum_was_told(
     await vacuum.cycles(freezer, 10, failing=None)
 
     assert vacuum.entry.runtime_data.coordinator.data.status is Status.OK
+
+
+async def _failing_with_an_offline_listing(setup_vacuum, model: str):
+    """A vacuum without a stored region, found offline in "de", whose map can't be downloaded."""
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.model == model))
+    vacuum.entry = _without_region(vacuum.entry)
+    cloud = vacuum.home.cloud
+    other_regions_empty(cloud)
+    listing = {"did": DEVICE_ID, "model": model}
+    list_vacuum_in(cloud, "de", isOnline=False, **listing)
+    map_urls = {url: cloud.routes[("POST", url)] for url in (f"{api_host('de')}{path}" for path in VACUUM_REQUESTS[1:4])}
+    for path in VACUUM_REQUESTS[1:4]:
+        cloud.encrypted_api(path, {"code": -1})
+    await vacuum.setup()
+    return vacuum, listing, map_urls
+
+
+def _lookup_stage(vacuum) -> tuple[str, str]:
+    stage = vacuum.entry.runtime_data.coordinator.connector.health.as_dict()["stages"]["device_lookup"]
+    return stage["status"], stage["reason"]
+
+
+@pytest.mark.parametrize("online", [True, False], ids=["online", "still offline"])
+async def test_diagnostics_forget_a_failed_lookup_once_one_answers(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, online: bool
+) -> None:
+    vacuum, listing, _ = await _failing_with_an_offline_listing(setup_vacuum, "viomi.vacuum.v8")
+    cloud = vacuum.home.cloud
+    for server in AVAILABLE_SERVERS:
+        cloud.on("POST", f"{api_host(server)}/v2/homeroom/gethome", lambda _request: FakeResponse(status=502))
+    await vacuum.cycles(freezer, 40, failing=None)
+    assert _lookup_stage(vacuum) == ("degraded", "cloud_unavailable")
+
+    other_regions_empty(cloud)
+    list_vacuum_in(cloud, "de", isOnline=online, **listing)
+    await vacuum.cycles(freezer, 60, failing=None)
+
+    assert _lookup_stage(vacuum) == ("ok", "ok")
+
+
+async def test_diagnostics_say_that_the_vacuums_region_no_longer_lists_it(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    vacuum, listing, _ = await _failing_with_an_offline_listing(setup_vacuum, "viomi.vacuum.v8")
+    list_vacuum_in(vacuum.home.cloud, "de", isOnline=False, **{**listing, "did": "1"})
+
+    await vacuum.cycles(freezer, 60, failing=None)
+
+    assert _lookup_stage(vacuum) == ("degraded", "device_not_found")
+
+
+async def test_an_expired_session_found_by_the_second_lookup_is_renewed(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    vacuum, listing, _ = await _failing_with_an_offline_listing(setup_vacuum, "viomi.vacuum.v8")
+    cloud = vacuum.home.cloud
+    cloud.pass_token_login()
+    cloud.sts_issuing("renewed-service-token")
+    cloud.valid_service_tokens.clear()
+
+    await vacuum.cycles(freezer, 60, failing=None)
+
+    events = vacuum.entry.runtime_data.coordinator.connector.health.as_dict()["recent_events"]
+    assert ("device_lookup", "session_expired") in {(event["stage"], event["reason"]) for event in events}
+    assert pass_token_renewals(cloud) == 1
+    assert _lookup_stage(vacuum) == ("ok", "ok")
+
+
+async def test_a_refused_second_lookup_starts_no_login(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """Only the lookup is refused: the map requests still work, so a new session has nothing to fix."""
+    vacuum, _, _ = await _failing_with_an_offline_listing(setup_vacuum, "viomi.vacuum.v8")
+    cloud = vacuum.home.cloud
+    for server in AVAILABLE_SERVERS:
+        cloud.refuse(f"{api_host(server)}/v2/homeroom/gethome")
+
+    await vacuum.cycles(freezer, 60, failing=None)
+
+    assert _lookup_stage(vacuum) == ("degraded", "session_refused")
+    assert pass_token_renewals(cloud) == cloud.password_login_count() == 0
+
+
+async def test_a_vacuum_listed_under_another_owner_is_asked_for_by_that_owner(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """The map's name holds the owner's id: moving the vacuum to another home changes it."""
+    vacuum, listing, map_urls = await _failing_with_an_offline_listing(setup_vacuum, "viomi.vacuum.v8")
+    cloud = vacuum.home.cloud
+    owner = int(USER_ID) + 1
+    list_vacuum_in(cloud, "de", **listing)
+    cloud.encrypted_api("/v2/homeroom/gethome", {"result": {"homelist": [{"id": "1", "uid": owner}]}})
+    for url, handler in map_urls.items():
+        cloud.on("POST", url, handler)
+    asked = len(cloud.requests)
+
+    await vacuum.cycles(freezer, 60, failing=None)
+
+    names = [rc4_request_value(r, "data") for r in cloud.requests[asked:] if r.endpoint in map_urls]
+    assert names and f"{owner}/{DEVICE_ID}/" in names[-1]
 
 
 async def _connected(
