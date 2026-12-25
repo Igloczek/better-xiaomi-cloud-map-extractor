@@ -129,7 +129,7 @@ async def test_a_roborock_that_rejects_a_command_does_not_pass_for_idle(
 async def test_a_refused_map_name_is_no_proof_that_the_vacuum_uploads_again(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
-    """The vacuum named no map, so the repair and the answers it is based on stay until it names one."""
+    """The vacuum named no map, so the repair stays until it names one."""
     vacuum = setup_vacuum(next(v for v in VENDORS if v.model.startswith("roborock.")))
     vacuum.home.lan.roborock_map_name = "retry"
     await vacuum.setup()
@@ -148,3 +148,23 @@ async def test_a_refused_map_name_is_no_proof_that_the_vacuum_uploads_again(
     freezer.tick(timedelta(minutes=5))
     await vacuum.cycles(freezer, failing=None)
     assert _issues(hass) == set()
+
+
+async def test_a_refused_map_name_does_not_restart_the_wait_for_the_map_upload_repair(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.model.startswith("roborock.")))
+    vacuum.home.lan.roborock_map_name = "retry"
+    await vacuum.setup()
+    await vacuum.cycles(freezer, 20 * 60 // 10, failing=None)
+    assert "map_not_uploaded_no_map" not in _issues(hass)
+
+    vacuum.home.lan.unknown_commands = frozenset({"get_map_v1"})
+    freezer.tick(timedelta(minutes=5))
+    asked = len(vacuum.home.lan.calls)
+    await vacuum.cycles(freezer, failing=None)
+    assert "get_map_v1" in {call.command for call in vacuum.home.lan.calls[asked:]}
+
+    vacuum.home.lan.unknown_commands = frozenset()
+    await vacuum.cycles(freezer, 15 * 60 // 10, failing=None)  # 40 minutes in all, 15 since the refusal
+    assert "map_not_uploaded_no_map" in _issues(hass)
