@@ -26,6 +26,17 @@
       "at": "2026-12-23T15:13:19Z",
       "by": "Build #188",
       "action": "init"
+    },
+    {
+      "at": "2026-12-25T11:42:36Z",
+      "by": "Chief of staff",
+      "action": "our own issue (Our own review of PR #191 found it; opened by an agent, no user reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209))"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-25T11:42:36Z",
+    "by": "Chief of staff",
+    "evidence": "Our own review of PR #191 found it; opened by an agent, no user reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209)",
+    "reporterWas": "Igloczek"
+  }
 }
