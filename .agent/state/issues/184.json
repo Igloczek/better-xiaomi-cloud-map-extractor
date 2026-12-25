@@ -65,6 +65,12 @@
       "by": "workflow:a61520b8877fe9d9adcc4232b51b7b60",
       "kind": "own-done-refused",
       "detail": "REFUSED: 5b231ee28631 changes what users get: pass --release with the stable release that has it"
+    },
+    {
+      "at": "2026-12-25T15:36:07Z",
+      "by": "workflow:f746d52cbc40894da3c2a434abc5331a",
+      "kind": "own-done-refused",
+      "detail": "REFUSED: the reviewer gave no readable verdict; failing closed"
     }
   ],
   "comments": [],
@@ -129,6 +135,11 @@
       "at": "2026-12-25T15:35:05Z",
       "by": "workflow:f746d52cbc40894da3c2a434abc5331a",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T15:36:07Z",
+      "by": "workflow:f746d52cbc40894da3c2a434abc5331a",
+      "action": "flag own-done-refused"
     }
   ],
   "own": {
