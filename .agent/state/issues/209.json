@@ -51,7 +51,14 @@
       "replaces": "v1.5.0 raises a repair when a vacuum's maps keep downloading but can't be read. The issue stays open until three remaining cases, where the repair can wrongly offer another map format, are documented and recorded as exceptions, or fixed: a vacuum stored in the Xiaomi format whose model has its own format (offered after a single unreadable map, even if earlier maps were readable), a restart, and a new region or device id."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-25T15:26:06Z",
+      "by": "workflow:fbe73d219911ac5b7df5127d347cab5e",
+      "kind": "own-done-refused",
+      "detail": "REFUSED: 129 words, over the 120-word cap: shorten the exceptions"
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -109,6 +116,11 @@
       "at": "2026-12-25T15:25:39Z",
       "by": "workflow:fbe73d219911ac5b7df5127d347cab5e",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T15:26:06Z",
+      "by": "workflow:fbe73d219911ac5b7df5127d347cab5e",
+      "action": "flag own-done-refused"
     }
   ],
   "own": {
