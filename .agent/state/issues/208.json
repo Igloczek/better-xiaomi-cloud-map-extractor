@@ -43,8 +43,21 @@
     }
   ],
   "flags": [],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "own-done",
+      "url": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/208#issuecomment-8066847462",
+      "release": "v1.5.0",
+      "at": "2026-12-25T12:56:37Z"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-25T12:56:37Z",
+    "reason": "completed",
+    "own": true,
+    "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/208#issuecomment-8066847462",
+    "release": "v1.5.0"
+  },
   "history": [
     {
       "at": "2026-12-23T14:14:13Z",
@@ -85,6 +98,11 @@
       "at": "2026-12-25T12:56:35Z",
       "by": "workflow:0378554b2a6cabc4452366d34baebe8a",
       "action": "about to post own-done"
+    },
+    {
+      "at": "2026-12-25T12:56:45Z",
+      "by": "workflow:0378554b2a6cabc4452366d34baebe8a",
+      "action": "own-done"
     }
   ],
   "own": {
