@@ -88,6 +88,11 @@
       "at": "2026-12-25T12:57:13Z",
       "by": "workflow:9b2954f80d6e97ed7a07c5c669b07747",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T12:58:04Z",
+      "by": "workflow:9b2954f80d6e97ed7a07c5c669b07747",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -95,5 +100,11 @@
     "by": "Chief of staff",
     "evidence": "An agent's workflow run (53a8cc9991053a31b69e5122e6678b26) split it from #188 after our own review of #191 found it; the issue says no user has reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/206)",
     "reporterWas": "pchatzi"
+  },
+  "pending": {
+    "9b2954f80d6e97ed7a07c5c669b07747:own-done": {
+      "hash": "0902fd524d257675",
+      "at": "2026-12-25T12:58:02Z"
+    }
   }
 }
