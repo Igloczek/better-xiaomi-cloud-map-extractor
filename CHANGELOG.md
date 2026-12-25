@@ -32,6 +32,11 @@
   history. Before, a second set was created and dashboards kept pointing at the first, unavailable one.
   If you already have two sets, nothing changes: the one in use stays, and you can delete the other
   ([#199](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/199)).
+- **Maps that keep being unreadable show up in Repairs, for every vacuum brand.** Before, the last map stayed,
+  or none was shown, and nothing said why. After three unreadable maps over at least five minutes, a repair
+  says what to check and how to report it, or offers the vacuum's own map format when another one is set. The
+  next readable map clears it
+  ([#209](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209)).
 
 ## 1.4.0 - 2026-12-23
 

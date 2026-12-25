@@ -105,7 +105,8 @@ body:
       label: Diagnostics
       description: >
         Settings → Devices & services → Better Xiaomi Cloud Map Extractor → the vacuum's entry → ⋮ →
-        Download diagnostics. Attach the file or paste it here, after removing secrets.
+        Download diagnostics. Open the file and paste only its `health` part here. Don't attach the whole
+        file: it holds your last map and room names, which show the layout of your home.
   - type: textarea
     id: debug-log
     validations:

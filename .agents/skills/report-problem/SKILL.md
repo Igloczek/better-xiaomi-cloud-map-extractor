@@ -110,8 +110,10 @@ Spend real effort here; this is what makes an agent report better than a human o
     Home Assistant's built-in Roborock integration and stop),
   - an active Repairs issue (`wrong_map_format`, `map_format_upgrade`, `map_saving_disabled`,
     `vacuum_token`, `vacuum_unreachable`, `device_not_found`, `original_yaml`, `unknown_map_format`,
-    `unsupported_model`) that already explains the fix; for `unsupported_model` (no release reads the
-    model yet) point the user to the new vacuum request form
+    `unsupported_model`, `map_unreadable_unknown_model`) that already explains the fix; `map_unreadable`
+    is no answer on the latest release: file it; for `unsupported_model` (no release reads the model
+    yet), and for `map_unreadable_unknown_model` once no other map format shows the map, point the
+    user to the new vacuum request form
     (`https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/new?template=new_platform_request.yml`)
     instead of filing a bug,
   - a known model waiting for a capture or in a pre-release (`TRIAGE.md` / `ROADMAP.md`),

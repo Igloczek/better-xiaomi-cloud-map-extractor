@@ -21,6 +21,14 @@
   even with a renewed session and right after logging in again (`CloudRefusedException`). Waiting or
   another background login would not help, so it is raised at once, names the status and says what
   to check in the Xiaomi Home app; its fix logs in again (reauth). The first map that works clears it.
+- `map_unreadable`: maps download but none can be read, FAILURE_THRESHOLD of them over at least
+  UNREADABLE_REPAIR_AFTER (one damaged upload is downloaded several times within seconds). A readable map or
+  other settings start over; outages, failed downloads and the cached map neither add nor reset. When the
+  model's own map format is another than the stored one, and that one has read no map since start,
+  `wrong_map_format` offers it instead. `map_saving_disabled` and `map_encrypted` explain more: each starts
+  the count over. Nothing here
+  can fix it, so the issue says to update, check the map in the Xiaomi Home app and report it, or, for a model
+  this version doesn't recognise, to try the other formats. Either replaces `map_download_failing`.
 - `unsupported_model`, `unknown_map_format`: no release reads the configured format, so the connector
   shows a placeholder without asking the cloud. Checked at setup (every change to an entry reloads it):
   a model no release reads yet links the tracker and the support request; a stored format this version
@@ -88,18 +96,21 @@ VACUUM_UNREACHABLE = "vacuum_unreachable"
 MAP_SAVING_DISABLED = "map_saving_disabled"
 MAP_ENCRYPTED = "map_encrypted"
 MAP_NOT_UPLOADED = "map_not_uploaded"
+MAP_UNREADABLE = "map_unreadable"
 UNSUPPORTED_MODEL = "unsupported_model"
 UNKNOWN_MAP_FORMAT = "unknown_map_format"
 # Raised at setup for the configured format, never counted from updates.
 UNSUPPORTED_ISSUES = (UNSUPPORTED_MODEL, UNKNOWN_MAP_FORMAT)
 MAP_FAILURES = (
     DEVICE_NOT_FOUND, VACUUM_TOKEN, MAP_DOWNLOAD_FAILING, MAP_SAVING_DISABLED, MAP_ENCRYPTED, MAP_NOT_UPLOADED,
+    MAP_UNREADABLE,
 )
 PERSISTENT_FAILURES = (*MAP_FAILURES, VACUUM_UNREACHABLE)
 # Fixed outside Home Assistant: the issue explains, it has no fix flow.
-UNFIXABLE_FAILURES = (MAP_SAVING_DISABLED, MAP_ENCRYPTED, MAP_NOT_UPLOADED)
+UNFIXABLE_FAILURES = (MAP_SAVING_DISABLED, MAP_ENCRYPTED, MAP_NOT_UPLOADED, MAP_UNREADABLE)
 # Where support for a model is tracked, for the failures only a new release can fix.
 ISSUES_URL = "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues"
+REPORT_URL = "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/docs/report-a-problem.md"
 REQUEST_SUPPORT_URL = f"{ISSUES_URL}/new?template=new_platform_request.yml"
 # Fixed with the vacuum's own IP address and token, which can be typed in without the cloud.
 LAN_FAILURES = (VACUUM_TOKEN, VACUUM_UNREACHABLE)
@@ -127,6 +138,16 @@ NOT_UPLOADED_WINDOW = timedelta(minutes=35)
 DATA_NOT_UPLOADED: HassKey[dict[str, deque[float]]] = HassKey(f"{DOMAIN}_not_uploaded")
 
 
+# Repairs that already say why the maps can't be read.
+UNREADABLE_CAUSES = (MAP_SAVING_DISABLED, MAP_ENCRYPTED)
+# How old the first of FAILURE_THRESHOLD unreadable maps must be: retries come within seconds at first.
+UNREADABLE_REPAIR_AFTER = timedelta(minutes=5)
+# How many maps could not be read since the last one that could, and when the first of them came
+# (time.monotonic()), per entry.
+DATA_UNREADABLE: HassKey[dict[str, tuple[int, float]]] = HassKey(f"{DOMAIN}_unreadable")
+# Entries whose stored format has read a map since Home Assistant started: it is the right one, whatever the
+# model says.
+DATA_FORMAT_WORKED: HassKey[set[str]] = HassKey(f"{DOMAIN}_format_worked")
 # The settings (`entry.data`) each entry was last set up with, while failures may be counted or raised for them.
 DATA_SETTINGS: HassKey[dict[str, Mapping[str, Any]]] = HassKey(f"{DOMAIN}_settings")
 DATA_UNKNOWN_FORMAT_WARNED: HassKey[set[tuple[str, str]]] = HassKey(f"{DOMAIN}_unknown_format_warned")
@@ -155,6 +176,10 @@ def async_clear_entry_state(hass: HomeAssistant, entry_id: str) -> None:
         outages.pop(entry_id, None)
     if (answers := hass.data.get(DATA_NOT_UPLOADED)) is not None:
         answers.pop(entry_id, None)
+    if (unreadable := hass.data.get(DATA_UNREADABLE)) is not None:
+        unreadable.pop(entry_id, None)
+    if (worked := hass.data.get(DATA_FORMAT_WORKED)) is not None:
+        worked.discard(entry_id)
 
 
 def entry_issue_id(key: str, entry_id: str) -> str:
@@ -183,6 +208,7 @@ _CLOUD_SETTINGS = frozenset({CONF_SERVER, CONF_DEVICE_ID})
 FAILURE_SETTINGS = {
     WRONG_MAP_FORMAT: _LAN_SETTINGS | _CLOUD_SETTINGS,
     MAP_NOT_UPLOADED: _LAN_SETTINGS | _CLOUD_SETTINGS,
+    MAP_UNREADABLE: _CLOUD_SETTINGS | {CONF_USED_MAP_API},
     MAP_DOWNLOAD_FAILING: _LAN_SETTINGS | _CLOUD_SETTINGS | {CONF_USERNAME},
     MAP_SAVING_DISABLED: _CLOUD_SETTINGS | {CONF_USED_MAP_API},
     MAP_ENCRYPTED: _CLOUD_SETTINGS | {CONF_USED_MAP_API},
@@ -204,6 +230,9 @@ def _async_withdraw_failures(hass: HomeAssistant, entry_id: str, failures: Itera
             hass.data.get(DATA_CLOUD_OUTAGE, {}).pop(entry_id, None)
         elif key == MAP_NOT_UPLOADED:
             hass.data.get(DATA_NOT_UPLOADED, {}).pop(entry_id, None)
+        elif key == MAP_UNREADABLE:
+            hass.data.get(DATA_UNREADABLE, {}).pop(entry_id, None)
+            hass.data.get(DATA_FORMAT_WORKED, set()).discard(entry_id)
 
 
 @callback
@@ -239,6 +268,7 @@ def async_report_update(
     hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
 ) -> None:
     """Counts failures in a row and raises an issue once they keep happening; clears it once fixed."""
+    _async_track_unreadable(hass, entry, outcome)
     _async_track_cloud_outage(hass, entry, outcome)
     _async_track_cloud_refusal(hass, entry, outcome)
     _async_track_not_uploaded(hass, entry, outcome)
@@ -278,6 +308,79 @@ def async_report_update(
         threshold = LAN_UNREACHABLE_UPDATES if failure == VACUUM_UNREACHABLE else FAILURE_THRESHOLD
         if count >= threshold:
             _async_raise(hass, entry, failure, count)
+
+
+@callback
+def _async_track_unreadable(
+    hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
+) -> None:
+    """Raises `map_unreadable`, or `wrong_map_format` when the model has another format, once the maps that
+    download keep being unreadable."""
+    all_unreadable = hass.data.setdefault(DATA_UNREADABLE, {})
+    issue_id = entry_issue_id(MAP_UNREADABLE, entry.entry_id)
+    if persistent_failure(outcome if isinstance(outcome, Exception) else outcome.status) in UNREADABLE_CAUSES:
+        all_unreadable.pop(entry.entry_id, None)
+        for other in (issue_id, wrong_map_format_issue_id(entry.entry_id)):
+            ir.async_delete_issue(hass, DOMAIN, other)
+        return
+    if not isinstance(outcome, XiaomiCloudMapExtractorData) or not outcome.map_requested:
+        return
+    if outcome.status is Status.OK:
+        all_unreadable.pop(entry.entry_id, None)
+        hass.data.setdefault(DATA_FORMAT_WORKED, set()).add(entry.entry_id)
+        return
+    if outcome.status is not Status.FAILED_MAP_PARSING:
+        return
+    now = time.monotonic()
+    count, first = all_unreadable.get(entry.entry_id, (0, now))
+    count += 1
+    all_unreadable[entry.entry_id] = (count, first)
+    if count < FAILURE_THRESHOLD or now - first < UNREADABLE_REPAIR_AFTER.total_seconds():
+        return
+    # A cause seen again would have started the count over, so it is outdated; and the maps do download.
+    for cause in (*UNREADABLE_CAUSES, MAP_DOWNLOAD_FAILING):
+        ir.async_delete_issue(hass, DOMAIN, entry_issue_id(cause, entry.entry_id))
+    if ir.async_get(hass).async_get_issue(DOMAIN, wrong_map_format_issue_id(entry.entry_id)) is not None:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    model = str(entry.data.get(CONF_MODEL) or "")
+    used = VacuumApi.configured(entry.data.get(CONF_USED_MAP_API), model)
+    detected = VacuumApi.detect(model)
+    recognised = detected is not VacuumApi.UNSUPPORTED
+    format_worked = entry.entry_id in hass.data.get(DATA_FORMAT_WORKED, ())
+    if recognised and detected is not used and not format_worked:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            wrong_map_format_issue_id(entry.entry_id),
+            is_fixable=True,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key=WRONG_MAP_FORMAT,
+            translation_placeholders={
+                "name": vacuum_name(entry), "model": model, "used_api": used.title(), "detected_api": detected.title(),
+            },
+            data={"entry_id": entry.entry_id, "detected_api": detected.value},
+        )
+        return
+    if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
+        _LOGGER.warning("%s: %d downloaded maps could not be read, see Settings → Repairs", vacuum_name(entry), count)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=MAP_UNREADABLE if recognised or format_worked else f"{MAP_UNREADABLE}_unknown_model",
+        translation_placeholders={
+            "name": vacuum_name(entry),
+            "model": model,
+            "map_format": used.title(),
+            "report_url": REPORT_URL,
+            "request_url": REQUEST_SUPPORT_URL,
+        },
+        data={"entry_id": entry.entry_id, "failure": MAP_UNREADABLE},
+    )
 
 
 @callback

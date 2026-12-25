@@ -997,6 +997,14 @@
       "title": "Xiaomi Cloud isn't answering for {name}",
       "description": "For over 30 minutes, Home Assistant hasn't been able to get the map of {name}: Xiaomi Cloud isn't answering. Either Home Assistant's internet connection or DNS isn't working, or Xiaomi Cloud itself is down.\n\nThere is no map to show until it answers. Check that Home Assistant can reach the internet. Nothing in this integration needs changing; this warning goes away by itself once Xiaomi Cloud answers again."
     },
+    "map_unreadable": {
+      "title": "The map of {name} can't be read",
+      "description": "Home Assistant downloads the map of {name} ({model}) from Xiaomi Cloud, but can't read it in the {map_format} map format. If a map was shown before, it stays on screen but is out of date.\n\n1. Update this integration in Settings → Marketplace (in HACS on older Home Assistant) if a newer version is available.\n2. Open the map in the Xiaomi Home app. If it is missing or incomplete there too, let the vacuum finish a cleaning so it uploads a new one.\n3. If the map looks right in the app but still can't be read here, [report it]({report_url}) with the model {model}. That page says what to share. Don't post a map file or the whole diagnostics file in public: they can show the layout of your home.\n\nHome Assistant keeps trying, and this message goes away by itself with the first map it can read."
+    },
+    "map_unreadable_unknown_model": {
+      "title": "The map of {name} can't be read in the {map_format} format",
+      "description": "This version doesn't recognise {model}, so it can't tell which map format fits, and the map can't be read in the {map_format} format.\n\nOpen **Reconfigure** on the integration's entry and try the other map formats one at a time. If none shows the map, [request support for {model}]({request_url}). This message goes away by itself with the first map that can be read."
+    },
     "map_encrypted": {
       "title": "The map of {name} can't be decrypted yet",
       "description": "Xiaomi Cloud sends the map of {name} ({model}) encrypted, and this integration doesn't know yet how to decrypt maps of this model, so Home Assistant can't show it. Nothing in Home Assistant or the Xiaomi Home app changes this, and your configuration is fine.\n\nSupport for the model needs an update of the integration. To help, open [the integration's issue tracker]({issues_url}) and look for {model}, or open an issue with the model name. This issue goes away by itself with the first map that can be read."
@@ -1071,7 +1079,7 @@
       "message": "The vacuum has not uploaded a map to Xiaomi Cloud, so there is nothing to download. Open the vacuum in the Xiaomi Home app. If it shows as offline there, restart the vacuum and check that it can reach the internet: Home Assistant may still reach it on your local network, but the map only comes through Xiaomi Cloud. If it is online, open its map in the app once or let it finish a cleaning. The map appears on the next update."
     },
     "map_parse_failed": {
-      "message": "The downloaded map could not be read. It is retried on the next update."
+      "message": "The downloaded map could not be read. Home Assistant keeps trying; if this continues, Settings → Repairs says what to do."
     },
     "map_encrypted": {
       "message": "Xiaomi Cloud sends this vacuum's map encrypted, and this integration can't decrypt maps of this model yet. Nothing in your configuration causes it; Settings → Repairs says where support for the model is tracked."
