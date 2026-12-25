@@ -42,7 +42,14 @@
       "evidence": "PR #216 (commit f9034d29) is in stable release v1.5.0. tests/test_settings_change.py: 35 of 35 pass on v1.5.0, and 24 of the same 35 fail on the integration code from just before the fix. A temporary probe of all 7 map formats for a vacuum that was never looked up got exactly one login request each on v1.5.0. All of this ran against a mocked connector."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-25T12:58:58Z",
+      "by": "workflow:2b139a6541f6fecac7b09869d1bf9b1f",
+      "kind": "own-done-refused",
+      "detail": "REFUSED: reviewer: Condition 3: a login that changes the settings of a disabled entry leaves the repairs about the old settings open, so 'only its current settings can keep a repair open' does not fully hold. `_finish_reauth` in flow/reauth.py saves server, device id, username, password and possibly host/token through `async_update_reload_and_abort`, but never calls `async_check_settings`. That function runs only in `async_setup_entry`, in Reconfigure and in the two repair flows that change settings, and Home Assistant does not set up a disabled entry on reload. This is reachable: the `device_"
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -75,6 +82,11 @@
       "at": "2026-12-25T12:57:59Z",
       "by": "workflow:2b139a6541f6fecac7b09869d1bf9b1f",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T12:58:58Z",
+      "by": "workflow:2b139a6541f6fecac7b09869d1bf9b1f",
+      "action": "flag own-done-refused"
     }
   ],
   "own": {
