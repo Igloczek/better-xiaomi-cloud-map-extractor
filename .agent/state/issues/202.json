@@ -115,6 +115,11 @@
       "at": "2026-12-25T15:56:41Z",
       "by": "Build #202",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-25T15:56:45Z",
+      "by": "Build #202",
+      "action": "exception"
     }
   ],
   "own": {
@@ -134,6 +139,12 @@
       "at": "2026-12-25T15:56:41Z",
       "by": "Build #202",
       "text": "An entry taken over while it unloads is set up three times.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-settings-change-withdraws-only-its-own-repairs.md"
+    },
+    {
+      "at": "2026-12-25T15:56:45Z",
+      "by": "Build #202",
+      "text": "A setup retry running when a login ends can leave a needless login request.",
       "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-settings-change-withdraws-only-its-own-repairs.md"
     }
   ]
