@@ -6,7 +6,12 @@
 
 - **After a new login for a disabled vacuum, repairs about its old settings close.** When the login changed
   the region, the account, the IP address or the token, repairs about the old values stayed open until you
-  enabled the vacuum or restarted Home Assistant. Repairs the login doesn't touch stay open
+  enabled the vacuum or restarted Home Assistant. Repairs the login doesn't touch stay open. Adding a
+  vacuum that takes over a disabled entry at the same IP address closes failure repairs about the old one too
+  ([#202](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202)).
+- **A new login reloads the vacuum once, not twice.** The second reload asked Xiaomi for everything again
+  right after the login. Home Assistant's log also no longer asks you to report that this integration "has an
+  update listener and should use it for scheduling a reload"
   ([#202](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202)).
 
 ## 1.5.0 - 2026-12-25

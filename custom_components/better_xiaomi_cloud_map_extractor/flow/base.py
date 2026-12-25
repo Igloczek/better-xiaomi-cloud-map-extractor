@@ -4,7 +4,7 @@ from __future__ import annotations
 from asyncio import Task
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigFlow, ConfigFlowResult
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -16,6 +16,7 @@ from ..connector.utils.exceptions import CaptchaRequiredException, TwoFactorAuth
 from ..connector.xiaomi_cloud.client import XiaomiCloudClient, XiaomiCloudDeviceInfo
 from ..connector.vacuums.base.model import VacuumApi
 from ..coordinator import AuthIssue
+from ..issues import async_check_settings
 from ..types import XiaomiCloudMapExtractorConfigEntry
 
 
@@ -52,6 +53,22 @@ class FlowBase(ConfigFlow):
         self._reauth_cloud_values: dict[str, str] = {}
         self._preselected_vacuum: XiaomiCloudDeviceInfo | None = None
         self._reconfigure_values: dict[str, str] | None = None
+
+    def _update_and_reload(
+            self, entry: ConfigEntry, unique_id: str | None, data_updates: dict[str, Any]
+    ) -> ConfigFlowResult:
+        """Save what a login found and set the entry up again, once.
+
+        A loaded entry that changes reloads through its update listener (`async_update_reload_and_abort` would
+        reload it a second time). Without a change nothing else would load the new session from the store.
+        """
+        loaded = entry.state is ConfigEntryState.LOADED  # read first: the listener may start at once
+        before = (entry.unique_id, entry.data)
+        result = self.async_update_and_abort(entry, unique_id=unique_id, data_updates=data_updates)
+        async_check_settings(self.hass, entry)
+        if not loaded or before == (entry.unique_id, entry.data):
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return result
 
     if TYPE_CHECKING:
         # Steps one module calls in another; the handler in config_flow.py combines them all.

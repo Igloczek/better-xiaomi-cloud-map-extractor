@@ -14,11 +14,13 @@ from homeassistant import config_entries
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.setup import async_setup_component
 
+from custom_components.better_xiaomi_cloud_map_extractor import async_setup_entry
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
     XiaomiCloudMapExtractorConnectorStatus as Status,
     XiaomiCloudMapExtractorData,
@@ -44,6 +46,7 @@ from .entries import OPTIONS, make_device, reauth_flows
 from .harness import MockConfigEntry
 
 VIOMI = {**ENTRY_DATA, "model": "viomi.vacuum.v8", "used_map_api": "VIOMI"}
+SETUP = "custom_components.better_xiaomi_cloud_map_extractor.async_setup_entry"
 FLOWS = "custom_components.better_xiaomi_cloud_map_extractor.repairs"
 OTHER_HOST = "192.168.1.77"
 
@@ -377,30 +380,147 @@ async def test_a_login_withdraws_only_the_repairs_about_what_it_changed(
     assert entry.state is (ConfigEntryState.NOT_LOADED if disabled else ConfigEntryState.LOADED)
 
 
-async def test_an_adopted_disabled_entry_loses_the_repairs_of_its_old_vacuum(
-    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock, no_store: AsyncMock
-) -> None:
-    """A second entry for one vacuum has no unique id, so another vacuum added at its address takes it over."""
+ANOTHER = {"mac": "11:22:33:44:55:66", "device_id": "another"}
+
+
+async def _second_entry_of_a_vacuum(
+    hass: HomeAssistant, map_connector: MagicMock, state: ConfigEntryState = ConfigEntryState.LOADED
+) -> MockConfigEntry:
+    """It gets no unique id, because the first entry has it: another vacuum added at its address takes it over."""
     _entry(hass, host=OTHER_HOST)
     entry = MockConfigEntry(domain=DOMAIN, unique_id=None, title="Vacuum", data=VIOMI, options=OPTIONS)
     entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
+    if state is ConfigEntryState.SETUP_RETRY:
+        _answers(map_connector, FailedConnectionException(TimeoutError()))
+    await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+    assert (entry.state, entry.unique_id) == (state, None)
+    return entry
+
+
+async def _add_another_vacuum_at_its_address(hass: HomeAssistant, cloud_connector: MagicMock) -> dict:
+    cloud_connector.get_devices.return_value = [make_device(**ANOTHER)]
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await _login(hass, result)
+    assert result["step_id"] == "confirm_data"
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": HOST, "token": TOKEN, "used_map_api": "VIOMI"}
+    )
+
+
+async def test_an_adopted_disabled_entry_loses_the_repairs_of_its_old_vacuum(
+    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock, no_store: AsyncMock
+) -> None:
+    entry = await _second_entry_of_a_vacuum(hass, map_connector)
     _answers(map_connector, FAILURES["device_not_found"])
     for _ in range(FAILURE_THRESHOLD):
         await entry.runtime_data.coordinator.async_refresh()
     await hass.config_entries.async_set_disabled_by(entry.entry_id, config_entries.ConfigEntryDisabler.USER)
     await hass.async_block_till_done()
     assert _issues(hass) == {"device_not_found"}
-    cloud_connector.get_devices.return_value = [make_device(mac="11:22:33:44:55:66", device_id="another")]
 
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-    result = await _login(hass, result)
-    assert result["step_id"] == "confirm_data"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": HOST, "token": TOKEN, "used_map_api": "VIOMI"}
-    )
+    await _add_another_vacuum_at_its_address(hass, cloud_connector)
     await hass.async_block_till_done()
 
-    assert entry.data["device_id"] == "another"
+    assert entry.data["device_id"] == ANOTHER["device_id"]
+    assert entry.state is ConfigEntryState.NOT_LOADED
     assert _issues(hass) == set()
+
+
+NEW_REGION = {"server": "cn"}
+
+
+@pytest.mark.parametrize(
+    ("state", "listed", "setups"),
+    [
+        (ConfigEntryState.LOADED, NEW_REGION, 1),
+        # Only the stored session is new, and the running connector still has the old one.
+        (ConfigEntryState.LOADED, {}, 1),
+        (ConfigEntryState.SETUP_RETRY, NEW_REGION, 1),
+        (ConfigEntryState.SETUP_RETRY, {}, 1),
+        (ConfigEntryState.SETUP_ERROR, NEW_REGION, 1),
+        (ConfigEntryState.NOT_LOADED, NEW_REGION, 0),  # disabled
+    ],
+    ids=["loaded", "loaded, nothing changed", "retry", "retry, nothing changed", "error", "disabled"],
+)
+async def test_a_login_sets_the_entry_up_once(
+    hass: HomeAssistant,
+    map_connector: MagicMock,
+    cloud_connector: MagicMock,
+    no_store: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+    state: ConfigEntryState,
+    listed: dict[str, str],
+    setups: int,
+) -> None:
+    entry = _entry(hass, password=PASSWORD, username=USERNAME)
+    if state is ConfigEntryState.SETUP_RETRY:
+        _answers(map_connector, FailedConnectionException(TimeoutError()))
+    elif state is ConfigEntryState.SETUP_ERROR:
+        _answers(map_connector, FailedLoginException())
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    if state is ConfigEntryState.NOT_LOADED:
+        await hass.config_entries.async_set_disabled_by(entry.entry_id, config_entries.ConfigEntryDisabler.USER)
+        await hass.async_block_till_done()
+    assert entry.state is state
+    data = entry.data
+    _answers(map_connector, Status.OK)
+    cloud_connector.get_devices.return_value = [make_device(**listed)]
+
+    open_logins = reauth_flows(hass)
+    result = open_logins[0] if open_logins else await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    with patch(SETUP, wraps=async_setup_entry) as setup:
+        result = await _login(hass, result)
+        await hass.async_block_till_done()
+
+    assert result["reason"] == "reauth_successful"
+    assert entry.data == {**data, **listed}
+    assert setup.await_count == setups
+    assert entry.state is (ConfigEntryState.LOADED if setups else ConfigEntryState.NOT_LOADED)
+    assert "has an update listener" not in caplog.text
+    assert reauth_flows(hass) == []
+
+
+async def test_a_session_refused_right_after_the_login_asks_for_another(
+    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock, no_store: AsyncMock
+) -> None:
+    """Home Assistant starts no login while one is open, so the only reload must not end before this one is."""
+    entry = await _loaded(hass)
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    _answers(map_connector, FailedLoginException())
+    cloud_connector.get_devices.return_value = [make_device(**NEW_REGION)]
+
+    result = await _login(hass, result)
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert len(reauth_flows(hass)) == 1
+
+
+@pytest.mark.parametrize("state", [ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY])
+async def test_an_adopted_entry_is_set_up_once(
+    hass: HomeAssistant,
+    map_connector: MagicMock,
+    cloud_connector: MagicMock,
+    no_store: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+    state: ConfigEntryState,
+) -> None:
+    """An adopted entry always changes: it gets the unique id it lacked."""
+    entry = await _second_entry_of_a_vacuum(hass, map_connector, state)
+    _answers(map_connector, Status.OK)
+
+    with patch(SETUP, wraps=async_setup_entry) as setup:
+        result = await _add_another_vacuum_at_its_address(hass, cloud_connector)
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert (entry.unique_id, entry.data["device_id"]) == (ANOTHER["mac"], ANOTHER["device_id"])
+    assert setup.await_count == 1
+    assert entry.state is ConfigEntryState.LOADED
+    assert "has an update listener" not in caplog.text
