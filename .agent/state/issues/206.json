@@ -4,7 +4,7 @@
   "issue": 206,
   "title": "An entry without a Xiaomi region sends its map address request and cloud commands to the login's region, not the one the vacuum was found in (older defect found while reviewing PR #191, not the reporter's problem)",
   "kind": "issue",
-  "reporter": "pchatzi",
+  "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": null,
   "resolution": "fix",
@@ -38,6 +38,17 @@
       "at": "2026-12-23T10:36:54Z",
       "by": "Chief of staff",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T07:32:36Z",
+      "by": "Chief of staff",
+      "action": "our own issue (An agent's workflow run (53a8cc9991053a31b69e5122e6678b26) split it from #188 after our own review of #191 found it; the issue says no user has reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/206))"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-25T07:32:36Z",
+    "by": "Chief of staff",
+    "evidence": "An agent's workflow run (53a8cc9991053a31b69e5122e6678b26) split it from #188 after our own review of #191 found it; the issue says no user has reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/206)",
+    "reporterWas": "pchatzi"
+  }
 }
