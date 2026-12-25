@@ -28,17 +28,18 @@ Better Xiaomi Cloud Map Extractor.
 
 ## What to ask reporters for
 
-- **Bugs:** the one-click **Download diagnostics** file first (Settings → Devices & services →
-  Better Xiaomi Cloud Map Extractor → ⋮ → Download diagnostics). It holds the integration, Home
-  Assistant and parser versions, vacuum model, configured, effective and detected map format,
-  active repairs, and `diagnostics.health`, the always-on record of every update stage and recent
-  failure. Ask for debug logs only when diagnostics alone does not answer the question.
+- **Bugs:** the `health` part of the one-click **Download diagnostics** file first (Settings →
+  Devices & services → Better Xiaomi Cloud Map Extractor → ⋮ → Download diagnostics). It holds the
+  integration, Home Assistant and parser versions, vacuum model, configured, effective and detected
+  map format, active repairs, and the always-on record of every update stage and recent failure.
+  Never ask for the whole file in public: `device_data` in it holds the last map and room names. Ask
+  for debug logs only when `health` alone does not answer the question.
 - When reproducing needs their setup data, give them the `report-problem` prompt from
   `docs/report-a-problem.md`: their AI agent collects and redacts it.
 - **Agent reports** carry `<!-- agent-report:v1 -->` in the body or a comment. Check one with
   `python3 scripts/agent-report/cli.py check <file>`; label a complete one `agent-report`, and ask
   for the missing fields of an incomplete one by name.
-- **A new vacuum model:** its model id, the map format it was set up with, and diagnostics;
+- **A new vacuum model:** its model id, the map format it was set up with, and `health`;
   `TRIAGE.md` says what each pending model needs (often a scrubbed map capture).
 
 ## Leaked secrets

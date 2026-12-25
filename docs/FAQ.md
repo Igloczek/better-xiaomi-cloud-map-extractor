@@ -45,7 +45,7 @@ The same way as a [test build](#install-a-test-build), picking the [latest stabl
 
 ## What to attach to a bug report
 
-The one-click diagnostics file, first: **Settings → Devices & services → Better Xiaomi Cloud Map Extractor → ⋮ → Download diagnostics**. It already holds the integration, Home Assistant and map parser versions, the vacuum model, the map format, active repairs and a record of every map update step and recent failure, with credentials, tokens and map keys removed. Debug logs are needed only when we ask for them.
+The `health` part of the one-click diagnostics file, first: **Settings → Devices & services → Better Xiaomi Cloud Map Extractor → ⋮ → Download diagnostics**, then open the file and paste only `health`. Don't attach the whole file: it holds your last map and room names, which show the layout of your home. `health` has no map. It already holds the integration, Home Assistant and map parser versions, the vacuum model, the map format, active repairs and a record of every map update step and recent failure, with credentials, tokens and map keys removed. Debug logs are needed only when we ask for them.
 
 Easiest of all: let your AI agent collect and redact everything with the [`report-problem` guide](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/docs/report-a-problem.md).
 
