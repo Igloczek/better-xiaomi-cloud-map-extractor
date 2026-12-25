@@ -31,6 +31,7 @@ from .match import listings_of, same_value
 from ..connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo, pick_listing
 from ..const import CONF_SERVER
 from ..coordinator import AuthIssue
+from ..issues import async_check_settings
 from ..store import restore_connector_config, save_connector_config
 
 
@@ -205,9 +206,11 @@ class ReauthSteps(FlowBase):
             _LOGGER.exception("Could not save the Xiaomi Cloud session")
             self._devices_error = "session_not_saved"
             return await self.async_step_devices_failed()
-        return self.async_update_reload_and_abort(
+        result = self.async_update_reload_and_abort(
             entry, unique_id=self._unique_id_for(entry, mac), data_updates=updates
         )
+        async_check_settings(self.hass, entry)
+        return result
 
     async def _same_account_as_stored(self, mac: str) -> bool:
         """Whether the new session belongs to the account of the session stored for this vacuum."""

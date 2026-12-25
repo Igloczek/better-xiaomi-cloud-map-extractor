@@ -6,7 +6,7 @@ The suite changed settings only while no update was running, and never compared 
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -39,7 +39,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.issues import (
     entry_issue_id,
 )
 
-from .const import ENTRY_DATA, HOST, MAC, TOKEN
+from .const import ENTRY_DATA, HOST, MAC, PASSWORD, TOKEN, USERNAME
 from .entries import OPTIONS, make_device, reauth_flows
 from .harness import MockConfigEntry
 
@@ -335,4 +335,72 @@ async def test_reconfigure_remembers_a_change_no_setup_has_seen(hass: HomeAssist
 
     await _reconfigure(hass, entry)
 
+    assert _issues(hass) == set()
+
+
+async def _login(hass: HomeAssistant, result: dict) -> dict:
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "auth_credentials"})
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"username": USERNAME, "password": PASSWORD}
+    )
+
+
+@pytest.mark.parametrize("disabled", [False, True], ids=["enabled", "disabled"])
+async def test_a_login_withdraws_only_the_repairs_about_what_it_changed(
+    hass: HomeAssistant,
+    map_connector: MagicMock,
+    cloud_connector: MagicMock,
+    no_store: AsyncMock,
+    disabled: bool,
+) -> None:
+    """The login finds the vacuum in another region; its address, token and map format stay."""
+    entry = await _raised(hass, map_connector, "vacuum_token")
+    _answers(map_connector, FAILURES["device_not_found"])
+    for _ in range(FAILURE_THRESHOLD):
+        await entry.runtime_data.coordinator.async_refresh()
+    assert _issues(hass) == {"vacuum_token", "device_not_found"}
+    if disabled:
+        await hass.config_entries.async_set_disabled_by(entry.entry_id, config_entries.ConfigEntryDisabler.USER)
+        await hass.async_block_till_done()
+    _answers(map_connector, Status.FAILED_MAP_PARSING)
+    cloud_connector.get_devices.return_value = [make_device(server="cn")]
+
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await _login(hass, result)
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+
+    assert entry.data["server"] == "cn"
+    assert _issues(hass) == {"vacuum_token"}
+    assert reauth_flows(hass) == []
+    assert entry.state is (ConfigEntryState.NOT_LOADED if disabled else ConfigEntryState.LOADED)
+
+
+async def test_an_adopted_disabled_entry_loses_the_repairs_of_its_old_vacuum(
+    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock, no_store: AsyncMock
+) -> None:
+    """A second entry for one vacuum has no unique id, so another vacuum added at its address takes it over."""
+    _entry(hass, host=OTHER_HOST)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=None, title="Vacuum", data=VIOMI, options=OPTIONS)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    _answers(map_connector, FAILURES["device_not_found"])
+    for _ in range(FAILURE_THRESHOLD):
+        await entry.runtime_data.coordinator.async_refresh()
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, config_entries.ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert _issues(hass) == {"device_not_found"}
+    cloud_connector.get_devices.return_value = [make_device(mac="11:22:33:44:55:66", device_id="another")]
+
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await _login(hass, result)
+    assert result["step_id"] == "confirm_data"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": HOST, "token": TOKEN, "used_map_api": "VIOMI"}
+    )
+    await hass.async_block_till_done()
+
+    assert entry.data["device_id"] == "another"
     assert _issues(hass) == set()

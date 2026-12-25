@@ -34,6 +34,7 @@ from ..const import (
     CONF_SERVER,
 )
 from ..defaults import default_options
+from ..issues import async_check_settings
 from ..store import save_connector_config
 from ..types import XiaomiCloudMapExtractorConfigEntry
 
@@ -176,11 +177,13 @@ class VacuumSteps(FlowBase):
                         CONF_USED_MAP_API: used_map_api,
                     }
                     if existing_entry:
-                        return self.async_update_reload_and_abort(
+                        result = self.async_update_reload_and_abort(
                             existing_entry,
                             unique_id=self._unique_id_for(existing_entry, unique_id),
                             data={**existing_entry.data, **data},
                         )
+                        async_check_settings(self.hass, existing_entry)
+                        return result
                     return self.async_create_entry(title=vacuum.name, data=data, options=default_options())
 
         detected_api = VacuumApi.detect(vacuum.model)

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **After a new login for a disabled vacuum, repairs about its old settings close.** When the login changed
+  the region, the account, the IP address or the token, repairs about the old values stayed open until you
+  enabled the vacuum or restarted Home Assistant. Repairs the login doesn't touch stay open
+  ([#202](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202)).
+
 ## 1.5.0 - 2026-12-25
 
 ### Changed
