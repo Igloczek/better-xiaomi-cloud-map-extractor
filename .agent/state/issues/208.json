@@ -34,7 +34,14 @@
       "commit": "6c011e6264f0c87048bd7990dd2d021e66116c7c"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-25T12:55:56Z",
+      "by": "workflow:0378554b2a6cabc4452366d34baebe8a",
+      "text": "Done in v1.5.0: manifest.json requires pycryptodome>=3.19.1 and protobuf>=6.32.0, the highest protobuf minimum Home Assistant 2026.9 allows. GHSA-7gcm-g887-7qv7 stays in range for protobuf 6.32.0 to 6.33.4 and is documented as not reachable through this integration. RELEASING.md step 2 says what to do when an advisory isn't reachable.",
+      "evidence": "Commit 6c011e6264f0c87048bd7990dd2d021e66116c7c (#213) is in the published stable release v1.5.0. tests/test_manifest_requirements.py::test_manifest_allows_no_release_with_a_known_advisory fails on the manifest from before that commit and passes on v1.5.0's. Home Assistant 2026.9.0 pins protobuf 6.32.0. The remaining advisory is recorded in .agent/decisions/2026-12-24-dependency-floors-and-unreachable-advisories.md and the README; RELEASING.md step 2 was checked by reading."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -68,6 +75,11 @@
       "at": "2026-12-25T12:54:11Z",
       "by": "workflow:0378554b2a6cabc4452366d34baebe8a",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T12:55:56Z",
+      "by": "workflow:0378554b2a6cabc4452366d34baebe8a",
+      "action": "position"
     }
   ],
   "own": {
