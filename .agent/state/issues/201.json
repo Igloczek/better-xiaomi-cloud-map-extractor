@@ -14,7 +14,20 @@
     {
       "id": "original",
       "summary": "A vacuum read in the Xiaomi map format that rejects get_properties is reported as not answering on the local network, and before a first map is shown a refused token never gets the token repair.",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-25T10:48:03Z",
+        "by": "Chief of staff",
+        "test": "tests/test_xiaomi_format_lan_answers.py"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-25T10:48:03Z",
+          "by": "Chief of staff",
+          "test": "tests/test_xiaomi_format_lan_answers.py"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -31,6 +44,11 @@
       "at": "2026-12-25T10:48:00Z",
       "by": "Chief of staff",
       "action": "our own issue (An agent's workflow run (4923d13866c1061988004f213822e648) split it from #182 after our own review of #198 found it; the issue says no user has reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/201))"
+    },
+    {
+      "at": "2026-12-25T10:48:03Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ],
   "own": {
