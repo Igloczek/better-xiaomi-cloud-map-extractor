@@ -24,6 +24,11 @@
       "id": "roidmi-room-name-plus",
       "summary": "Roidmi map format: room names show + instead of spaces (Viomi S9, 1.5.0)",
       "status": "open"
+    },
+    {
+      "id": "roidmi-unassigned-floor-black",
+      "summary": "Roidmi map format: floor that belongs to no room is drawn black (Viomi S9, 1.5.0)",
+      "status": "open"
     }
   ],
   "positions": [
@@ -91,6 +96,11 @@
       "at": "2026-12-25T16:19:22Z",
       "by": "workflow:9d9e184115a83714435495d319f87c50/agent",
       "action": "item add roidmi-room-name-plus"
+    },
+    {
+      "at": "2026-12-25T16:19:24Z",
+      "by": "workflow:9d9e184115a83714435495d319f87c50/agent",
+      "action": "item add roidmi-unassigned-floor-black"
     }
   ],
   "pending": {
