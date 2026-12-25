@@ -59,8 +59,21 @@
       "detail": "REFUSED: 5b231ee28631 changes what users get: pass --release with the stable release that has it"
     }
   ],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "own-done",
+      "url": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/195#issuecomment-8066858593",
+      "release": "v1.5.0",
+      "at": "2026-12-25T12:57:11Z"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-25T12:57:11Z",
+    "reason": "completed",
+    "own": true,
+    "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/195#issuecomment-8066858593",
+    "release": "v1.5.0"
+  },
   "history": [
     {
       "at": "2026-12-22T08:03:20Z",
@@ -111,6 +124,11 @@
       "at": "2026-12-25T12:57:09Z",
       "by": "workflow:f15b05811e5335c6a097753e9cec3abb",
       "action": "about to post own-done"
+    },
+    {
+      "at": "2026-12-25T12:57:17Z",
+      "by": "workflow:f15b05811e5335c6a097753e9cec3abb",
+      "action": "own-done"
     }
   ],
   "own": {
