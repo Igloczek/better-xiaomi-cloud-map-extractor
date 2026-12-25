@@ -34,7 +34,14 @@
       "commit": "f9034d291310370e8d6715bad8e8a6e2d69c246d"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-25T12:57:59Z",
+      "by": "workflow:2b139a6541f6fecac7b09869d1bf9b1f",
+      "text": "Done as our own issue: v1.5.0 contains the fix. After a vacuum's settings change, only its current settings can ask for a login or keep a repair open, and Reconfigure of a vacuum imported from YAML that was never looked up asks for a login.",
+      "evidence": "PR #216 (commit f9034d29) is in stable release v1.5.0. tests/test_settings_change.py: 35 of 35 pass on v1.5.0, and 24 of the same 35 fail on the integration code from just before the fix. A temporary probe of all 7 map formats for a vacuum that was never looked up got exactly one login request each on v1.5.0. All of this ran against a mocked connector."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-25T12:54:13Z",
       "by": "workflow:2b139a6541f6fecac7b09869d1bf9b1f",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T12:57:59Z",
+      "by": "workflow:2b139a6541f6fecac7b09869d1bf9b1f",
+      "action": "position"
     }
   ],
   "own": {
