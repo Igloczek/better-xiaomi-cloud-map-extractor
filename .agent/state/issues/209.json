@@ -34,7 +34,14 @@
       "commit": "51a53f63db3ca9aff199913c2ab89d7256d11246"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-25T12:59:53Z",
+      "by": "workflow:7e536413b427139a5fc18de2bc06abe3",
+      "text": "v1.5.0 raises a repair when a vacuum's maps keep downloading but can't be read. The issue stays open until three remaining cases, where the repair can wrongly offer another map format, are documented and recorded as exceptions, or fixed: a vacuum stored in the Xiaomi format whose model has its own format (offered after a single unreadable map, even if earlier maps were readable), a restart, and a new region or device id.",
+      "evidence": "PR #218 (commit 51a53f63) is in the stable release v1.5.0. tests/test_map_unreadable_repair.py has 27 tests passing on the release commit; 23 of them fail with issues.py from before the fix. Probes on the release commit with simulated vacuums confirmed all three remaining cases. The Xiaomi-format offer after one unreadable map was already in v1.4.0, and the current head of PR #198 does not change it. Only the restart case is fully documented, and the ledger has no exceptions yet."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-25T12:54:33Z",
       "by": "workflow:7e536413b427139a5fc18de2bc06abe3",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T12:59:53Z",
+      "by": "workflow:7e536413b427139a5fc18de2bc06abe3",
+      "action": "position"
     }
   ],
   "own": {
