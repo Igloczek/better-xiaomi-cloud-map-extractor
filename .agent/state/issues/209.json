@@ -121,32 +121,17 @@
       "at": "2026-12-25T15:26:06Z",
       "by": "workflow:fbe73d219911ac5b7df5127d347cab5e",
       "action": "flag own-done-refused"
+    },
+    {
+      "at": "2026-12-25T15:36:03Z",
+      "by": "Chief of staff",
+      "action": "our own issue (Our own review of PR #191 found it; opened by an agent, no user reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209))"
     }
   ],
   "own": {
-    "at": "2026-12-25T11:42:36Z",
+    "at": "2026-12-25T15:36:03Z",
     "by": "Chief of staff",
     "evidence": "Our own review of PR #191 found it; opened by an agent, no user reported it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209)",
     "reporterWas": "Igloczek"
-  },
-  "exceptions": [
-    {
-      "at": "2026-12-25T15:20:43Z",
-      "by": "Build #209",
-      "text": "Stored in the Xiaomi map format while the model has its own format: another map format is offered after a single unreadable map, also when earlier maps were readable, and map_unreadable never shows. Same as in v1.4.0; the next readable map withdraws the offer.",
-      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-map-unreadable-repair.md"
-    },
-    {
-      "at": "2026-12-25T15:20:47Z",
-      "by": "Build #209",
-      "text": "A restart of Home Assistant forgets that the map format worked, so maps that stay unreadable after it bring up the offer of another format; the next readable map withdraws it.",
-      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-map-unreadable-repair.md"
-    },
-    {
-      "at": "2026-12-25T15:20:52Z",
-      "by": "Build #209",
-      "text": "A new region or device id forgets that the map format worked, so maps that stay unreadable after it bring up the offer of another format; the next readable map withdraws it.",
-      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-map-unreadable-repair.md"
-    }
-  ]
+  }
 }
