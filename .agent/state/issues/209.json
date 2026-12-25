@@ -65,8 +65,21 @@
       "detail": "REFUSED: 129 words, over the 120-word cap: shorten the exceptions"
     }
   ],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "own-done",
+      "url": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209#issuecomment-8070154423",
+      "release": "v1.5.0",
+      "at": "2026-12-25T15:41:08Z"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-25T15:41:08Z",
+    "reason": "completed",
+    "own": true,
+    "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209#issuecomment-8070154423",
+    "release": "v1.5.0"
+  },
   "history": [
     {
       "at": "2026-12-23T15:13:19Z",
@@ -157,6 +170,11 @@
       "at": "2026-12-25T15:41:05Z",
       "by": "workflow:f58cac5baec148cdecc9b318f1dbe8d9",
       "action": "about to post own-done"
+    },
+    {
+      "at": "2026-12-25T15:41:10Z",
+      "by": "workflow:f58cac5baec148cdecc9b318f1dbe8d9",
+      "action": "own-done"
     }
   ],
   "own": {
