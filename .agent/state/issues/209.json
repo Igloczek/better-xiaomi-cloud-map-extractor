@@ -49,6 +49,12 @@
       "evidence": "PR #218 (commit 51a53f63) is in the stable release v1.5.0. On the release commit all 27 tests in tests/test_map_unreadable_repair.py pass; 23 of them fail with issues.py from before the fix, including the case for every vendor. Probes on the release commit with simulated vacuums matched the documented behaviour of all three cases. They are described in .agent/decisions/2026-12-24-map-unreadable-repair.md on master (commit 9fde719e) and recorded as exceptions in the ledger.",
       "newEvidence": "The earlier position kept the issue open until the three remaining cases were documented and recorded as exceptions, or fixed. Since then commit 9fde719e documented all three on master, and each was recorded as an exception in the ledger on 2026-12-25.",
       "replaces": "v1.5.0 raises a repair when a vacuum's maps keep downloading but can't be read. The issue stays open until three remaining cases, where the repair can wrongly offer another map format, are documented and recorded as exceptions, or fixed: a vacuum stored in the Xiaomi format whose model has its own format (offered after a single unreadable map, even if earlier maps were readable), a restart, and a new region or device id."
+    },
+    {
+      "at": "2026-12-25T15:40:21Z",
+      "by": "workflow:f58cac5baec148cdecc9b318f1dbe8d9",
+      "text": "v1.5.0 raises a repair when a vacuum's maps keep downloading but can't be read, and it goes away with the next readable map. This issue is done. Three rare cases, where the repair can offer another map format although the stored one has worked, are accepted and documented: a vacuum stored in the Xiaomi format whose model has its own format (offered after a single unreadable map), a restart of Home Assistant, and a new region or device id. The offer changes nothing until the user confirms it, and the next readable map withdraws it.",
+      "evidence": "PR #218 (commit 51a53f63) is in the stable release v1.5.0. All 27 tests in tests/test_map_unreadable_repair.py pass on that release; 23 of them fail with issues.py from before the fix, including the case for every vendor. A probe with a simulated vacuum showed the Xiaomi-format offer after a single unreadable map both before and after the fix, so it is not a regression. All three remaining cases are described in .agent/decisions/2026-12-24-map-unreadable-repair.md on master and covered by the two exceptions in the ledger."
     }
   ],
   "flags": [
@@ -141,6 +147,11 @@
       "at": "2026-12-25T15:37:06Z",
       "by": "workflow:f58cac5baec148cdecc9b318f1dbe8d9",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T15:40:21Z",
+      "by": "workflow:f58cac5baec148cdecc9b318f1dbe8d9",
+      "action": "position"
     }
   ],
   "own": {
