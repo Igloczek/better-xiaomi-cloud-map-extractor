@@ -42,7 +42,14 @@
       "evidence": "The scanner before 5b231ee2 gets all five inputs wrong; the merged one reports inputs 1, 3 and 4 and accepts 2 and 5. f\"{KEY}_x\" and HassKey(...) keys stay allowed. All 97 tests in tests/test_private_homeassistant_api.py pass on 5b231ee2, including the scan of the integration code. GitHub CI passed on that commit: tests on the latest and minimum Home Assistant, hassfest and HACS. The build thread reports that scripts/verify --ci passed on the pull request head."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-25T10:36:23Z",
+      "by": "workflow:a61520b8877fe9d9adcc4232b51b7b60",
+      "kind": "own-done-refused",
+      "detail": "REFUSED: 5b231ee28631 changes what users get: pass --release with the stable release that has it"
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -75,6 +82,11 @@
       "at": "2026-12-25T10:35:46Z",
       "by": "workflow:a61520b8877fe9d9adcc4232b51b7b60",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T10:36:23Z",
+      "by": "workflow:a61520b8877fe9d9adcc4232b51b7b60",
+      "action": "flag own-done-refused"
     }
   ],
   "own": {
