@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:9b2954f80d6e97ed7a07c5c669b07747",
+    "since": "2026-12-25T12:54:06Z"
+  },
   "resolution": "fix",
   "problem": "An entry without a Xiaomi region sends its map address request and cloud commands to the login's region, not the one the vacuum was found in (older defect found while reviewing PR #191, not the reporter's problem)",
   "acceptance": "For an entry without a stored region whose vacuum the lookup finds in one region, map address requests and commands sent through the Xiaomi cloud go to that region, whether the saved login has another region or none, and the map downloads without logging in again. Entries with a stored region behave as before.",
@@ -67,6 +70,11 @@
       "at": "2026-12-25T07:32:42Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-25T12:54:06Z",
+      "by": "workflow:9b2954f80d6e97ed7a07c5c669b07747",
+      "action": "claim"
     }
   ],
   "own": {
