@@ -26,6 +26,17 @@
       "at": "2026-12-20T09:28:46Z",
       "by": "workflow:b4eb438ab739da892144fb5c3775ba4b",
       "action": "init"
+    },
+    {
+      "at": "2026-12-25T08:34:46Z",
+      "by": "Chief of staff",
+      "action": "our own issue (An agent's workflow run (b4eb438ab739da892144fb5c3775ba4b) split it from our own #181 after CodeRabbit's review of our PR #183 (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/184); no person reported it)"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-25T08:34:46Z",
+    "by": "Chief of staff",
+    "evidence": "An agent's workflow run (b4eb438ab739da892144fb5c3775ba4b) split it from our own #181 after CodeRabbit's review of our PR #183 (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/184); no person reported it",
+    "reporterWas": "Igloczek"
+  }
 }
