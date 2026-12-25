@@ -57,6 +57,12 @@
       "evidence": "The scanner before 5b231ee2 gets all five inputs wrong; the one in v1.5.0 reports inputs 1, 3 and 4 and accepts 2 and 5. f\"{KEY}_x\" keys and HassKey(...) keys stay allowed when HassKey is imported by name directly from Home Assistant. The scan of the integration code reports nothing. scripts/verify --ci passes on 9fde719e, whose tests and integration code are the same as in v1.5.0. The accepted limit is documented in .agent/knowledge/private-api-scanner-hasskey-import.md on master.",
       "newEvidence": "The previous position kept the issue open until the HassKey limit was fixed or accepted and documented. Commit 9fde719e on master now documents it as accepted, and the ledger records it as an exception. New probes confirm that the three forms are rejected as the note says and that the integration uses none of them.",
       "replaces": "The private Home Assistant API scanner handles all five inputs correctly since #212 (5b231ee2), released in v1.5.0. The issue stays open: the scanner now also rejects valid keys whose HassKey is not imported by name directly from Home Assistant. That limit must be accepted and documented as an exception, or fixed, before the issue closes."
+    },
+    {
+      "at": "2026-12-25T15:50:48Z",
+      "by": "workflow:2e1a584f8f66f2e0ac481b2b4d978179",
+      "text": "Done: the private Home Assistant API scanner handles all five inputs correctly since #212 (5b231ee2), released in v1.5.0. It still rejects three valid HassKey import forms that the integration does not use. That limit is accepted and documented as an exception, so the issue can close.",
+      "evidence": "The scanner before 5b231ee2 gets all five inputs wrong; the one in v1.5.0 reports inputs 1, 3 and 4 and accepts 2 and 5. All 97 tests in tests/test_private_homeassistant_api.py pass, including the scan of the integration code; 20 of them fail with the scanner from before 5b231ee2. f\"{KEY}_x\" keys and HassKey(...) keys stay allowed when HassKey is imported by name directly from Home Assistant, the only form the integration uses. GitHub CI passed on 5b231ee2. An earlier run recorded scripts/verify --ci passing on 9fde719e; it was not rerun this time. The accepted limit is documented in .agent/knowledge/private-api-scanner-hasskey-import.md on master."
     }
   ],
   "flags": [
@@ -145,6 +151,11 @@
       "at": "2026-12-25T15:48:43Z",
       "by": "workflow:2e1a584f8f66f2e0ac481b2b4d978179",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T15:50:48Z",
+      "by": "workflow:2e1a584f8f66f2e0ac481b2b4d978179",
+      "action": "position"
     }
   ],
   "own": {
