@@ -205,9 +205,7 @@ class ReauthSteps(FlowBase):
             _LOGGER.exception("Could not save the Xiaomi Cloud session")
             self._devices_error = "session_not_saved"
             return await self.async_step_devices_failed()
-        return self.async_update_reload_and_abort(
-            entry, unique_id=self._unique_id_for(entry, mac), data_updates=updates
-        )
+        return self._update_and_reload(entry, self._unique_id_for(entry, mac), updates)
 
     async def _same_account_as_stored(self, mac: str) -> bool:
         """Whether the new session belongs to the account of the session stored for this vacuum."""

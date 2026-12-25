@@ -176,10 +176,8 @@ class VacuumSteps(FlowBase):
                         CONF_USED_MAP_API: used_map_api,
                     }
                     if existing_entry:
-                        return self.async_update_reload_and_abort(
-                            existing_entry,
-                            unique_id=self._unique_id_for(existing_entry, unique_id),
-                            data={**existing_entry.data, **data},
+                        return self._update_and_reload(
+                            existing_entry, self._unique_id_for(existing_entry, unique_id), data
                         )
                     return self.async_create_entry(title=vacuum.name, data=data, options=default_options())
 
