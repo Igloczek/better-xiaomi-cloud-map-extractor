@@ -41,6 +41,14 @@
       "by": "workflow:7e536413b427139a5fc18de2bc06abe3",
       "text": "v1.5.0 raises a repair when a vacuum's maps keep downloading but can't be read. The issue stays open until three remaining cases, where the repair can wrongly offer another map format, are documented and recorded as exceptions, or fixed: a vacuum stored in the Xiaomi format whose model has its own format (offered after a single unreadable map, even if earlier maps were readable), a restart, and a new region or device id.",
       "evidence": "PR #218 (commit 51a53f63) is in the stable release v1.5.0. tests/test_map_unreadable_repair.py has 27 tests passing on the release commit; 23 of them fail with issues.py from before the fix. Probes on the release commit with simulated vacuums confirmed all three remaining cases. The Xiaomi-format offer after one unreadable map was already in v1.4.0, and the current head of PR #198 does not change it. Only the restart case is fully documented, and the ledger has no exceptions yet."
+    },
+    {
+      "at": "2026-12-25T15:25:39Z",
+      "by": "workflow:fbe73d219911ac5b7df5127d347cab5e",
+      "text": "v1.5.0 raises a repair when a vacuum's maps keep downloading but can't be read, and it goes away with the next readable map. This issue is done. Three rare cases, where the repair can offer another map format although the stored one has worked, are accepted and documented: a vacuum stored in the Xiaomi format whose model has its own format (offered after a single unreadable map), a restart of Home Assistant, and a new region or device id. The offer changes nothing until the user confirms it, and the next readable map withdraws it.",
+      "evidence": "PR #218 (commit 51a53f63) is in the stable release v1.5.0. On the release commit all 27 tests in tests/test_map_unreadable_repair.py pass; 23 of them fail with issues.py from before the fix, including the case for every vendor. Probes on the release commit with simulated vacuums matched the documented behaviour of all three cases. They are described in .agent/decisions/2026-12-24-map-unreadable-repair.md on master (commit 9fde719e) and recorded as exceptions in the ledger.",
+      "newEvidence": "The earlier position kept the issue open until the three remaining cases were documented and recorded as exceptions, or fixed. Since then commit 9fde719e documented all three on master, and each was recorded as an exception in the ledger on 2026-12-25.",
+      "replaces": "v1.5.0 raises a repair when a vacuum's maps keep downloading but can't be read. The issue stays open until three remaining cases, where the repair can wrongly offer another map format, are documented and recorded as exceptions, or fixed: a vacuum stored in the Xiaomi format whose model has its own format (offered after a single unreadable map, even if earlier maps were readable), a restart, and a new region or device id."
     }
   ],
   "flags": [],
@@ -96,6 +104,11 @@
       "at": "2026-12-25T15:21:56Z",
       "by": "workflow:fbe73d219911ac5b7df5127d347cab5e",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T15:25:39Z",
+      "by": "workflow:fbe73d219911ac5b7df5127d347cab5e",
+      "action": "position"
     }
   ],
   "own": {
