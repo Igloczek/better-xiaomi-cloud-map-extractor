@@ -7,8 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:a61520b8877fe9d9adcc4232b51b7b60",
-    "since": "2026-12-25T10:21:49Z"
+    "name": "workflow:1c5f4ecc22308b6aabf24088d6579610",
+    "since": "2026-12-25T12:54:29Z",
+    "from": "workflow:a61520b8877fe9d9adcc4232b51b7b60"
   },
   "resolution": "fix",
   "problem": "Five resolution edge cases in the scanner logic PR #183 adds (found in its CodeRabbit review on e6cfb21, each reproduced with scan() probes against controls). Missed uses: a relative-import alias rebound to a Home Assistant class, a format spec that strips an own key, and any call on an own key. Valid code rejected: a base class reached through a module re-export, and a self-referencing constant. Master handles all five correctly, and the integration code has none of these patterns. Distinct from #181's three cases; reviewed for a split into its own issue.",
@@ -87,6 +88,11 @@
       "at": "2026-12-25T10:36:23Z",
       "by": "workflow:a61520b8877fe9d9adcc4232b51b7b60",
       "action": "flag own-done-refused"
+    },
+    {
+      "at": "2026-12-25T12:54:29Z",
+      "by": "workflow:1c5f4ecc22308b6aabf24088d6579610",
+      "action": "claim"
     }
   ],
   "own": {
