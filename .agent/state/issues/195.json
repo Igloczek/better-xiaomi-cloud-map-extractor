@@ -14,7 +14,20 @@
     {
       "id": "original",
       "summary": "HACS checks a LICENSE-only change only on the next code push, and the three check workflows pin actions by tag or branch, with no explicit permissions or job timeouts (follow-up from #192)",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-25T08:35:01Z",
+        "by": "Chief of staff",
+        "test": "tests/test_verify_script.py"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-25T08:35:01Z",
+          "by": "Chief of staff",
+          "test": "tests/test_verify_script.py"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -31,6 +44,11 @@
       "at": "2026-12-25T08:34:58Z",
       "by": "Chief of staff",
       "action": "our own issue (An agent opened it as a follow-up from the review of our own PR #192 (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/195); no person reported it)"
+    },
+    {
+      "at": "2026-12-25T08:35:01Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ],
   "own": {
