@@ -80,6 +80,11 @@
       "at": "2026-12-25T15:20:43Z",
       "by": "Build #209",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-25T15:20:47Z",
+      "by": "Build #209",
+      "action": "exception"
     }
   ],
   "own": {
@@ -93,6 +98,12 @@
       "at": "2026-12-25T15:20:43Z",
       "by": "Build #209",
       "text": "Stored in the Xiaomi map format while the model has its own format: another map format is offered after a single unreadable map, also when earlier maps were readable, and map_unreadable never shows. Same as in v1.4.0; the next readable map withdraws the offer.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-map-unreadable-repair.md"
+    },
+    {
+      "at": "2026-12-25T15:20:47Z",
+      "by": "Build #209",
+      "text": "A restart of Home Assistant forgets that the map format worked, so maps that stay unreadable after it bring up the offer of another format; the next readable map withdraws it.",
       "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-map-unreadable-repair.md"
     }
   ]
