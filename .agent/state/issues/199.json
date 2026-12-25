@@ -75,6 +75,11 @@
       "at": "2026-12-25T12:56:38Z",
       "by": "workflow:dee40acc76f33a327545c8e788153f8a",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T12:56:55Z",
+      "by": "workflow:dee40acc76f33a327545c8e788153f8a/agent",
+      "action": "exception"
     }
   ],
   "own": {
@@ -82,5 +87,13 @@
     "by": "Chief of staff",
     "evidence": "An agent's workflow run (b3984518cc63a77feca78c3ff9bb2cae) split it from our own #194 after the review of #197 found it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/199); no person reported it",
     "reporterWas": "Igloczek"
-  }
+  },
+  "exceptions": [
+    {
+      "at": "2026-12-25T12:56:55Z",
+      "by": "workflow:dee40acc76f33a327545c8e788153f8a/agent",
+      "text": "A vacuum that already had two sets of entities before 1.5.0 keeps both. If Xiaomi gives it back its first device id, the first set is used again.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-entities-follow-a-new-device-id.md"
+    }
+  ]
 }
