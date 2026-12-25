@@ -37,6 +37,9 @@
   says what to check and how to report it, or offers the vacuum's own map format when another one is set. The
   next readable map clears it
   ([#209](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209)).
+- **Diagnostics say why a docked Xiaomi vacuum's map edits aren't noticed at once.** When the vacuum refused
+  that check, refused its token or didn't answer, `map_signal` always said `empty`; now it gives the reason
+  ([#201](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/201)).
 
 ## 1.4.0 - 2026-12-23
 

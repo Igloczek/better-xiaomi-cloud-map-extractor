@@ -27,6 +27,13 @@ OFF_UPDATES = 3
 LAN_FAILURES = (InvalidDeviceTokenException, VacuumUnreachableException)
 
 
+def lan_failure_reason(err: InvalidDeviceTokenException | VacuumUnreachableException) -> str:
+    """The health record's reason for one of `LAN_FAILURES`."""
+    if isinstance(err, InvalidDeviceTokenException):
+        return "invalid_token"
+    return "command_refused" if isinstance(err, VacuumRefusedCommandException) else "lan_unreachable"
+
+
 def is_token_refusal(err: DeviceException) -> bool:
     """python-miio's checksum error: the vacuum answered, but not to the configured token."""
     return "token" in repr(err)

@@ -46,6 +46,7 @@ from .utils.exceptions import (
     EncryptedMapUnsupportedException,
 )
 from .utils.compare import same_value
+from .vacuums.base.lan import LAN_FAILURES, lan_failure_reason
 from .vacuums.base.model import UnsupportedCause, VacuumConfig, VacuumApi
 from .update_policy import (
     FAILED_MAP_RETRY_INTERVAL,
@@ -447,23 +448,34 @@ class XiaomiCloudMapExtractorConnector:
         )
 
     async def _read_map_signal(self: Self, vacuum: BaseXiaomiCloudVacuum) -> None:
-        signal = await vacuum.map_signal()
+        try:
+            signal = await vacuum.map_signal()
+        except LAN_FAILURES as err:
+            _LOGGER.debug("The vacuum did not report its map signal on the local network (%s)", err.error_type)
+            self._record_map_signal("degraded", lan_failure_reason(err), {"error_type": err.error_type})
+            return
         if signal is None:
             if vacuum.has_map_signal:
                 self._record_map_signal("degraded", "empty")
-            return  # none, or unreadable: the hourly check and the button still work
+            return  # none: the hourly check and the button still work
         if self._policy.map_signal_read(signal):
             _LOGGER.debug("The map signal changed while the vacuum is idle, downloading the map")
             self._record_map_signal("ok", "changed")
         else:
             self._record_map_signal("ok", "ok")
 
-    def _record_map_signal(self: Self, status: StageStatus, reason: str) -> None:
+    def _record_map_signal(
+        self: Self, status: StageStatus, reason: str, detail: dict[str, Any] | None = None
+    ) -> None:
         self._health.record(
             "map_signal",
             status,
             reason,
-            {"signal_misses": self._policy.signal_misses, "noisy_disabled": self._policy.signal_ignored},
+            {
+                "signal_misses": self._policy.signal_misses,
+                "noisy_disabled": self._policy.signal_ignored,
+                **(detail or {}),
+            },
         )
 
     async def _get_map(self: Self) -> None:
