@@ -36,6 +36,7 @@ from .flow.errors import valid_token
 from .flow.match import listings_of, same_value
 from .issues import CLOUD_REFUSED, LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
 from .store import restore_connector_config, save_connector_config
+from .issues import async_check_settings
 
 
 class WrongMapFormatRepairFlow(RepairsFlow):
@@ -54,6 +55,7 @@ class WrongMapFormatRepairFlow(RepairsFlow):
             self.hass.config_entries.async_update_entry(
                 entry, data={**entry.data, CONF_USED_MAP_API: self._detected_api.value}
             )
+            async_check_settings(self.hass, entry)
             # A loaded entry reloads through its update listener; one still retrying setup has none.
             if entry.state is not ConfigEntryState.LOADED:
                 self.hass.config_entries.async_schedule_reload(entry.entry_id)
@@ -153,6 +155,7 @@ class VacuumLookupRepairFlow(RepairsFlow):
     def _apply(self, values: dict[str, str]) -> RepairsFlowResult:
         entry = self._entry
         self.hass.config_entries.async_update_entry(entry, data={**entry.data, **values})
+        async_check_settings(self.hass, entry)
         # A loaded entry reloads through its update listener; one still retrying setup has none.
         if entry.state is not ConfigEntryState.LOADED:
             self.hass.config_entries.async_schedule_reload(entry.entry_id)

@@ -759,6 +759,7 @@ async def test_a_coordinator_without_connector_settings_takes_the_entrys_current
     original = add_original(hass, hass_storage, CONFIG_FLOW)
     entry = await _import(hass, original)
     coordinator = XiaomiCloudMapExtractorDataUpdateCoordinator(hass, map_connector, entry)
+    entry.runtime_data.coordinator = coordinator
     assert _said(hass, original) == "kept"
 
     _answers(map_connector, shown_map())

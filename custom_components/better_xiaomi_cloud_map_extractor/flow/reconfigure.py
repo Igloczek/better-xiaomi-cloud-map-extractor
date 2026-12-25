@@ -11,6 +11,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_MODEL, CONF_TOKEN
+from homeassistant.core import callback
 from homeassistant.helpers import issue_registry as ir
 
 from .base import FlowBase, map_format_selector
@@ -18,12 +19,12 @@ from .errors import valid_token
 from ..connector.vacuums.base.model import VacuumApi
 from ..const import CONF_USED_MAP_API, DOMAIN
 from ..issues import (
-    LAN_FAILURES, MAP_FORMAT_UPGRADE, UNSUPPORTED_ISSUES, WRONG_MAP_FORMAT, async_clear_entry_state, entry_issue_id,
-    vacuum_name,
+    MAP_FORMAT_UPGRADE, UNSUPPORTED_ISSUES, async_check_settings, entry_issue_id, vacuum_name,
 )
 
 
 class ReconfigureSteps(FlowBase):
+    _reconfigured_entry_id: str | None = None
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self._get_reconfigure_entry()
@@ -79,10 +80,18 @@ class ReconfigureSteps(FlowBase):
     def _save_reconfigure(self) -> ConfigFlowResult:
         entry = self._get_reconfigure_entry()
         assert self._reconfigure_values is not None  # set by the reconfigure form
-        # Failures counted with the old values say nothing about the new ones: count again from zero.
-        async_clear_entry_state(self.hass, entry.entry_id)
-        # A disabled entry doesn't set up again, so the issues setup raises for the old format are withdrawn
-        # here; one that loads raises them again if the new format is still unreadable.
-        for key in (*LAN_FAILURES, WRONG_MAP_FORMAT, MAP_FORMAT_UPGRADE, *UNSUPPORTED_ISSUES):
+        # A disabled entry doesn't set up again, so what was raised for the old values is withdrawn here; one
+        # that loads raises it again if the new values fail too.
+        for key in (MAP_FORMAT_UPGRADE, *UNSUPPORTED_ISSUES):
             ir.async_delete_issue(self.hass, DOMAIN, entry_issue_id(key, entry.entry_id))
-        return self.async_update_reload_and_abort(entry, data_updates=self._reconfigure_values)
+        self._reconfigured_entry_id = entry.entry_id
+        result = self.async_update_and_abort(entry, data_updates=self._reconfigure_values)
+        async_check_settings(self.hass, entry)
+        return result
+
+    @callback
+    def async_remove(self) -> None:
+        """Reload once this flow is gone: Home Assistant starts no login while a reconfigure is open, and the
+        setup of a vacuum never looked up asks for one before it waits for anything."""
+        if self._reconfigured_entry_id is not None:
+            self.hass.config_entries.async_schedule_reload(self._reconfigured_entry_id)

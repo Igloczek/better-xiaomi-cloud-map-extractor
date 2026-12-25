@@ -48,11 +48,15 @@ from __future__ import annotations
 import logging
 import time
 from collections import deque
+from collections.abc import Iterable, Mapping
 from datetime import timedelta
+from typing import Any
 
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_HOST, CONF_MODEL, CONF_NAME
+from homeassistant.const import (
+    CONF_DEVICE_ID, CONF_HOST, CONF_MODEL, CONF_NAME, CONF_PASSWORD, CONF_TOKEN, CONF_USERNAME,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
@@ -123,6 +127,8 @@ NOT_UPLOADED_WINDOW = timedelta(minutes=35)
 DATA_NOT_UPLOADED: HassKey[dict[str, deque[float]]] = HassKey(f"{DOMAIN}_not_uploaded")
 
 
+# The settings (`entry.data`) each entry was last set up with, while failures may be counted or raised for them.
+DATA_SETTINGS: HassKey[dict[str, Mapping[str, Any]]] = HassKey(f"{DOMAIN}_settings")
 DATA_UNKNOWN_FORMAT_WARNED: HassKey[set[tuple[str, str]]] = HassKey(f"{DOMAIN}_unknown_format_warned")
 
 
@@ -140,7 +146,9 @@ def vacuum_name(entry: ConfigEntry) -> str:
 
 @callback
 def async_clear_entry_state(hass: HomeAssistant, entry_id: str) -> None:
-    """Drop per-entry failure counters when an entry is removed."""
+    """Drop what is kept per entry about its updates: the failure counters and the settings they are about."""
+    if (settings := hass.data.get(DATA_SETTINGS)) is not None:
+        settings.pop(entry_id, None)
     if (counters := hass.data.get(DATA_FAILURES)) is not None:
         counters.pop(entry_id, None)
     if (outages := hass.data.get(DATA_CLOUD_OUTAGE)) is not None:
@@ -167,6 +175,48 @@ def issue_ids(entry_id: str) -> list[str]:
             CLOUD_REFUSED,
         )
     ]
+
+
+# The settings (`entry.data`) a failure is about: once one of them changes, it says nothing about the entry.
+_LAN_SETTINGS = frozenset({CONF_HOST, CONF_TOKEN, CONF_USED_MAP_API})
+_CLOUD_SETTINGS = frozenset({CONF_SERVER, CONF_DEVICE_ID})
+FAILURE_SETTINGS = {
+    WRONG_MAP_FORMAT: _LAN_SETTINGS | _CLOUD_SETTINGS,
+    MAP_NOT_UPLOADED: _LAN_SETTINGS | _CLOUD_SETTINGS,
+    MAP_DOWNLOAD_FAILING: _LAN_SETTINGS | _CLOUD_SETTINGS | {CONF_USERNAME},
+    MAP_SAVING_DISABLED: _CLOUD_SETTINGS | {CONF_USED_MAP_API},
+    MAP_ENCRYPTED: _CLOUD_SETTINGS | {CONF_USED_MAP_API},
+    VACUUM_TOKEN: _LAN_SETTINGS,
+    VACUUM_UNREACHABLE: _LAN_SETTINGS,
+    DEVICE_NOT_FOUND: _CLOUD_SETTINGS | {CONF_USERNAME, CONF_PASSWORD},
+    CLOUD_REFUSED: _CLOUD_SETTINGS | {CONF_USERNAME, CONF_PASSWORD},
+    CLOUD_UNAVAILABLE: frozenset({CONF_SERVER}),
+}
+
+
+@callback
+def _async_withdraw_failures(hass: HomeAssistant, entry_id: str, failures: Iterable[str]) -> None:
+    """Withdraw these issues raised from map updates, and count towards them from zero again."""
+    for key in failures:
+        ir.async_delete_issue(hass, DOMAIN, entry_issue_id(key, entry_id))
+        hass.data.get(DATA_FAILURES, {}).get(entry_id, {}).pop(key, None)
+        if key == CLOUD_UNAVAILABLE:
+            hass.data.get(DATA_CLOUD_OUTAGE, {}).pop(entry_id, None)
+        elif key == MAP_NOT_UPLOADED:
+            hass.data.get(DATA_NOT_UPLOADED, {}).pop(entry_id, None)
+
+
+@callback
+def async_check_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """At setup, and when a flow changes the settings (a disabled entry has no setup): a failure about
+    a setting that changed since the last setup says nothing about the current ones."""
+    settings = hass.data.setdefault(DATA_SETTINGS, {})
+    before = settings.get(entry.entry_id, entry.data)
+    changed = {key for key in {*before, *entry.data} if before.get(key) != entry.data.get(key)}
+    _async_withdraw_failures(
+        hass, entry.entry_id, [failure for failure, depends_on in FAILURE_SETTINGS.items() if depends_on & changed]
+    )
+    settings[entry.entry_id] = entry.data
 
 
 def persistent_failure(outcome: Exception | Status | None) -> str | None:
@@ -442,7 +492,7 @@ def _new_format(entry: ConfigEntry) -> VacuumApi | None:
     stored = entry.data.get(CONF_USED_MAP_API)
     if not stored or VacuumApi.known(stored) is not VacuumApi.UNSUPPORTED:
         return None
-    detected = VacuumApi.detect(entry.data.get(CONF_MODEL, ""))
+    detected = VacuumApi.detect(entry.data.get(CONF_MODEL) or "")
     if detected in (None, VacuumApi.UNSUPPORTED):
         return None
     return detected
@@ -509,9 +559,7 @@ def async_check_unsupported(hass: HomeAssistant, entry: ConfigEntry) -> None:
         return
     # Nothing is downloaded any more, so no good map would ever clear these (`map_format_upgrade`
     # included: the entry stays unsupported until the user confirms the switch).
-    for key in (WRONG_MAP_FORMAT, *PERSISTENT_FAILURES, CLOUD_UNAVAILABLE, CLOUD_REFUSED):
-        ir.async_delete_issue(hass, DOMAIN, entry_issue_id(key, entry.entry_id))
-    async_clear_entry_state(hass, entry.entry_id)
+    _async_withdraw_failures(hass, entry.entry_id, FAILURE_SETTINGS)
     if raised is None:
         return
     placeholders = {"name": vacuum_name(entry), "model": model}
