@@ -14,7 +14,20 @@
     {
       "id": "original",
       "summary": "A vacuum paired again gets a new device id, and its entities are created anew under new entity ids",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-25T00:36:47Z",
+        "by": "Chief of staff",
+        "test": "tests/test_paired_again.py"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-25T00:36:47Z",
+          "by": "Chief of staff",
+          "test": "tests/test_paired_again.py"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -31,6 +44,11 @@
       "at": "2026-12-25T00:36:44Z",
       "by": "Chief of staff",
       "action": "our own issue (An agent's workflow run (b3984518cc63a77feca78c3ff9bb2cae) split it from our own #194 after the review of #197 found it (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/199); no person reported it)"
+    },
+    {
+      "at": "2026-12-25T00:36:47Z",
+      "by": "Chief of staff",
+      "action": "item set original"
     }
   ],
   "own": {
