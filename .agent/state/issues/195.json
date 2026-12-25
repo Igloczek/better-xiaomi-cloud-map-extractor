@@ -7,8 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:59c27e820b830df0b535d305c73961d4",
-    "since": "2026-12-25T10:21:52Z"
+    "name": "workflow:f15b05811e5335c6a097753e9cec3abb",
+    "since": "2026-12-25T12:54:24Z",
+    "from": "workflow:59c27e820b830df0b535d305c73961d4"
   },
   "resolution": "fix",
   "problem": "HACS checks a LICENSE-only change only on the next code push, and the three check workflows pin actions by tag or branch, with no explicit permissions or job timeouts (follow-up from #192)",
@@ -87,6 +88,11 @@
       "at": "2026-12-25T10:42:06Z",
       "by": "workflow:59c27e820b830df0b535d305c73961d4",
       "action": "flag own-done-refused"
+    },
+    {
+      "at": "2026-12-25T12:54:24Z",
+      "by": "workflow:f15b05811e5335c6a097753e9cec3abb",
+      "action": "claim"
     }
   ],
   "own": {
