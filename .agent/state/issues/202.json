@@ -40,6 +40,14 @@
       "by": "workflow:2b139a6541f6fecac7b09869d1bf9b1f",
       "text": "Done as our own issue: v1.5.0 contains the fix. After a vacuum's settings change, only its current settings can ask for a login or keep a repair open, and Reconfigure of a vacuum imported from YAML that was never looked up asks for a login.",
       "evidence": "PR #216 (commit f9034d29) is in stable release v1.5.0. tests/test_settings_change.py: 35 of 35 pass on v1.5.0, and 24 of the same 35 fail on the integration code from just before the fix. A temporary probe of all 7 map formats for a vacuum that was never looked up got exactly one login request each on v1.5.0. All of this ran against a mocked connector."
+    },
+    {
+      "at": "2026-12-25T15:40:41Z",
+      "by": "Build #202",
+      "text": "Mostly fixed in v1.5.0; the last gap is fixed in PR #221 and waits for its merge and the next stable release. Until then, a login that changes the settings of a disabled vacuum leaves repairs about the old settings open. The issue stays open until that release is out.",
+      "evidence": "PR #221 (head 08c29bd4), tests in tests/test_settings_change.py; scripts/verify --ci and scripts/guard passed on that head. The PR is not merged yet.",
+      "newEvidence": "The close was refused (own-done-refused): _finish_reauth never called async_check_settings. Reproduced on the v1.5.0 code for a disabled entry, also when the user flow adopts one.",
+      "replaces": "Done as our own issue: v1.5.0 contains the fix. After a vacuum's settings change, only its current settings can ask for a login or keep a repair open, and Reconfigure of a vacuum imported from YAML that was never looked up asks for a login."
     }
   ],
   "flags": [
@@ -87,6 +95,11 @@
       "at": "2026-12-25T12:58:58Z",
       "by": "workflow:2b139a6541f6fecac7b09869d1bf9b1f",
       "action": "flag own-done-refused"
+    },
+    {
+      "at": "2026-12-25T15:40:41Z",
+      "by": "Build #202",
+      "action": "position"
     }
   ],
   "own": {
