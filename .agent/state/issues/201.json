@@ -41,6 +41,14 @@
       "by": "workflow:27095da76e2b1cb488f90459b59c94d2",
       "text": "The two problems in this issue are fixed in v1.5.0. It stays open until two remaining rare cases are either accepted as documented exceptions or fixed: errors -9999 and -30001 are still reported as no answer, and about 0.4% of replies to a wrong token are misread, which can delay the token repair or, at first setup, keep it from appearing.",
       "evidence": "PR #214 (commit 17f7f735) is in v1.5.0. Of the 15 tests it added in tests/test_xiaomi_format_lan_answers.py, 11 fail on the code before the fix, and all pass on v1.5.0. Checks with a simulated vacuum showed both remaining cases. PR #214 documents the first as intended; the second comes from how python-miio 0.5.12 decodes replies and is not documented in the project yet."
+    },
+    {
+      "at": "2026-12-25T15:25:15Z",
+      "by": "workflow:b0766ae5cc08cc43a854a1b43b52b007",
+      "text": "The two problems in this issue are fixed in v1.5.0, and the issue can be closed. Two remaining rare cases are accepted as documented exceptions: errors -9999 and -30001 are still reported as no answer, and about 0.4% of replies to a wrong token are misread, which can delay the token repair or, at first setup, keep it from appearing.",
+      "evidence": "PR #214 (commit 17f7f735) is in v1.5.0. tests/test_xiaomi_format_lan_answers.py from v1.5.0 passes there; on the code before the fix, 16 of its 22 tests fail, including those for both problems in this issue. All checks used simulated vacuums. Both exceptions are documented in https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/knowledge/lan-replies-taken-for-no-answer-or-an-error.md.",
+      "newEvidence": "The earlier position kept the issue open until the two rare cases were accepted as documented exceptions or fixed. On 2026-12-25 both were documented on master (commit 9fde719e) and recorded as accepted exceptions in the ledger.",
+      "replaces": "The two problems in this issue are fixed in v1.5.0. It stays open until two remaining rare cases are either accepted as documented exceptions or fixed: errors -9999 and -30001 are still reported as no answer, and about 0.4% of replies to a wrong token are misread, which can delay the token repair or, at first setup, keep it from appearing."
     }
   ],
   "flags": [],
@@ -91,6 +99,11 @@
       "at": "2026-12-25T15:22:00Z",
       "by": "workflow:b0766ae5cc08cc43a854a1b43b52b007",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T15:25:15Z",
+      "by": "workflow:b0766ae5cc08cc43a854a1b43b52b007",
+      "action": "position"
     }
   ],
   "own": {
