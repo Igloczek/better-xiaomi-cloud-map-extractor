@@ -34,7 +34,14 @@
       "commit": "5b231ee28631e9a64548b8f98dad0cadb22ee484"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-25T10:41:37Z",
+      "by": "workflow:59c27e820b830df0b535d305c73961d4",
+      "text": "Done in #212: LICENSE changes now run the checks, and the workflows pin their actions by commit SHA, with minimal permissions on the three check workflows and job timeouts. Only CI and tests changed, so no release is needed.",
+      "evidence": "Merged in #212 (5b231ee2). tests/test_verify_script.py fails with the earlier workflow files and passes with the merged ones. scripts/verify --ci and the Tests, HACS and hassfest runs on master pass on that commit."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-25T10:21:52Z",
       "by": "workflow:59c27e820b830df0b535d305c73961d4",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T10:41:37Z",
+      "by": "workflow:59c27e820b830df0b535d305c73961d4",
+      "action": "position"
     }
   ],
   "own": {
