@@ -101,6 +101,26 @@ async def test_a_refused_token_gets_its_repair_while_the_cloud_shows_the_map(
     assert _issues(hass) == {"vacuum_token"}
 
 
+async def test_a_refused_token_keeps_the_shown_map_when_a_forced_update_gets_none(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """With automatic updates off only "Force map update" asks the vacuum: its failure takes no map away."""
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.model == "xiaomi.vacuum.ov81gl"))
+    await vacuum.setup()
+    coordinator = vacuum.entry.runtime_data.coordinator
+    coordinator.connector.set_auto_updating(False)
+    shown = coordinator.data.map_image
+    vacuum.home.lan.token_refused = True
+    _no_map_in_the_cloud(vacuum)
+
+    for _ in range(FAILURE_THRESHOLD):
+        coordinator.connector.force_refresh()
+        await vacuum.cycles(freezer, 2)  # the forced update, and one that shows the map again
+        assert coordinator.data.map_image == shown
+
+    assert _issues(hass) == {"vacuum_token"}
+
+
 @pytest.mark.parametrize(
     "refused", [{"get_status"}, {"get_map_v1"}, {"get_status", "get_map_v1"}], ids=["state", "map name", "both"]
 )

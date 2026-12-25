@@ -40,6 +40,7 @@ from ..utils.exceptions import (
     FailedMapDownloadException,
     FailedMapParseException,
     InvalidDeviceTokenException,
+    MapFailedTokenRefusedException,
     VacuumRefusedCommandException,
     VacuumUnreachableException,
     XiaomiCloudMapExtractorException,
@@ -370,7 +371,7 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
         except (FailedMapDownloadException, FailedMapParseException):
             if self._token_refused:
                 # The cloud stood in for the vacuum, and that gave no map: the token is what the user can fix.
-                raise InvalidDeviceTokenException() from None
+                raise MapFailedTokenRefusedException() from None
             raise
         finally:
             self._settle_trajectory(None)

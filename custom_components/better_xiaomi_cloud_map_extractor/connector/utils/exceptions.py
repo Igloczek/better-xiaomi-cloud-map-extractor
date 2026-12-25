@@ -150,6 +150,10 @@ class InvalidDeviceTokenException(XiaomiCloudMapExtractorException):
         self.error_type = error_type
 
 
+class MapFailedTokenRefusedException(InvalidDeviceTokenException):
+    """The cloud stood in for a vacuum that refused the token, and that gave no map: a shown map stays."""
+
+
 class VacuumUnreachableException(XiaomiCloudMapExtractorException):
     """The vacuum did not answer on the local network, and the cloud could not stand in for it.
 

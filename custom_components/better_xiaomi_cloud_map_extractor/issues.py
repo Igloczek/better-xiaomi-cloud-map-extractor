@@ -223,7 +223,7 @@ def persistent_failure(outcome: Exception | Status | None) -> str | None:
     """Which persistent failure an update outcome counts towards, if any."""
     if isinstance(outcome, DeviceNotFoundException):
         return DEVICE_NOT_FOUND
-    if isinstance(outcome, InvalidDeviceTokenException):
+    if isinstance(outcome, InvalidDeviceTokenException) or outcome is Status.INVALID_TOKEN:
         return VACUUM_TOKEN
     if outcome is Status.FAILED_MAP_DOWNLOAD:
         return MAP_DOWNLOAD_FAILING
