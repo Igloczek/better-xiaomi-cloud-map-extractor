@@ -110,6 +110,11 @@
       "at": "2026-12-25T15:56:37Z",
       "by": "Build #202",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-25T15:56:41Z",
+      "by": "Build #202",
+      "action": "exception"
     }
   ],
   "own": {
@@ -123,6 +128,12 @@
       "at": "2026-12-25T15:56:37Z",
       "by": "Build #202",
       "text": "Map format repairs stay open on a disabled entry another vacuum takes over.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-settings-change-withdraws-only-its-own-repairs.md"
+    },
+    {
+      "at": "2026-12-25T15:56:41Z",
+      "by": "Build #202",
+      "text": "An entry taken over while it unloads is set up three times.",
       "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-settings-change-withdraws-only-its-own-repairs.md"
     }
   ]
