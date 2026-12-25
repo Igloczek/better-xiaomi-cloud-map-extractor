@@ -7,8 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:27095da76e2b1cb488f90459b59c94d2",
-    "since": "2026-12-25T12:54:19Z"
+    "name": "workflow:b0766ae5cc08cc43a854a1b43b52b007",
+    "since": "2026-12-25T15:22:00Z",
+    "from": "workflow:27095da76e2b1cb488f90459b59c94d2"
   },
   "resolution": "fix",
   "problem": "A vacuum read in the Xiaomi map format that rejects get_properties is reported as not answering on the local network, and before a first map is shown a refused token never gets the token repair.",
@@ -85,6 +86,11 @@
       "at": "2026-12-25T15:21:00Z",
       "by": "Build #201",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-25T15:22:00Z",
+      "by": "workflow:b0766ae5cc08cc43a854a1b43b52b007",
+      "action": "claim"
     }
   ],
   "own": {
