@@ -7,8 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:7e536413b427139a5fc18de2bc06abe3",
-    "since": "2026-12-25T12:54:33Z"
+    "name": "workflow:fbe73d219911ac5b7df5127d347cab5e",
+    "since": "2026-12-25T15:21:56Z",
+    "from": "workflow:7e536413b427139a5fc18de2bc06abe3"
   },
   "resolution": "fix",
   "problem": "A map that downloads but cannot be read, update after update, raises no repair on any vendor unless another map format fits (wrong_map_format). The last map stays, or none is shown, with nothing in Repairs. persistent_failure in issues.py does not count FAILED_MAP_PARSING. Found in our review of #191; the same in 1.4.0.",
@@ -90,6 +91,11 @@
       "at": "2026-12-25T15:20:52Z",
       "by": "Build #209",
       "action": "exception"
+    },
+    {
+      "at": "2026-12-25T15:21:56Z",
+      "by": "workflow:fbe73d219911ac5b7df5127d347cab5e",
+      "action": "claim"
     }
   ],
   "own": {
