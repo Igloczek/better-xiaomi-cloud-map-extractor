@@ -2,8 +2,7 @@
 
 Upstream #746: the Xiaomi cloud serves some Viomi maps (viomi.vacuum.v18, S9) gzip-compressed,
 which the parser fed to zlib ("incorrect header check"). Newer firmware also uploads a grid and
-JSON layout the parser cannot read; without a raw map it stays an unreadable map, named in
-diagnostics. Maps are synthetic, built by tests/viomi_map.py.
+JSON layout the parser cannot read, which `viomi_grid_map.py` reads. Maps are synthetic, built by tests/viomi_map.py.
 """
 
 from __future__ import annotations
@@ -11,7 +10,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from vacuum_map_parser_base.config.color import ColorsPalette
+from vacuum_map_parser_base.config.color import ColorsPalette, SupportedColor
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
 
@@ -21,7 +20,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.
 from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.vacuum_viomi import ViomiCloudVacuum
 
 from .entries import make_device
-from .viomi_map import as_gzip, as_zlib, grid_json_map, sectioned_map
+from .viomi_map import GRID, as_gzip, as_zlib, grid_json_map, sectioned_map
 
 MODEL = "viomi.vacuum.v18"
 
@@ -55,6 +54,10 @@ async def _get_map(vacuum: ViomiCloudVacuum, raw_map: bytes):
         return await vacuum.get_map()
 
 
+def _rgba(color: tuple) -> tuple:
+    return color if len(color) == 4 else (*color, 255)
+
+
 def _stage(vacuum: ViomiCloudVacuum) -> dict:
     assert vacuum._health is not None
     return vacuum._health.as_dict()["stages"]["map_parse"]
@@ -78,14 +81,69 @@ async def test_map_in_zlib_or_gzip_is_read(compress, compression: str) -> None:
 
 
 @pytest.mark.parametrize("compress", [as_zlib, as_gzip], ids=["zlib", "gzip"])
-async def test_newer_grid_and_json_layout_is_an_unreadable_map_named_in_diagnostics(compress) -> None:
+async def test_newer_grid_and_json_layout_is_read(compress) -> None:
+    vacuum = viomi()
+
+    map_data = (await _get_map(vacuum, compress(grid_json_map()))).map_data
+
+    assert map_data.image is not None
+    assert (map_data.image.dimensions.width, map_data.image.dimensions.height) == (4, 3)
+    assert {number: room.name for number, room in map_data.rooms.items()} == {1: "Dining room", 2: "Office"}
+    room = map_data.rooms[2]
+    assert (room.x0, room.y0, room.x1, room.y1) == pytest.approx((0.0, 0.0, 0.05, 0.1))
+    assert (room.pos_x, room.pos_y) == pytest.approx((0.025, 0.025))
+    assert (map_data.charger.x, map_data.charger.y, map_data.charger.a) == pytest.approx((-0.05, 0.0, 90.01), abs=0.01)
+    assert (map_data.vacuum_position.x, map_data.vacuum_position.a) == pytest.approx((0.025, -180.02), abs=0.01)
+    assert map_data.vacuum_room == 2
+    assert map_data.vacuum_room_name == "Office"
+    assert [area.as_list() for area in map_data.no_go_areas] == [pytest.approx([0, 0, 0.05, 0, 0.05, 0.05, 0, 0.05])]
+    assert [area.as_list() for area in map_data.no_mopping_areas] == [
+        pytest.approx([-0.05, 0, 0, 0, 0, 0.05, -0.05, 0.05])
+    ]
+    assert _stage(vacuum)["status"] == "ok"
+
+
+async def test_grid_image_has_the_bottom_row_at_the_bottom() -> None:
+    vacuum = viomi()
+
+    map_data = (await _get_map(vacuum, as_zlib(grid_json_map()))).map_data
+
+    image = map_data.image.data.convert("RGBA")
+    colors = ColorsPalette()
+    assert image.getpixel((2, 1)) == _rgba(colors.get_room_color(2))
+    assert image.getpixel((1, 0)) == _rgba(colors.get_color(SupportedColor.SCAN))
+    assert image.getpixel((1, 2)) == _rgba(colors.get_color(SupportedColor.MAP_WALL_V2))
+
+
+async def test_grid_map_calibration_is_in_metres() -> None:
+    vacuum = viomi()
+
+    map_data = (await _get_map(vacuum, as_zlib(grid_json_map()))).map_data
+
+    calibration = map_data.calibration()
+    assert calibration is not None
+    origin, x_axis, _ = calibration
+    assert origin["vacuum"] == {"x": 0, "y": 0}
+    assert x_axis["map"]["x"] - origin["map"]["x"] == pytest.approx(10 / 0.05)
+
+
+@pytest.mark.parametrize(
+    "decoded_map",
+    [
+        grid_json_map(grid=GRID[:-1]),  # the grid does not fill width x height
+        grid_json_map(meta={"width": 4}),
+        grid_json_map()[:-5],  # cut off JSON
+    ],
+    ids=["grid_size_mismatch", "missing_keys", "truncated_json"],
+)
+async def test_broken_grid_map_is_a_parse_failure_naming_its_layout(decoded_map: bytes) -> None:
     vacuum = viomi()
 
     with pytest.raises(FailedMapParseException):
-        await _get_map(vacuum, compress(grid_json_map()))
+        await _get_map(vacuum, as_zlib(decoded_map))
 
     stage = _stage(vacuum)
-    assert (stage["status"], stage["reason"]) == ("failed", "unsupported_layout")
+    assert (stage["status"], stage["reason"]) == ("failed", "parse_failed")
     assert stage["detail"]["layout"] == "grid_json"
 
 

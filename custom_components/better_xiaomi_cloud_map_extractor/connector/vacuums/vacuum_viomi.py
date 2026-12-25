@@ -9,13 +9,13 @@ from ..utils.exceptions import FailedMapParseException
 from .base.model import VacuumConfig, VacuumApi
 from .base.cloud_run_state import VIOMI_RUN_STATES, CloudRunState
 from .base.interim_file import BaseInterimFileVacuum
+from .viomi_grid_map import ViomiGridMapParser, is_grid_json
 
 _LOGGER = logging.getLogger(__name__)
 
 _GZIP_MAGIC = b"\x1f\x8b"
 # zlib.decompress with this window size reads a zlib or a gzip stream (header auto-detection).
 _ZLIB_OR_GZIP = zlib.MAX_WBITS | 32
-_GRID_HEADER = 16
 
 
 def _compression(raw_map: bytes) -> str:
@@ -23,27 +23,13 @@ def _compression(raw_map: bytes) -> str:
 
 
 def _layout(decoded_map: bytes) -> str:
-    """The map layout, for diagnostics: "grid_json" or the parser's "sectioned" binary one.
-
-    Upstream issue 746: newer firmware (viomi.vacuum.v18) uploads a 16-byte header (a little-endian
-    uint32 grid length, then 12 zero bytes), the raw grid, then a JSON document. The parser does not
-    read it, and no raw map of it is available yet to write one from.
-    """
-    if len(decoded_map) <= _GRID_HEADER:
-        return "sectioned"
-    grid_length = int.from_bytes(decoded_map[:4], "little")
-    json_start = _GRID_HEADER + grid_length
-    if (
-        decoded_map[4:_GRID_HEADER] == bytes(_GRID_HEADER - 4)
-        and json_start < len(decoded_map)
-        and decoded_map[json_start:json_start + 1] == b"{"
-    ):
-        return "grid_json"
-    return "sectioned"
+    """The map layout: "grid_json" (newer firmware) or the parser's "sectioned" binary one."""
+    return "grid_json" if is_grid_json(decoded_map) else "sectioned"
 
 
 class ViomiCloudVacuum(BaseInterimFileVacuum):
     _viomi_map_data_parser: ViomiMapDataParser
+    _grid_map_parser: ViomiGridMapParser
     _compression: str | None
 
     def __init__(self: Self, vacuum_config: VacuumConfig) -> None:
@@ -51,6 +37,13 @@ class ViomiCloudVacuum(BaseInterimFileVacuum):
         self._run_state = CloudRunState(
             self._client, self._server, self._device_id, VIOMI_RUN_STATES.get(self.model), self._health)
         self._viomi_map_data_parser = ViomiMapDataParser(
+            vacuum_config.palette,
+            vacuum_config.sizes,
+            vacuum_config.drawables,
+            vacuum_config.image_config,
+            vacuum_config.texts
+        )
+        self._grid_map_parser = ViomiGridMapParser(
             vacuum_config.palette,
             vacuum_config.sizes,
             vacuum_config.drawables,
@@ -86,12 +79,13 @@ class ViomiCloudVacuum(BaseInterimFileVacuum):
             )
             _LOGGER.debug("Failed to unpack the %s map (%s)", self.model, type(err).__name__)
             raise FailedMapParseException() from err
+        layout = _layout(decoded_map)
+        parser = self._grid_map_parser if layout == "grid_json" else self.map_data_parser
         try:
-            return self.map_data_parser.parse(decoded_map)
+            return parser.parse(decoded_map)
         except Exception as err:  # whatever the parser hits is a map it could not read
-            layout = _layout(decoded_map)
             self._record_health(
-                "map_parse", "failed", "unsupported_layout" if layout == "grid_json" else "parse_failed",
+                "map_parse", "failed", "parse_failed",
                 {"compression": self._compression, "layout": layout, "error_type": type(err).__name__},
             )
             _LOGGER.debug("Failed to parse the %s map (%s layout, %s)", self.model, layout, type(err).__name__)
