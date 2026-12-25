@@ -105,6 +105,11 @@
       "at": "2026-12-25T15:50:17Z",
       "by": "Build #202",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-25T15:56:37Z",
+      "by": "Build #202",
+      "action": "exception"
     }
   ],
   "own": {
@@ -112,5 +117,13 @@
     "by": "Chief of staff",
     "evidence": "An agent's workflow run (4923d13866c1061988004f213822e648) split it from #182 after our own review of #198 found it; the issue says no user has reported these problems (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202)",
     "reporterWas": "Triplehxh"
-  }
+  },
+  "exceptions": [
+    {
+      "at": "2026-12-25T15:56:37Z",
+      "by": "Build #202",
+      "text": "Map format repairs stay open on a disabled entry another vacuum takes over.",
+      "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-settings-change-withdraws-only-its-own-repairs.md"
+    }
+  ]
 }
