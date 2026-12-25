@@ -34,7 +34,14 @@
       "commit": "17f7f73580594056a52de66afc52421dfce771d2"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-25T13:01:50Z",
+      "by": "workflow:27095da76e2b1cb488f90459b59c94d2",
+      "text": "The two problems in this issue are fixed in v1.5.0. It stays open until two remaining rare cases are either accepted as documented exceptions or fixed: errors -9999 and -30001 are still reported as no answer, and about 0.4% of replies to a wrong token are misread, which can delay the token repair or, at first setup, keep it from appearing.",
+      "evidence": "PR #214 (commit 17f7f735) is in v1.5.0. Of the 15 tests it added in tests/test_xiaomi_format_lan_answers.py, 11 fail on the code before the fix, and all pass on v1.5.0. Checks with a simulated vacuum showed both remaining cases. PR #214 documents the first as intended; the second comes from how python-miio 0.5.12 decodes replies and is not documented in the project yet."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -63,6 +70,11 @@
       "at": "2026-12-25T12:54:19Z",
       "by": "workflow:27095da76e2b1cb488f90459b59c94d2",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T13:01:50Z",
+      "by": "workflow:27095da76e2b1cb488f90459b59c94d2",
+      "action": "position"
     }
   ],
   "own": {
