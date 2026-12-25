@@ -152,6 +152,11 @@
       "at": "2026-12-25T15:40:21Z",
       "by": "workflow:f58cac5baec148cdecc9b318f1dbe8d9",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T15:41:05Z",
+      "by": "workflow:f58cac5baec148cdecc9b318f1dbe8d9",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -173,5 +178,11 @@
       "text": "After a restart, or a new region or device id, maps that stay unreadable can bring up an offer of another format, even if the current one worked before.",
       "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-map-unreadable-repair.md"
     }
-  ]
+  ],
+  "pending": {
+    "f58cac5baec148cdecc9b318f1dbe8d9:own-done": {
+      "hash": "7d8f76c3b576c2f5",
+      "at": "2026-12-25T15:41:04Z"
+    }
+  }
 }
