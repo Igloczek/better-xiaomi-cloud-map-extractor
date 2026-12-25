@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:dee40acc76f33a327545c8e788153f8a",
+    "since": "2026-12-25T12:54:17Z"
+  },
   "resolution": "fix",
   "problem": "A vacuum paired again gets a new device id, and its entities are created anew under new entity ids",
   "acceptance": "After a vacuum is paired again and the login or the repair finds it, its existing entities keep their entity ids, names and history, and no second set of entities appears.",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T00:36:50Z",
       "by": "Chief of staff",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-25T12:54:17Z",
+      "by": "workflow:dee40acc76f33a327545c8e788153f8a",
+      "action": "claim"
     }
   ],
   "own": {
