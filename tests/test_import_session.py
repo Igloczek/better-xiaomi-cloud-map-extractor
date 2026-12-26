@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import format_mac
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
     XiaomiCloudMapExtractorConnectorStatus,
@@ -15,10 +16,11 @@ from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, OR
 from custom_components.better_xiaomi_cloud_map_extractor.migration import async_read_original_session
 from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config, save_connector_config
 
-from .const import MAC
 from .entries import make_entry
 from .fake_xiaomi import PASS_TOKEN, SERVICE_LOGIN, SSECURITY, USER_ID
-from .cloud import make_connector, vacuum_cloud
+from .cloud import VACUUM_LISTING, make_connector, vacuum_cloud
+
+MAC = format_mac(VACUUM_LISTING["mac"])
 
 # Map parsing is not under test; the session handling around the download is.
 pytestmark = pytest.mark.usefixtures("no_map_parsing")
