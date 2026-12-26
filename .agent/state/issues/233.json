@@ -27,6 +27,12 @@
       "by": "workflow:1e56d72b7eb7e2a11492c67a9aadaebf",
       "text": "Accept the monotonic clock approach in #233 for both retry timers. Preserve the 15-minute wait after a transient password login failure and the separate one-hour interval for proactive renewal. Verification should cover both clock directions, remaining retry time, actual retry boundaries and persisted reauthentication. No code changes are requested from the author.",
       "evidence": "On master, a simulated one-hour rollback increased the password wait from 15 to 75 minutes and the proactive renewal interval from one to two hours. A forward jump allowed both retries immediately. The patch uses elapsed time for both timers. Its new test covers password rollback only."
+    },
+    {
+      "at": "2026-12-26T14:43:32Z",
+      "by": "workflow:a2525308b5a38b417aaad1aa959ca97f",
+      "text": "Accept the monotonic clock approach in #233 for both retry timers. Preserve the 15-minute wait after a transient password login failure and the separate one-hour interval for proactive renewal. Verification should cover both clock directions, remaining retry time, actual retry boundaries and persisted reauthentication. No code changes are requested from the author.",
+      "evidence": "Wall-clock jumps can extend both waits or allow immediate retries. The patch measures elapsed time independently for each wait. The submitted test covers only password retry after a rollback."
     }
   ],
   "flags": [],
@@ -62,6 +68,11 @@
       "at": "2026-12-26T14:40:24Z",
       "by": "workflow:a2525308b5a38b417aaad1aa959ca97f",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T14:43:32Z",
+      "by": "workflow:a2525308b5a38b417aaad1aa959ca97f",
+      "action": "position"
     }
   ],
   "acceptanceCorrected": {
