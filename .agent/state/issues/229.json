@@ -58,7 +58,14 @@
       "replaces": "Keep the latest failure visible on skipped updates until a retry completes: with a new map, or with the vacuum reporting nothing new. Respect normal backoff and the login wait. Keep cloud repair clearing separate in #231 and leave LAN reporting as on master."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-26T14:56:17Z",
+      "by": "workflow:9e51a5ec9e091b34eeba74e97a1a602c/agent",
+      "kind": "acceptance-unverified",
+      "detail": "The recorded test covers ordinary retries only. After one refusal and three simulated hours offline, the docked Roborock showed only the cloud error. Verify the connectivity Repair at 30 fresh missed checks alongside failure visibility and recovery on the first eligible retry with no new upload."
+    }
+  ],
   "comments": [
     {
       "kind": "post",
@@ -127,6 +134,11 @@
       "at": "2026-12-26T14:55:32Z",
       "by": "workflow:9e51a5ec9e091b34eeba74e97a1a602c",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T14:56:17Z",
+      "by": "workflow:9e51a5ec9e091b34eeba74e97a1a602c/agent",
+      "action": "flag acceptance-unverified"
     }
   ],
   "pending": {
