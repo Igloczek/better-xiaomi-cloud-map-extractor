@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 233,
+  "title": "The waits before the next login or renewal used the wall clock. Setting the clock back an hour made the 15-minute wait 75 minutes.",
+  "kind": "pr",
+  "reporter": "IoannisArmamentos",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "The waits before the next login or renewal used the wall clock. Setting the clock back an hour made the 15-minute wait 75 minutes.",
+  "acceptance": "After a failed login or a renewal attempt, setting the system clock back an hour does not lengthen the wait: the next password login is allowed again after 15 minutes of real time.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "The waits before the next login or renewal used the wall clock. Setting the clock back an hour made the 15-minute wait 75 minutes.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-26T11:23:44Z",
+      "by": "workflow:d20e15035e3f70af3a226b5a6bfb058a/agent",
+      "action": "init"
+    }
+  ]
+}
