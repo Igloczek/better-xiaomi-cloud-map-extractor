@@ -92,6 +92,17 @@
       "at": "2026-12-26T12:02:58Z",
       "by": "workflow:26b90a63a302d5e961809efb932f7b3e",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T12:04:28Z",
+      "by": "workflow:26b90a63a302d5e961809efb932f7b3e",
+      "action": "about to post post"
     }
-  ]
+  ],
+  "pending": {
+    "26b90a63a302d5e961809efb932f7b3e:post": {
+      "hash": "a9615acc56b33572",
+      "at": "2026-12-26T12:04:26Z"
+    }
+  }
 }
