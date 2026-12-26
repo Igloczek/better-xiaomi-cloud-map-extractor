@@ -78,6 +78,7 @@ from .connector.utils.exceptions import (
     FailedConnectionException,
     InvalidDeviceTokenException,
     EncryptedMapUnsupportedException,
+    MapFailedTokenRefusedException,
     MapSavingDisabledException,
     RetryLaterException,
 )
@@ -457,7 +458,13 @@ def _async_track_cloud_outage(
             return
         if outcome.map_data is not None:
             last_map = outcome.last_successful_update_timestamp
-    elif not outage and not isinstance(outcome, CloudRefusedException):
+    elif not outage and not isinstance(outcome, (
+        CloudRefusedException,
+        DeviceNotFoundException,
+        EncryptedMapUnsupportedException,
+        MapSavingDisabledException,
+        MapFailedTokenRefusedException,  # the cloud fallback answered after the LAN refused the token
+    )):
         return
     outages = hass.data.setdefault(DATA_CLOUD_OUTAGE, {})
     issue_id = entry_issue_id(CLOUD_UNAVAILABLE, entry.entry_id)

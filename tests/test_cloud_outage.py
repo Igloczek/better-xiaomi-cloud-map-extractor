@@ -18,7 +18,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from .harness import MockConfigEntry
 
-from custom_components.better_xiaomi_cloud_map_extractor.connector import FAILURE_BACKOFF_AFTER
+from custom_components.better_xiaomi_cloud_map_extractor.connector import FAILURE_BACKOFF_AFTER, IDLE_MAP_CHECK_INTERVAL
 from custom_components.better_xiaomi_cloud_map_extractor.connector.cloud_session import (
     PASSWORD_LOGIN_RETRY_INTERVAL,
 )
@@ -28,12 +28,17 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     CloudRefusedException,
+    DeviceNotFoundException,
+    EncryptedMapUnsupportedException,
+    MapFailedTokenRefusedException,
+    MapSavingDisabledException,
     FailedConnectionException,
     InvalidDeviceTokenException,
     FailedLoginException,
     FailedMapDownloadException,
     RetryLaterException,
 )
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import OFF_UPDATES
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.issues import (
     CLOUD_OUTAGE_REPAIR_AFTER,
@@ -213,6 +218,53 @@ async def test_outage_since_startup_raises_the_warning_without_a_map(
     assert issue is not None
     assert issue.translation_key == "cloud_unavailable_no_map"
     assert issue.translation_placeholders == {"name": "Living room vacuum"}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [DeviceNotFoundException(), EncryptedMapUnsupportedException("dreame.vacuum.test"),
+     MapSavingDisabledException(), MapFailedTokenRefusedException()],
+    ids=["device missing", "encrypted map", "map saving off", "cloud fallback after token refusal"],
+)
+async def test_cloud_reply_without_a_first_map_ends_the_outage(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, reply: Exception
+) -> None:
+    entry = _entry(hass)
+    async_report_update(hass, entry, OUTAGE)
+    freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
+    async_report_update(hass, entry, OUTAGE)
+    assert _issue(hass, entry)
+
+    async_report_update(hass, entry, reply)
+    assert _issue(hass, entry) is None
+    assert entry.entry_id not in hass.data[DATA_CLOUD_OUTAGE]
+
+
+async def test_docked_roborock_retry_keeps_cloud_repairs(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.api == "ROBOROCK"))
+    await vacuum.setup()
+    await vacuum.cycles(freezer, OFF_UPDATES + 1)
+    entry = vacuum.entry
+    coordinator = entry.runtime_data.coordinator
+    shown = coordinator.data.map_data
+    assert shown is not None
+    async_report_update(hass, entry, CloudRefusedException(426))
+    async_report_update(hass, entry, OUTAGE)
+    freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
+    async_report_update(hass, entry, OUTAGE)
+    since = hass.data[DATA_CLOUD_OUTAGE][entry.entry_id]
+
+    vacuum.home.lan.roborock_map_name = "retry"
+    freezer.tick(IDLE_MAP_CHECK_INTERVAL)
+    await vacuum.cycles(freezer)
+    assert coordinator.connector.health.as_dict()["stages"]["map_name"]["reason"] == "idle_map_not_uploaded"
+    assert coordinator.data.map_data is shown
+    assert coordinator.data.status is Status.OK
+    assert _issue(hass, entry)
+    assert hass.data[DATA_CLOUD_OUTAGE][entry.entry_id] == since
+    assert ir.async_get(hass).async_get_issue(DOMAIN, entry_issue_id("cloud_refused", entry.entry_id))
 
 
 @pytest.mark.parametrize(
