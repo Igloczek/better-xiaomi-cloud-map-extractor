@@ -73,6 +73,14 @@
       "by": "workflow:db8f1189d4adfa6653594778154b6431",
       "text": "Tracker update: stable v1.3.1 reads Viomi cloud maps served gzip-compressed, so the 'incorrect header check' error from upstream #746 (Viomi S9) is gone. Test: tests/test_vacuum_viomi.py::test_map_in_zlib_or_gzip_is_read[gzip]. A Viomi S9 on newer firmware still gets no map, because its grid + JSON layout is unsupported (diagnostics name unsupported_layout). #746 is therefore not fully fixed. Post one #104 comment with the v1.3.1 release link. Credit reporter lamsds and cause finder nerdinary by plain name without @. Claim no user confirmation. The tracker stays open. The table row (author lamsds) needs a body edit by the maintainer or release owner.",
       "evidence": "v1.3.1 is a stable release on master, and its notes link upstream #746 and fork PR #164. The test fails before PR #164 with 'incorrect header check' and passes at v1.3.1. The newer grid + JSON layout tests assert unsupported_layout and pass. #104 has no #746 row and does not name lamsds or nerdinary, and no update has been posted yet."
+    },
+    {
+      "at": "2026-12-26T08:33:20Z",
+      "by": "workflow:b3faae030975ed8616d2de625da17ff4",
+      "text": "Tracker update: stable v1.2.0 and later handle the case in upstream pull request #809 (Xiaomi answers HTTP 426 with SERVICETOKEN_EXPIRED). The integration treats HTTP 426 as a refused session: it tries to renew the Xiaomi login itself, then logs in once with a saved password, or asks the user to log in again. Test: tests/test_cloud_refusal.py::test_refused_session_is_renewed_and_the_map_downloads. Real-setup evidence: a user with HTTP 426 on the same request logged in successfully after the reauthentication prompt on the v1.2.0 beta (#130). Not confirmed on a real setup: #809's exact answer (tested only against a simulated Xiaomi cloud), automatic renewal, and the map returning afterwards. Post one #104 comment with the full #809 URL and the v1.2.0 release link, @-mentioning its author NirBY once. Do not call #130 a confirmation of #809, and do not say the fork took #809's code. The tracker stays open. The earlier #746 update is already posted and still stands: v1.3.1 fixed only its gzip part.",
+      "evidence": "Fork PR #131 is in stable v1.2.0, and the 1.2.0 notes describe the HTTP 426 change. The named test fails on the code before PR #131 and passes at v1.2.0. It uses an empty 426 body; a temporary test with #809's exact answer also failed before and passed at v1.2.0. Both used a simulated Xiaomi cloud. In #130 a user logged real HTTP 426 answers on the home listing, then wrote on the v1.2.0 beta: \"reauthenticated successfully after reauthentication prompt\" (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/130#issuecomment-7622804278). #130 does not record the response body, and our question whether the map updates again was not answered. The #809 row is in the #104 table, but no comment tells its author.",
+      "newEvidence": "The recorded position covers only upstream #746, whose comment was posted on 2026-12-17. Since then upstream PR #809 was opened (2026-12-25), and its exact answer was checked against v1.2.0, which handles it.",
+      "replaces": "Tracker update: stable v1.3.1 reads Viomi cloud maps served gzip-compressed, so the 'incorrect header check' error from upstream #746 (Viomi S9) is gone. Test: tests/test_vacuum_viomi.py::test_map_in_zlib_or_gzip_is_read[gzip]. A Viomi S9 on newer firmware still gets no map, because its grid + JSON layout is unsupported (diagnostics name unsupported_layout). #746 is therefore not fully fixed. Post one #104 comment with the v1.3.1 release link. Credit reporter lamsds and cause finder nerdinary by plain name without @. Claim no user confirmation. The tracker stays open. The table row (author lamsds) needs a body edit by the maintainer or release owner."
     }
   ],
   "flags": [
@@ -193,6 +201,11 @@
       "at": "2026-12-26T08:26:58Z",
       "by": "workflow:b3faae030975ed8616d2de625da17ff4",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T08:33:20Z",
+      "by": "workflow:b3faae030975ed8616d2de625da17ff4",
+      "action": "position"
     }
   ],
   "pending": {
