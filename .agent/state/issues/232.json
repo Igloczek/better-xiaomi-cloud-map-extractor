@@ -7,8 +7,9 @@
   "reporter": "IoannisArmamentos",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:7d8d7ff407c52cd0580eda6158cb3923",
-    "since": "2026-12-26T11:23:58Z"
+    "name": "workflow:99fe5190ff5f4c94496b990ebf12b9c8",
+    "since": "2026-12-26T14:17:32Z",
+    "from": "workflow:7d8d7ff407c52cd0580eda6158cb3923"
   },
   "resolution": "fix",
   "problem": "In the last setup step, an error resets the values the user typed instead of keeping them. Spaces around the host are saved, in setup and in the token repair. (Contributor's pull request; it asks to have this change merged.)",
@@ -33,6 +34,11 @@
     {
       "at": "2026-12-26T11:23:58Z",
       "by": "workflow:7d8d7ff407c52cd0580eda6158cb3923",
+      "action": "claim"
+    },
+    {
+      "at": "2026-12-26T14:17:32Z",
+      "by": "workflow:99fe5190ff5f4c94496b990ebf12b9c8",
       "action": "claim"
     }
   ]
