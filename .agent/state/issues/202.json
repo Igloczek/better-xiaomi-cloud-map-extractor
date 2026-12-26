@@ -139,6 +139,11 @@
       "at": "2026-12-26T08:38:49Z",
       "by": "workflow:a9229256bfc7552e5b7f5b4d83899745",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T08:39:38Z",
+      "by": "workflow:a9229256bfc7552e5b7f5b4d83899745",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -166,5 +171,11 @@
       "text": "A setup retry running when a login ends can leave a needless login request.",
       "documented": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/.agent/decisions/2026-12-24-settings-change-withdraws-only-its-own-repairs.md"
     }
-  ]
+  ],
+  "pending": {
+    "a9229256bfc7552e5b7f5b4d83899745:own-done": {
+      "hash": "d7566158c8a19804",
+      "at": "2026-12-26T08:39:36Z"
+    }
+  }
 }
