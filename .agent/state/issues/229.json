@@ -139,12 +139,21 @@
       "at": "2026-12-26T14:56:17Z",
       "by": "workflow:9e51a5ec9e091b34eeba74e97a1a602c/agent",
       "action": "flag acceptance-unverified"
+    },
+    {
+      "at": "2026-12-26T14:57:41Z",
+      "by": "workflow:9e51a5ec9e091b34eeba74e97a1a602c",
+      "action": "about to post post"
     }
   ],
   "pending": {
     "a0328b889e7a4cb2d693fbe3b8ef5256:post": {
       "hash": "8da3cc642a515578",
       "at": "2026-12-26T14:06:55Z"
+    },
+    "9e51a5ec9e091b34eeba74e97a1a602c:post": {
+      "hash": "98783968ac59cc2f",
+      "at": "2026-12-26T14:57:39Z"
     }
   },
   "acceptanceCorrected": [
