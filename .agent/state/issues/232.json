@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 232,
+  "title": "In the last setup step, an error resets the values the user typed instead of keeping them. Spaces around the host are saved, in setup and in the token repair. (Contributor's pull request; it asks to have this change merged.)",
+  "kind": "pr",
+  "reporter": "IoannisArmamentos",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "In the last setup step, an error resets the values the user typed instead of keeping them. Spaces around the host are saved, in setup and in the token repair. (Contributor's pull request; it asks to have this change merged.)",
+  "acceptance": "After an error in the last setup step, the form still shows the values the user typed. A host entered with spaces around it is saved without them, both in setup and in the token repair.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "In the last setup step, an error resets the values the user typed instead of keeping them. Spaces around the host are saved, in setup and in the token repair. (Contributor's pull request; it asks to have this change merged.)",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-26T11:23:40Z",
+      "by": "workflow:7d8d7ff407c52cd0580eda6158cb3923/agent",
+      "action": "init"
+    }
+  ]
+}
