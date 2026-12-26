@@ -252,6 +252,10 @@
           "color_zones_alpha": "Zones - transparency",
           "color_zones_outline": "Zones outline",
           "color_zones_outline_alpha": "Zones outline - transparency"
+        },
+        "data_description": {
+          "color_scan": "In the Roidmi map format, also floor that belongs to no room, unless you changed Unknown.",
+          "color_unknown": "Parts of the map this integration doesn't recognise. In the Roidmi map format, any colour other than solid black also colours floor that belongs to no room."
         }
       },
       "room_colors_step1": {
