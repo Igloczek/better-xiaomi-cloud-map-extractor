@@ -40,3 +40,8 @@ walls (2 vertices) nor no-mop areas (`forbidType: mop`) were in that capture. It
 `posArray`, only `pathId`; the Roidmi parser draws a path only from `posArray`. The fork still has no raw map.
 
 The inflate has no output-size limit, [on purpose](../decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md).
+
+Room names come form-encoded: that user's S9 showed `Living+room`
+([#222](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222)). `vacuum_roidmi.py`
+decodes them with `unquote_plus` for `viomi.vacuum.*` only, before the parser draws them. Form encoding is
+inferred from the `+`: no percent-encoded name and no raw S9 map have been seen.
