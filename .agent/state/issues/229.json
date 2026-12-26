@@ -62,6 +62,12 @@
       "by": "workflow:a2a86b8c07759c71e02a90336837b48b",
       "text": "Keep the latest map failure visible and the image unavailable on skipped updates. Respect normal backoff and the login wait. When a docked Roborock cannot provide its map name because it is unreachable, show the connectivity Repair after 30 unanswered local checks. Count only fresh local checks. Clear that warning when the vacuum answers and retry on the first eligible poll. Restore the image when a retry returns a map or reports nothing new. Handle cloud Repair clearing separately in #231.",
       "evidence": "All 10 focused tests passed locally, but when the vacuum was offline at the login deadline, Home Assistant scheduled another 14-minute wait after each missed check. This delays recovery and the connectivity warning."
+    },
+    {
+      "at": "2026-12-26T15:37:14Z",
+      "by": "workflow:2c737c2eb6b08bf19bf06e91e7d201d3",
+      "text": "Keep the latest map failure visible and the image unavailable on skipped updates. Respect normal backoff and the login wait. When a docked Roborock cannot provide its map name because it is unreachable, show the connectivity Repair after 30 unanswered local checks. Count only fresh local checks. Clear that warning when the vacuum answers and retry on the first eligible poll. Restore the image when a retry returns a map or reports nothing new. Handle cloud Repair clearing separately in #231.",
+      "evidence": "All nine focused tests failed on master and passed locally on 4c6fc755. Home Assistant resumed 10-second polling after the login wait, warned on the 30th missed check and restored the map on the first eligible retry without a new upload."
     }
   ],
   "flags": [
@@ -206,6 +212,11 @@
       "at": "2026-12-26T15:34:39Z",
       "by": "workflow:2c737c2eb6b08bf19bf06e91e7d201d3",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T15:37:14Z",
+      "by": "workflow:2c737c2eb6b08bf19bf06e91e7d201d3",
+      "action": "position"
     }
   ],
   "pending": {
