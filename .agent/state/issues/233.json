@@ -7,9 +7,9 @@
   "reporter": "IoannisArmamentos",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:1e56d72b7eb7e2a11492c67a9aadaebf",
-    "since": "2026-12-26T13:39:03Z",
-    "from": "workflow:d20e15035e3f70af3a226b5a6bfb058a"
+    "name": "workflow:a2525308b5a38b417aaad1aa959ca97f",
+    "since": "2026-12-26T14:40:24Z",
+    "from": "workflow:1e56d72b7eb7e2a11492c67a9aadaebf"
   },
   "resolution": "fix",
   "problem": "The waits before the next login or renewal used the wall clock. Setting the clock back an hour made the 15-minute wait 75 minutes.",
@@ -57,6 +57,11 @@
       "at": "2026-12-26T13:55:02Z",
       "by": "Chief of staff",
       "action": "acceptance corrected, our wording: \"After a failed login or a renewal attempt, setting the system clock back an hour does not lengthen the wait: the next password login is allowed again after 15 minutes of real time.\" -> \"After the system clock jumps an hour in either direction, a failed password login may be retried after 15 minutes of real time, and a proactive session renewal after one hour of real time.\" (Our wording merged two separate timers: a renewal attempt never starts the 15-minute password wait. The pull request text doesn't say it does, and the author never agreed to that wording.)"
+    },
+    {
+      "at": "2026-12-26T14:40:24Z",
+      "by": "workflow:a2525308b5a38b417aaad1aa959ca97f",
+      "action": "claim"
     }
   ],
   "acceptanceCorrected": {
