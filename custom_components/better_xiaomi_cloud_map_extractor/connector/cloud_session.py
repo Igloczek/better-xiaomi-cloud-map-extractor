@@ -13,9 +13,10 @@ asking Xiaomi again; it never makes Xiaomi send a verification code.
 Every new session is handed to `on_session_changed` to be stored.
 """
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Protocol, Self, TypeVar
 
 from aiohttp import ClientSession
@@ -88,8 +89,9 @@ class CloudSession:
         self._session_config = session_config
         self._on_session_changed = on_session_changed
         self._health = health
-        self._last_renewal_attempt: datetime | None = None
-        self._last_failed_password_login: datetime | None = None
+        # Both time.monotonic(): a wall-clock change must not stretch or shorten the waits.
+        self._last_renewal_attempt: float | None = None
+        self._last_failed_password_login: float | None = None
         # Why it failed (`_login_failure_reason`), told to the update while the next login waits.
         self._last_login_failure_reason: str | None = None
         # The passToken value Xiaomi last refused: asking again with it would only be refused again.
@@ -254,17 +256,17 @@ class CloudSession:
     def _raise_if_password_login_throttled(self: Self) -> None:
         if self._last_failed_password_login is None:
             return
-        wait = self._last_failed_password_login + PASSWORD_LOGIN_RETRY_INTERVAL - datetime.now()
-        if wait > timedelta(0):
+        wait = self._last_failed_password_login + PASSWORD_LOGIN_RETRY_INTERVAL.total_seconds() - time.monotonic()
+        if wait > 0:
             self._record("failed", "password_login_throttled")
-            raise RetryLaterException(wait.total_seconds(), self._last_login_failure_reason)
+            raise RetryLaterException(wait, self._last_login_failure_reason)
 
     def _renewal_allowed(self: Self) -> bool:
         return (self._last_renewal_attempt is None
-                or datetime.now() - self._last_renewal_attempt >= RENEWAL_RETRY_INTERVAL)
+                or time.monotonic() - self._last_renewal_attempt >= RENEWAL_RETRY_INTERVAL.total_seconds())
 
     async def _renew_session(self: Self) -> bool:
-        self._last_renewal_attempt = datetime.now()
+        self._last_renewal_attempt = time.monotonic()
         if not await self._connected.renew_session():
             return False
         self._record("ok", "renewed")
@@ -282,7 +284,7 @@ class CloudSession:
                 self._config.username, self._config.password, send_verification_code=False
             )
         except Exception as err:
-            self._last_failed_password_login = datetime.now()
+            self._last_failed_password_login = time.monotonic()
             reason = _login_failure_reason(err)
             self._last_login_failure_reason = reason
             self._record("failed", reason, {"error_type": type(err).__name__})

@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 
+from custom_components.better_xiaomi_cloud_map_extractor.connector import cloud_session
 from custom_components.better_xiaomi_cloud_map_extractor.connector.cloud_session import (
     PASSWORD_LOGIN_RETRY_INTERVAL,
     RENEWAL_RETRY_INTERVAL,
@@ -191,3 +192,25 @@ async def test_background_password_login_asks_xiaomi_to_send_no_code() -> None:
     connector.login_with_credentials.assert_awaited_once_with(
         "user@example.com", "made-up-password", send_verification_code=False
     )
+
+
+async def test_waits_ignore_a_wall_clock_change(
+    freezer: FrozenDateTimeFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The clock set back an hour stretched the 15-minute wait before the next password login by that hour."""
+    uptime = 1000.0
+    monkeypatch.setattr(cloud_session, "time", MagicMock(monotonic=lambda: uptime), raising=False)
+    session, connector, _ = _session(has_token=False, pass_token=False)
+    connector.login_with_credentials = AsyncMock(side_effect=FailedConnectionException(TimeoutError()))
+    with pytest.raises(FailedConnectionException):
+        await session.connect()
+
+    freezer.tick(timedelta(hours=-1))
+    with pytest.raises(RetryLaterException) as waiting:
+        await session.connect()
+    assert waiting.value.retry_after == PASSWORD_LOGIN_RETRY_INTERVAL.total_seconds()
+
+    uptime += PASSWORD_LOGIN_RETRY_INTERVAL.total_seconds()
+    with pytest.raises(FailedConnectionException):
+        await session.connect()
+    assert connector.login_with_credentials.await_count == 2
