@@ -47,7 +47,8 @@
           "quote": "The fix works: `Living room` and `Dining room` show with a space on the map, in the rooms data and as the current room name (checked live with the robot driving there).",
           "commentAt": "2026-12-26T12:43:41Z"
         }
-      ]
+      ],
+      "commit": "40f053c6aeb371337a1c47f6d11121e1c5469ffa"
     },
     {
       "id": "accented-room-labels",
@@ -160,6 +161,11 @@
       "at": "2026-12-26T12:49:11Z",
       "by": "workflow:11ac859e05cc62c49bf0d29de6790eb4",
       "action": "split accented-room-labels to #234"
+    },
+    {
+      "at": "2026-12-26T12:50:59Z",
+      "by": "thread:mcp:launch:7771ad6c9d8c8165877931b62d1c891293e95ea5ae4daeddce576f0a3d74f6fc",
+      "action": "item commit original"
     }
   ],
   "pending": {
