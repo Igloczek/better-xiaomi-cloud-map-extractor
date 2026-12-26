@@ -48,6 +48,14 @@
       "evidence": "The PR asks for visibility until retried. The three original cases failed on master. The two recovery cases in tests/test_update_cycle.py now restore the image on the first completed idle retry.",
       "newEvidence": "On e5ea1a09 both test_docked_retry_restores_current_map_after_refusal and test_login_retry_restores_current_map_when_nothing_was_uploaded failed. Even a successful password login after 15 minutes left the map unavailable when the docked vacuum had no new upload. Both pass after clearing the saved exception on that reply.",
       "replaces": "Accept the failure visibility and retry behavior proposed in #229 and retain its three regression cases. Adapt the patch so a docked Roborock reporting no new upload preserves the latest unresolved error, while fresh local connectivity checks still reach Home Assistant Repairs. No action is needed from the contributor."
+    },
+    {
+      "at": "2026-12-26T14:55:32Z",
+      "by": "workflow:9e51a5ec9e091b34eeba74e97a1a602c",
+      "text": "Keep the latest map failure visible and the image unavailable on skipped updates. Respect normal backoff and the login wait. When a docked Roborock cannot provide its map name because it is unreachable, show the connectivity Repair after 30 unanswered local checks. Count only fresh local checks. Clear that warning when the vacuum answers and retry on the first eligible poll. Restore the image when a retry returns a map or reports nothing new. Handle cloud Repair clearing separately in #231.",
+      "evidence": "Waiting for a new upload kept the map unavailable even after a successful login. After a cloud refusal followed by LAN loss, master raised the warning on the 30th missed check. The patch still showed only the cloud error after three simulated hours. Repeated cloud refusals with a reachable vacuum produced no LAN warning.",
+      "newEvidence": "The LAN comparison disproved our assumption that leaving the Repairs code untouched preserved the warning. Replaying the saved cloud exception hides fresh local checks from Repairs. Neither the PR nor the revised local build raised the warning during three hours offline. An earlier revision showed both the warning and the map failure, but failed to restore the image when the vacuum returned with no new upload.",
+      "replaces": "Keep the latest failure visible on skipped updates until a retry completes: with a new map, or with the vacuum reporting nothing new. Respect normal backoff and the login wait. Keep cloud repair clearing separate in #231 and leave LAN reporting as on master."
     }
   ],
   "flags": [],
@@ -114,6 +122,11 @@
       "at": "2026-12-26T14:46:58Z",
       "by": "workflow:9e51a5ec9e091b34eeba74e97a1a602c",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T14:55:32Z",
+      "by": "workflow:9e51a5ec9e091b34eeba74e97a1a602c",
+      "action": "position"
     }
   ],
   "pending": {
