@@ -59,6 +59,12 @@ class XiaomiCloudClient:
         self._qr = QrLogin(self._session)
         self._api = EncryptedApi(self._session)
         self._devices = DeviceDiscovery(self._api)
+        self._api_replies = 0
+
+    @property
+    def api_replies(self: Self) -> int:
+        """Completed API replies on this vacuum's serialized client, including Xiaomi error codes."""
+        return self._api_replies
 
     # --- The session ----------------------------------------------------------------------------
 
@@ -124,11 +130,13 @@ class XiaomiCloudClient:
 
     async def call_api(self: Self, url: str, params: dict[str, str]) -> ApiReply:
         """An encrypted API call: its result, or the error code Xiaomi answered with."""
-        return await self._api.call(url, params)
+        reply = await self._api.call(url, params)
+        self._api_replies += 1
+        return reply
 
     async def execute_api_call_encrypted(self: Self, url: str, params: dict[str, str]) -> Any:
         """The result of an encrypted API call, None when Xiaomi answered with an error."""
-        return (await self._api.call(url, params)).result
+        return (await self.call_api(url, params)).result
 
     async def call_device_rpc(
             self: Self, device_id: str, method: str, parameters: dict[str, Any] | list[Any]
