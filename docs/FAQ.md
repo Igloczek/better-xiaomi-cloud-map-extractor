@@ -113,7 +113,7 @@ Every issue from the original project that a release of this fork fixes is liste
 When Xiaomi Home itself keeps dropping rooms, the [map card](https://github.com/Igloczek/lovelace-better-xiaomi-vacuum-map-card) can show a saved picture of a good map instead of the live one. These steps assume the card shows this integration's **Live map** image.
 
 1. When Xiaomi Home shows every room (for example right after the vacuum restarts), press **Force map update** and check that **Live map** shows them all too. Do steps 2 to 4 right away, before the map changes again.
-2. In **Developer tools → Actions**, run `image.snapshot` on the **Live map** entity with the file name `/config/www/vacuum_map.png`. If the `www` folder did not exist before, restart Home Assistant once.
+2. In **Developer tools → Actions**, run `image.snapshot` on the **Live map** entity with the file name `/config/www/vacuum_map.png`. If the `www` folder did not exist before, restart Home Assistant once. The picture shows your floor plan, and anyone who can reach this Home Assistant and knows or guesses its address can open it without logging in. If Home Assistant is reachable from the internet, use a hard-to-guess file name here and in `map_source` (step 5); that lowers the risk but doesn't protect the file.
 3. In **Developer tools → States**, open the same **Live map** entity and copy its `calibration_points` attribute.
 4. In the card editor, press **Generate rooms config**.
 5. In the card's code editor, change only `map_source` and `calibration_source` and keep the generated `map_modes`:
@@ -126,4 +126,4 @@ When Xiaomi Home itself keeps dropping rooms, the [map card](https://github.com/
        # the three points from step 3, indented under this line
    ```
 
-The card then stops following the cloud map: room cleaning sends the same room ids as before, and the map refresh button disappears. After re-mapping in Xiaomi Home, do all the steps again with a new file name (such as `vacuum_map_2.png`): room ids and positions change, and browsers keep showing the old picture under the old name.
+The card then stops following the cloud map: room cleaning sends the same room ids as before, and the map refresh button disappears. After re-mapping in Xiaomi Home, do all the steps again with a new file name (such as `vacuum_map_2.png`, or another hard-to-guess one if you used one): room ids and positions change, and browsers keep showing the old picture under the old name.
