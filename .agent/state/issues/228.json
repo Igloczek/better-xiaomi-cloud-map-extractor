@@ -21,7 +21,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T12:37:15Z",
+      "by": "workflow:5d7039e5c6f8ee732b0a9de42501f7e2",
+      "text": "Accept the goal of keeping a removed entry’s session out of storage. Broaden the proposed change and its regression tests to cover both cases. No further work is needed from the contributor.",
+      "evidence": "Local checks reproduced the problem in two cases. The proposed change and test cover one of them."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -45,6 +52,11 @@
       "at": "2026-12-26T12:31:48Z",
       "by": "workflow:5d7039e5c6f8ee732b0a9de42501f7e2",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T12:37:15Z",
+      "by": "workflow:5d7039e5c6f8ee732b0a9de42501f7e2",
+      "action": "position"
     }
   ]
 }
