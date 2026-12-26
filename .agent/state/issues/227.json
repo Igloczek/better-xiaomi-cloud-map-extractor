@@ -6,7 +6,10 @@
   "kind": "pr",
   "reporter": "IoannisArmamentos",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:436310bc14d4dadbc05b0aa9e8e59a73",
+    "since": "2026-12-26T11:24:06Z"
+  },
   "resolution": "fix",
   "problem": "Contributor pull request: when the first login of an entry without a stored session needed a captcha, a verification code or a new password, that state could not be saved, so every restart or reload logged in with the password again. The author asks to merge a fix for this.",
   "acceptance": "After the first login of an entry without a stored session needs a captcha, a verification code or a new password, a Home Assistant restart or entry reload asks the user to log in without another password login to Xiaomi.",
@@ -26,6 +29,11 @@
       "at": "2026-12-26T11:23:37Z",
       "by": "workflow:436310bc14d4dadbc05b0aa9e8e59a73/agent",
       "action": "init"
+    },
+    {
+      "at": "2026-12-26T11:24:06Z",
+      "by": "workflow:436310bc14d4dadbc05b0aa9e8e59a73",
+      "action": "claim"
     }
   ]
 }
