@@ -7,6 +7,7 @@ from vacuum_map_parser_roidmi.map_data_parser import RoidmiMapDataParser
 from .base.model import VacuumConfig, VacuumApi
 from .base.cloud_run_state import ROIDMI_RUN_STATES, CloudRunState
 from .base.interim_file import BaseInterimFileVacuum
+from .roidmi_render import UnassignedFloorImageParser
 
 
 class _ViomiRoomNamesParser(RoidmiMapDataParser):
@@ -44,6 +45,8 @@ class RoidmiCloudVacuum(BaseInterimFileVacuum):
             vacuum_config.image_config,
             vacuum_config.texts
         )
+        self._roidmi_map_data_parser._image_parser = UnassignedFloorImageParser(
+            vacuum_config.palette, vacuum_config.image_config)
 
     async def should_update_map(self: Self) -> bool | None:
         return await self._run_state.should_update_map()

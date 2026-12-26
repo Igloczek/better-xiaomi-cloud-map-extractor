@@ -29,8 +29,9 @@ An earlier version of this note, from the upstream description, had 0 and 255 sw
 **Confirmed by a user** on a real `viomi.vacuum.v18` with released 1.5.0 and the Roidmi format
 ([comment](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/220#issuecomment-8070832176)):
 all 10 rooms with names, the charger, the 3 restricted areas and the path show; cleaning a room from the
-map card works; 255 is floor in no room, drawn black
-([#223](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/223)); room names keep `+` for
+map card works; 255 is floor in no room, which the parser draws black
+([#223](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/223); the fork
+[draws it in the Scan colour](../decisions/2026-12-26-roidmi-floor-in-no-room-is-scan.md)); room names keep `+` for
 spaces ([#222](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222)); room coordinates
 are in millimetres.
 
