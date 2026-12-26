@@ -49,6 +49,14 @@
       "evidence": "PR #221 (head 08c29bd4), tests in tests/test_settings_change.py; scripts/verify --ci and scripts/guard passed on that head. The PR is not merged yet.",
       "newEvidence": "The close was refused (own-done-refused): _finish_reauth never called async_check_settings. Reproduced on the v1.5.0 code for a disabled entry, also when the user flow adopts one.",
       "replaces": "Done as our own issue: v1.5.0 contains the fix. After a vacuum's settings change, only its current settings can ask for a login or keep a repair open, and Reconfigure of a vacuum imported from YAML that was never looked up asks for a login."
+    },
+    {
+      "at": "2026-12-26T08:38:49Z",
+      "by": "workflow:a9229256bfc7552e5b7f5b4d83899745",
+      "text": "Done as our own issue: v1.6.0 contains the complete fix, apart from the rare cases documented as exceptions. After a vacuum's settings change, also through a login for a disabled vacuum, outdated updates no longer ask for a login and repairs about the old settings close. Reconfigure of a vacuum imported from YAML that was never looked up asks for a login with any map format. Two documented exceptions remain outside that: map format repairs can stay open on a disabled entry another vacuum takes over, and a setup retry still running when a login ends can leave a needless login request.",
+      "evidence": "PR #216 (f9034d29) and PR #221 (811c6d34) are in stable release v1.6.0. The full suite passes on the release code (2700 tests), and CI passed on the release commit. The tests in tests/test_settings_change.py fail on the code from before each fix for the behavior it changed, and pass on v1.6.0. A temporary probe of all 7 map formats for a vacuum that was never looked up got exactly one login request each, with the Roborock local network check mocked. All of this ran against a mocked connector. The exceptions are documented in .agent/decisions/2026-12-24-settings-change-withdraws-only-its-own-repairs.md.",
+      "newEvidence": "PR #221, which the recorded position was waiting for, is merged (811c6d34) and released in stable v1.6.0 on 2026-12-26. It closes the gap that got own-done refused on v1.5.0: a login that changes a disabled vacuum's settings now closes repairs about the old ones.",
+      "replaces": "Mostly fixed in v1.5.0; the last gap is fixed in PR #221 and waits for its merge and the next stable release. Until then, a login that changes the settings of a disabled vacuum leaves repairs about the old settings open. The issue stays open until that release is out."
     }
   ],
   "flags": [
@@ -126,6 +134,11 @@
       "at": "2026-12-26T08:26:50Z",
       "by": "workflow:a9229256bfc7552e5b7f5b4d83899745",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T08:38:49Z",
+      "by": "workflow:a9229256bfc7552e5b7f5b4d83899745",
+      "action": "position"
     }
   ],
   "own": {
