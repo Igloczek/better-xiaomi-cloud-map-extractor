@@ -18,7 +18,20 @@
     {
       "id": "original",
       "summary": "Contributor pull request: a map update still running while its config entry is removed could renew the cloud session and write it back to storage, password included. Explicit request: accept the pull request's change so that a session is not stored for an entry that was removed.",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-26T12:49:19Z",
+        "by": "Build #228",
+        "test": "tests/test_session_ownership.py::test_update_session_ownership"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-26T12:49:19Z",
+          "by": "Build #228",
+          "test": "tests/test_session_ownership.py::test_update_session_ownership"
+        }
+      ]
     }
   ],
   "positions": [
@@ -73,6 +86,11 @@
       "at": "2026-12-26T12:39:29Z",
       "by": "workflow:5d7039e5c6f8ee732b0a9de42501f7e2",
       "action": "post"
+    },
+    {
+      "at": "2026-12-26T12:49:19Z",
+      "by": "Build #228",
+      "action": "item set original"
     }
   ],
   "pending": {
