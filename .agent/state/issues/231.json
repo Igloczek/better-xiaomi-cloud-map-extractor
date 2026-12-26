@@ -33,6 +33,12 @@
       "by": "build:231",
       "text": "Accept the LAN-only repair fix for batch work and retain the contributor’s regression test. Adapt the shared check to use evidence from the current cloud map request, independently of retry scheduling. A local miss leaves both repairs and the outage timer intact. Clear each repair only when Xiaomi’s response shows that condition has ended. No changes are needed from the contributor.",
       "evidence": "Local 3102425c. In tests/test_cloud_outage.py the six offline, retry and empty-name cases across both repairs failed on master 6cff5f29 and passed with the change, including outage age and recovery. test_cloud_map_name_reply_ends_repairs_even_off_lan failed with the submitted guard and passed using API replies during get_map. test_another_refusal_ends_only_the_outage passed. Simulated evidence only, no reporter confirmation or published build."
+    },
+    {
+      "at": "2026-12-26T14:37:38Z",
+      "by": "build:231",
+      "text": "Accept the LAN-only repair fix for batch work and retain the contributor’s regression test. Adapt the shared check to use evidence from the current cloud map request, independently of retry scheduling. A local miss leaves both repairs and the outage timer intact. Clear each repair only when Xiaomi’s response shows that condition has ended. No changes are needed from the contributor.",
+      "evidence": "Local 467dfb67 after batch review. Four startup recovery cases failed on 3102425c and now clear the outage and its timer when Xiaomi reports a missing device, encrypted map, disabled map saving or a failed cloud fallback after LAN token refusal. A docked Roborock retry kept the map, both repairs and outage age. 70 targeted tests passed. Simulated only."
     }
   ],
   "flags": [],
@@ -82,6 +88,11 @@
     },
     {
       "at": "2026-12-26T14:20:32Z",
+      "by": "build:231",
+      "action": "position"
+    },
+    {
+      "at": "2026-12-26T14:37:38Z",
       "by": "build:231",
       "action": "position"
     }
