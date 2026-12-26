@@ -52,6 +52,12 @@
       "by": "workflow:26b90a63a302d5e961809efb932f7b3e",
       "text": "This is a bug to fix in the integration: room names from Viomi vacuums read in the Roidmi map format should be decoded before the map is drawn, so names with spaces show correctly on the map, in the rooms data and in the current room name. No new option is needed. The fix goes to the reporter as a test build before a stable release.",
       "evidence": "Both synthetic Viomi cases failed on master and passed on v1.7.0-alpha.223.1 for map labels, rooms data and current room name. The test input assumes how the S9 sends spaces. No real S9 result is available yet."
+    },
+    {
+      "at": "2026-12-26T12:48:00Z",
+      "by": "workflow:11ac859e05cc62c49bf0d29de6790eb4",
+      "text": "This is a bug to fix in the integration: room names from Viomi vacuums read in the Roidmi map format should be decoded before the map is drawn, so names with spaces show correctly on the map, in the rooms data and in the current room name. No new option is needed. The fix goes to the reporter as a test build before a stable release.",
+      "evidence": "In https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222#issuecomment-8093258255, denymen confirmed that 1.7.0-alpha.223.1 showed spaces on the map, in rooms data and in the live current room name on a Viomi S9 using Roidmi."
     }
   ],
   "flags": [],
@@ -113,6 +119,11 @@
       "at": "2026-12-26T12:44:50Z",
       "by": "workflow:11ac859e05cc62c49bf0d29de6790eb4",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T12:48:00Z",
+      "by": "workflow:11ac859e05cc62c49bf0d29de6790eb4",
+      "action": "position"
     }
   ],
   "pending": {
