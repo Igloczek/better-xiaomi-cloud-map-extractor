@@ -44,17 +44,17 @@ whose fix shipped to *fixed*. Update this header's date and counts and the ROADM
 | Status | Count |
 | --- | ---: |
 | planned | 6 |
-| needs a capture | 20 |
+| needs a capture | 19 |
 | feature request kept | 12 |
 | deferred | 2 |
-| fixed | 69 |
+| fixed | 71 |
 | duplicate | 12 |
 | not planned | 18 |
 | v2-only / obsolete on v3 | 38 |
-| **Total** | **176** |
+| **Total** | **178** |
 
-All 69 fixed items are released (0.1.0 to 1.0.10). Five planned items are built in fork PRs #22 and
-#28 and wait for owners to confirm their pre-releases; #806 (added 2026-12-14) waits for its ROADMAP item. #807 and #808 were added on 2026-12-21.
+All 71 fixed items are released (0.1.0 to 1.3.1). Five planned items are built in fork PRs #22 and
+#28 and wait for owners to confirm their pre-releases; #806 (added 2026-12-14) waits for its ROADMAP item. #807 and #808 were added on 2026-12-21, #809 on 2026-12-26.
 
 ## All items
 
@@ -112,6 +112,7 @@ All 69 fixed items are released (0.1.0 to 1.0.10). Five planned items are built 
 | [781](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/781) | b108gl (S20+): refresh map while cleaning + show path and robot | PR | fixed | 1.0.2 (fork PR #18: S20+ map refresh while cleaning, path and robot) | 0 |
 | [802](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/802) | SERVICETOKEN_EXPIRED is reported as 'Failed to retrieve model' and retried forever (no reauth) | issue | fixed | 0.1.0 (fork PR #2): the 200 `SERVICETOKEN_EXPIRED` answer is an expired session, renewed with the passToken, then a login the user can act on; tested with the captured answer since fork PR #98. The stale IP address: the `vacuum_unreachable` repair (0.1.4) offers the one Xiaomi lists. The session is not logged (0.1.0). | 0 |
 | [803](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/803) | Fix SERVICETOKEN_EXPIRED handling and stale vacuum LAN host | PR | fixed | Same as #802. Its silent switch to the cloud's `localip` is not taken: the IP address the user set stays until they accept the repair's offer. | 0 |
+| [809](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/809) | Handle plain HTTP 426 SERVICETOKEN_EXPIRED responses during Xiaomi cloud discovery | PR | fixed | 1.2.0 (fork PR #131, for #130): any HTTP 426 from the encrypted API, whatever its body, is a refused session: renewed with the passToken, then one password login, or a login the user is asked for (QR code). The refusal tests also pass with the exact body from this PR, on 1.2.0 and 1.6.0. Skipping a refused region while another lists devices is covered too (`devices()`). Unlike the PR, a 426 with another body also gets the renewal; one that persists gets the `cloud_refused` repair. Nothing to import. Added 2026-12-26. | 0 |
 | [808](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/808) | Fix reauthentication when a vacuum changes IP address | PR | fixed | 0.1.0 (reauth target, fork PR #1, as #754): reauth uses its own entry and finds the vacuum by device id, then MAC, then token (v2 YAML); `reauth_wrong_vacuum` for another MAC; the user flow adopts by host only an entry without `unique_id`. Tested: changed host, wrong MAC, an IP reused by another vacuum. Nothing to import. Added 2026-12-21. | 0 |
 | [801](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/issues/801) | ijai vacuums fail with "Neither the class nor the parameter defines the mapping" / "Padding is incorrect" on HA 2026.12.0 | issue | fixed | 0.1.4 (`MiotDevice` gets `mapping={}`, #791); the serial is read through the cloud when the LAN can't give it, and a vacuum with no serial fails with that reason instead of "Padding is incorrect". | 0 |
 | [799](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/799) | Fix Xiaomi email 2FA login in the v3 config flow | PR | fixed | 1.0.0 (fork PR #26): email or SMS from the identity list, verify's location followed, the link shown in the flow, failures kept on the form. | 0 |
