@@ -7,11 +7,13 @@ removed, and how the entry's objects print.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import fields
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_DEVICE_ID
 from homeassistant.core import HomeAssistant
@@ -25,14 +27,17 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
     XiaomiCloudMapExtractorConnectorStatus,
     XiaomiCloudMapExtractorData,
 )
+from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.renewal import SessionRenewal
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.session import (
     XiaomiCloudClientConfig,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
 
+from .cloud import stored_session, stored_session_data, vacuum_cloud
 from .const import ENTRY_DATA, HOST, MAC, PASSWORD, TOKEN, USERNAME
 from .original_entries import OPTIONS, SESSION
 
+PACKAGE = f"custom_components.{DOMAIN}"
 STORE_KEY = f"{DOMAIN}_{MAC}"
 
 
@@ -190,3 +195,41 @@ async def test_each_entry_has_its_own_coordinator_name(hass: HomeAssistant, map_
     name = entry.runtime_data.coordinator.name
     assert name != DOMAIN
     assert entry.title in name
+
+
+@pytest.mark.usefixtures("no_map_parsing")
+async def test_update_still_running_does_not_store_the_session_of_a_removed_entry(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """"Force map update" outlives the entry: the session it renews must not bring the password back."""
+    session = stored_session(expires_in=timedelta(days=20))
+    hass_storage[STORE_KEY] = stored_session_data(session)
+    cloud = vacuum_cloud()
+    cloud.valid_service_tokens.add("stored-service-token")
+    entry = _entry(hass, **{CONF_DEVICE_ID: "428789378"})
+    with patch(f"{PACKAGE}.async_create_clientsession", side_effect=lambda _hass: cloud.session_creator()):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    coordinator = entry.runtime_data.coordinator
+
+    cloud.valid_service_tokens.clear()
+    cloud.pass_token_login()
+    cloud.sts_issuing("renewed-service-token")
+    renewing, removed = asyncio.Event(), asyncio.Event()
+    renew = SessionRenewal.renew
+
+    async def renew_after_removal(self: SessionRenewal) -> bool:
+        renewing.set()
+        await removed.wait()
+        return await renew(self)
+
+    with patch.object(SessionRenewal, "renew", renew_after_removal):
+        update = asyncio.create_task(coordinator.force_update_data())
+        await renewing.wait()
+        await hass.config_entries.async_remove(entry.entry_id)
+        removed.set()
+        await asyncio.gather(update, return_exceptions=True)
+        await hass.async_block_till_done()
+
+    assert "renewed-service-token" in cloud.valid_service_tokens, "the session was renewed"
+    assert STORE_KEY not in hass_storage

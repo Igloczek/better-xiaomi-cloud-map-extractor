@@ -165,6 +165,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     async def session_saver(config: XiaomiCloudClientConfig) -> None:
         # Renewed sessions and background logins must survive a restart, otherwise every restart
         # after the stored session expires means another password login (and another captcha).
+        if hass.config_entries.async_get_entry(entry.entry_id) is None:
+            return  # a running "Force map update" outlives the entry; its stored session must not come back
         await save_connector_config(hass, mac, config)
 
     xcme_connector = XiaomiCloudMapExtractorConnector(
