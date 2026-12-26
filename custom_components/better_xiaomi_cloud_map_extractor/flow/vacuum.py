@@ -135,11 +135,13 @@ class VacuumSteps(FlowBase):
             return self.async_abort(reason="vacuum_without_mac")
         mac = vacuum.mac
         if user_input is not None:
-            host = user_input[CONF_HOST]
+            host = user_input[CONF_HOST].strip()
             token = valid_token(user_input.get(CONF_TOKEN))
             used_map_api = user_input[CONF_USED_MAP_API]
 
-            if token is None:
+            if not host:
+                errors[CONF_HOST] = "invalid_host"
+            elif token is None:
                 errors[CONF_TOKEN] = "invalid_token"
             elif not await self._validate_vacuum(host, token, VacuumApi(used_map_api)):
                 errors["base"] = "invalid_vacuum"
@@ -182,10 +184,12 @@ class VacuumSteps(FlowBase):
                     return self.async_create_entry(title=vacuum.name, data=data, options=default_options())
 
         detected_api = VacuumApi.detect(vacuum.model)
+        submitted = user_input or {}
+        selected_api = submitted.get(CONF_USED_MAP_API, detected_api)
         confirm_data_schema = vol.Schema({
-            vol.Required(CONF_HOST, default=vacuum.local_ip): str,
-            vol.Required(CONF_TOKEN, default=vacuum.token): str,
-            vol.Required(CONF_USED_MAP_API, default=detected_api): map_format_selector(detected_api),
+            vol.Required(CONF_HOST, default=submitted.get(CONF_HOST, vacuum.local_ip)): str,
+            vol.Required(CONF_TOKEN, default=submitted.get(CONF_TOKEN, vacuum.token)): str,
+            vol.Required(CONF_USED_MAP_API, default=selected_api): map_format_selector(detected_api),
         })
 
         return self.async_show_form(

@@ -190,10 +190,13 @@ class VacuumLookupRepairFlow(RepairsFlow):
     async def async_step_vacuum(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            if (token := valid_token(user_input[CONF_TOKEN])) is None:
+            host = user_input[CONF_HOST].strip()
+            if not host:
+                errors[CONF_HOST] = "invalid_host"
+            elif (token := valid_token(user_input[CONF_TOKEN])) is None:
                 errors[CONF_TOKEN] = "invalid_token"
             else:
-                values = {CONF_HOST: user_input[CONF_HOST], CONF_TOKEN: token}
+                values = {CONF_HOST: host, CONF_TOKEN: token}
                 if self._device is not None:
                     values = {**self._cloud_values(), **values}
                 return self._apply(values)

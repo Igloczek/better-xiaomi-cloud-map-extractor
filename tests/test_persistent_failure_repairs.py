@@ -332,11 +332,11 @@ async def test_token_fix_offers_the_cloud_values_and_saves_what_is_submitted(
     assert defaults == {"host": CLOUD_HOST, "token": CLOUD_TOKEN}
 
     _fails(map_connector, Status.OK)
-    result = await manager.async_configure(result["flow_id"], {"host": "192.168.1.20", "token": CLOUD_TOKEN})
+    result = await manager.async_configure(result["flow_id"], {"host": " vacuum.local ", "token": CLOUD_TOKEN})
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert (entry.data["host"], entry.data["token"]) == ("192.168.1.20", CLOUD_TOKEN)
+    assert (entry.data["host"], entry.data["token"]) == ("vacuum.local", CLOUD_TOKEN)
     assert not _issues(hass)
 
 
@@ -643,6 +643,21 @@ async def test_removing_the_entry_removes_its_issues(
     await hass.config_entries.async_remove(entry.entry_id)
 
     assert not _issues(hass)
+
+
+async def test_token_fix_rejects_blank_host(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    entry = await _entry(hass, cloud, map_connector, server="de")
+    _fails(map_connector, InvalidDeviceTokenException())
+    await _updates(entry, FAILURE_THRESHOLD)
+    manager, result = await _fix(hass, "vacuum_token")
+    before = dict(entry.data)
+    result = await manager.async_configure(result["flow_id"], {"host": "   ", "token": CLOUD_TOKEN})
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"host": "invalid_host"}
+    assert entry.data == before
 
 
 async def test_token_fix_refuses_a_token_that_is_not_32_hex_characters(
