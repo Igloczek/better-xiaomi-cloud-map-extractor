@@ -17,7 +17,20 @@
     {
       "id": "original",
       "summary": "Roidmi map format: floor that belongs to no room is drawn black (Viomi S9, 1.5.0)",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-26T08:48:38Z",
+        "by": "thread:mcp:launch:7459514ae77eea3a276ac6786cf48892b8e7ee6e3ed0b4e1105f04eba77a1a1b",
+        "test": "tests/test_roidmi_floor.py::test_floor_in_no_room_is_not_black_with_default_colours"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-26T08:48:38Z",
+          "by": "thread:mcp:launch:7459514ae77eea3a276ac6786cf48892b8e7ee6e3ed0b4e1105f04eba77a1a1b",
+          "test": "tests/test_roidmi_floor.py::test_floor_in_no_room_is_not_black_with_default_colours"
+        }
+      ]
     }
   ],
   "positions": [
@@ -46,6 +59,11 @@
       "at": "2026-12-26T08:07:37Z",
       "by": "workflow:afdde102564e8d1e81d4e9f94956dff9",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T08:48:38Z",
+      "by": "thread:mcp:launch:7459514ae77eea3a276ac6786cf48892b8e7ee6e3ed0b4e1105f04eba77a1a1b",
+      "action": "item set original"
     }
   ]
 }
