@@ -7,8 +7,9 @@
   "reporter": "denymen",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:afdde102564e8d1e81d4e9f94956dff9",
-    "since": "2026-12-26T08:05:05Z"
+    "name": "workflow:376fbd400c06ebe08571608632c124f4",
+    "since": "2026-12-26T12:00:38Z",
+    "from": "workflow:afdde102564e8d1e81d4e9f94956dff9"
   },
   "resolution": "fix",
   "problem": "Roidmi map format: floor that belongs to no room is drawn black (Viomi S9, 1.5.0)",
@@ -75,6 +76,11 @@
       "at": "2026-12-26T11:59:23Z",
       "by": "thread:mcp:launch:7459514ae77eea3a276ac6786cf48892b8e7ee6e3ed0b4e1105f04eba77a1a1b",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T12:00:38Z",
+      "by": "workflow:376fbd400c06ebe08571608632c124f4",
+      "action": "claim"
     }
   ]
 }
