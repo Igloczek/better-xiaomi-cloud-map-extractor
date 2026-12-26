@@ -167,6 +167,11 @@
       "at": "2026-12-26T15:32:28Z",
       "by": "workflow:0dc638348277e08b7cea377840f07599",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T15:33:12Z",
+      "by": "workflow:0dc638348277e08b7cea377840f07599",
+      "action": "final mode"
     }
   ],
   "pending": {
@@ -174,5 +179,8 @@
       "hash": "c70d2f51d62c37ce",
       "at": "2026-12-26T12:05:14Z"
     }
+  },
+  "finalMode": {
+    "close": true
   }
 }
