@@ -524,3 +524,46 @@ async def test_an_adopted_entry_is_set_up_once(
     assert setup.await_count == 1
     assert entry.state is ConfigEntryState.LOADED
     assert "has an update listener" not in caplog.text
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_interrupted_adoption_does_not_leave_the_new_login(
+    hass: HomeAssistant, map_connector: MagicMock, hass_storage: dict, cancel: bool
+) -> None:
+    from datetime import timedelta
+
+    from homeassistant.helpers.storage import Store
+    from custom_components.better_xiaomi_cloud_map_extractor.store import save_connector_config
+    from .cloud import stored_session
+
+    entry = await _second_entry_of_a_vacuum(hass, map_connector)
+    session = stored_session(expires_in=timedelta(days=20))
+    await save_connector_config(hass, MAC, session, owner=entry)
+    assert not await save_connector_config(hass, ANOTHER["mac"], session, owner=entry)
+    assert f"{DOMAIN}_{ANOTHER['mac']}" not in hass_storage
+    writing, finish = asyncio.Event(), asyncio.Event()
+    write = Store.async_save
+
+    async def pause(self, data):
+        await write(self, data)
+        if self.key == f"{DOMAIN}_{ANOTHER['mac']}":
+            writing.set()
+            await finish.wait()
+
+    with patch.object(Store, "async_save", pause):
+        saving = hass.async_create_task(
+            save_connector_config(hass, ANOTHER["mac"], session, owner=entry, adopting=True)
+        )
+        await writing.wait()
+        if cancel:
+            saving.cancel()
+        else:
+            await hass.config_entries.async_remove(entry.entry_id)
+        finish.set()
+        if cancel:
+            with pytest.raises(asyncio.CancelledError):
+                await saving
+        else:
+            assert not await saving
+    assert f"{DOMAIN}_{MAC}" in hass_storage
+    assert f"{DOMAIN}_{ANOTHER['mac']}" not in hass_storage

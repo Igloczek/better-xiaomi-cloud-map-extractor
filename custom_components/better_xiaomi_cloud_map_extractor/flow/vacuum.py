@@ -148,20 +148,20 @@ class VacuumSteps(FlowBase):
 
                 await self.async_set_unique_id(unique_id, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
-                # A reused host must not transfer a different vacuum’s YAML entry.
-                existing_entry = next(
-                    filter(
-                        lambda entry: entry.unique_id is None
-                        and entry.data.get(CONF_HOST) == host
-                        and (not entry.data.get(CONF_MAC) or format_mac(entry.data[CONF_MAC]) == unique_id),
-                        self._async_current_entries(include_ignore=False),
-                    ),
-                    None,
-                )
+                # A duplicate YAML entry can switch vacuums while the original keeps its own entry.
+                entries = self._async_current_entries(include_ignore=False)
+                eligible = {unique_id, *(entry.unique_id for entry in entries if entry.unique_id)}
+                existing_entry = next((
+                    entry for entry in entries
+                    if entry.unique_id is None and entry.data.get(CONF_HOST) == host
+                    and (not entry.data.get(CONF_MAC) or format_mac(entry.data[CONF_MAC]) in eligible)
+                ), None)
                 self._client.server = vacuum.server
                 try:
                     with self._login_mac(existing_entry, unique_id):
-                        if not await save_connector_config(self.hass, mac, self._client.to_config(), owner=existing_entry):
+                        if not await save_connector_config(
+                            self.hass, mac, self._client.to_config(), owner=existing_entry, adopting=True
+                        ):
                             return self.async_abort(reason="entry_removed")
                 except Exception:  # without the session the entry could not log in
                     _LOGGER.exception("Could not save the Xiaomi Cloud session")

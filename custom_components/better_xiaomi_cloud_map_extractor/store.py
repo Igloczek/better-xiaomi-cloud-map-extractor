@@ -6,6 +6,7 @@ from typing import Any
 from weakref import WeakValueDictionary
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_MAC
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.storage import Store
@@ -47,17 +48,32 @@ async def _finish[T](hass: HomeAssistant, operation: Coroutine[Any, Any, T]) -> 
 
 
 async def save_connector_config(
-    hass: HomeAssistant, mac: str, config: SessionData, *, owner: ConfigEntry | None = None
+    hass: HomeAssistant, mac: str, config: SessionData, *, owner: ConfigEntry | None = None, adopting: bool = False
 ) -> bool:
     """Only initial setup saves without a registered owner. Preserve imported payloads verbatim."""
     async with _session_lock(hass, mac):
         if owner is not None and hass.config_entries.async_get_entry(owner.entry_id) is not owner:
             return False
+        previous = owner.data.get(CONF_MAC) if owner else None
+        switching = previous is not None and format_mac(previous) != format_mac(mac)
+        if switching and not adopting:
+            return False
         data = config if isinstance(config, dict) else {"connector_config": asdict(config)}
-        await _finish(hass, session_store(hass, mac).async_save(data))
-        if owner is not None:
-            hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
-        return owner is None or hass.config_entries.async_get_entry(owner.entry_id) is owner
+        store = session_store(hass, mac)
+        completed = False
+        try:
+            await _finish(hass, store.async_save(data))
+            if owner is not None:
+                hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
+            completed = owner is None or hass.config_entries.async_get_entry(owner.entry_id) is owner
+            return completed
+        finally:
+            # Until adoption commits, removal only knows the previous MAC.
+            if switching and not completed and not any(
+                (address := entry.data.get(CONF_MAC)) and format_mac(address) == format_mac(mac)
+                for entry in hass.config_entries.async_entries(DOMAIN)
+            ):
+                await _finish(hass, store.async_remove())
 
 
 async def restore_connector_config(
