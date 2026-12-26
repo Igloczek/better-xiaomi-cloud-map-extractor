@@ -16,6 +16,7 @@ import json
 import logging
 import re
 from collections.abc import Callable, Iterator
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -42,6 +43,10 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector import (
     FAILURE_BACKOFF,
     FAILURE_BACKOFF_AFTER,
     UNCHANGED_MAP_DOWNLOADS,
+)
+from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
+    CloudRefusedException,
+    RetryLaterException,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.update_policy import (
     NOT_UPLOADED_RETRY,
@@ -1911,3 +1916,33 @@ async def test_force_presses_alone_raise_no_not_uploaded_repair(
         await vacuum.cycles(freezer, 1, failing=None)
 
     assert _not_uploaded_issue(hass, vacuum.entry.entry_id) is None
+
+
+@pytest.mark.parametrize(
+    ("error", "key"),
+    [
+        (CloudRefusedException(426), "cloud_refused"),
+        (RetryLaterException(60.0, "failed_login"), "login_retry_later"),
+        (RuntimeError("bug"), "unexpected_error"),
+    ],
+    ids=["refused", "login waiting", "unexpected"],
+)
+async def test_docked_vacuum_keeps_showing_a_failure_no_map_status_tells(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, error: Exception, key: str
+) -> None:
+    """The next update skipped the download, so the entities came back "OK" until the hourly check."""
+    vacuum = setup_vacuum(VENDORS[0])
+    await vacuum.setup()
+    await vacuum.cycles(freezer, 6)
+    coordinator = vacuum.entry.runtime_data.coordinator
+    freezer.tick(datetime.timedelta(hours=1))
+
+    with patch.object(coordinator.connector, "_update", AsyncMock(side_effect=error)) as download:
+        for _ in range(30):
+            await vacuum.cycles(freezer, failing=True)
+            assert coordinator.last_exception.translation_key == key
+    assert 2 <= download.await_count <= 6, "retried, with the usual back-off"
+
+    freezer.tick(FAILURE_BACKOFF[-1])
+    await vacuum.cycles(freezer)
+    assert coordinator.data.status.name == "OK"
