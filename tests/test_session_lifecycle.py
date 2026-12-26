@@ -12,6 +12,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
     CaptchaRequiredException,
     FailedConnectionException,
+    UserActionRequiredException,
+    XiaomiCloudMapExtractorException,
 )
 
 from .fake_xiaomi import API, EXPIRED_SESSION_ANSWERS, PASS_TOKEN, SERVICE_LOGIN
@@ -152,3 +154,21 @@ async def test_first_password_login_is_persisted_so_restarts_reuse_it() -> None:
     assert data.status == XiaomiCloudMapExtractorConnectorStatus.OK
     assert saver.saved[-1].service_token == "token-from-password"
     assert saver.saved[-1].pass_token == PASS_TOKEN
+
+
+@pytest.mark.parametrize("answer", ["captcha", "two_factor", "invalid"])
+async def test_first_login_that_needs_the_user_is_not_repeated_after_a_restart(answer: str) -> None:
+    """Without a stored session too, as after a YAML import: every login would provoke another captcha."""
+    cloud = vacuum_cloud()
+    cloud.pass_token_login(accepted=False)
+    cloud.password_login(answer)
+    saver = SessionSaver()
+
+    with pytest.raises(XiaomiCloudMapExtractorException):
+        await make_connector(cloud, None, saver).get_data()
+    assert cloud.password_login_count() == 1
+    assert saver.saved
+
+    with pytest.raises(UserActionRequiredException):
+        await make_connector(cloud, saver.saved[-1], saver).get_data()
+    assert cloud.password_login_count() == 1

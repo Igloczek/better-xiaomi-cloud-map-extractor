@@ -129,6 +129,8 @@ class CloudSession:
             if self._session_config is None:
                 _LOGGER.debug("Creating a new cloud client...")
                 self.client = XiaomiCloudClient(self._session_creator, server=self._config.server)
+                # A first login that needs the user is stored too, which takes a session to store.
+                await self.client.create_session()
                 self._record("ok", "new")
             else:
                 _LOGGER.debug("Restoring the cloud client from the stored session...")
