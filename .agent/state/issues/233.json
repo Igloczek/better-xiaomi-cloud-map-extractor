@@ -7,8 +7,9 @@
   "reporter": "IoannisArmamentos",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:d20e15035e3f70af3a226b5a6bfb058a",
-    "since": "2026-12-26T11:29:33Z"
+    "name": "workflow:1e56d72b7eb7e2a11492c67a9aadaebf",
+    "since": "2026-12-26T13:39:03Z",
+    "from": "workflow:d20e15035e3f70af3a226b5a6bfb058a"
   },
   "resolution": "fix",
   "problem": "The waits before the next login or renewal used the wall clock. Setting the clock back an hour made the 15-minute wait 75 minutes.",
@@ -33,6 +34,11 @@
     {
       "at": "2026-12-26T11:29:33Z",
       "by": "workflow:d20e15035e3f70af3a226b5a6bfb058a",
+      "action": "claim"
+    },
+    {
+      "at": "2026-12-26T13:39:03Z",
+      "by": "workflow:1e56d72b7eb7e2a11492c67a9aadaebf",
       "action": "claim"
     }
   ]
