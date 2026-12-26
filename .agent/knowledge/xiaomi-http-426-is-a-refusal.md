@@ -9,4 +9,10 @@ A reauthentication (fresh password login) fixed it for the reporter. Since #131 
 401/403/408/429 is treated as a refused session (see decision
 `2026-12-11-cloud-4xx-is-a-refused-session.md`).
 
-Sources: [#130](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/130), [#131](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/131).
+The body in #130 was not logged. Upstream PR #809 (2026-12-25) reports it for the same call, for a
+service token that had not reached its stored expiry: plain JSON
+`{"code":0,"message":"SERVICETOKEN_EXPIRED"}`, the same text Xiaomi also sends with HTTP 200
+(upstream #802). Our code decides by the status and doesn't read a 426's body.
+
+Sources: [#130](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/130), [#131](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/131),
+upstream [#809](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/809).
