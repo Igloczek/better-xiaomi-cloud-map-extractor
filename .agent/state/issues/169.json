@@ -141,6 +141,11 @@
       "at": "2026-12-26T16:50:59Z",
       "by": "workflow:6e982a2492ff7dcf669422ebd9a9f3ef",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T16:53:28Z",
+      "by": "workflow:6e982a2492ff7dcf669422ebd9a9f3ef",
+      "action": "about to post post"
     }
   ],
   "pending": {
@@ -151,6 +156,10 @@
     "3ff8eca7e915f896dc34de57815f73c5:post": {
       "hash": "02d1e4bc0431f114",
       "at": "2026-12-22T08:12:39Z"
+    },
+    "6e982a2492ff7dcf669422ebd9a9f3ef:post": {
+      "hash": "e039a8d17ea6b2d8",
+      "at": "2026-12-26T16:53:26Z"
     }
   }
 }
