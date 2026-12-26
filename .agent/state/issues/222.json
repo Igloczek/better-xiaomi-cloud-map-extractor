@@ -38,6 +38,11 @@
           "version": "1.7.0-alpha.223.1"
         }
       ]
+    },
+    {
+      "id": "accented-room-labels",
+      "summary": "Viomi S9 map draws boxes for accented letters in room names",
+      "status": "open"
     }
   ],
   "positions": [
@@ -124,6 +129,11 @@
       "at": "2026-12-26T12:48:00Z",
       "by": "workflow:11ac859e05cc62c49bf0d29de6790eb4",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T12:48:32Z",
+      "by": "workflow:11ac859e05cc62c49bf0d29de6790eb4/agent",
+      "action": "item add accented-room-labels"
     }
   ],
   "pending": {
