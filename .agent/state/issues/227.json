@@ -33,6 +33,12 @@
       "by": "Build #227",
       "text": "Keep the proposed local session initialization so Home Assistant can remember when first login requires user action. Extend regression coverage to verify that reloading an entry with no prior session reopens the right prompt for all three challenges without contacting Xiaomi. No changes are requested from the contributor.",
       "evidence": "tests/test_session_recovery_refusals.py::test_setup_after_a_restart_starts_reauth_without_calling_xiaomi on 76884736 repeated password login after reload in all three empty-store cases (captcha, verification, invalid password). All stored controls passed. Login rollback left no active session for to_config. On independently authored local a04551f5 all six saved the correct reason, reopened the matching prompt without any additional fake cloud requests and loaded after user login. scripts/verify --changed passed (2759 tests). Contributor 5eb3c4b2 inspected only. Full CI deferred for shared integration after 1.7.0."
+    },
+    {
+      "at": "2026-12-26T14:33:01Z",
+      "by": "workflow:0d6a21caf2523f24f5c91982cf4b2f07",
+      "text": "Keep the proposed local session initialization so Home Assistant can remember when first login requires user action. Extend regression coverage to verify that reloading an entry with no prior session reopens the right prompt for all three challenges without contacting Xiaomi. No changes are requested from the contributor.",
+      "evidence": "On master, all three first-login reload cases failed and the stored-session controls passed. With the independent local fix, all six cases reopened the correct prompt without further requests to the simulated Xiaomi cloud."
     }
   ],
   "flags": [],
@@ -84,6 +90,11 @@
       "at": "2026-12-26T14:29:59Z",
       "by": "workflow:0d6a21caf2523f24f5c91982cf4b2f07",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T14:33:01Z",
+      "by": "workflow:0d6a21caf2523f24f5c91982cf4b2f07",
+      "action": "position"
     }
   ],
   "pending": {
