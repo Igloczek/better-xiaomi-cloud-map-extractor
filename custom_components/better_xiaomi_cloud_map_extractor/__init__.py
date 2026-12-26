@@ -30,7 +30,6 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
-from homeassistant.helpers.device_registry import format_mac
 from vacuum_map_parser_base.config.color import ColorsPalette, SupportedColor
 from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.config.image_config import ImageConfig, TrimConfig
@@ -165,9 +164,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     async def session_saver(config: XiaomiCloudClientConfig) -> None:
         # Renewed sessions and background logins must survive a restart, otherwise every restart
         # after the stored session expires means another password login (and another captcha).
-        if hass.config_entries.async_get_entry(entry.entry_id) is None:
-            return  # a running "Force map update" outlives the entry; its stored session must not come back
-        await save_connector_config(hass, mac, config)
+        await save_connector_config(hass, mac, config, owner=entry)
 
     xcme_connector = XiaomiCloudMapExtractorConnector(
         session_creator, xcme_configuration, session_config, session_saver
@@ -197,12 +194,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
     ir.async_delete_issue(hass, DOMAIN, original_yaml_issue_id(entry))
     async_imported_entry_removed(hass, entry)
     mac = entry.data.get(CONF_MAC)
-    if mac and not any(
-        other.data.get(CONF_MAC) and format_mac(other.data[CONF_MAC]) == format_mac(mac)
-        for other in hass.config_entries.async_entries(DOMAIN)
-        if other.entry_id != entry.entry_id
-    ):
-        # The stored session holds the password and session tokens; it must not outlive the entry.
+    if mac:
         await remove_connector_config(hass, mac)
 
 

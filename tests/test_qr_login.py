@@ -374,3 +374,17 @@ async def test_unexpected_error_getting_the_qr_code_shows_an_error(hass: HomeAss
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "auth_qr_failed"
     assert result["errors"] == {"base": "qr_failed"}
+
+
+async def test_qr_reauth_removed_during_account_check(hass: HomeAssistant, cloud: FakeXiaomiCloud) -> None:
+    entry = _qr_reauth_entry(None, None)
+
+    async def read(*args):
+        await hass.config_entries.async_remove(entry.entry_id)
+        return None
+
+    with patch(f"custom_components.{DOMAIN}.flow.reauth.restore_connector_config", read):
+        result = await _qr_reauth(hass, cloud, entry)
+
+    assert result["reason"] == "entry_removed"
+    assert await restore_connector_config(hass, VACUUM_MAC) is None

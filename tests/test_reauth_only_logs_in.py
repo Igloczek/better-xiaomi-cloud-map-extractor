@@ -274,7 +274,7 @@ async def test_reauth_keeps_the_entry_mac_when_the_listing_has_none(
 async def test_session_not_saved_is_retried_from_a_form(
     hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock, no_store: AsyncMock
 ) -> None:
-    no_store.side_effect = [OSError("read-only"), None]
+    no_store.side_effect = [OSError("read-only"), True]
     entry = _entry()
     entry.add_to_hass(hass)
 

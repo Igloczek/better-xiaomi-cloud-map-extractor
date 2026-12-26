@@ -158,7 +158,8 @@ class VacuumSteps(FlowBase):
                 )
                 self._client.server = vacuum.server
                 try:
-                    await save_connector_config(self.hass, mac, self._client.to_config())
+                    if not await save_connector_config(self.hass, mac, self._client.to_config(), owner=existing_entry):
+                        return self.async_abort(reason="entry_removed")
                 except Exception:  # without the session the entry could not log in
                     _LOGGER.exception("Could not save the Xiaomi Cloud session")
                     errors["base"] = "session_not_saved"

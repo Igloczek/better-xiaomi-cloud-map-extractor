@@ -106,6 +106,8 @@ class VacuumLookupRepairFlow(RepairsFlow):
                 return await self.async_step_login_needed()
             self._error = "cloud_refused" if isinstance(err, CloudRefusedException) else "cannot_connect"
             return await self.async_step_lookup_failed()
+        if self.hass.config_entries.async_get_entry(self._entry_id) is None:
+            return self.async_create_entry(data={})
         self._device = pick_listing(self._listings, self._entry.data.get(CONF_SERVER))
         if self._failure in LAN_FAILURES:
             return await self.async_step_vacuum()
@@ -130,7 +132,7 @@ class VacuumLookupRepairFlow(RepairsFlow):
             return async_create_clientsession(self.hass)
 
         async def save(session: XiaomiCloudClientConfig) -> None:
-            await save_connector_config(self.hass, mac, session)
+            await save_connector_config(self.hass, mac, session, owner=entry)
 
         # The stored session, renewed with its passToken when needed; a password login is left to reauth.
         cloud = CloudSession(session_creator, StoredSessionOnly(config.server), config, save)

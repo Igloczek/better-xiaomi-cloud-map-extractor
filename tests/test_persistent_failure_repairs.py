@@ -666,3 +666,24 @@ async def test_token_fix_refuses_a_token_that_is_not_32_hex_characters(
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.data["token"] == CLOUD_TOKEN
+
+
+async def test_repair_renewal_after_removal(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    entry = await _entry(hass, cloud, map_connector)
+    cloud.valid_service_tokens.clear()
+    cloud.pass_token_login()
+    cloud.sts_issuing("renewed")
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    async def save(*args, **kwargs):
+        await hass.config_entries.async_remove(entry.entry_id)
+        await save_connector_config(*args, **kwargs)
+
+    with patch(f"custom_components.{DOMAIN}.repairs.save_connector_config", save):
+        _, result = await _fix(hass, "device_not_found")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "renewed" in cloud.valid_service_tokens
+    assert await restore_connector_config(hass, MAC) is None
