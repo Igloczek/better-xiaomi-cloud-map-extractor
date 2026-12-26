@@ -30,6 +30,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.helpers.device_registry import format_mac
 from vacuum_map_parser_base.config.color import ColorsPalette, SupportedColor
 from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.config.image_config import ImageConfig, TrimConfig
@@ -82,7 +83,7 @@ from .issues import (
     async_warn_unknown_format,
     issue_ids,
 )
-from .store import remove_connector_config, restore_connector_config, save_connector_config
+from .store import PENDING_SESSIONS, remove_connector_config, restore_connector_config, save_connector_config
 from .types import XiaomiCloudMapExtractorConfigEntry, XiaomiCloudMapExtractorRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
@@ -154,6 +155,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     # Only a YAML import the cloud lookup failed for lacks the MAC, and to_configuration starts reauth for it.
     mac = xcme_configuration.mac
     assert mac is not None
+    if pending := hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(mac)), None):
+        await save_connector_config(hass, mac, pending[1], owner=entry)
 
     def session_creator() -> ClientSession:
         return async_create_clientsession(hass)
@@ -194,7 +197,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
     ir.async_delete_issue(hass, DOMAIN, original_yaml_issue_id(entry))
     async_imported_entry_removed(hass, entry)
     mac = entry.data.get(CONF_MAC)
-    if mac:
+    if mac and not any(
+        other.data.get(CONF_MAC) and format_mac(other.data[CONF_MAC]) == format_mac(mac)
+        for other in hass.config_entries.async_entries(DOMAIN)
+        if other.entry_id != entry.entry_id
+    ):
+        # The stored session holds the password and session tokens; it must not outlive the entry.
         await remove_connector_config(hass, mac)
 
 

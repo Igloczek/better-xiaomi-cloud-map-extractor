@@ -158,6 +158,10 @@ class VacuumSteps(FlowBase):
                 )
                 self._client.server = vacuum.server
                 try:
+                    if existing_entry and not existing_entry.data.get(CONF_MAC):
+                        self.hass.config_entries.async_update_entry(
+                            existing_entry, data={**existing_entry.data, CONF_MAC: unique_id}
+                        )
                     if not await save_connector_config(self.hass, mac, self._client.to_config(), owner=existing_entry):
                         return self.async_abort(reason="entry_removed")
                 except Exception:  # without the session the entry could not log in

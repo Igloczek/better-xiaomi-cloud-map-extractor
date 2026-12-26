@@ -12,10 +12,11 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
     XiaomiCloudMapExtractorConnectorStatus,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, ORIGINAL_DOMAIN
-from custom_components.better_xiaomi_cloud_map_extractor.migration import async_copy_original_session
+from custom_components.better_xiaomi_cloud_map_extractor.migration import async_read_original_session
 from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config, save_connector_config
 
 from .const import MAC
+from .entries import make_entry
 from .fake_xiaomi import PASS_TOKEN, SERVICE_LOGIN, SSECURITY, USER_ID
 from .cloud import make_connector, vacuum_cloud
 
@@ -43,7 +44,11 @@ def original_store(hass_storage: dict[str, Any], *, expiration: str, pass_token:
 
 
 async def imported_session(hass: HomeAssistant):
-    await async_copy_original_session(hass, MAC)
+    data = await async_read_original_session(hass, MAC)
+    assert data is not None
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    assert await save_connector_config(hass, MAC, data, owner=entry)
     return await restore_connector_config(hass, MAC)
 
 

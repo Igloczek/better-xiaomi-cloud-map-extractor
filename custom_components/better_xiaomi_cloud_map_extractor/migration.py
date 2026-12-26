@@ -32,7 +32,6 @@ from .connector.vacuums.base.model import VacuumApi
 from .connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo
 from .const import CONF_USED_MAP_API, DOMAIN, ORIGINAL_DOMAIN, STORAGE_VERSION
 from .original_yaml import original_yaml_block
-from .store import save_session_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -370,15 +369,10 @@ def _original_can_load(original: ConfigEntry, installed: bool) -> bool:
     return installed and original.disabled_by is None
 
 
-async def async_copy_original_session(hass: HomeAssistant, mac: str) -> bool:
-    """Copy the original's stored cloud session for this vacuum, if there is one.
-
-    The original file `.storage/xiaomi_cloud_map_extractor_<mac>` is left in place.
-    """
+async def async_read_original_session(hass: HomeAssistant, mac: str) -> dict[str, Any] | None:
+    """Read the original session without modifying its file."""
     original: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{ORIGINAL_DOMAIN}_{format_mac(mac)}")
-    if (data := await original.async_load()) is None:
-        return True
-    return await save_session_data(hass, mac, data, only_if_unclaimed=True)
+    return await original.async_load()
 
 
 async def async_adopt_original_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:

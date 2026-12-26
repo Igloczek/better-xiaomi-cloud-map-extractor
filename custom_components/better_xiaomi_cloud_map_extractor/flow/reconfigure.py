@@ -93,5 +93,6 @@ class ReconfigureSteps(FlowBase):
     def async_remove(self) -> None:
         """Reload once this flow is gone: Home Assistant starts no login while a reconfigure is open, and the
         setup of a vacuum never looked up asks for one before it waits for anything."""
+        super().async_remove()
         if self._reconfigured_entry_id is not None:
             self.hass.config_entries.async_schedule_reload(self._reconfigured_entry_id)

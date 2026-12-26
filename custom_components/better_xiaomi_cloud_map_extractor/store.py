@@ -6,7 +6,6 @@ from typing import Any
 from weakref import WeakValueDictionary
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_MAC
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.storage import Store
@@ -18,36 +17,17 @@ from .const import STORAGE_VERSION, DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 
-class _SessionLock(asyncio.Lock):
-    """Remember the writer only while operations overlap, including a first login before MAC assignment."""
-
-    writer: ConfigEntry | None = None
-
-    def has_writer(self, hass: HomeAssistant) -> bool:
-        return self.writer is not None and hass.config_entries.async_get_entry(self.writer.entry_id) is self.writer
+_LOCKS: HassKey[WeakValueDictionary[str, asyncio.Lock]] = HassKey(f"{DOMAIN}_session_locks")
 
 
-_LOCKS: HassKey[WeakValueDictionary[str, _SessionLock]] = HassKey(f"{DOMAIN}_session_locks")
-
-
-def _session_lock(hass: HomeAssistant, mac: str) -> _SessionLock:
+def _session_lock(hass: HomeAssistant, mac: str) -> asyncio.Lock:
     """Store instances have separate write locks, even for the same file."""
     locks = hass.data.setdefault(_LOCKS, WeakValueDictionary())
-    return locks.setdefault(format_mac(mac), _SessionLock())
+    return locks.setdefault(format_mac(mac), asyncio.Lock())
 
 
-def _has_owner(hass: HomeAssistant, mac: str) -> bool:
-    return any(
-        (other := entry.data.get(CONF_MAC)) and format_mac(other) == format_mac(mac)
-        for entry in hass.config_entries.async_entries(DOMAIN)
-    )
-
-
-async def save_connector_config(
-    hass: HomeAssistant, mac: str, config: XiaomiCloudClientConfig, *, owner: ConfigEntry | None = None
-) -> bool:
-    """Return whether the entry still owns the session, not a disk durability guarantee."""
-    return await save_session_data(hass, mac, {"connector_config": asdict(config)}, owner=owner)
+type SessionData = XiaomiCloudClientConfig | dict[str, Any]
+PENDING_SESSIONS: HassKey[dict[tuple[str, str], tuple[str, SessionData]]] = HassKey(f"{DOMAIN}_pending_sessions")
 
 
 async def _finish[T](hass: HomeAssistant, operation: Coroutine[Any, Any, T]) -> T:
@@ -65,29 +45,16 @@ async def _finish[T](hass: HomeAssistant, operation: Coroutine[Any, Any, T]) -> 
     return result
 
 
-async def save_session_data(
-    hass: HomeAssistant, mac: str, data: dict[str, Any], *, owner: ConfigEntry | None = None,
-    only_if_unclaimed: bool = False,
+async def save_connector_config(
+    hass: HomeAssistant, mac: str, config: SessionData, *, owner: ConfigEntry | None = None
 ) -> bool:
-    lock = _session_lock(hass, mac)
-
-    async def write() -> bool:
-        store = session_store(hass, mac)
-        await store.async_save(data)
-        lock.writer = owner
-        if owner is None or lock.has_writer(hass):
-            return True
-        # A first login may disappear before its removal hook has a MAC to clean up.
-        if not owner.data.get(CONF_MAC) and not _has_owner(hass, mac):
-            await store.async_remove()
-        return False
-
-    async with lock:
+    """Only initial setup saves without a registered owner. Preserve imported payloads verbatim."""
+    async with _session_lock(hass, mac):
         if owner is not None and hass.config_entries.async_get_entry(owner.entry_id) is not owner:
             return False
-        if only_if_unclaimed and (_has_owner(hass, mac) or lock.has_writer(hass)):
-            return False
-        return await _finish(hass, write())
+        data = config if isinstance(config, dict) else {"connector_config": asdict(config)}
+        await _finish(hass, session_store(hass, mac).async_save(data))
+        return owner is None or hass.config_entries.async_get_entry(owner.entry_id) is owner
 
 
 async def restore_connector_config(
@@ -101,7 +68,7 @@ async def restore_connector_config(
     """
     store = session_store(hass, mac)
     async with _session_lock(hass, mac):
-        stored_data = await store.async_load()
+        stored_data = await _finish(hass, store.async_load())
     if not isinstance(stored_data, dict) or (connector_config := stored_data.get("connector_config")) is None:
         return None
     try:
@@ -119,15 +86,9 @@ async def restore_connector_config(
 
 
 async def remove_connector_config(hass: HomeAssistant, mac: str) -> None:
-    """Preserve existing peers and a live first login ahead of this removal in the queue."""
-    if _has_owner(hass, mac):
-        return
-    lock = _session_lock(hass, mac)
-
     async def remove() -> None:
-        async with lock:
-            if not lock.has_writer(hass):
-                await session_store(hass, mac).async_remove()
+        async with _session_lock(hass, mac):
+            await session_store(hass, mac).async_remove()
 
     await _finish(hass, remove())
 

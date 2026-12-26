@@ -462,3 +462,20 @@ async def test_reconfigure_during_an_open_reauth_keeps_both_changes(
     assert result["reason"] == "reauth_successful"
     assert entry.data["host"] == OTHER_HOST
     assert entry.data["password"] == PASSWORD
+
+
+async def test_first_login_registers_mac_before_save_and_retries(
+    hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock, no_store: AsyncMock
+) -> None:
+    entry = _yaml_entry()
+    entry.add_to_hass(hass)
+    no_store.side_effect = [OSError("read-only"), True]
+    result = await _reauth(hass, entry)
+    assert result["errors"] == {"base": "session_not_saved"}
+    assert entry.data["mac"] == MAC
+    await hass.async_block_till_done()
+    map_connector.get_data.assert_not_awaited()
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    assert result["reason"] == "reauth_successful"
+    assert entry.state is ConfigEntryState.LOADED

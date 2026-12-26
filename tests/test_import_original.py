@@ -487,23 +487,49 @@ async def test_import_stops_if_destination_claimed_while_copy_waits(
 ) -> None:
     import asyncio
 
-    from custom_components.better_xiaomi_cloud_map_extractor import store
     from .original_entries import CONFIG_FLOW
 
     original = add_original(hass, hass_storage, CONFIG_FLOW)
     copying = asyncio.Event()
-    copy = original_flow.async_copy_original_session
+    resume = asyncio.Event()
+    copy = original_flow.async_read_original_session
 
     async def copy_session(*args):
         copying.set()
+        await resume.wait()
         return await copy(*args)
 
-    monkeypatch.setattr(original_flow, "async_copy_original_session", copy_session)
-    async with store._session_lock(hass, MAC):
-        importing = hass.async_create_task(_import_from_menu(hass, original))
-        await copying.wait()
-        MockConfigEntry(domain=DOMAIN, unique_id=None, data=ENTRY_DATA).add_to_hass(hass)
+    monkeypatch.setattr(original_flow, "async_read_original_session", copy_session)
+    importing = hass.async_create_task(_import_from_menu(hass, original))
+    await copying.wait()
+    MockConfigEntry(domain=DOMAIN, unique_id=None, data=ENTRY_DATA).add_to_hass(hass)
+    resume.set()
     result = await importing
     assert f"{DOMAIN}_{MAC}" not in hass_storage
     assert original.disabled_by is None
     assert result["reason"] == "already_configured"
+
+
+async def test_yaml_registration_during_disable_never_receives_original_session(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homeassistant.data_entry_flow import UnknownFlow
+    from .original_entries import CONFIG_FLOW
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    disable = original_flow.async_disable_original
+    monkeypatch.setattr(original_flow, "create_config_entry_data_from_yaml", AsyncMock(return_value=(ENTRY_DATA, OPTIONS)))
+
+    async def disable_and_import(hass, entry):
+        assert (config_entries.SOURCE_USER, MAC) in hass.data[original_flow.PENDING_SESSIONS]
+        await disable(hass, entry)
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_IMPORT}, data={"host": HOST}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+
+    monkeypatch.setattr(original_flow, "async_disable_original", disable_and_import)
+    with pytest.raises(UnknownFlow):
+        await _import_from_menu(hass, original)
+    assert f"{DOMAIN}_{MAC}" not in hass_storage
+    assert not hass.data.get(original_flow.PENDING_SESSIONS)
