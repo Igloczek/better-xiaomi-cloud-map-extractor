@@ -60,7 +60,8 @@
           "by": "workflow:b3faae030975ed8616d2de625da17ff4/agent",
           "test": "tests/test_cloud_refusal.py::test_refused_session_is_renewed_and_the_map_downloads"
         }
-      ]
+      ],
+      "commit": "7126369c802e249b54d012361885ad96e033dd31"
     }
   ],
   "positions": [
@@ -234,6 +235,11 @@
       "at": "2026-12-26T08:33:38Z",
       "by": "workflow:b3faae030975ed8616d2de625da17ff4/agent",
       "action": "item set upstream-809-http-426"
+    },
+    {
+      "at": "2026-12-26T08:33:43Z",
+      "by": "workflow:b3faae030975ed8616d2de625da17ff4/agent",
+      "action": "item commit upstream-809-http-426"
     }
   ],
   "pending": {
