@@ -17,7 +17,9 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
 )
 
+from . import _LOGGER
 from .base import FlowBase
+from ..connector.xiaomi_cloud.client import XiaomiCloudClientConfig
 from ..const import DOMAIN, NAME, ORIGINAL_NAME
 from ..legacy import create_config_entry_data_from_yaml
 from ..migration import (
@@ -29,6 +31,7 @@ from ..migration import (
     unknown_map_format,
     vacuum_mac,
 )
+from ..store import save_connector_config
 
 
 class OriginalImportSteps(FlowBase):
@@ -43,13 +46,19 @@ class OriginalImportSteps(FlowBase):
 
         # Checked before logging in: Home Assistant runs this for every YAML camera at each start.
         self._async_abort_entries_match({CONF_HOST: import_info[CONF_HOST]})
-        data, options = await create_config_entry_data_from_yaml(import_info, session_creator)
+        sessions: list[XiaomiCloudClientConfig] = []
+        data, options = await create_config_entry_data_from_yaml(import_info, session_creator, sessions.append)
         if (mac := data.get(CONF_MAC)) is not None and any(
             vacuum_mac(entry) == format_mac(mac) for entry in self._async_current_entries(include_ignore=False)
         ):
             return self.async_abort(reason="already_configured")
         if mac is not None and not unique_id_taken(self.hass, format_mac(mac)):
             await self.async_set_unique_id(format_mac(mac), raise_on_progress=False)
+        if mac is not None and sessions:
+            try:
+                await save_connector_config(self.hass, mac, sessions[-1])
+            except Exception:  # setup logs in again then
+                _LOGGER.exception("Could not save the Xiaomi Cloud session")
         return self.async_create_entry(
             title=NAME,
             data=data,

@@ -7,9 +7,12 @@ validated by the v2 schema like Home Assistant does before the import starts.
 from __future__ import annotations
 
 import logging
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.config_entries import SOURCE_IMPORT
 from homeassistant.const import CONF_PLATFORM
+from homeassistant.core import HomeAssistant
 from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.size import Size
 
@@ -26,6 +29,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.legacy_schema import LE
 
 from .const import HOST, MAC, PASSWORD, TOKEN, USERNAME
 from .fake_xiaomi import USER_ID, FakeXiaomiCloud
+
+FLOW = f"custom_components.{DOMAIN}.flow.original"
 
 DEVICE = {
     "did": "123456789",
@@ -183,3 +188,32 @@ async def test_yaml_token_matches_the_cloud_token_in_any_case() -> None:
     data, _ = await create_config_entry_data_from_yaml(yaml, _cloud([DEVICE]).session_creator)
 
     assert data["device_id"] == "123456789"
+
+
+async def test_import_hands_its_session_to_the_entry(hass: HomeAssistant, map_connector: MagicMock) -> None:
+    """Setup logged in with the password again right after the import, which can bring a captcha."""
+    cloud = _cloud([DEVICE])
+    with (
+        patch(f"{FLOW}.async_create_clientsession", side_effect=lambda _hass: cloud.session_creator()),
+        patch(f"{FLOW}.save_connector_config", AsyncMock(), create=True) as save,
+    ):
+        await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=_yaml(country="de"))
+        await hass.async_block_till_done()
+
+    save.assert_awaited_once()
+    _, mac, session = save.await_args.args
+    assert mac == MAC
+    assert (session.service_token, session.server) == ("yaml-service-token", "de")
+    assert cloud.password_login_count() == 1
+
+
+async def test_import_without_the_vacuum_stores_no_session(hass: HomeAssistant, map_connector: MagicMock) -> None:
+    cloud = _cloud([])
+    with (
+        patch(f"{FLOW}.async_create_clientsession", side_effect=lambda _hass: cloud.session_creator()),
+        patch(f"{FLOW}.save_connector_config", AsyncMock(), create=True) as save,
+    ):
+        await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=_yaml(country="de"))
+        await hass.async_block_till_done()
+
+    save.assert_not_awaited()
