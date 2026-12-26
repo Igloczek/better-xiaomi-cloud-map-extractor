@@ -7,9 +7,9 @@
   "reporter": "IoannisArmamentos",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:78f9f2d3241165ebea8157dcb5f1fd7f",
-    "since": "2026-12-26T14:35:06Z",
-    "from": "workflow:8e883f50765117521e3c919fbebd133e"
+    "name": "workflow:cb72582ee21a4449a296d94669b105c3",
+    "since": "2026-12-26T15:08:48Z",
+    "from": "workflow:78f9f2d3241165ebea8157dcb5f1fd7f"
   },
   "resolution": "fix",
   "problem": "The YAML import logged in to find the vacuum, then dropped the session, so setup logged in with the password a second time.",
@@ -102,6 +102,11 @@
       "at": "2026-12-26T14:38:55Z",
       "by": "workflow:78f9f2d3241165ebea8157dcb5f1fd7f/agent",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T15:08:48Z",
+      "by": "workflow:cb72582ee21a4449a296d94669b105c3",
+      "action": "claim"
     }
   ],
   "pending": {
