@@ -57,6 +57,11 @@
       "at": "2026-12-26T14:14:03Z",
       "by": "workflow:9e84749c82b095eaebdc208318097351/agent",
       "action": "acceptance corrected, our wording: \"With a `cloud_refused` or `cloud_unavailable` repair open for a Roborock, a map update that fails because the vacuum does not answer on the LAN (Xiaomi was not asked for the map) leaves that repair open; it closes once Xiaomi answers a map update.\" -> \"With cloud_refused or cloud_unavailable open for a Roborock, a map update that stops on the LAN before asking Xiaomi leaves the repair open. Each repair clears when a Xiaomi map response shows its condition has ended. A repeated refusal leaves cloud_refused open.\" (The author says the repairs stay open until Xiaomi answers. Our wording added unconditional closure on any answer, which would include a repeated refusal. The report concerns false recovery when Xiaomi was never asked.)"
+    },
+    {
+      "at": "2026-12-26T14:16:01Z",
+      "by": "workflow:9e84749c82b095eaebdc208318097351",
+      "action": "about to post post"
     }
   ],
   "acceptanceCorrected": {
@@ -64,5 +69,11 @@
     "reason": "The author says the repairs stay open until Xiaomi answers. Our wording added unconditional closure on any answer, which would include a repeated refusal. The report concerns false recovery when Xiaomi was never asked.",
     "at": "2026-12-26T14:14:03Z",
     "by": "workflow:9e84749c82b095eaebdc208318097351/agent"
+  },
+  "pending": {
+    "9e84749c82b095eaebdc208318097351:post": {
+      "hash": "c32c0a198db139c3",
+      "at": "2026-12-26T14:16:00Z"
+    }
   }
 }
