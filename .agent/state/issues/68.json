@@ -4,7 +4,7 @@
   "issue": 68,
   "title": "Dreame md1808: cloud run-state and live map updates while cleaning",
   "kind": "pr",
-  "reporter": "Igloczek",
+  "reporter": "GabrielGGuerreiro",
   "affectedUsers": [],
   "owner": {
     "name": "workflow:72b42847b228cf621aa45a7208e89060",
@@ -292,6 +292,11 @@
       "at": "2026-12-26T08:09:27Z",
       "by": "workflow:72b42847b228cf621aa45a7208e89060",
       "action": "post"
+    },
+    {
+      "at": "2026-12-26T08:24:37Z",
+      "by": "Chief of staff",
+      "action": "tester GabrielGGuerreiro (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/66)"
     }
   ],
   "pending": {
@@ -315,5 +320,12 @@
       "hash": "6e84deb47ae111c3",
       "at": "2026-12-26T08:09:22Z"
     }
+  },
+  "tester": {
+    "login": "GabrielGGuerreiro",
+    "at": "2026-12-26T08:24:37Z",
+    "by": "Chief of staff",
+    "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/66",
+    "reporterWas": "Igloczek"
   }
 }
