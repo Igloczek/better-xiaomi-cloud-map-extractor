@@ -15,3 +15,10 @@ vacuum that cannot upload does not help. Chosen over a user-set interval (see
 `2026-12-11-no-per-device-map-update-interval.md`).
 
 Sources: [#112](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/112), [#117](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/117), [#121](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/121).
+
+[PR #229](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/229) exposed a separate
+login wait. Home Assistant schedules each update from the delay it receives. Repeating the original
+840 seconds after a skipped poll kept a Roborock that went offline at the deadline from being checked
+again for another 14 minutes. Ask the cloud session how much time remains. Once the wait expires,
+keep the failure visible and let Home Assistant poll at its normal interval. Manual refreshes alone
+miss this regression, so the test drives Home Assistant's timer.

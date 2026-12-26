@@ -233,11 +233,16 @@ class XiaomiCloudMapExtractorConnector:
                 self._health.record_update(decision.skipped, decision.skipped)
                 # A repeated exception hides the cached map from Repairs, but this poll is fresh.
                 self.skipped_lan_reachable = self._map_cache.lan_reachable
-                if decision.skipped == "skipped_failure_backoff" and self._failure is not None:
-                    raise self._failure.with_traceback(None)
-                if decision.skipped in ("skipped_idle", "skipped_unchanged_throttle"):
-                    if (failure := self._failure_without_status) is not None:
-                        raise failure.with_traceback(None)
+                failure = None
+                if decision.skipped == "skipped_failure_backoff":
+                    failure = self._failure
+                elif decision.skipped in ("skipped_idle", "skipped_unchanged_throttle"):
+                    failure = self._failure_without_status
+                if isinstance(failure, RetryLaterException):
+                    # Replaying the original delay would restart the login wait on every skipped poll.
+                    raise RetryLaterException(self._cloud.password_login_retry_after(), failure.cause)
+                if failure is not None:
+                    raise failure.with_traceback(None)
             # A copy: the coordinator compares it with the previous one to skip unchanged updates.
             return dataclasses.replace(self._map_cache)
 

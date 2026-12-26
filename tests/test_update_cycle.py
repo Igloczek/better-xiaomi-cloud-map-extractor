@@ -2023,9 +2023,11 @@ async def test_docked_retry_restores_current_map_after_refusal(
     assert hass.states.get(IMAGE).state != "unavailable"
 
 
+@pytest.mark.parametrize("offline_at_deadline", [False, True], ids=["online", "offline"])
 async def test_login_retry_restores_current_map_when_nothing_was_uploaded(
-    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, offline_at_deadline: bool
 ) -> None:
+    freezer.move_to(dt_util.utcnow().replace(microsecond=0) + datetime.timedelta(seconds=1))
     vacuum = setup_vacuum(ROBOROCK)
     await vacuum.setup()
     await _settle_docked(vacuum, freezer)
@@ -2044,14 +2046,41 @@ async def test_login_retry_restores_current_map_when_nothing_was_uploaded(
         assert cloud.password_login_count() == 1
         assert hass.states.get(IMAGE).state == "unavailable"
 
+    if not offline_at_deadline:
+        await vacuum.cycles(freezer, failing=True)
+        assert coordinator.last_exception.retry_after == 14 * 60 - DEFAULT_UPDATE_INTERVAL.total_seconds()
+
     cloud.password_login()
     cloud.sts_issuing("new-session")
-    vacuum.home.lan.roborock_map_name = "retry"
-    freezer.tick(datetime.timedelta(minutes=14) - DEFAULT_UPDATE_INTERVAL)
-    with patch.object(
+    lan = vacuum.home.lan
+    lan.roborock_map_name = "retry"
+
+    async def advance(delta: datetime.timedelta) -> None:
+        freezer.tick(delta)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    with lan_vacuum(lan), patch.object(
         coordinator.connector._cloud.client, "has_service_token", side_effect=lambda: cloud.password_login_count() == 2
     ):
-        await vacuum.cycles(freezer)
+        start = len(lan.calls)
+        await advance(datetime.timedelta(seconds=coordinator.last_exception.retry_after - 1))
+        assert len(lan.calls) == start
+        assert cloud.password_login_count() == 1
+        lan.reachable = not offline_at_deadline
+        await advance(datetime.timedelta(seconds=1))
+        if offline_at_deadline:
+            for missed in range(1, LAN_UNREACHABLE_UPDATES + 1):
+                if missed > 1:
+                    await advance(DEFAULT_UPDATE_INTERVAL)
+                assert sum(call.command == "get_status" for call in lan.calls[start:]) == missed
+                assert coordinator.last_exception.translation_key == "cloud_refused"
+                assert hass.states.get(IMAGE).state == "unavailable"
+                assert cloud.password_login_count() == 1
+                assert (_lan_issue(hass, vacuum.entry.entry_id) is not None) == (missed == LAN_UNREACHABLE_UPDATES)
+            lan.reachable = True
+            await advance(DEFAULT_UPDATE_INTERVAL)
+    assert _lan_issue(hass, vacuum.entry.entry_id) is None
     assert cloud.password_login_count() == 2
     assert vacuum.home.downloads == before
     assert hass.states.get(IMAGE).state == shown
