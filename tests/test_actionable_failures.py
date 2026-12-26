@@ -390,10 +390,15 @@ async def test_session_that_cannot_be_saved_shows_error_and_retries(
     """Without the stored session the entry could not log in after setup (QR logins have no password)."""
     no_store.side_effect = [OSError("No space left on device"), None]
     result = await _submit_credentials(hass, await _start(hass))
-    user_input = {"host": "192.168.1.50", "token": "0" * 32, "used_map_api": "VIOMI"}
+    user_input = {"host": " vacuum.local ", "token": "0" * 32, "used_map_api": "ROIDMI"}
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
     _assert_form_error(result, "confirm_data", "session_not_saved")
 
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
+    defaults = result["data_schema"]({})
+    assert defaults == user_input
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], defaults)
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["host"] == "vacuum.local"
+    assert result["data"]["token"] == user_input["token"]
+    assert result["data"]["used_map_api"] == "ROIDMI"

@@ -28,6 +28,7 @@
       "invalid_two_factor_code": "Xiaomi did not accept this code. Enter the newest code Xiaomi sent, or leave the field empty and submit after verifying through the page linked above.",
       "two_factor_code_not_sent": "Xiaomi did not send a code this time. Open the verification page linked above, finish the verification there, then submit this form with the field left empty.",
       "verification_incomplete": "Xiaomi accepted the code but did not finish the login. Submit this form with the field left empty to log in again, or log in with the QR code instead.",
+      "invalid_host": "Enter the vacuum’s IP address or hostname.",
       "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it.",
       "unknown_map_format": "{name} is stored with the map format {map_format}, which this version can't read. A supported format is preselected below; nothing changes until you submit.",
       "cloud_refused": "Xiaomi accepted the login but refused to list your vacuums (an error answer, not a connection problem). Open the Xiaomi Home app with this account, accept any agreement or update it asks for, then submit to try again."
@@ -251,6 +252,10 @@
           "color_zones_alpha": "Zones - transparency",
           "color_zones_outline": "Zones outline",
           "color_zones_outline_alpha": "Zones outline - transparency"
+        },
+        "data_description": {
+          "color_scan": "In the Roidmi map format, also floor that belongs to no room, unless you changed Unknown.",
+          "color_unknown": "Parts of the map this integration doesn't recognise. In the Roidmi map format, any colour other than solid black also colours floor that belongs to no room."
         }
       },
       "room_colors_step1": {
@@ -831,6 +836,7 @@
         },
         "error": {
           "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
+          "invalid_host": "Enter the vacuum’s IP address or hostname.",
           "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it.",
           "cloud_refused": "Xiaomi Cloud answered, but refused the request (an error answer, not a connection problem). Open the Xiaomi Home app with this account, accept any agreement or update it asks for, then submit to try again."
         }
@@ -882,6 +888,7 @@
         },
         "error": {
           "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
+          "invalid_host": "Enter the vacuum’s IP address or hostname.",
           "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it.",
           "cloud_refused": "Xiaomi Cloud answered, but refused the request (an error answer, not a connection problem). Open the Xiaomi Home app with this account, accept any agreement or update it asks for, then submit to try again."
         }
@@ -933,6 +940,7 @@
         },
         "error": {
           "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
+          "invalid_host": "Enter the vacuum’s IP address or hostname.",
           "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it.",
           "cloud_refused": "Xiaomi Cloud answered, but refused the request (an error answer, not a connection problem). Open the Xiaomi Home app with this account, accept any agreement or update it asks for, then submit to try again."
         }
@@ -984,6 +992,7 @@
         },
         "error": {
           "cannot_connect": "Could not reach Xiaomi Cloud. Check Home Assistant's internet connection.",
+          "invalid_host": "Enter the vacuum’s IP address or hostname.",
           "invalid_token": "The token must be 32 characters, using only 0-9 and a-f. Copy it again from Xiaomi Cloud or your token extractor, without anything around it.",
           "cloud_refused": "Xiaomi Cloud answered, but refused the request (an error answer, not a connection problem). Open the Xiaomi Home app with this account, accept any agreement or update it asks for, then submit to try again."
         }
