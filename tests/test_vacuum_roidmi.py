@@ -1,8 +1,8 @@
 """Room names in the Roidmi map format with the real vacuum-map-parser-roidmi.
 
 Issue 222: a Viomi S9 (viomi.vacuum.v18), read in this format, names a room "Living+room". The map is
-synthetic: a 4x3 grid with one room, the vacuum standing in it. How accents and symbols are sent has
-not been seen on a real map.
+synthetic: a 4x3 grid with one room, the vacuum standing in it. A real S9 sends `+` for a space, `%2B`
+for a plus and percent-encoded UTF-8.
 """
 
 from __future__ import annotations
