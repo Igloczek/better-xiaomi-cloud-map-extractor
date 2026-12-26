@@ -12,7 +12,8 @@ A reauthentication (fresh password login) fixed it for the reporter. Since #131 
 The body in #130 was not logged. Upstream PR #809 (2026-12-25) reports it for the same call, for a
 service token that had not reached its stored expiry: plain JSON
 `{"code":0,"message":"SERVICETOKEN_EXPIRED"}`, the same text Xiaomi also sends with HTTP 200
-(upstream #802). Our code decides by the status and doesn't read a 426's body.
+(upstream #802). `session.request()` reads the response body, but the API classifies HTTP 426
+as a refused session based on the status alone.
 
 Sources: [#130](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/130), [#131](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/131),
 upstream [#809](https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/809).
