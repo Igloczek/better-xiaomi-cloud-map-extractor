@@ -69,6 +69,14 @@ async def restore_connector_config(
     store = session_store(hass, mac)
     async with _session_lock(hass, mac):
         stored_data = await _finish(hass, store.async_load())
+    return parse_session_data(stored_data, on_unreadable)
+
+
+def parse_session_data(
+    stored_data: SessionData | None, on_unreadable: Callable[[str], None] | None
+) -> XiaomiCloudClientConfig | None:
+    if isinstance(stored_data, XiaomiCloudClientConfig):
+        return stored_data
     if not isinstance(stored_data, dict) or (connector_config := stored_data.get("connector_config")) is None:
         return None
     try:

@@ -533,3 +533,42 @@ async def test_yaml_registration_during_disable_never_receives_original_session(
         await _import_from_menu(hass, original)
     assert f"{DOMAIN}_{MAC}" not in hass_storage
     assert not hass.data.get(original_flow.PENDING_SESSIONS)
+
+
+@pytest.mark.usefixtures("no_map_parsing")
+async def test_import_uses_session_in_memory_when_save_fails(
+    hass: HomeAssistant, hass_storage: dict, caplog: pytest.LogCaptureFixture
+) -> None:
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    from custom_components import better_xiaomi_cloud_map_extractor as integration
+    from custom_components.better_xiaomi_cloud_map_extractor.diagnostics import async_get_config_entry_diagnostics
+
+    from .cloud import MAP_URL, device_listing, list_devices_in, stored_session, stored_session_data, vacuum_cloud
+    from .original_entries import CONFIG_FLOW
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    session = stored_session(expires_in=timedelta(days=20))
+    hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"] = stored_session_data(session)["data"]
+    cloud = vacuum_cloud()
+    list_devices_in(cloud, "de", device_listing())
+    cloud.valid_service_tokens.add(session.service_token)
+    with (
+        patch.object(integration, "async_create_clientsession", lambda _: cloud.session_creator()),
+        patch.object(integration, "save_connector_config", side_effect=OSError("private detail")),
+    ):
+        result = await _import_from_menu(hass, original)
+
+    entry = result["result"]
+    assert entry.state is ConfigEntryState.LOADED
+    assert len(cloud.calls(MAP_URL)) == 1
+    assert cloud.password_login_count() == 0
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    events = diagnostics["health"]["recent_events"]
+    event = next(e for e in events if e["reason"] == "imported_session_save_failed")
+    assert event["stage"] == "cloud_session"
+    assert event["status"] == "degraded"
+    assert event["detail"] == {"error_type": "OSError"}
+    assert "private detail" not in str(diagnostics)
+    assert "private detail" not in caplog.text
