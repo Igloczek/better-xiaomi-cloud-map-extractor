@@ -18,7 +18,20 @@
     {
       "id": "original",
       "summary": "The waits before the next login or renewal used the wall clock. Setting the clock back an hour made the 15-minute wait 75 minutes.",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-26T14:44:07Z",
+        "by": "workflow:a2525308b5a38b417aaad1aa959ca97f/agent",
+        "test": "tests/test_cloud_session_recovery.py::test_password_retry_ignores_wall_clock_jump and tests/test_cloud_session_recovery.py::test_proactive_renewal_ignores_wall_clock_jump (both ±1 hour, local c1987125)"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-26T14:44:07Z",
+          "by": "workflow:a2525308b5a38b417aaad1aa959ca97f/agent",
+          "test": "tests/test_cloud_session_recovery.py::test_password_retry_ignores_wall_clock_jump and tests/test_cloud_session_recovery.py::test_proactive_renewal_ignores_wall_clock_jump (both ±1 hour, local c1987125)"
+        }
+      ]
     }
   ],
   "positions": [
@@ -73,6 +86,11 @@
       "at": "2026-12-26T14:43:32Z",
       "by": "workflow:a2525308b5a38b417aaad1aa959ca97f",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T14:44:07Z",
+      "by": "workflow:a2525308b5a38b417aaad1aa959ca97f/agent",
+      "action": "item set original"
     }
   ],
   "acceptanceCorrected": {
