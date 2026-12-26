@@ -287,14 +287,13 @@ def async_report_update(
         if outcome.status in (Status.OK, Status.UNSUPPORTED_MODEL):
             for key in MAP_FAILURES:
                 ir.async_delete_issue(hass, DOMAIN, entry_issue_id(key, entry.entry_id))
-        lan_down = outcome.lan_reachable is False
         if not outcome.map_requested:
             # The cached map and its last status, shown again without trying: no new failure. Counting
             # it raised "map download failing" within 30 s of one failed download of a docked vacuum.
             counts.update({key: previous[key] for key in MAP_FAILURES if key in previous})
         else:
             counted = outcome.status
-        if lan_down and counted is Status.FAILED_MAP_DOWNLOAD:
+        if outcome.map_waits_for_lan and counted is Status.FAILED_MAP_DOWNLOAD:
             # A Roborock names its map only on the LAN: the LAN repair has the fix (IP address, token).
             counted = None
         if outcome.map_requested and outcome.map_not_uploaded_answer:

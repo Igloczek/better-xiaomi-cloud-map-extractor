@@ -25,6 +25,10 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector import (
     FAILURE_BACKOFF_AFTER,
     XiaomiCloudMapExtractorConnector,
 )
+from custom_components.better_xiaomi_cloud_map_extractor.connector.update_policy import (
+    NOT_UPLOADED_RETRY,
+    NOT_UPLOADED_STUCK_AFTER,
+)
 from custom_components.better_xiaomi_cloud_map_extractor.connector.cloud_session import (
     PASSWORD_LOGIN_RETRY_INTERVAL,
 )
@@ -293,3 +297,103 @@ async def test_vacuum_off_the_lan_is_asked_at_every_update(
     loud = [r for r in caplog.records if r.name.startswith(LOGGER) and r.levelno >= logging.WARNING]
     assert len(loud) == 1, [r.getMessage() for r in loud]
     assert "does not answer on the local network" in loud[0].getMessage()
+
+
+# --- a vacuum without a map shown (#169) -----------------------------------------------------------------
+
+NOT_UPLOADED_ANSWERS = pytest.mark.parametrize(
+    "explicit", [True, False], ids=["says not uploaded (Roborock retry)", "names no map (Dreame empty map key)"]
+)
+
+
+def _no_map_extractor(*, moving: bool | None, explicit: bool) -> XiaomiCloudMapExtractorConnector:
+    extractor = failing_extractor(moving=moving)
+    extractor._vacuum.get_map = AsyncMock(side_effect=MapNotUploadedException(explicit=explicit))
+    extractor._vacuum.map_signal = AsyncMock(return_value=None)
+    return extractor
+
+
+def _not_uploaded_run(first: int, span: timedelta) -> list[int]:
+    """A moving vacuum answering "not uploaded" from update `first` on: asked at every update until the run
+    has lasted NOT_UPLOADED_STUCK_AFTER, then every NOT_UPLOADED_RETRY."""
+    step = DEFAULT_UPDATE_INTERVAL
+    attempts = [first]
+    while attempts[-1] + 1 < int(span / step):
+        last = attempts[-1]
+        stuck = (last + 1 - first) * step >= NOT_UPLOADED_STUCK_AFTER  # at the next update's decision
+        attempts.append(last + (int(NOT_UPLOADED_RETRY / step) if stuck else 1))
+    return [a for a in attempts if a < int(span / step)]
+
+
+@NOT_UPLOADED_ANSWERS
+async def test_moving_vacuum_without_a_map_is_asked_like_one_with_a_map(
+    freezer: FrozenDateTimeFactory, explicit: bool
+) -> None:
+    """#169: an S6 MaxV restarted with no map shown, then a clean in which it answered "retry" for good.
+    With no map the vacuum was never asked whether it moves, so its "retry" answers counted as failures and
+    the 10-minute "looks stuck" throttle never started: about 250 attempts in 42 minutes, 4 get_map_v1
+    requests each, against 124 with a map shown. Without a map it is asked whether it moves (a status
+    read) and then asked for the map exactly as with one."""
+    span = timedelta(minutes=42)
+    with_map = _no_map_extractor(moving=True, explicit=explicit)
+    with_map._map_cache.map_data = MAP.map_data
+    without_map = _no_map_extractor(moving=True, explicit=explicit)
+
+    shown = await _attempts_over(with_map, freezer, span)
+    blind = await _attempts_over(without_map, freezer, span)
+
+    if explicit:
+        assert shown == _not_uploaded_run(0, span)
+        # The first try after setup does not wait for a status read; the run starts at the next update.
+        assert blind == [0, *_not_uploaded_run(1, span)]
+        assert len(blind) <= len(shown) + 1
+        calls = without_map._vacuum.get_map.await_args_list
+        assert all(call.kwargs["map_needed"] for call in calls), "moving: re-asked within the update"
+    else:
+        # A vacuum that names no map at all is a failure either way: the same 1- and 5-minute backoff.
+        assert shown == blind == _expected_attempts(span)
+
+
+@NOT_UPLOADED_ANSWERS
+async def test_docked_vacuum_without_a_map_is_asked_once_per_try(
+    freezer: FrozenDateTimeFactory, explicit: bool
+) -> None:
+    """#169: docked after a restart with no map shown, the S6 MaxV was asked 4 times per try (the
+    re-asks within an update are for a moving vacuum) at every try of the backoff: 1132 "retry" answers
+    in a day. A docked Roborock that has uploaded nothing answers "retry" to every re-ask. Asked whether
+    it moves, a docked vacuum gets one ask per try and the usual 1- and 5-minute backoff; only the first
+    try after setup, which cannot know yet, is re-asked."""
+    span = timedelta(minutes=30)
+    extractor = _no_map_extractor(moving=False, explicit=explicit)
+
+    attempts = await _attempts_over(extractor, freezer, span)
+
+    assert attempts == _expected_attempts(span)
+    needed = [call.kwargs["map_needed"] for call in extractor._vacuum.get_map.await_args_list]
+    assert needed == [True] + [False] * (len(attempts) - 1)
+    assert extractor._map_cache.status is Status.FAILED_MAP_DOWNLOAD
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [MapNotUploadedException(explicit=True), MapNotUploadedException(), FailedMapDownloadException()],
+    ids=["says not uploaded", "names no map", "download fails"],
+)
+async def test_docked_vacuum_without_a_map_that_starts_cleaning_is_downloaded_at_once(
+    freezer: FrozenDateTimeFactory, failure: Exception
+) -> None:
+    """A docked vacuum without a map backs off (up to 5 minutes between tries). Its failures were never
+    known to be idle ones, so a clean starting during the wait was not followed until the wait ended."""
+    extractor = failing_extractor(moving=False)
+    extractor._vacuum.get_map = AsyncMock(side_effect=failure)
+    extractor._vacuum.map_signal = AsyncMock(return_value=None)
+    await _attempts_over(extractor, freezer, timedelta(minutes=3))
+    assert extractor.retry_after() is not None, "backing off"
+
+    extractor._vacuum.should_update_map = AsyncMock(return_value=True)
+    extractor._vacuum.get_map = AsyncMock(return_value=MAP)
+    extractor._map_cache.map_image = b"image"  # skip drawing the mock map
+    await extractor.get_data()
+
+    assert extractor._vacuum.get_map.await_count == 1
+    assert extractor._map_cache.status is Status.OK

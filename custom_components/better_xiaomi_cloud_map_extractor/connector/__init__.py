@@ -216,7 +216,12 @@ class XiaomiCloudMapExtractorConnector:
                 self._map_cache.map_requested = True
                 if forced:
                     self._looked_up_at = None  # the user asks now: no waiting
-                self._map_needed = forced or self._moving is True or self._map_cache.map_data is None
+                # Re-asked within the update (`NOT_UPLOADED_REASK`) only when the map cannot wait: a docked
+                # vacuum that has uploaded nothing answers "not uploaded" to every re-ask (#169). Without a
+                # map, a vacuum not asked whether it moves (the first try after setup) or that cannot tell is.
+                self._map_needed = forced or self._moving is True or (
+                    self._map_cache.map_data is None and self._moving is None
+                )
                 await self._get_map()
             else:
                 _LOGGER.debug("Using cached map.")
@@ -425,20 +430,28 @@ class XiaomiCloudMapExtractorConnector:
     async def _decide(self: Self) -> UpdateDecision:
         """Whether this update downloads the map (`MapUpdatePolicy`), asking the vacuum what it needs."""
         vacuum = self._vacuum
+        has_map = vacuum is not None and self._map_cache.map_data is not None
         decision = self._policy.decide_before_status(
-            has_map=vacuum is not None and self._map_cache.map_data is not None,
+            has_map=has_map,
             auto_update=self._auto_update,
             can_ask=vacuum is not None,
         )
         if decision is not None:
             return decision
         assert vacuum is not None  # without a vacuum the policy decides on its own
-        moving = self._moving = await vacuum.should_update_map()
+        try:
+            moving = self._moving = await vacuum.should_update_map()
+        except InvalidDeviceTokenException:
+            if has_map:
+                raise
+            moving = None  # the cloud may still have the map; a download that needs the vacuum reports the token
         self._map_cache.lan_reachable = vacuum.lan_reachable
-        if moving is False and self._policy.start_signal_check():
+        if moving is False and has_map and self._policy.start_signal_check():
+            # The signal the shown map matches: without a map there is nothing to compare it with.
             await self._read_map_signal(vacuum)
         return self._policy.decide(
             moving,
+            has_map=has_map,
             lan_reachable=self._map_cache.lan_reachable,
             last_failed=self._map_cache.status in (
                 XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD,
@@ -495,11 +508,11 @@ class XiaomiCloudMapExtractorConnector:
         if changed is not None:
             self._download_worked(changed)
         else:
-            # A vacuum that did not answer on the LAN (a Roborock names its map only there) is asked again
-            # at every update, which the LAN repair counts. A cloud outage asked the cloud: it backs off.
+            # A vacuum whose map needs the LAN (a Roborock names it only there) and that did not answer is asked
+            # again at every update, which the LAN repair counts. Any other failure asked the cloud: it backs off.
             self._policy.download_failed(
                 counted=self._map_cache.status is XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE
-                or self._map_cache.lan_reachable is not False,
+                or not self._map_cache.map_waits_for_lan,
                 moving=self._moving,
                 not_uploaded=self._map_cache.map_not_uploaded_answer,
             )
@@ -591,8 +604,9 @@ class XiaomiCloudMapExtractorConnector:
                 )
             if self._vacuum:
                 self._map_cache.additional_vacuum_data = self._vacuum.additional_data()
-                # The download asks the LAN too (Roborock map name, Xiaomi state): a vacuum without a map
-                # is never asked whether it moves, and a failed download is then the LAN repair's to explain.
+                self._map_cache.map_needs_lan = self._vacuum.map_needs_lan
+                # The download asks the LAN too (Roborock map name, Xiaomi state), and the first one after setup
+                # comes before any status read.
                 if self._vacuum.lan_reachable is not None:
                     self._map_cache.lan_reachable = self._vacuum.lan_reachable
         return changed

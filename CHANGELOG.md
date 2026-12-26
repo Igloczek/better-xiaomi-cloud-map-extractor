@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A Roborock without a map shown is no longer flooded with map requests.** After a restart with
+  no map yet, a Roborock that answered "retry" was asked 4 times at every update for a whole clean
+  (about 1000 requests), and 4 times at every try while docked. It is now asked whether it moves
+  first: while cleaning it is asked like one with a map (every 30 s once the upload looks stuck after
+  10 minutes), and while docked once per try, after the first few updates that follow a restart
+  ([#169](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/169)).
+- **A failing map download of a Xiaomi or Ijai vacuum off the local network is retried less often.** While
+  such a vacuum didn't answer there, a map Xiaomi Cloud failed to deliver could be asked for every 10 seconds
+  for as long as it failed. It now waits 1 minute, then 5 minutes between tries, like any other failure, and
+  Home Assistant says that the download fails, not only that the vacuum doesn't answer
+  ([#169](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/169)).
+
 ## 1.7.0 - 2026-12-26
 
 ### Fixed
