@@ -530,3 +530,22 @@ async def test_vacuum_without_a_mac_aborts_with_a_reason(
     assert result["reason"] == "vacuum_without_mac"
     no_store.assert_not_awaited()
     assert not hass.config_entries.async_entries(DOMAIN)
+
+
+async def test_form_error_keeps_what_the_user_typed(hass: HomeAssistant, flow_cloud: FakeXiaomiCloud) -> None:
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+    typed = {"host": "192.168.1.99", "token": "not-a-token", CONF_USED_MAP_API: "ROIDMI"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], typed)
+
+    assert result["errors"] == {"token": "invalid_token"}
+    assert {str(key): key.default() for key in result["data_schema"].schema} == typed
+
+
+async def test_spaces_around_the_host_are_not_saved(hass: HomeAssistant, flow_cloud: FakeXiaomiCloud) -> None:
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": " 192.168.1.99 ", "token": TOKEN, CONF_USED_MAP_API: "VIOMI"}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["host"] == "192.168.1.99"
