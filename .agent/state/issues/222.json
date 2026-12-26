@@ -149,12 +149,21 @@
       "at": "2026-12-26T12:48:38Z",
       "by": "workflow:11ac859e05cc62c49bf0d29de6790eb4/agent",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T12:49:07Z",
+      "by": "workflow:11ac859e05cc62c49bf0d29de6790eb4",
+      "action": "about to post split-accented-room-labels"
     }
   ],
   "pending": {
     "26b90a63a302d5e961809efb932f7b3e:post": {
       "hash": "a9615acc56b33572",
       "at": "2026-12-26T12:04:26Z"
+    },
+    "11ac859e05cc62c49bf0d29de6790eb4:split-accented-room-labels": {
+      "hash": "ff7dd123cba042ab",
+      "at": "2026-12-26T12:49:06Z"
     }
   }
 }
