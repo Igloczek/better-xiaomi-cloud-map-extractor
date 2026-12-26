@@ -18,11 +18,13 @@
     {
       "id": "original",
       "summary": "Roidmi map format: floor that belongs to no room is drawn black (Viomi S9, 1.5.0)",
-      "status": "fix-in-build",
+      "status": "reporter-confirmed",
       "evidence": {
-        "at": "2026-12-26T11:59:23Z",
-        "by": "thread:mcp:launch:7459514ae77eea3a276ac6786cf48892b8e7ee6e3ed0b4e1105f04eba77a1a1b",
-        "version": "1.7.0-alpha.223.1"
+        "at": "2026-12-26T12:50:24Z",
+        "by": "denymen",
+        "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/223#issuecomment-8093258780",
+        "quote": "The floor that belongs to no room is now light grey (`223,223,223`) instead of black.",
+        "commentAt": "2026-12-26T12:43:42Z"
       },
       "log": [
         {
@@ -36,6 +38,14 @@
           "at": "2026-12-26T11:59:23Z",
           "by": "thread:mcp:launch:7459514ae77eea3a276ac6786cf48892b8e7ee6e3ed0b4e1105f04eba77a1a1b",
           "version": "1.7.0-alpha.223.1"
+        },
+        {
+          "status": "reporter-confirmed",
+          "at": "2026-12-26T12:50:24Z",
+          "by": "denymen",
+          "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/223#issuecomment-8093258780",
+          "quote": "The floor that belongs to no room is now light grey (`223,223,223`) instead of black.",
+          "commentAt": "2026-12-26T12:43:42Z"
         }
       ]
     }
@@ -115,6 +125,11 @@
       "at": "2026-12-26T12:50:20Z",
       "by": "workflow:c6d0b07211bfeb9236fc9de1900081f6",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T12:50:25Z",
+      "by": "thread:mcp:launch:7771ad6c9d8c8165877931b62d1c891293e95ea5ae4daeddce576f0a3d74f6fc",
+      "action": "item set original"
     }
   ],
   "pending": {
