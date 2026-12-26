@@ -18,7 +18,20 @@
     {
       "id": "original",
       "summary": "The YAML import logged in to find the vacuum, then dropped the session, so setup logged in with the password a second time.",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-26T14:38:55Z",
+        "by": "workflow:78f9f2d3241165ebea8157dcb5f1fd7f/agent",
+        "test": "tests/test_yaml_import_data.py::test_yaml_import_reuses_login_on_first_download (configured and detected, red on master and green locally at aeee7ea1)"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-26T14:38:55Z",
+          "by": "workflow:78f9f2d3241165ebea8157dcb5f1fd7f/agent",
+          "test": "tests/test_yaml_import_data.py::test_yaml_import_reuses_login_on_first_download (configured and detected, red on master and green locally at aeee7ea1)"
+        }
+      ]
     }
   ],
   "positions": [
@@ -84,6 +97,11 @@
       "at": "2026-12-26T14:38:22Z",
       "by": "workflow:78f9f2d3241165ebea8157dcb5f1fd7f",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T14:38:55Z",
+      "by": "workflow:78f9f2d3241165ebea8157dcb5f1fd7f/agent",
+      "action": "item set original"
     }
   ],
   "pending": {
