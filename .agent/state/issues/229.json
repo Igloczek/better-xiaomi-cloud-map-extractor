@@ -56,6 +56,12 @@
       "evidence": "Waiting for a new upload kept the map unavailable even after a successful login. After a cloud refusal followed by LAN loss, master raised the warning on the 30th missed check. The patch still showed only the cloud error after three simulated hours. Repeated cloud refusals with a reachable vacuum produced no LAN warning.",
       "newEvidence": "The LAN comparison disproved our assumption that leaving the Repairs code untouched preserved the warning. Replaying the saved cloud exception hides fresh local checks from Repairs. Neither the PR nor the revised local build raised the warning during three hours offline. An earlier revision showed both the warning and the map failure, but failed to restore the image when the vacuum returned with no new upload.",
       "replaces": "Keep the latest failure visible on skipped updates until a retry completes: with a new map, or with the vacuum reporting nothing new. Respect normal backoff and the login wait. Keep cloud repair clearing separate in #231 and leave LAN reporting as on master."
+    },
+    {
+      "at": "2026-12-26T15:22:42Z",
+      "by": "workflow:a2a86b8c07759c71e02a90336837b48b",
+      "text": "Keep the latest map failure visible and the image unavailable on skipped updates. Respect normal backoff and the login wait. When a docked Roborock cannot provide its map name because it is unreachable, show the connectivity Repair after 30 unanswered local checks. Count only fresh local checks. Clear that warning when the vacuum answers and retry on the first eligible poll. Restore the image when a retry returns a map or reports nothing new. Handle cloud Repair clearing separately in #231.",
+      "evidence": "All 10 focused tests passed locally, but when the vacuum was offline at the login deadline, Home Assistant scheduled another 14-minute wait after each missed check. This delays recovery and the connectivity warning."
     }
   ],
   "flags": [
@@ -169,6 +175,11 @@
       "at": "2026-12-26T15:19:06Z",
       "by": "workflow:a2a86b8c07759c71e02a90336837b48b",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T15:22:42Z",
+      "by": "workflow:a2a86b8c07759c71e02a90336837b48b",
+      "action": "position"
     }
   ],
   "pending": {
