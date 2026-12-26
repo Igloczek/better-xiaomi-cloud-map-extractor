@@ -7,9 +7,9 @@
   "reporter": "IoannisArmamentos",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:9e51a5ec9e091b34eeba74e97a1a602c",
-    "since": "2026-12-26T14:46:58Z",
-    "from": "workflow:a0328b889e7a4cb2d693fbe3b8ef5256"
+    "name": "workflow:a2a86b8c07759c71e02a90336837b48b",
+    "since": "2026-12-26T15:19:06Z",
+    "from": "workflow:9e51a5ec9e091b34eeba74e97a1a602c"
   },
   "resolution": "fix",
   "problem": "When a docked vacuum's map update failed because Xiaomi refused it, a login was waiting, or an unexpected error occurred, the next update showed the cached map as OK. The failure stayed hidden until the hourly check. (Pull request; no user report or affected setup is named.)",
@@ -164,6 +164,11 @@
       "at": "2026-12-26T15:00:19Z",
       "by": "Build #229",
       "action": "resolve flag acceptance-unverified"
+    },
+    {
+      "at": "2026-12-26T15:19:06Z",
+      "by": "workflow:a2a86b8c07759c71e02a90336837b48b",
+      "action": "claim"
     }
   ],
   "pending": {
