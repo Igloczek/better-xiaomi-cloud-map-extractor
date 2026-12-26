@@ -7,9 +7,9 @@
   "reporter": "denymen",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:11ac859e05cc62c49bf0d29de6790eb4",
-    "since": "2026-12-26T12:44:50Z",
-    "from": "workflow:26b90a63a302d5e961809efb932f7b3e"
+    "name": "workflow:8fb89d5c15f83aa62fbf191797413f1a",
+    "since": "2026-12-26T15:24:50Z",
+    "from": "workflow:11ac859e05cc62c49bf0d29de6790eb4"
   },
   "resolution": "fix",
   "problem": "Roidmi map format: room names show + instead of spaces (Viomi S9, 1.5.0)",
@@ -166,6 +166,11 @@
       "at": "2026-12-26T12:50:59Z",
       "by": "thread:mcp:launch:7771ad6c9d8c8165877931b62d1c891293e95ea5ae4daeddce576f0a3d74f6fc",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-26T15:24:50Z",
+      "by": "workflow:8fb89d5c15f83aa62fbf191797413f1a",
+      "action": "claim"
     }
   ],
   "pending": {
