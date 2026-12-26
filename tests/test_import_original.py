@@ -480,3 +480,30 @@ async def test_menu_import_of_an_original_in_an_unknown_map_format_changes_nothi
     assert original.disabled_by is None
     assert hass.config_entries.async_entries(DOMAIN) == []
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"original_left_{original.entry_id}") is None
+
+
+async def test_import_stops_if_destination_claimed_while_copy_waits(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from custom_components.better_xiaomi_cloud_map_extractor import store
+    from .original_entries import CONFIG_FLOW
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    copying = asyncio.Event()
+    copy = original_flow.async_copy_original_session
+
+    async def copy_session(*args):
+        copying.set()
+        return await copy(*args)
+
+    monkeypatch.setattr(original_flow, "async_copy_original_session", copy_session)
+    async with store._session_lock(hass, MAC):
+        importing = hass.async_create_task(_import_from_menu(hass, original))
+        await copying.wait()
+        MockConfigEntry(domain=DOMAIN, unique_id=None, data=ENTRY_DATA).add_to_hass(hass)
+    result = await importing
+    assert f"{DOMAIN}_{MAC}" not in hass_storage
+    assert original.disabled_by is None
+    assert result["reason"] == "already_configured"

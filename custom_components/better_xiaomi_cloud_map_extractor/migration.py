@@ -370,15 +370,15 @@ def _original_can_load(original: ConfigEntry, installed: bool) -> bool:
     return installed and original.disabled_by is None
 
 
-async def async_copy_original_session(hass: HomeAssistant, mac: str) -> None:
+async def async_copy_original_session(hass: HomeAssistant, mac: str) -> bool:
     """Copy the original's stored cloud session for this vacuum, if there is one.
 
     The original file `.storage/xiaomi_cloud_map_extractor_<mac>` is left in place.
     """
     original: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{ORIGINAL_DOMAIN}_{format_mac(mac)}")
     if (data := await original.async_load()) is None:
-        return
-    await save_session_data(hass, mac, data)
+        return True
+    return await save_session_data(hass, mac, data, only_if_unclaimed=True)
 
 
 async def async_adopt_original_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:

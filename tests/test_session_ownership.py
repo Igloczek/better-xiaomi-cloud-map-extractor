@@ -193,3 +193,85 @@ async def test_replacement_during_queued_removal(hass: HomeAssistant, hass_stora
     else:
         assert await reading is None
         assert STORE_KEY not in hass_storage
+
+
+@pytest.mark.parametrize("queued", [False, True])
+async def test_removal_preserves_another_entry_first_login(hass: HomeAssistant, queued: bool) -> None:
+    first = make_entry()
+    first.add_to_hass(hass)
+    mac = first.data[CONF_MAC]
+    hass.config_entries.async_update_entry(first, unique_id=None, data={**first.data, CONF_MAC: None})
+    old = make_entry()
+    old.add_to_hass(hass)
+    session = stored_session(expires_in=timedelta(days=3))
+    writing, finish, deleting = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    write = Store.async_save
+
+    async def pause(self, data):
+        if self.key == STORE_KEY:
+            writing.set()
+            await finish.wait()
+        await write(self, data)
+
+    async def delete(*args):
+        deleting.set()
+        await store.remove_connector_config(*args)
+
+    with patch.object(Store, "async_save", pause), patch.object(integration, "remove_connector_config", delete):
+        async with store._session_lock(hass, mac):
+            saving = hass.async_create_task(
+                store.save_connector_config(hass, mac.upper(), session, owner=first), eager_start=True
+            )
+            if queued:
+                removal = hass.async_create_task(hass.config_entries.async_remove(old.entry_id))
+                await deleting.wait()
+        await writing.wait()
+        if not queued:
+            removal = hass.async_create_task(hass.config_entries.async_remove(old.entry_id))
+            await deleting.wait()
+        finish.set()
+        assert await saving
+        await removal
+    assert (await store.restore_connector_config(hass, mac)).expiration == session.expiration
+
+
+async def test_cancellation_during_first_login_cleanup(hass: HomeAssistant, hass_storage: dict) -> None:
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    mac = entry.data[CONF_MAC]
+    hass.config_entries.async_update_entry(entry, unique_id=None, data={**entry.data, CONF_MAC: None})
+    write, remove = Store.async_save, Store.async_remove
+    deleting, finish = asyncio.Event(), asyncio.Event()
+
+    async def write_and_remove(self, data):
+        await write(self, data)
+        if self.key == STORE_KEY:
+            await hass.config_entries.async_remove(entry.entry_id)
+
+    async def pause(self):
+        if self.key == STORE_KEY:
+            deleting.set()
+            await finish.wait()
+        await remove(self)
+
+    with patch.object(Store, "async_save", write_and_remove), patch.object(Store, "async_remove", pause):
+        session = stored_session(expires_in=timedelta(days=3))
+        saving = hass.async_create_task(store.save_connector_config(hass, mac, session, owner=entry))
+        await deleting.wait()
+        saving.cancel()
+        finish.set()
+        with pytest.raises(asyncio.CancelledError):
+            await saving
+    assert STORE_KEY not in hass_storage
+
+
+async def test_cancelled_removal_keeps_its_place_before_a_read(hass: HomeAssistant) -> None:
+    mac = make_entry().data[CONF_MAC]
+    await store.save_connector_config(hass, mac, stored_session(expires_in=timedelta(days=3)))
+    async with store._session_lock(hass, mac):
+        removal = hass.async_create_task(store.remove_connector_config(hass, mac), eager_start=True)
+        removal.cancel()
+        reading = hass.async_create_task(store.restore_connector_config(hass, mac), eager_start=True)
+    with pytest.raises(asyncio.CancelledError):
+        await removal
+    assert await reading is None
