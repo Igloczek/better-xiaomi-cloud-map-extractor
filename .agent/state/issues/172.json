@@ -57,6 +57,12 @@
       "by": "workflow:057274c2293aa6703da70f90f45b17fd",
       "text": "The need is real: rooms drop out of the reporter's map at the source (the Xiaomi device/cloud map), and they want the corrected map to survive Home Assistant restarts. We will not add an integration setting for this, and no reworked test build is coming. The integration can't tell a good map from a broken one, every Force map update (including the card's refresh button) would replace a saved copy, and a pin would mean storing floor plans on disk plus the startup code that crashed v1.4.0-alpha.172.1. The supported way is the map card's static-image mode (docs/FAQ.md#static-map). The card then shows a saved picture of a good map across restarts. Trade-offs: the picture never changes (no new obstacles or layout changes), the refresh button disappears, the steps must be redone after re-mapping, and the FAQ steps don't keep the live robot position. Whether room cleaning works for rooms that have dropped out of the vacuum's own map is unverified; only the reporter's vacuum can show it. The integration still downloads the cloud map at startup, so the recorded acceptance (no fetch at restart) can't be met as written. The reporter needs to say whether the static card map meets their need before the acceptance is restated. The cause of the room loss remains unknown.",
       "evidence": "At origin/master d6cae4c6, __init__.py:180 still runs the first refresh at every setup, and the changelog search found no kept-map option. The static-map section is live in docs/FAQ.md (line 109). The 2026-12-18 decision note records why the setting was declined. PR #173 is closed unmerged and the v1.4.0-alpha.172.1 release and tag are gone. No reporter comment since 2026-12-17; our 2026-12-18 question is unanswered. The FAQ steps were checked against sources, not run end to end."
+    },
+    {
+      "at": "2026-12-26T13:07:36Z",
+      "by": "workflow:4725aeb7cce47c5930b631c4b4f45658",
+      "text": "The need is real: rooms drop out of the reporter's map at the source (the Xiaomi device/cloud map), and they want the corrected map to survive Home Assistant restarts. We will not add an integration setting for this, and no reworked test build is coming. The integration can't tell a good map from a broken one, every Force map update (including the card's refresh button) would replace a saved copy, and a pin would mean storing floor plans on disk plus the startup code that crashed v1.4.0-alpha.172.1. The supported way is the map card's static-image mode (docs/FAQ.md#static-map). The card then shows a saved picture of a good map across restarts. Trade-offs: the picture never changes (no new obstacles or layout changes), the refresh button disappears, the steps must be redone after re-mapping, and the FAQ steps don't keep the live robot position. Whether room cleaning works for rooms that have dropped out of the vacuum's own map is unverified; only the reporter's vacuum can show it. The integration still downloads the cloud map at startup, so the recorded acceptance (no fetch at restart) can't be met as written. The reporter needs to say whether the static card map meets their need before the acceptance is restated. The cause of the room loss remains unknown.",
+      "evidence": "At 40f053c6, 11 focused tests passed. Startup still downloads the map with Update map off, and Force still works. The FAQ’s static image preserves the display but removes the card refresh button. Comment 8093687837 gives no test result."
     }
   ],
   "flags": [
@@ -241,6 +247,11 @@
       "at": "2026-12-26T13:05:02Z",
       "by": "workflow:4725aeb7cce47c5930b631c4b4f45658",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T13:07:36Z",
+      "by": "workflow:4725aeb7cce47c5930b631c4b4f45658",
+      "action": "position"
     }
   ],
   "pending": {
