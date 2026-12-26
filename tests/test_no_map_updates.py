@@ -26,8 +26,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_T
 from .cloud import list_vacuum_in, other_regions_empty
 from .fake_miio import ROBOROCK_MAP_NAME
 from .fake_xiaomi import FakeResponse, api_host
-from .test_command_region import _without_region
-from .vacuum_home import DEVICE_ID, MAP_URL, VENDORS, AsyncVacuum, Vendor
+from .vacuum_home import DEVICE_ID, MAP_URL, VENDORS, AsyncVacuum, Vendor, without_region
 
 ROBOROCK = next(v for v in VENDORS if v.api == "ROBOROCK")
 XIAOMI = next(v for v in VENDORS if v.model == "xiaomi.vacuum.ov81gl")
@@ -67,7 +66,7 @@ async def _set_up_without_a_map(setup_vacuum, vendor: Vendor) -> tuple[AsyncVacu
 async def _roborock_listed_offline(setup_vacuum) -> AsyncVacuum:
     """A docked Roborock answering "retry", its entry without a region and its listing offline."""
     vacuum = setup_vacuum(ROBOROCK)
-    vacuum.entry = _without_region(vacuum.entry)
+    vacuum.entry = without_region(vacuum.entry)
     other_regions_empty(vacuum.home.cloud)
     list_vacuum_in(vacuum.home.cloud, "de", isOnline=False, did=DEVICE_ID, model=ROBOROCK.model)
     vacuum.home.lan.roborock_map_name = "retry"
