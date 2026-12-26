@@ -43,6 +43,11 @@
           "test": "tests/test_vacuum_viomi.py::test_map_in_zlib_or_gzip_is_read[gzip]"
         }
       ]
+    },
+    {
+      "id": "upstream-809-http-426",
+      "summary": "Upstream PR #809: Xiaomi answers HTTP 426 with SERVICETOKEN_EXPIRED; since v1.2.0 a refused session is renewed, then one login with a saved password, or the user is asked to log in again. #809's exact answer tested only against a simulated Xiaomi cloud; no reporter confirmation of it",
+      "status": "open"
     }
   ],
   "positions": [
@@ -206,6 +211,11 @@
       "at": "2026-12-26T08:33:20Z",
       "by": "workflow:b3faae030975ed8616d2de625da17ff4",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T08:33:35Z",
+      "by": "workflow:b3faae030975ed8616d2de625da17ff4/agent",
+      "action": "item add upstream-809-http-426"
     }
   ],
   "pending": {
