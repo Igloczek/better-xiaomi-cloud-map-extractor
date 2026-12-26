@@ -17,11 +17,11 @@
     {
       "id": "original",
       "summary": "Roidmi map format: room names show + instead of spaces (Viomi S9, 1.5.0)",
-      "status": "test-passing",
+      "status": "fix-in-build",
       "evidence": {
-        "at": "2026-12-26T08:29:09Z",
-        "by": "thread:mcp:launch:7771ad6c9d8c8165877931b62d1c891293e95ea5ae4daeddce576f0a3d74f6fc",
-        "test": "tests/test_vacuum_roidmi.py::test_viomi_room_name_shows_spaces_everywhere"
+        "at": "2026-12-26T11:59:18Z",
+        "by": "thread:mcp:launch:7459514ae77eea3a276ac6786cf48892b8e7ee6e3ed0b4e1105f04eba77a1a1b",
+        "version": "1.7.0-alpha.223.1"
       },
       "log": [
         {
@@ -29,6 +29,12 @@
           "at": "2026-12-26T08:29:09Z",
           "by": "thread:mcp:launch:7771ad6c9d8c8165877931b62d1c891293e95ea5ae4daeddce576f0a3d74f6fc",
           "test": "tests/test_vacuum_roidmi.py::test_viomi_room_name_shows_spaces_everywhere"
+        },
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-26T11:59:18Z",
+          "by": "thread:mcp:launch:7459514ae77eea3a276ac6786cf48892b8e7ee6e3ed0b4e1105f04eba77a1a1b",
+          "version": "1.7.0-alpha.223.1"
         }
       ]
     }
@@ -63,6 +69,11 @@
     {
       "at": "2026-12-26T08:29:09Z",
       "by": "thread:mcp:launch:7771ad6c9d8c8165877931b62d1c891293e95ea5ae4daeddce576f0a3d74f6fc",
+      "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T11:59:18Z",
+      "by": "thread:mcp:launch:7459514ae77eea3a276ac6786cf48892b8e7ee6e3ed0b4e1105f04eba77a1a1b",
       "action": "item set original"
     }
   ]
