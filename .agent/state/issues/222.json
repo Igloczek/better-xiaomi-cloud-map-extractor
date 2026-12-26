@@ -17,7 +17,20 @@
     {
       "id": "original",
       "summary": "Roidmi map format: room names show + instead of spaces (Viomi S9, 1.5.0)",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-26T08:29:09Z",
+        "by": "thread:mcp:launch:7771ad6c9d8c8165877931b62d1c891293e95ea5ae4daeddce576f0a3d74f6fc",
+        "test": "tests/test_vacuum_roidmi.py::test_viomi_room_name_shows_spaces_everywhere"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-26T08:29:09Z",
+          "by": "thread:mcp:launch:7771ad6c9d8c8165877931b62d1c891293e95ea5ae4daeddce576f0a3d74f6fc",
+          "test": "tests/test_vacuum_roidmi.py::test_viomi_room_name_shows_spaces_everywhere"
+        }
+      ]
     }
   ],
   "positions": [
@@ -46,6 +59,11 @@
       "at": "2026-12-26T08:07:49Z",
       "by": "workflow:2f85ae035c1416ae3be7e03f65f7f5d2",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T08:29:09Z",
+      "by": "thread:mcp:launch:7771ad6c9d8c8165877931b62d1c891293e95ea5ae4daeddce576f0a3d74f6fc",
+      "action": "item set original"
     }
   ]
 }
