@@ -21,7 +21,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T13:53:38Z",
+      "by": "workflow:8e883f50765117521e3c919fbebd133e",
+      "text": "Accept the approach of reusing the successful v2 YAML import session for the matched vacuum. Adapt the tests to cover storage, setup and first refresh, and report save failures without logging sensitive exception details. No changes are requested from the contributor.",
+      "evidence": "With both configured and detected regions, the fake cloud recorded two password logins on master. Saving the import session before setup reduced that to one and the first map download succeeded. The PR tests mock storage and the runtime connector, leaving setup unverified."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -40,6 +47,11 @@
       "at": "2026-12-26T13:46:59Z",
       "by": "workflow:8e883f50765117521e3c919fbebd133e",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T13:53:38Z",
+      "by": "workflow:8e883f50765117521e3c919fbebd133e",
+      "action": "position"
     }
   ]
 }
