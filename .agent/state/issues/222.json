@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "denymen",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:2f85ae035c1416ae3be7e03f65f7f5d2",
+    "since": "2026-12-26T08:04:56Z"
+  },
   "resolution": "fix",
   "problem": "Roidmi map format: room names show + instead of spaces (Viomi S9, 1.5.0)",
   "acceptance": "On a Viomi S9 (viomi.vacuum.v18) using the Roidmi map format, a room whose name contains a space shows with the space, not a +, wherever the integration shows room names.",
@@ -26,6 +29,11 @@
       "at": "2026-12-25T16:20:22Z",
       "by": "workflow:9d9e184115a83714435495d319f87c50",
       "action": "init"
+    },
+    {
+      "at": "2026-12-26T08:04:56Z",
+      "by": "workflow:2f85ae035c1416ae3be7e03f65f7f5d2",
+      "action": "claim"
     }
   ]
 }
