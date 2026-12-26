@@ -47,7 +47,20 @@
     {
       "id": "upstream-809-http-426",
       "summary": "Upstream PR #809: Xiaomi answers HTTP 426 with SERVICETOKEN_EXPIRED; since v1.2.0 a refused session is renewed, then one login with a saved password, or the user is asked to log in again. #809's exact answer tested only against a simulated Xiaomi cloud; no reporter confirmation of it",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-26T08:33:38Z",
+        "by": "workflow:b3faae030975ed8616d2de625da17ff4/agent",
+        "test": "tests/test_cloud_refusal.py::test_refused_session_is_renewed_and_the_map_downloads"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-26T08:33:38Z",
+          "by": "workflow:b3faae030975ed8616d2de625da17ff4/agent",
+          "test": "tests/test_cloud_refusal.py::test_refused_session_is_renewed_and_the_map_downloads"
+        }
+      ]
     }
   ],
   "positions": [
@@ -216,6 +229,11 @@
       "at": "2026-12-26T08:33:35Z",
       "by": "workflow:b3faae030975ed8616d2de625da17ff4/agent",
       "action": "item add upstream-809-http-426"
+    },
+    {
+      "at": "2026-12-26T08:33:38Z",
+      "by": "workflow:b3faae030975ed8616d2de625da17ff4/agent",
+      "action": "item set upstream-809-http-426"
     }
   ],
   "pending": {
