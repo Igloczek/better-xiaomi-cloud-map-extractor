@@ -508,11 +508,11 @@ class XiaomiCloudMapExtractorConnector:
         if changed is not None:
             self._download_worked(changed)
         else:
-            # A vacuum that did not answer on the LAN (a Roborock names its map only there) is asked again
-            # at every update, which the LAN repair counts. A cloud outage asked the cloud: it backs off.
+            # A vacuum whose map needs the LAN (a Roborock names it only there) and that did not answer is asked
+            # again at every update, which the LAN repair counts. Any other failure asked the cloud: it backs off.
             self._policy.download_failed(
                 counted=self._map_cache.status is XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE
-                or self._map_cache.lan_reachable is not False,
+                or not self._map_cache.map_waits_for_lan,
                 moving=self._moving,
                 not_uploaded=self._map_cache.map_not_uploaded_answer,
             )
@@ -604,8 +604,9 @@ class XiaomiCloudMapExtractorConnector:
                 )
             if self._vacuum:
                 self._map_cache.additional_vacuum_data = self._vacuum.additional_data()
-                # The download asks the LAN too (Roborock map name, Xiaomi state): a vacuum without a map
-                # is never asked whether it moves, and a failed download is then the LAN repair's to explain.
+                self._map_cache.map_needs_lan = self._vacuum.map_needs_lan
+                # The download asks the LAN too (Roborock map name, Xiaomi state), and the first one after setup
+                # comes before any status read.
                 if self._vacuum.lan_reachable is not None:
                     self._map_cache.lan_reachable = self._vacuum.lan_reachable
         return changed

@@ -11,6 +11,7 @@ import datetime
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector import FAILURE_BACKOFF, FAILURE_BACKOFF_AFTER
@@ -24,7 +25,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.diagnostics import asyn
 from custom_components.better_xiaomi_cloud_map_extractor.issues import FAILURE_THRESHOLD, LAN_UNREACHABLE_UPDATES
 
 from .cloud import list_vacuum_in, other_regions_empty
-from .fake_miio import ROBOROCK_MAP_NAME
+from .fake_miio import ROBOROCK_MAP_NAME, lan_vacuum
 from .fake_xiaomi import FakeResponse, api_host
 from .vacuum_home import DEVICE_ID, MAP_URL, VENDORS, AsyncVacuum, Vendor, without_region
 
@@ -212,3 +213,64 @@ async def test_a_clean_starting_during_the_wait_downloads_at_the_next_update(
 
     assert vacuum.home.downloads == 1
     assert vacuum.entry.runtime_data.coordinator.data.status is Status.OK
+
+
+def _an_hour_of_updates() -> int:
+    return int(datetime.timedelta(hours=1) / DEFAULT_UPDATE_INTERVAL)
+
+
+@pytest.mark.parametrize("shown", [False, True], ids=["no map", "map shown"])
+@pytest.mark.parametrize("vendor", CLOUD_MAPS, ids=str)
+async def test_a_map_the_cloud_does_not_give_backs_off_for_a_vacuum_off_the_lan(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor, shown: bool
+) -> None:
+    """An Ijai or Xiaomi map comes from the cloud: the silent LAN is not why it fails."""
+    vacuum = setup_vacuum(vendor)
+    map_file = vacuum.home.cloud.routes[("GET", MAP_URL)]
+    if shown:
+        await vacuum.setup()
+    vacuum.home.cloud.on("GET", MAP_URL, lambda _request: FakeResponse(status=502, body="Bad Gateway"))
+    if not shown:
+        await vacuum.setup()
+    vacuum.home.lan.reachable = False
+    vacuum.home.map_version += 1
+    downloads = vacuum.home.downloads
+
+    await vacuum.cycles(freezer, _an_hour_of_updates(), failing=None)
+
+    assert 10 <= vacuum.home.downloads - downloads <= 16
+    coordinator = vacuum.entry.runtime_data.coordinator
+    assert (coordinator.data.map_data is not None) is shown
+    assert "map_download_failing" in _issues(hass)
+    with lan_vacuum(vacuum.home.lan), pytest.raises(HomeAssistantError) as error:
+        await coordinator.force_update_data()
+    assert error.value.translation_key == "map_download_failed"
+
+    await vacuum.cycles(freezer, FAILURE_BACKOFF_AFTER + 1, failing=None)
+    vacuum.home.cloud.on("GET", MAP_URL, map_file)
+    wait = coordinator.connector.retry_after()
+    assert wait is not None
+    await vacuum.cycles(freezer, int(wait / DEFAULT_UPDATE_INTERVAL.total_seconds()) + 1)
+    assert coordinator.data.shows_map
+    await vacuum.cycles(freezer, LAN_UNREACHABLE_UPDATES)
+    assert _issues(hass) == {"vacuum_unreachable"}
+
+
+async def test_a_roborock_off_the_lan_without_a_map_is_asked_at_every_update(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    """It names its map only there: the LAN repair counts the updates and the next answer brings the map."""
+    vacuum, map_file = await _set_up_without_a_map(setup_vacuum, ROBOROCK)
+    vacuum.home.cloud.on("GET", MAP_URL, map_file)
+    vacuum.home.lan.reachable = False
+    await vacuum.cycles(freezer, LAN_UNREACHABLE_UPDATES, failing=None)
+    asked = _asks(vacuum)
+
+    await vacuum.cycles(freezer, LONGEST_WAIT, failing=None)
+
+    assert _asks(vacuum) - asked == LONGEST_WAIT
+    assert _issues(hass) == {"vacuum_unreachable"}
+    vacuum.home.lan.reachable = True
+    await vacuum.cycles(freezer)
+    assert vacuum.entry.runtime_data.coordinator.data.status is Status.OK
+    assert _issues(hass) == set()
