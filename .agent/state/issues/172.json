@@ -7,9 +7,9 @@
   "reporter": "Supermanenvysme",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:6589be038676a128a1bdcdf640d3e83f",
-    "since": "2026-12-18T16:04:47Z",
-    "from": "workflow:bad32bd32f196fcc32fb887f0a83ec0e"
+    "name": "workflow:057274c2293aa6703da70f90f45b17fd",
+    "since": "2026-12-26T08:05:00Z",
+    "from": "workflow:6589be038676a128a1bdcdf640d3e83f"
   },
   "resolution": "fix",
   "problem": "I correct the maps for my two devices in the app, refresh them in the integration and disable map refresh. When Home Assistant restarts it pulls the maps again and the room errors return. One map loses two rooms. I want a setting to skip refresh on restart.",
@@ -205,6 +205,11 @@
       "at": "2026-12-19T08:18:39Z",
       "by": "Build #68",
       "action": "resolve flag research-incomplete"
+    },
+    {
+      "at": "2026-12-26T08:05:00Z",
+      "by": "workflow:057274c2293aa6703da70f90f45b17fd",
+      "action": "claim"
     }
   ],
   "pending": {
