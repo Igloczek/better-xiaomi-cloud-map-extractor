@@ -79,6 +79,14 @@
       "by": "workflow:ff1431c0b3c567f8eb641eb578683876",
       "text": "Same cause as #135. v1.3.0 does not stop all the repeated asking: a Roborock without a map shown was still asked 4 times per try while docked. Test build v1.3.2-alpha.169.1 (PR #170) fixes that and covers rockrobo.vacuum.v1 in tests. While cleaning it is asked every update, then every 30 s once stuck. Not yet verified on the reporter's setup: ask @YanisKyr to test the alpha for a day or two, with diagnostics if the map stops.",
       "evidence": "No result since the reporter's comment 7810549242 (2026-12-17), in which they had just installed v1.3.2-alpha.169.1; no reminder has been posted. PR #170 is open and its shipped code is identical to the alpha. Stable v1.4.0 (2026-12-23) does not contain the change. With PR #170 merged onto master b3483c1, 373 tests pass in the 3 affected test files; with master's integration code 15 of them fail, including the rockrobo.vacuum.v1 cases. The tests model a likely case, not the reporter's exact failure."
+    },
+    {
+      "at": "2026-12-26T17:00:52Z",
+      "by": "workflow:a82498a3eac596f70078f7b8975da89e",
+      "text": "In #158 only, let @YanisKyr know they can stop testing v1.3.2-alpha.169.1 and switch to v1.8.0-alpha.169.2, based on v1.7.0. Observations from .1 are still welcome. If no map is shown after a long time docked, it can normally take up to five minutes after cleaning starts for the map to appear. Force map update asks immediately. The cause of the original stall and recovery on this vacuum remain unconfirmed.",
+      "evidence": "PR #170 head 2dc62547 matches the published .2 build and includes v1.7.0. All 101 focused tests passed. The two rockrobo.vacuum.v1 tests cover startup without a map, while #75 describes a previously working map stalling. Home Assistant honors the five-minute retry delay, and Force bypasses it.",
+      "newEvidence": "PR #170 published v1.8.0-alpha.169.2 on December 26 to replace .1. Comparing the tested startup case with the reporter’s earlier successful map and later stall shows that a shared cause with #135 was inferred, never established.",
+      "replaces": "Same cause as #135. v1.3.0 does not stop all the repeated asking: a Roborock without a map shown was still asked 4 times per try while docked. Test build v1.3.2-alpha.169.1 (PR #170) fixes that and covers rockrobo.vacuum.v1 in tests. While cleaning it is asked every update, then every 30 s once stuck. Not yet verified on the reporter's setup: ask @YanisKyr to test the alpha for a day or two, with diagnostics if the map stops."
     }
   ],
   "flags": [],
@@ -215,6 +223,11 @@
       "at": "2026-12-26T16:54:38Z",
       "by": "workflow:a82498a3eac596f70078f7b8975da89e",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T17:00:52Z",
+      "by": "workflow:a82498a3eac596f70078f7b8975da89e",
+      "action": "position"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
