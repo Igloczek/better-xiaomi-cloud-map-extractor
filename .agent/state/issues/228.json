@@ -57,6 +57,17 @@
       "at": "2026-12-26T12:37:15Z",
       "by": "workflow:5d7039e5c6f8ee732b0a9de42501f7e2",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T12:39:26Z",
+      "by": "workflow:5d7039e5c6f8ee732b0a9de42501f7e2",
+      "action": "about to post post"
     }
-  ]
+  ],
+  "pending": {
+    "5d7039e5c6f8ee732b0a9de42501f7e2:post": {
+      "hash": "38f216ccff9d6d0e",
+      "at": "2026-12-26T12:39:24Z"
+    }
+  }
 }
