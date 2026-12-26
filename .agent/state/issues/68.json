@@ -98,6 +98,12 @@
       "evidence": "gh release view v1.4.0-alpha.68.3: pre-release 2026-12-19T04:22Z; tag commit = PR head 1950190, contains v1.3.1; zip manifest version 1.4.0-alpha.68.3; v1.4.0-alpha.68.2 release and tag not found; PR checks green; no tester reply since 2026-12-07",
       "newEvidence": "Test build v1.4.0-alpha.68.3 was published 2026-12-19 from PR head 1950190. That commit addresses CodeRabbit's stale unpacked saved-map finding on 5cd2b88. v1.4.0-alpha.68.2, which the recorded position and our last comment name, has been deleted.",
       "replaces": "Test build v1.4.0-alpha.68.2 (pre-release, built from PR head 5cd2b88 on top of stable v1.3.1) carries the md1808 live-map change and replaces the deleted v1.4.0-alpha.68.1. Nothing is confirmed yet: acceptance (on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks) can only be checked on their device. The PR's tests use synthetic data and do not prove it. Waiting for the tester's result; Download diagnostics if it does not work."
+    },
+    {
+      "at": "2026-12-26T08:08:18Z",
+      "by": "workflow:72b42847b228cf621aa45a7208e89060",
+      "text": "Test build v1.4.0-alpha.68.3 (pre-release, built from PR head 1950190 on top of stable v1.3.1) carries the md1808 live-map change and replaces the deleted v1.4.0-alpha.68.2. Nothing is confirmed yet: acceptance (on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks) can only be checked on their device. The PR's tests use synthetic data and do not prove it. Waiting for the tester's result; Download diagnostics if it does not work.",
+      "evidence": "Checked 2026-12-26: pre-release v1.4.0-alpha.68.3 is available, its tag is PR head 1950190 and its zip manifest version matches. GabrielGGuerreiro has not commented on this PR. The md1808 tests pass on the alpha (49 passed) but use synthetic data."
     }
   ],
   "flags": [
@@ -266,6 +272,11 @@
       "at": "2026-12-26T08:05:24Z",
       "by": "workflow:72b42847b228cf621aa45a7208e89060",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T08:08:18Z",
+      "by": "workflow:72b42847b228cf621aa45a7208e89060",
+      "action": "position"
     }
   ],
   "pending": {
