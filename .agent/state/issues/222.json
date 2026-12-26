@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T08:07:49Z",
+      "by": "workflow:2f85ae035c1416ae3be7e03f65f7f5d2",
+      "text": "This is a bug to fix in the integration: room names from Viomi vacuums read in the Roidmi map format should be decoded before the map is drawn, so names with spaces show correctly on the map, in the rooms data and in the current room name. No new option is needed. The fix goes to the reporter as a test build before a stable release.",
+      "evidence": "The reporter sees Living+room on a real viomi.vacuum.v18 with 1.5.0 (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/220#issuecomment-8070832176). An invented map reproduces it on current code: vacuum-map-parser-roidmi 0.1.3 passes the name through unchanged to the map image, the rooms data and the current room name. Names are drawn during parsing, so they must be decoded before that. Not verified on a real S9 map: how accents, symbols or a real + are sent."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-26T08:04:56Z",
       "by": "workflow:2f85ae035c1416ae3be7e03f65f7f5d2",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T08:07:49Z",
+      "by": "workflow:2f85ae035c1416ae3be7e03f65f7f5d2",
+      "action": "position"
     }
   ]
 }
