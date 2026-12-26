@@ -17,6 +17,7 @@ from homeassistant.const import (
 )
 from homeassistant.config_entries import (
     SIGNAL_CONFIG_ENTRY_CHANGED,
+    SOURCE_IMPORT,
     SOURCE_INTEGRATION_DISCOVERY,
     ConfigEntry,
     ConfigEntryChange,
@@ -43,7 +44,6 @@ from .connector.model import XiaomiCloudMapExtractorConnectorConfiguration
 from .connector.xiaomi_cloud.client import XiaomiCloudClientConfig
 from .connector.vacuums.base.model import VacuumApi, unsupported_cause
 from .const import (
-    YAML_SAVE_ERRORS,
     ORIGINAL_DOMAIN,
     CONF_SERVER,
     CONF_USED_MAP_API,
@@ -85,7 +85,7 @@ from .issues import (
     issue_ids,
 )
 from .store import remove_connector_config, restore_connector_config, save_connector_config
-from .types import XiaomiCloudMapExtractorConfigEntry, XiaomiCloudMapExtractorRuntimeData
+from .types import YAML_SESSIONS, XiaomiCloudMapExtractorConfigEntry, XiaomiCloudMapExtractorRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -141,6 +141,9 @@ def _async_enable_force_update_button(
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> bool:
+    pending = None
+    if entry.source == SOURCE_IMPORT and (yaml_mac := entry.data.get(CONF_MAC)):
+        pending = hass.data.get(YAML_SESSIONS, {}).pop(yaml_mac, None)
     async_fill_unique_id(hass, entry)
     async_check_original_yaml(hass, entry, entries_of_other_vacuums(hass, entry))
     async_link_original(hass, entry)
@@ -161,7 +164,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
         return async_create_clientsession(hass)
 
     unreadable_session: list[str] = []
-    session_config = await restore_connector_config(hass, mac, unreadable_session.append)
+    session_config = pending.config if pending else await restore_connector_config(hass, mac, unreadable_session.append)
 
     async def session_saver(config: XiaomiCloudClientConfig) -> None:
         # Renewed sessions and background logins must survive a restart, otherwise every restart
@@ -171,10 +174,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     xcme_connector = XiaomiCloudMapExtractorConnector(
         session_creator, xcme_configuration, session_config, session_saver
     )
-    if save_error := hass.data.get(YAML_SAVE_ERRORS, {}).pop(mac, None):
-        xcme_connector.health.record(
-            "cloud_session", "degraded", "yaml_session_save_failed", {"error_type": save_error}
-        )
+    if pending is not None:
+        try:
+            await session_saver(pending.config)
+        except Exception as err:
+            error_type = type(err).__name__
+            xcme_connector.health.record(
+                "cloud_session", "degraded", "yaml_session_save_failed", {"error_type": error_type}
+            )
+            _LOGGER.warning("Could not save the YAML import session (%s). Using it in memory", error_type)
     for error_type in unreadable_session:
         xcme_connector.health.record(
             "cloud_session", "degraded", "stored_session_unreadable", {"error_type": error_type}

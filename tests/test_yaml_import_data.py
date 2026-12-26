@@ -6,12 +6,14 @@ validated by the v2 schema like Home Assistant does before the import starts.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from unittest.mock import patch
 
 import pytest
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 from homeassistant.const import CONF_PLATFORM
 from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.size import Size
@@ -28,6 +30,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.legacy import create_co
 from custom_components.better_xiaomi_cloud_map_extractor.legacy_schema import LEGACY_PLATFORM_SCHEMA
 from custom_components.better_xiaomi_cloud_map_extractor.diagnostics import async_get_config_entry_diagnostics
 from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config, save_connector_config
+from custom_components.better_xiaomi_cloud_map_extractor.types import YAML_SESSIONS
 
 from .cloud import MAP_URL, list_devices_in, stored_config, vacuum_cloud
 from .harness import MockConfigEntry
@@ -264,18 +267,68 @@ async def test_yaml_import_preserves_other_sessions(hass: HomeAssistant, duplica
 @pytest.mark.usefixtures("no_map_parsing")
 async def test_yaml_session_save_failure_is_redacted(hass: HomeAssistant, caplog: pytest.LogCaptureFixture) -> None:
     cloud = _import_cloud()
-    with (
-        patch(f"{PACKAGE}.flow.original.save_connector_config", side_effect=OSError("private detail")),
-        patch(f"{PACKAGE}.save_connector_config", side_effect=OSError("private detail")),
-    ):
+    with patch(f"{PACKAGE}.save_connector_config", side_effect=OSError("private detail")):
         result = await _import(hass, cloud, country="de")
 
     entry = result["result"]
     assert entry.state is ConfigEntryState.LOADED
     assert len(cloud.calls(MAP_URL)) == 1
-    assert cloud.password_login_count() == 2
+    assert cloud.password_login_count() == 1
+    assert not hass.data.get(YAML_SESSIONS)
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     events = diagnostics["health"]["recent_events"]
     assert any(e["reason"] == "yaml_session_save_failed" and e["detail"]["error_type"] == "OSError" for e in events)
     assert "private detail" not in str(diagnostics)
     assert "private detail" not in caplog.text
+
+
+@pytest.mark.usefixtures("no_map_parsing")
+async def test_two_yaml_cameras_for_one_vacuum(hass: HomeAssistant, caplog: pytest.LogCaptureFixture) -> None:
+    cloud = _import_cloud()
+    save = Store.async_save
+
+    async def disk_write(store, data):
+        if store.key == f"{DOMAIN}_{MAC}":
+            await asyncio.sleep(0)
+        await save(store, data)
+
+    async def camera():
+        return await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_IMPORT}, data=_yaml(country="de")
+        )
+
+    with (
+        patch(f"{PACKAGE}.flow.original.async_create_clientsession", lambda _: cloud.session_creator()),
+        patch(f"{PACKAGE}.async_create_clientsession", lambda _: cloud.session_creator()),
+        patch.object(Store, "async_save", disk_write),
+    ):
+        results = await asyncio.gather(camera(), camera())
+        await hass.async_block_till_done()
+
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    assert [r.get("reason") for r in results if r["type"] == "abort"] == ["already_configured"]
+    assert [r["result"] for r in results if r["type"] == "create_entry"] == [entry]
+    assert entry.state is ConfigEntryState.LOADED
+    assert "same unique ID" not in caplog.text
+    assert cloud.password_login_count() <= 2
+    assert not hass.data.get(YAML_SESSIONS)
+    assert await restore_connector_config(hass, MAC) is not None
+
+
+@pytest.mark.parametrize("stage", ["create", "setup"])
+async def test_failed_yaml_import_discards_session(hass: HomeAssistant, stage: str, caplog: pytest.LogCaptureFixture) -> None:
+    cloud = _import_cloud()
+    if stage == "create":
+        with (
+            patch.object(hass.config_entries, "async_add", side_effect=RuntimeError("creation failed")),
+            pytest.raises(RuntimeError, match="creation failed"),
+        ):
+            await _import(hass, cloud, country="de")
+    else:
+        with patch(f"{PACKAGE}.async_fill_unique_id", side_effect=RuntimeError("setup failed")):
+            result = await _import(hass, cloud, country="de")
+        assert result["result"].state is ConfigEntryState.SETUP_ERROR
+
+    assert not hass.data.get(YAML_SESSIONS)
+    assert await restore_connector_config(hass, MAC) is None
+    assert "yaml-service-token" not in caplog.text

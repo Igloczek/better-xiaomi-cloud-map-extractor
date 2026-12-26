@@ -8,6 +8,7 @@ import voluptuous as vol
 from aiohttp import ClientSession
 from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_MAC
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.selector import (
@@ -17,9 +18,8 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
 )
 
-from . import _LOGGER
 from .base import FlowBase
-from ..const import DOMAIN, NAME, ORIGINAL_NAME, YAML_SAVE_ERRORS
+from ..const import DOMAIN, NAME, ORIGINAL_NAME
 from ..legacy import create_config_entry_data_from_yaml
 from ..migration import (
     async_copy_original_session,
@@ -30,10 +30,22 @@ from ..migration import (
     unknown_map_format,
     vacuum_mac,
 )
-from ..store import save_connector_config
+from ..types import YAML_SESSIONS, PendingYamlSession
 
 
 class OriginalImportSteps(FlowBase):
+
+    _yaml_mac: str | None = None
+
+    @callback
+    def async_remove(self) -> None:
+        """Discard the handoff if Home Assistant never started setup."""
+        if self._yaml_mac is not None:
+            sessions = self.hass.data.get(YAML_SESSIONS, {})
+            pending = sessions.get(self._yaml_mac)
+            if pending is not None and pending.flow_id == self.flow_id:
+                del sessions[self._yaml_mac]
+        super().async_remove()
 
     async def async_step_import(
             self, import_info: Mapping[str, Any]
@@ -53,12 +65,9 @@ class OriginalImportSteps(FlowBase):
         if mac is not None and not unique_id_taken(self.hass, format_mac(mac)):
             await self.async_set_unique_id(format_mac(mac), raise_on_progress=False)
         if mac is not None and session is not None:
-            try:
-                await save_connector_config(self.hass, mac, session)
-            except Exception as err:
-                error_type = type(err).__name__
-                self.hass.data.setdefault(YAML_SAVE_ERRORS, {})[format_mac(mac)] = error_type
-                _LOGGER.warning("Could not save the YAML import session (%s). Setup will log in again", error_type)
+            # Awaiting a store write here lets another YAML camera pass the duplicate check.
+            self._yaml_mac = format_mac(mac)
+            self.hass.data.setdefault(YAML_SESSIONS, {})[self._yaml_mac] = PendingYamlSession(self.flow_id, session)
         return self.async_create_entry(
             title=NAME,
             data=data,
