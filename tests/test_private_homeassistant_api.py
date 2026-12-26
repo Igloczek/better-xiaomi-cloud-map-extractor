@@ -71,6 +71,8 @@ ALLOWED: dict[str, tuple[str, str | None]] = {
                    "connector/vacuums/ijai_render.py"),
     "_use_transparency": ("vacuum-map-parser-base ImageGenerator", "connector/vacuums/ijai_render.py"),
     "_image_generator": ("vacuum-map-parser-ijai IjaiMapDataParser", "connector/vacuums/ijai_render.py"),
+    "_parse_rooms": ("vacuum-map-parser-roidmi RoidmiMapDataParser", "connector/vacuums/vacuum_roidmi.py"),
+    "_image_parser": ("vacuum-map-parser-roidmi RoidmiMapDataParser", "connector/vacuums/vacuum_roidmi.py"),
     "_iv": ("vacuum-map-parser-dreame DreameMapDataParser", "connector/vacuums/vacuum_dreame.py"),
     # The integration's own XiaomiCloudClient, read in its own from_config.
     "_session": ("XiaomiCloudClient's own session", "connector/xiaomi_cloud/client.py"),

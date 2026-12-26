@@ -26,7 +26,7 @@
  *   oss_issue.ts acceptance N --as WHO --text TEXT --reason TEXT
  *   oss_issue.ts record-close N --as WHO --evidence TEXT
  *   oss_issue.ts resolution N --as WHO --to fix|answer --evidence TEXT
- *   oss_issue.ts thread N | snapshot N [--as WHO] | audit [--since YYYY-MM-DD]
+ *   oss_issue.ts thread N | snapshot N [--as WHO] | audit [--since YYYY-MM-DD] | models | waiting [N] | batch | pr-brief N
  *   oss_issue.ts nudge N --why TEXT     news for the issue's workflow run (it decides what to post)
  *   oss_issue.ts lint N --body-file F [--kind issue|pr]
  *
@@ -36,6 +36,7 @@
  * ledger but never writes to GitHub. Every body carries a per-run tag, so a retried step never posts
  * twice:
  *
+ *   oss_issue.ts sieved N --as WHO --head SHA --looks ok|closer [--type LABEL] [--question-file F]   (the sieve's own step)
  *   oss_issue.ts post N --as WHO --body-file F [--claim-basis ITEM] [--expect-digest D] [--reopen] [--credential-warning]
  *   oss_issue.ts split N --as WHO --item ID --title TEXT --acceptance TEXT --parent-acceptance TEXT --body-file F --expect-digest D
  *   oss_issue.ts fixed-in N --as WHO --release TAG [--dry-run] [--expect-digest D]
@@ -68,6 +69,11 @@ export const TRANSIENT =
 export const FINAL_TAG = "<!-- oss:final -->";
 export const FIXED_IN_TAG = "<!-- oss:fixed-in -->";
 export const OWN_DONE_TAG = "<!-- oss:own-done -->";
+// The sieve's first comment on a contributor's pull request. It answers nothing: it is no reply of ours for
+// what counts as new, and no ledger records it.
+export const SIEVED_TAG = "<!-- oss:sieved -->";
+export const QUEUED_LABEL = "queued";
+export const TYPE_LABELS = ["bug", "enhancement", "documentation"];
 export const FAQ_PATH = "docs/FAQ.md";
 export const STATUSES = [
   "open",
@@ -89,6 +95,8 @@ export const RESOLVABLE =
 export const STALE_ACCEPTANCE = "acceptance-not-restated";
 export const WRITER_ENV = "OSS_WRITER"; // set by the workflow's code steps only; agents get a `.../agent` identity
 export const WORKFLOW = "oss-issue";
+export const WORKFLOW_SIEVE = "oss-sieve";
+export const WORKFLOW_BATCH = "oss-batch";
 export const CUTOFF = "2026-12-13";
 export const WORD_CAP = 120;
 export const DEFAULT_REVIEWER = ["claude", "-p", "--model", "claude-opus-5-6", "--effort", "medium"];
@@ -164,6 +172,242 @@ export const REGRESSION_WORDS =
 // OSS_HOLDS overrides the path (tests).
 export const holdsPath = (): string =>
   process.env.OSS_HOLDS || join(homedir(), ".local", "state", "oss-autopilot", "holds.json");
+
+// Recognizable credentials in a pull request's text or diff: the workflow keeps what it reads, so they go first.
+const CREDENTIALS =
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)|\b(?:gh[pousr]_|github_pat_|sk-ant-|sk-proj-|sk_live_|rk_live_|xox[baprs]-)[A-Za-z0-9_-]{10,}|\bnpm_[A-Za-z0-9]{36}\b|\bpypi-[A-Za-z0-9_-]{50,}|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{35}|hooks\.slack\.com\/services\/[A-Za-z0-9/]+|discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{20,}/g;
+export const redactCredentials = (text: string): string => text.replace(CREDENTIALS, "[credential removed]");
+
+// A run that was cut short leaves a ledger with nothing decided: such a pull request still waits for a
+// batch (2026-12-26: 17 runs of a wave were cancelled right after their claim).
+export const undecided = (ledger: Ledger): boolean =>
+  !ledger.closed && ledger.history.every((h) => h.action === "init" || h.action === "claim");
+
+// Local per-project settings on the machine running the workflows: optional model override and
+// concurrent oss-issue run cap ({"owner/repo": {"models": {...}, "maxRuns": 1}}). Missing file,
+// project or key falls back to repo config/defaults; unreadable file or invalid entry fails loudly.
+// OSS_PROJECTS overrides the path (tests).
+export const projectsPath = (): string =>
+  process.env.OSS_PROJECTS || join(homedir(), ".local", "state", "oss-autopilot", "projects.json");
+
+export interface ProjectModelOption {
+  id: string;
+  value: string;
+}
+
+export interface ProjectModelSelection {
+  instanceId: string;
+  model: string;
+  options?: ProjectModelOption[];
+}
+
+export interface ProjectModels {
+  primary: ProjectModelSelection;
+  council?: ProjectModelSelection;
+  verify?: ProjectModelSelection;
+}
+
+export interface BatchSettings {
+  quietMinutes: number;
+  maxWaitMinutes: number;
+}
+
+export const DEFAULT_BATCH_SETTINGS: BatchSettings = {
+  quietMinutes: 60,
+  maxWaitMinutes: 240,
+};
+
+export interface ProjectSettings {
+  models?: ProjectModels;
+  maxRuns?: number;
+  batch?: BatchSettings;
+}
+
+export interface EffectiveModels {
+  primary: ProjectModelSelection;
+  council: ProjectModelSelection;
+  verify: ProjectModelSelection | null;
+}
+
+export const DEFAULT_PRIMARY_MODEL: ProjectModelSelection = {
+  instanceId: "claudeAgent",
+  model: "claude-opus-5-6",
+  options: [{ id: "effort", value: "medium" }],
+};
+
+export const DEFAULT_COUNCIL_MODEL: ProjectModelSelection = {
+  instanceId: "claudeAgent",
+  model: "claude-opus-5-6",
+  options: [{ id: "effort", value: "high" }],
+};
+
+function validateModelSelection(where: string, role: string, value: unknown): ProjectModelSelection {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Broken(`${where} models.${role}: must be a JSON object`);
+  }
+  const selection = value as Record<string, unknown>;
+  for (const key of Object.keys(selection)) {
+    if (!["instanceId", "model", "options"].includes(key)) {
+      throw new Broken(`${where} models.${role}.${key}: unknown key (expected "instanceId", "model" or "options")`);
+    }
+  }
+  for (const field of ["instanceId", "model"] as const) {
+    if (typeof selection[field] !== "string" || !selection[field].trim()) {
+      throw new Broken(`${where} models.${role}.${field}: must be a non-empty string`);
+    }
+  }
+  let options: ProjectModelOption[] | undefined;
+  if ("options" in selection) {
+    if (!Array.isArray(selection.options)) {
+      throw new Broken(`${where} models.${role}.options: must be an array`);
+    }
+    options = selection.options.map((item, i) => {
+      if (typeof item !== "object" || item === null || Array.isArray(item)) {
+        throw new Broken(`${where} models.${role}.options[${i}]: must be a JSON object`);
+      }
+      const opt = item as Record<string, unknown>;
+      for (const key of Object.keys(opt)) {
+        if (!["id", "value"].includes(key)) {
+          throw new Broken(`${where} models.${role}.options[${i}].${key}: unknown key (expected "id" or "value")`);
+        }
+      }
+      if (typeof opt.id !== "string" || !opt.id.trim()) {
+        throw new Broken(`${where} models.${role}.options[${i}].id: must be a non-empty string`);
+      }
+      if (typeof opt.value !== "string" || opt.value.length < 1) {
+        throw new Broken(`${where} models.${role}.options[${i}].value: must be a non-empty string`);
+      }
+      return { id: opt.id, value: opt.value };
+    });
+  }
+  const out: ProjectModelSelection = {
+    instanceId: selection.instanceId as string,
+    model: selection.model as string,
+  };
+  if (options !== undefined) out.options = options;
+  return out;
+}
+
+export function validateModels(where: string, value: unknown): ProjectModels {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Broken(`${where} models: must be a JSON object`);
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!["primary", "council", "verify"].includes(key)) {
+      throw new Broken(`${where} models.${key}: unknown key (expected "primary", "council" or "verify")`);
+    }
+  }
+  if (!("primary" in record)) {
+    throw new Broken(`${where} models.primary: required`);
+  }
+  const out: ProjectModels = {
+    primary: validateModelSelection(where, "primary", record.primary),
+  };
+  if ("council" in record) out.council = validateModelSelection(where, "council", record.council);
+  if ("verify" in record) out.verify = validateModelSelection(where, "verify", record.verify);
+  return out;
+}
+
+function validateBatch(where: string, value: unknown): BatchSettings {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Broken(`${where} batch: must be a JSON object`);
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!["quietMinutes", "maxWaitMinutes"].includes(key)) {
+      throw new Broken(`${where} batch.${key}: unknown key (expected "quietMinutes" or "maxWaitMinutes")`);
+    }
+  }
+  let quietMinutes = DEFAULT_BATCH_SETTINGS.quietMinutes;
+  let maxWaitMinutes = DEFAULT_BATCH_SETTINGS.maxWaitMinutes;
+  if ("quietMinutes" in record) {
+    const val = record.quietMinutes;
+    if (typeof val !== "number" || !Number.isInteger(val) || val < 1) {
+      throw new Broken(`${where} batch.quietMinutes: must be a whole number of 1 or more`);
+    }
+    quietMinutes = val;
+  }
+  if ("maxWaitMinutes" in record) {
+    const val = record.maxWaitMinutes;
+    if (typeof val !== "number" || !Number.isInteger(val) || val < 1) {
+      throw new Broken(`${where} batch.maxWaitMinutes: must be a whole number of 1 or more`);
+    }
+    maxWaitMinutes = val;
+  }
+  if (maxWaitMinutes < quietMinutes) {
+    throw new Broken(`${where} batch.maxWaitMinutes: must be >= quietMinutes (${quietMinutes})`);
+  }
+  return { quietMinutes, maxWaitMinutes };
+}
+
+export function projectSettings(repo: string, path = projectsPath()): ProjectSettings {
+  if (!existsSync(path)) return {};
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, "utf8"));
+  } catch (err) {
+    throw new Broken(`${path} is unreadable: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new Broken(`${path}: must be a JSON object {"owner/repo": {...}}`);
+  }
+  const target = repo.toLowerCase();
+  const matches = Object.entries(raw).filter(([k]) => k.toLowerCase() === target);
+  if (matches.length === 0) return {};
+  const where = `${path} (${repo})`;
+  if (matches.length > 1) {
+    throw new Broken(`${where}: duplicate project keys (${matches.map(([k]) => JSON.stringify(k)).join(", ")})`);
+  }
+  const entry = matches[0]![1];
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+    throw new Broken(`${where}: project settings must be a JSON object`);
+  }
+  const record = entry as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!["models", "maxRuns", "batch"].includes(key)) {
+      throw new Broken(`${where} ${key}: unknown key (expected "models", "maxRuns" or "batch")`);
+    }
+  }
+  const out: ProjectSettings = {};
+  if ("maxRuns" in record) {
+    const val = record.maxRuns;
+    if (typeof val !== "number" || !Number.isInteger(val) || val < 1) {
+      throw new Broken(`${where} maxRuns: must be a whole number of 1 or more`);
+    }
+    out.maxRuns = val;
+  }
+  if ("models" in record) {
+    out.models = validateModels(where, record.models);
+  }
+  if ("batch" in record) {
+    out.batch = validateBatch(where, record.batch);
+  }
+  return out;
+}
+
+export function effectiveModels(
+  config: Config,
+  path = projectsPath(),
+  configWhere = ossCheck.CONFIG_PATH,
+): EffectiveModels {
+  const local = projectSettings(config.repo, path).models;
+  const source =
+    local ??
+    (config.models !== undefined ? validateModels(`${configWhere} (${config.repo})`, config.models) : undefined);
+  if (source !== undefined) {
+    return {
+      primary: source.primary,
+      council: source.council ?? source.primary,
+      verify: source.verify ?? null,
+    };
+  }
+  return {
+    primary: structuredClone(DEFAULT_PRIMARY_MODEL),
+    council: structuredClone(DEFAULT_COUNCIL_MODEL),
+    verify: null,
+  };
+}
 
 // Every @-mention of someone outside a thread, across all the projects this machine maintains:
 // one JSON line per claim, appended before the comment is posted. The first line for a login wins;
@@ -312,6 +556,7 @@ export interface GitHubIssue {
   title: string;
   body?: string | null;
   state: string;
+  draft?: boolean;
   state_reason?: string | null;
   html_url: string;
   created_at: string;
@@ -320,6 +565,19 @@ export interface GitHubIssue {
   user: { login: string; type?: string };
   labels?: Array<{ name: string }>;
   pull_request?: unknown;
+}
+
+export interface GitHubPull {
+  number: number;
+  title: string;
+  body?: string | null;
+  state: string;
+  draft?: boolean;
+  html_url: string;
+  created_at: string;
+  updated_at?: string;
+  user: { login: string; type?: string };
+  head: { sha: string };
 }
 
 export interface GitHubComment {
@@ -353,6 +611,8 @@ export interface WorkflowRun {
   runId: string;
   workflow?: string;
   status?: string;
+  detail?: string | null;
+  progress?: { step?: { kind?: string } | null };
   startedAt?: string;
   endedAt?: string;
   updatedAt?: string;
@@ -476,6 +736,10 @@ export interface GitHubClient {
   mentionedBefore(login: string, maintainer: string): string | null;
   // Pull requests whose body says `Refs #N` (optional: older fakes lack it). Merged ones carry their merge.
   pullsReferencing?(n: number): PullRef[];
+  openPulls?(): GitHubPull[];
+  pull?(n: number): GitHubPull;
+  prCommits?(n: number): Array<{ sha: string; message: string; author: string }>;
+  prDiff?(n: number): string;
 }
 
 export class GitHub implements GitHubClient {
@@ -816,12 +1080,44 @@ export class GitHub implements GitHubClient {
     const meta = this._api(`repos/${this.repo}/contents/${ossCheck.CONFIG_PATH}`) as { content: string };
     return JSON.parse(Buffer.from(meta.content, "base64").toString("utf8")) as Config;
   }
+
+  openPulls(): GitHubPull[] {
+    return this._api(`repos/${this.repo}/pulls?state=open&per_page=100`, true) as GitHubPull[];
+  }
+
+  pull(n: number): GitHubPull {
+    return this._api(`repos/${this.repo}/pulls/${n}`) as GitHubPull;
+  }
+
+  prCommits(n: number): Array<{ sha: string; message: string; author: string }> {
+    const raw = this._api(`repos/${this.repo}/pulls/${n}/commits?per_page=100`, true) as Array<{
+      sha: string;
+      author?: { login?: string } | null;
+      commit: { message: string; author?: { name?: string } };
+    }>;
+    return raw.map((c) => ({
+      sha: c.sha,
+      message: c.commit.message,
+      author: c.author?.login ?? c.commit.author?.name ?? "",
+    }));
+  }
+
+  prDiff(n: number): string {
+    try {
+      return this._gh(["api", `repos/${this.repo}/pulls/${n}`, "-H", "Accept: application/vnd.github.v3.diff"]);
+    } catch (err) {
+      // GitHub answers 406 for a diff over its size limit.
+      if (err instanceof Broken && err.message.includes("406")) return "(no diff: GitHub says it is too large)";
+      throw err;
+    }
+  }
 }
 
 export interface RunsClient {
   run(runId: string): WorkflowRun | null;
   about(url: string): WorkflowRun[];
   nudge(repo: string, n: number, why: string): string;
+  startWorkflow?(workflow: string, input: Record<string, unknown>, key: string): string;
 }
 
 export class Runs implements RunsClient {
@@ -895,6 +1191,24 @@ export class Runs implements RunsClient {
     }
     const started = JSON.parse(startOut.stdout) as { run: { runId: string } };
     return `started ${started.run.runId}`;
+  }
+
+  startWorkflow(workflow: string, input: Record<string, unknown>, key: string): string {
+    const startOut = this._run([
+      "workflow",
+      "start",
+      workflow,
+      "--input",
+      JSON.stringify(input),
+      "--key",
+      key,
+      "--json",
+    ]);
+    if (startOut.error || startOut.status !== 0) {
+      throw new Broken(`iglo.code workflow: ${startOut.error ? String(startOut.error) : startOut.stderr.trim()}`);
+    }
+    const started = JSON.parse(startOut.stdout) as { run?: { runId: string }; runId?: string };
+    return started.run?.runId ?? started.runId ?? "";
   }
 }
 
@@ -1283,13 +1597,13 @@ export class Gate {
     return ledger;
   }
 
-  liveRun(who: string, n: number, step?: string): boolean {
+  liveRun(who: string, n: number, step?: string, workflow = WORKFLOW): boolean {
     if (!who.startsWith("workflow:")) return false;
     const run = this.runs.run(who.slice("workflow:".length));
     if (!run) return false;
     const about = (run.subject?.url ?? "").toLowerCase();
     if (
-      run.workflow !== WORKFLOW ||
+      run.workflow !== workflow ||
       !LIVE_RUN.has(run.status ?? "") ||
       about !== `https://github.com/${this.repo}/${step === "coderabbit" ? "pull" : "issues"}/${n}`.toLowerCase()
     ) {
@@ -1648,6 +1962,8 @@ export class Gate {
     return this.write(n, who, `tester ${login} taken back (${reason.trim()})`, (ledger) => {
       if (ledger.closed) throw new Refused(`#${n} is closed`);
       if (!ledger.tester) throw new Refused(`#${n} has no recorded tester`);
+      if (ledger.tester.login !== login)
+        throw new Refused(`#${n}'s tester is now ${ledger.tester.login}: read it again`);
       ledger.reporter = ledger.tester.reporterWas;
       delete ledger.tester;
       Gate.dropOthersConfirmations(ledger);
@@ -1931,6 +2247,15 @@ export class Gate {
     return this.wrap(lines.join("\n"), OWN_DONE_TAG);
   }
 
+  // What a close is reviewed on: a change to any of it during the review stops the close.
+  static closeBasis(l: Ledger): string {
+    return JSON.stringify([
+      [l.own, l.items, l.exceptions, l.affectedUsers, l.problem, l.acceptance, l.originalAcceptance],
+      [l.reporter, l.tester, l.resolution],
+      (l.flags ?? []).filter((f) => f.kind === STALE_ACCEPTANCE && !f.resolved),
+    ]);
+  }
+
   // Closes an issue agents opened themselves once it is done: no confirmation, thanks or star.
   ownDone(n: number, who: string, tag: string | null, dryRun: boolean, expectDigest?: string | null): string {
     const ledger = this.ledger(n);
@@ -1970,12 +2295,7 @@ export class Gate {
     if (after !== digest || this.ownBlockers(ledger, fresh).length) {
       throw new Refused("thread-changed: the thread changed during the review; run `own-done` again");
     }
-    const basis = (l: Ledger) =>
-      JSON.stringify([
-        [l.own, l.items, l.exceptions, l.affectedUsers, l.problem, l.acceptance, l.originalAcceptance],
-        (l.flags ?? []).filter((f) => f.kind === STALE_ACCEPTANCE && !f.resolved),
-      ]);
-    if (basis(this.ledger(n)) !== basis(ledger)) {
+    if (Gate.closeBasis(this.ledger(n)) !== Gate.closeBasis(ledger)) {
       throw new Refused(`#${n}'s ledger changed during the review; read it, then run \`own-done\` again`);
     }
     const posted = this.deliver(n, who, "own-done", body);
@@ -2153,6 +2473,7 @@ export class Gate {
     const maintainer = this.config.maintainer.toLowerCase();
     let lastAgent = "";
     for (const c of comments) {
+      if ((c.body ?? "").includes(SIEVED_TAG) && this.fromGate(c)) continue;
       if (this.isAgent(c) && c.created_at > lastAgent) lastAgent = c.created_at;
     }
     const newAct: Array<Record<string, unknown>> = [];
@@ -2199,6 +2520,7 @@ export class Gate {
     let claimed = false;
     if (ledger !== null && who) {
       ledger = this.claim(n, who, issue.state === "open");
+      if ((issue.labels ?? []).some((l) => l.name === QUEUED_LABEL)) this.gh.label(n, QUEUED_LABEL, false);
       // Delivery may have succeeded before the previous run could record its comment.
       // Verify its author, run tag and body hash before clearing the outstanding duty.
       const prior = ledger.flags?.find((f) => f.kind === "credential-warning")?.deliveryRun;
@@ -2373,6 +2695,71 @@ export class Gate {
   }
 
   // -- writes to GitHub (workflow run only)
+
+  // One comment after the sieve, and the labels: the text is fixed, only a question comes from an agent. It goes
+  // only on a pull request that still waits for a run to work on it and has no comment of ours yet.
+  // A push after the sieve read HEAD leaves neither its verdict nor its question standing.
+  sieved(
+    n: number,
+    who: string,
+    head: string,
+    looks: string,
+    type: string | null,
+    question: string | null,
+  ): Record<string, unknown> {
+    if (looks !== "ok" && looks !== "closer") throw new UsageError("--looks must be ok or closer");
+    if (type !== null && !TYPE_LABELS.includes(type)) throw new UsageError(`--type must be ${TYPE_LABELS.join(", ")}`);
+    if (process.env[WRITER_ENV] !== who || !this.liveRun(who, n, "comment", WORKFLOW_SIEVE)) {
+      throw new Refused(`only the live sieve of #${n}, in its own comment step, posts this`);
+    }
+    const { waiting, skipped } = this.waitingPulls(n);
+    if (waiting.length === 0) {
+      const why = skipped[0]?.reason ?? "not an open pull request";
+      const live = this.runs
+        .about(`https://github.com/${this.repo}/issues/${n}`)
+        .filter((r) => r.workflow === WORKFLOW && (LIVE_RUN.has(r.status ?? "") || r.status === "paused"));
+      const queue = `queue oss-project:${this.repo.toLowerCase()}`;
+      const queued = why.startsWith("live-run") && live.every((r) => r.status === "waiting" && r.detail === queue);
+      if (!queued) throw new Refused(`#${n} no longer waits: ${why}`);
+    }
+    if (!this.gh.pull) throw new Broken("GitHubClient.pull is not available");
+    const comments = this.gh.comments(n);
+    const ours = comments.find((c) => this.fromGate(c) && (c.body ?? "").includes(SIEVED_TAG));
+    if (!ours) {
+      // The maintainer's own words count too, marked or not, also in a review.
+      const maintainer = this.config.maintainer.toLowerCase();
+      const written =
+        comments.find((c) => (c.user?.login ?? "").toLowerCase() === maintainer && !Gate.reviewRequest(c.body ?? ""))
+          ?.html_url ?? this.gh.prActivity(n).find((a) => a.by.toLowerCase() === maintainer)?.url;
+      if (written) throw new Refused(`#${n} has our comment: ${written}`);
+    }
+    const pushed = this.gh.pull(n).head.sha !== head;
+    let asked = pushed ? "" : (question?.trim() ?? "");
+    let dropped: string | null = null;
+    const more = "we go through waiting pull requests together";
+    const text = (q: string): string =>
+      q
+        ? `${q}\n\nMeanwhile your pull request is queued: ${more}, and that doesn't wait for your answer. We'll post more here after that.`
+        : looks === "ok" && !pushed
+          ? `At first glance this looks good. It's queued now: ${more}, and we'll post more here after a closer look.`
+          : `This is queued for a closer look: ${more}, and we'll post more here after that.`;
+    if (asked) {
+      const problems = this.lint(n, text(asked), "pr", who);
+      if (mentions(asked).length > 0) problems.push("mentions someone");
+      if (/https?:|www\.|<|\]\(/i.test(asked)) problems.push("has a link or markup");
+      if (CLAIM_WORDS.test(claimText(asked))) problems.push("claims a result");
+      if (redactCredentials(asked) !== asked) problems.push("has a credential");
+      if (problems.length > 0) {
+        dropped = problems.join("; ");
+        asked = "";
+      }
+    }
+    const url = ours?.html_url ?? this.gh.post(n, this.wrap(text(asked), this.runTag(who, "sieved"), SIEVED_TAG));
+    const labels = new Set((this.gh.issue(n).labels ?? []).map((l) => l.name));
+    const add = [QUEUED_LABEL, ...(type && !TYPE_LABELS.some((l) => labels.has(l)) ? [type] : [])];
+    for (const name of add) if (!labels.has(name)) this.gh.label(n, name, true);
+    return { url, asked: asked !== "", dropped };
+  }
 
   post(
     n: number,
@@ -2870,6 +3257,7 @@ export class Gate {
     if (expectDigest && digest !== expectDigest) {
       throw new Refused("thread-changed: someone wrote since the snapshot; read it again before the final comment");
     }
+    const basis = Gate.closeBasis(ledger);
     const reasons = this.review(ledger, issue, comments);
     if (reasons.length > 0) throw new Refused(reasons.join("; "));
     const body = this.finalBody(ledger, tag);
@@ -2881,6 +3269,9 @@ export class Gate {
     const byReporter = this.reporterClosed(ledger, issue, comments);
     const mode = byReporter ? { reporterClosedAt: issue.closed_at ?? undefined } : { close: true };
     this.write(n, who, "final mode", (cur) => {
+      if (Gate.closeBasis(cur) !== basis) {
+        throw new Refused(`#${n}'s ledger changed during the review; read it, then run \`final\` again`);
+      }
       cur.finalMode = mode;
     });
     const posted = this.deliver(n, who, "final", body);
@@ -3023,6 +3414,20 @@ export class Gate {
     const horizon = new Date(Date.now() - UNANSWERED_HOURS * 3_600_000).toISOString().slice(0, 19) + "Z";
     const maintainer = this.config.maintainer.toLowerCase();
     const states: Record<number, GitHubIssue> = {};
+    let batchLiveCache: boolean | undefined;
+    const isBatchLive = (): boolean => {
+      if (batchLiveCache === undefined) {
+        try {
+          batchLiveCache = this.runs
+            .about(`https://github.com/${this.repo}/pulls`)
+            .some((r) => r.workflow === WORKFLOW_BATCH && LIVE_RUN.has(r.status ?? ""));
+        } catch (err) {
+          if (err instanceof Broken) batchLiveCache = false;
+          else throw err;
+        }
+      }
+      return batchLiveCache;
+    };
 
     for (const issue of this.gh.issuesSince(since)) {
       const n = issue.number;
@@ -3066,6 +3471,39 @@ export class Gate {
         findings.push(...this.pausedRuns(n));
       }
 
+      if (isPr && (ledger === null || undecided(ledger))) {
+        const author = (issue.user?.login ?? "").toLowerCase();
+        const isBot = issue.user?.type === "Bot" || author.endsWith("[bot]");
+        if (issue.state === "open" && !issue.draft && author !== maintainer && !isBot) {
+          let held: string | null = null;
+          try {
+            held = heldBecause(this.repo, n);
+          } catch (err) {
+            if (!(err instanceof Broken)) throw err;
+            continue;
+          }
+          if (!held) {
+            let prRuns: WorkflowRun[] = [];
+            try {
+              prRuns = this.runs.about(`https://github.com/${this.repo}/issues/${n}`);
+            } catch (err) {
+              if (!(err instanceof Broken)) throw err;
+            }
+            const hasLiveIssue = prRuns.some(
+              (r) => r.workflow === WORKFLOW && (LIVE_RUN.has(r.status ?? "") || r.status === "paused"),
+            );
+            const hasLiveSieve = prRuns.some((r) => r.workflow === WORKFLOW_SIEVE && LIVE_RUN.has(r.status ?? ""));
+            if (!hasLiveIssue && !hasLiveSieve && !isBatchLive()) {
+              add(
+                n,
+                "unbatched-pr",
+                "open external pull request with nothing decided and no live issue, sieve or batch run: run `oss_issue.ts batch`",
+              );
+            }
+          }
+        }
+      }
+
       if (isPr && ledger === null) {
         for (const c of this.gh.comments(n)) {
           const body = c.body ?? "";
@@ -3092,7 +3530,7 @@ export class Gate {
         const body = c.body ?? "";
         if (!body.includes(MARKER) || recorded.has(c.html_url) || c.created_at < since) continue;
         // The review gate posts only on pull requests: the same text on an issue is a stray post.
-        if (isPr && Gate.reviewRequest(body)) continue;
+        if (isPr && (Gate.reviewRequest(body) || (body.includes(SIEVED_TAG) && Gate.taggedBody(body)))) continue;
         if (FINAL_WORDS.test(body)) {
           add(n, "final-without-gate", `${c.html_url} has the final wording but did not go through the gate`);
         } else {
@@ -3357,8 +3795,8 @@ export class Gate {
       (r) =>
         r.workflow === WORKFLOW &&
         !ignored.has(r.status ?? "") &&
-        Boolean(r.startedAt) &&
-        r.startedAt!.slice(0, 19) + "Z" >= at,
+        ((r.status === "waiting" && ((r.detail ?? "").startsWith("queue ") || r.progress?.step?.kind === "queue")) ||
+          (Boolean(r.startedAt) && r.startedAt!.slice(0, 19) + "Z" >= at)),
     );
   }
 
@@ -3494,6 +3932,183 @@ export class Gate {
     }
     return out;
   }
+
+  waitingPulls(only?: number): {
+    waiting: Array<{
+      number: number;
+      title: string;
+      author: string;
+      head: string;
+      createdAt: string;
+      updatedAt: string;
+      url: string;
+    }>;
+    skipped: Array<{ number: number; title: string; author: string; reason: string }>;
+    ownOpenPrs: Array<{ number: number; title: string; head: string; url: string }>;
+  } {
+    if (!this.gh.openPulls) throw new Broken("GitHubClient.openPulls is not available");
+    const pulls = this.gh
+      .openPulls()
+      .filter((pr) => only === undefined || pr.number === only)
+      .map((pr) => ({ ...pr, title: redactCredentials(pr.title) }));
+    pulls.sort((a, b) =>
+      a.created_at !== b.created_at ? (a.created_at < b.created_at ? -1 : 1) : a.number - b.number,
+    );
+    const ledgers = this.store.all();
+    const maintainer = this.config.maintainer.toLowerCase();
+    const waiting: Array<{
+      number: number;
+      title: string;
+      author: string;
+      head: string;
+      createdAt: string;
+      updatedAt: string;
+      url: string;
+    }> = [];
+    const skipped: Array<{ number: number; title: string; author: string; reason: string }> = [];
+    const ownOpenPrs: Array<{ number: number; title: string; head: string; url: string }> = [];
+
+    for (const pr of pulls) {
+      const login = pr.user?.login ?? "";
+      const lower = login.toLowerCase();
+      const isBot = pr.user?.type === "Bot" || lower.endsWith("[bot]");
+      if (lower === maintainer) {
+        ownOpenPrs.push({ number: pr.number, title: pr.title, head: pr.head.sha, url: pr.html_url });
+        skipped.push({ number: pr.number, title: pr.title, author: login, reason: "maintainer" });
+        continue;
+      }
+      if (pr.draft) {
+        skipped.push({ number: pr.number, title: pr.title, author: login, reason: "draft" });
+        continue;
+      }
+      if (isBot) {
+        skipped.push({ number: pr.number, title: pr.title, author: login, reason: "bot" });
+        continue;
+      }
+      const held = heldBecause(this.repo, pr.number);
+      if (held) {
+        skipped.push({ number: pr.number, title: pr.title, author: login, reason: `hold (${held})` });
+        continue;
+      }
+      const ledger = ledgers[pr.number];
+      if (ledger && !undecided(ledger)) {
+        skipped.push({ number: pr.number, title: pr.title, author: login, reason: "ledger" });
+        continue;
+      }
+      const url = `https://github.com/${this.repo}/issues/${pr.number}`;
+      const live = this.runs
+        .about(url)
+        .find((r) => r.workflow === WORKFLOW && (LIVE_RUN.has(r.status ?? "") || r.status === "paused"));
+      if (live) {
+        skipped.push({ number: pr.number, title: pr.title, author: login, reason: `live-run (${live.runId})` });
+        continue;
+      }
+      waiting.push({
+        number: pr.number,
+        title: pr.title,
+        author: login,
+        head: pr.head.sha,
+        createdAt: pr.created_at,
+        updatedAt: pr.updated_at ?? pr.created_at,
+        url: pr.html_url,
+      });
+    }
+    return { waiting, skipped, ownOpenPrs };
+  }
+
+  prBrief(n: number): {
+    number: number;
+    state: string;
+    draft: boolean;
+    title: string;
+    body: string;
+    author: string;
+    head: string;
+    url: string;
+    commits: Array<{ sha: string; message: string; author: string }>;
+    diff: string;
+    credential: boolean;
+  } {
+    if (!this.gh.pull || !this.gh.prCommits || !this.gh.prDiff) {
+      throw new Broken("GitHubClient PR brief methods are not available");
+    }
+    const pr = this.gh.pull(n);
+    let credential = false;
+    const clean = (text: string): string => {
+      const out = redactCredentials(text);
+      credential ||= out !== text;
+      return out;
+    };
+    const commits = this.gh.prCommits(n).map((c) => ({ ...c, message: clean(c.message) }));
+    const diff = clean(this.gh.prDiff(n));
+    const title = clean(pr.title);
+    const body = clean(pr.body ?? "");
+    return {
+      number: pr.number,
+      state: pr.state,
+      draft: Boolean(pr.draft),
+      title,
+      body,
+      author: pr.user?.login ?? "",
+      head: pr.head.sha,
+      url: pr.html_url,
+      commits,
+      diff,
+      credential,
+    };
+  }
+
+  batch(): {
+    started: Array<{ number: number; title: string; runId: string }>;
+    sieved: number[];
+    comments: number[];
+    batch: string | null;
+    skipped: Array<{ number: number; title: string; author: string; reason: string }>;
+  } {
+    if (!this.runs.startWorkflow) throw new Broken("RunsClient.startWorkflow is not available");
+    projectSettings(this.repo); // an invalid file is reported here, not by a run that pauses on it
+    const { waiting, skipped } = this.waitingPulls();
+    const repoLower = this.repo.toLowerCase();
+    const started: Array<{ number: number; title: string; runId: string }> = [];
+    const sieved: number[] = [];
+    for (const pr of waiting) {
+      const url = `https://github.com/${this.repo}/issues/${pr.number}`;
+      if (this.runs.about(url).some((r) => r.workflow === WORKFLOW_SIEVE)) {
+        sieved.push(pr.number);
+        continue;
+      }
+      const runId = this.runs.startWorkflow(
+        WORKFLOW_SIEVE,
+        { repo: this.repo, number: pr.number, head: pr.head },
+        `oss-sieve:${repoLower}#${pr.number}`,
+      );
+      started.push({ number: pr.number, title: pr.title, runId });
+    }
+    // A sieve that ran without posting its comment posts it now, from its stored result. The gate skips what
+    // has one, and what a run already works on.
+    const comments: number[] = [];
+    const queued = skipped.filter((s) => s.reason.startsWith("live-run")).map((s) => s.number);
+    for (const n of [...sieved, ...queued]) {
+      const about = this.runs.about(`https://github.com/${this.repo}/issues/${n}`);
+      if (!about.some((r) => r.workflow === WORKFLOW_SIEVE && r.status === "completed")) continue;
+      this.runs.startWorkflow(
+        WORKFLOW_SIEVE,
+        { repo: this.repo, number: n, commentOnly: true },
+        `oss-sieve:${repoLower}#${n}/comment`,
+      );
+      comments.push(n);
+    }
+    // A new sieve starts the batch itself. A paused batch is not live: it holds no place and may never resume.
+    const live = (): boolean =>
+      this.runs
+        .about(`https://github.com/${this.repo}/pulls`)
+        .some((r) => r.workflow === WORKFLOW_BATCH && LIVE_RUN.has(r.status ?? ""));
+    const batch =
+      sieved.length > 0 && !live()
+        ? this.runs.startWorkflow(WORKFLOW_BATCH, { repo: this.repo }, `oss-batch:${repoLower}/batch-${now()}`)
+        : null;
+    return { started, sieved, comments, batch, skipped };
+  }
 }
 
 // ---------------------------------------------------------------- CLI
@@ -3588,6 +4203,27 @@ export function main(argv: string[] = process.argv.slice(2), injectedGate?: Gate
   }
 
   try {
+    if (cmd === "models") {
+      const { pos } = parseOpts(rest, new Set(), new Set());
+      if (pos.length > 0) throw new UsageError("models takes no positional arguments");
+      const cfgPath =
+        configPath ??
+        (injectedGate ? ossCheck.CONFIG_PATH : join(resolve(repoDir ?? ossCheck.gitRoot()), ossCheck.CONFIG_PATH));
+      const config = injectedGate
+        ? injectedGate.config
+        : remoteConfig
+          ? new GitHub(remoteConfig).remoteConfig()
+          : loadConfig(cfgPath);
+      console.log(
+        JSON.stringify(
+          effectiveModels(config, projectsPath(), remoteConfig ? `${remoteConfig}:${ossCheck.CONFIG_PATH}` : cfgPath),
+          null,
+          2,
+        ),
+      );
+      return 0;
+    }
+
     let g = injectedGate;
     if (!g) {
       const root = resolve(repoDir ?? ossCheck.gitRoot());
@@ -3753,6 +4389,20 @@ export function main(argv: string[] = process.argv.slice(2), injectedGate?: Gate
       const problems = g.lint(reqInt(pos[0], "issue number"), bodyArg(reqVal(vals, "--body-file")), kind);
       console.log(JSON.stringify({ ok: problems.length === 0, problems }, null, 2));
       return problems.length > 0 ? 1 : 0;
+    } else if (cmd === "sieved") {
+      const { pos, vals } = parseOpts(
+        rest,
+        new Set(["--as", "--head", "--looks", "--type", "--question-file"]),
+        new Set(),
+      );
+      out = g.sieved(
+        reqInt(pos[0], "PR number"),
+        reqVal(vals, "--as"),
+        reqVal(vals, "--head"),
+        reqVal(vals, "--looks"),
+        vals["--type"] ?? null,
+        vals["--question-file"] ? bodyArg(vals["--question-file"]) : null,
+      );
     } else if (cmd === "post") {
       const { pos, vals, flags } = parseOpts(
         rest,
@@ -3840,6 +4490,16 @@ export function main(argv: string[] = process.argv.slice(2), injectedGate?: Gate
       const findings = g.audit(vals["--since"] ?? CUTOFF);
       console.log(JSON.stringify(findings, null, 2));
       return findings.length > 0 ? 1 : 0;
+    } else if (cmd === "waiting") {
+      const { pos } = parseOpts(rest, new Set(), new Set());
+      out = g.waitingPulls(pos.length > 0 ? reqInt(pos[0], "PR number") : undefined);
+    } else if (cmd === "batch") {
+      const { pos } = parseOpts(rest, new Set(), new Set());
+      if (pos.length > 0) throw new UsageError("batch takes no positional arguments");
+      out = g.batch();
+    } else if (cmd === "pr-brief") {
+      const { pos } = parseOpts(rest, new Set(), new Set());
+      out = g.prBrief(reqInt(pos[0], "PR number"));
     } else {
       throw new UsageError(`unknown command: ${cmd}`);
     }
