@@ -21,7 +21,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T13:35:34Z",
+      "by": "workflow:415381a990ac9cde0515a066ae2abb80",
+      "text": "Keep the proposed local session initialization so Home Assistant can remember when first login requires user action. Extend regression coverage to verify that reloading an entry with no prior session reopens the right prompt for all three challenges without contacting Xiaomi. No changes are requested from the contributor.",
+      "evidence": "On master, reloading after a captcha, verification challenge or invalid password repeated the password login in all three cases when no session existed. With a saved session, each prompt reopened with zero Xiaomi requests. The proposed connector test counts password attempts but does not check the Home Assistant prompt or all requests."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -40,6 +47,11 @@
       "at": "2026-12-26T13:32:26Z",
       "by": "workflow:415381a990ac9cde0515a066ae2abb80",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T13:35:34Z",
+      "by": "workflow:415381a990ac9cde0515a066ae2abb80",
+      "action": "position"
     }
   ]
 }
