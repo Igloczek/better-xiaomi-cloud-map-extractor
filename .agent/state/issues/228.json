@@ -76,6 +76,12 @@
       "by": "workflow:74a2f3b42ece00f8f71f0488d00acba9",
       "text": "Accept the goal of keeping a removed entry’s session out of storage. Broaden the proposed change and its regression tests to cover both cases. No further work is needed from the contributor.",
       "evidence": "Both removal cases failed on master and passed on cb3c27cb. No session remained when removal occurred before saving or during a write."
+    },
+    {
+      "at": "2026-12-26T19:20:14Z",
+      "by": "workflow:93c31a3e24eb174747d03bf8094cfcb1",
+      "text": "Accept the goal of keeping a removed entry’s session out of storage. Broaden the proposed change and its regression tests to cover both cases. No further work is needed from the contributor.",
+      "evidence": "Both removal cases failed on master and passed on e72ed82d. No session remained when removal occurred before saving or during a write."
     }
   ],
   "flags": [],
@@ -192,6 +198,11 @@
       "at": "2026-12-26T19:17:59Z",
       "by": "workflow:93c31a3e24eb174747d03bf8094cfcb1",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T19:20:14Z",
+      "by": "workflow:93c31a3e24eb174747d03bf8094cfcb1",
+      "action": "position"
     }
   ],
   "pending": {
