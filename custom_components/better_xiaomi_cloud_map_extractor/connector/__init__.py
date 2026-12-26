@@ -177,11 +177,6 @@ class XiaomiCloudMapExtractorConnector:
         return self._health
 
     @property
-    def lan_reachable(self: Self) -> bool | None:
-        """The LAN observation from this update, even when the map update raised."""
-        return self._map_cache.lan_reachable
-
-    @property
     def _failure_without_status(self: Self) -> Exception | None:
         """A failure the cached map status cannot show."""
         if self._failure is not None and _download_failure(self._failure)[0] is None:
@@ -234,12 +229,11 @@ class XiaomiCloudMapExtractorConnector:
                 _LOGGER.debug("Using cached map.")
                 assert decision.skipped is not None  # a decision not to download names why
                 self._health.record_update(decision.skipped, decision.skipped)
-            if not self._map_cache.map_requested and decision.skipped != "skipped_auto_update_off":
-                failure = self._failure if decision.skipped == "skipped_failure_backoff" else self._failure_without_status
-                if isinstance(failure, RetryLaterException):
-                    raise RetryLaterException(self._policy.login_retry_after(), failure.cause)
-                if failure is not None:
-                    raise failure.with_traceback(None)
+                if decision.skipped == "skipped_failure_backoff" and self._failure is not None:
+                    raise self._failure.with_traceback(None)
+                if decision.skipped in ("skipped_idle", "skipped_unchanged_throttle"):
+                    if (failure := self._failure_without_status) is not None:
+                        raise failure.with_traceback(None)
             # A copy: the coordinator compares it with the previous one to skip unchanged updates.
             return dataclasses.replace(self._map_cache)
 
@@ -497,12 +491,13 @@ class XiaomiCloudMapExtractorConnector:
         try:
             changed = await self._try_download()
         except _IdleMapKept:
+            self._failure = None
             self._policy.download_not_uploaded_idle()
             return
         except RetryLaterException as err:
             # No download was tried; the exception says when the login may be tried again.
             self._failure = err
-            self._policy.login_wait(err.retry_after)
+            self._policy.download_failed(counted=False)
             raise
         except Exception as err:
             self._policy.download_failed(moving=self._moving)

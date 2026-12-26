@@ -70,7 +70,7 @@ from .const import HOST, MAC
 from .fake_miio import ROBOROCK_MAP_NAME, lan_vacuum
 from .dreame_map import object_name_history
 from .fake_xiaomi import (
-    API, USER_ID, FakeResponse, bad_gateway, connection_timeout, rc4_request_value,
+    API, SERVICE_LOGIN_AUTH2, USER_ID, FakeResponse, bad_gateway, connection_timeout, rc4_request_value,
 )
 from .ijai_map import DEVICE_ID
 from .log_secrets import MAP_URL_QUERY, leaked
@@ -1928,44 +1928,55 @@ async def _refused_while_docked(vacuum: AsyncVacuum, freezer: FrozenDateTimeFact
     assert coordinator.last_exception.translation_key == "cloud_refused"
 
 
-async def test_docked_retry_is_no_recovery_from_refusal(
+async def test_docked_retry_restores_current_map_after_refusal(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
     vacuum = setup_vacuum(ROBOROCK)
     await _refused_while_docked(vacuum, freezer)
-    coordinator = vacuum.entry.runtime_data.coordinator
     before = vacuum.home.downloads
     asks = _map_name_asks(vacuum)
     vacuum.home.lan.roborock_map_name = "retry"
-    await vacuum.cycles(freezer, CYCLES_PER_MINUTE + 1, failing=True)
+    await vacuum.cycles(freezer, CYCLES_PER_MINUTE - 1, failing=True)
+    assert hass.states.get(IMAGE).state == "unavailable"
+    await vacuum.cycles(freezer, 2)
     assert _map_name_asks(vacuum) == asks + 1
     assert vacuum.home.downloads == before
-    assert not coordinator.last_update_success
-    assert coordinator.last_exception.translation_key == "cloud_refused"
-
-    vacuum.home.lan.roborock_map_name = ROBOROCK_MAP_NAME
-    await vacuum.cycles(freezer, CYCLES_PER_MINUTE, failing=True)
-    assert _map_name_asks(vacuum) == asks + 1, "an idle retry keeps the hourly check"
-    freezer.tick(datetime.timedelta(hours=1))
-    await vacuum.cycles(freezer, 2)
-    assert vacuum.home.downloads > before
-    assert coordinator.data.status.name == "OK"
+    assert hass.states.get(IMAGE).state != "unavailable"
 
 
-async def test_lan_repair_during_refusal(
+async def test_login_retry_restores_current_map_when_nothing_was_uploaded(
     hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
 ) -> None:
     vacuum = setup_vacuum(ROBOROCK)
-    await _refused_while_docked(vacuum, freezer)
-    vacuum.home.lan.reachable = False
-    await vacuum.cycles(freezer, LAN_UNREACHABLE_UPDATES - 1, failing=True)
-    assert _lan_issue(hass, vacuum.entry.entry_id) is None
-    await vacuum.cycles(freezer, 2, failing=True)
-    assert _lan_issue(hass, vacuum.entry.entry_id) is not None
-    vacuum.home.lan.reachable = True
+    await vacuum.setup()
+    await _settle_docked(vacuum, freezer)
+    shown = hass.states.get(IMAGE).state
+    before = vacuum.home.downloads
+    coordinator = vacuum.entry.runtime_data.coordinator
+    cloud = vacuum.home.cloud
+    cloud.pass_token_login(accepted=False)
+    cloud.on("POST", SERVICE_LOGIN_AUTH2, lambda _: FakeResponse(status=426, body=""))
+    freezer.tick(datetime.timedelta(hours=1))
+    with patch.object(coordinator.connector._cloud.client, "has_service_token", return_value=False):
+        await vacuum.cycles(freezer, failing=True)
+        assert coordinator.last_exception.translation_key == "cloud_refused"
+        await vacuum.cycles(freezer, CYCLES_PER_MINUTE, failing=True)
+        assert coordinator.last_exception.retry_after == 14 * 60
+        assert cloud.password_login_count() == 1
+        assert hass.states.get(IMAGE).state == "unavailable"
+
+    cloud.password_login()
+    cloud.sts_issuing("new-session")
     vacuum.home.lan.roborock_map_name = "retry"
-    await vacuum.cycles(freezer, failing=True)
-    assert _lan_issue(hass, vacuum.entry.entry_id) is None
+    freezer.tick(datetime.timedelta(minutes=14) - DEFAULT_UPDATE_INTERVAL)
+    with patch.object(
+        coordinator.connector._cloud.client, "has_service_token", side_effect=lambda: cloud.password_login_count() == 2
+    ):
+        await vacuum.cycles(freezer)
+    assert cloud.password_login_count() == 2
+    assert vacuum.home.downloads == before
+    assert hass.states.get(IMAGE).state == shown
+    await vacuum.cycles(freezer)
 
 
 @pytest.mark.parametrize("model", ["dreame.vacuum.p2008", "viomi.vacuum.x1"])
@@ -1985,27 +1996,6 @@ async def test_latest_failure_until_download(
         freezer.tick(datetime.timedelta(minutes=1))
     await vacuum.cycles(freezer, 2)
     assert vacuum.home.downloads > before
-
-
-@pytest.mark.parametrize("wait", [30, 60, 840])
-async def test_login_wait_counts_down_on_skips(
-    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, wait: int
-) -> None:
-    vacuum = setup_vacuum(ROBOROCK)
-    await _refused_while_docked(vacuum, freezer)
-    coordinator = vacuum.entry.runtime_data.coordinator
-    freezer.tick(datetime.timedelta(minutes=1))
-    with patch.object(coordinator.connector, "_update", side_effect=RetryLaterException(wait, "failed_login")) as attempt:
-        await vacuum.cycles(freezer, failing=True)
-        assert coordinator.last_exception.retry_after == wait
-        await vacuum.cycles(freezer, int(wait / DEFAULT_UPDATE_INTERVAL.total_seconds()) - 1, failing=True)
-        assert coordinator.last_exception.retry_after == DEFAULT_UPDATE_INTERVAL.total_seconds()
-        assert attempt.await_count == 1
-    vacuum.home.lan.reachable = False
-    await vacuum.cycles(freezer, failing=True)
-    assert coordinator.last_exception.retry_after is None
-    vacuum.home.lan.reachable = True
-    await vacuum.cycles(freezer)
 
 
 @pytest.mark.parametrize(
