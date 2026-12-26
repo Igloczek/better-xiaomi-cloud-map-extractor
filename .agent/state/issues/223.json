@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T08:07:37Z",
+      "by": "workflow:afdde102564e8d1e81d4e9f94956dff9",
+      "text": "This is a real defect in how the Roidmi map format is drawn, and we want to fix it in our Roidmi connector: floor that belongs to no room (grid value 255) should be drawn in a floor colour, while cell values the parser does not recognise keep the Unknown colour. No new option is needed. Which existing colour to use, and how to respect an Unknown colour the user has already changed, goes through a design review before anything is built.",
+      "evidence": "On an invented map, vacuum-map-parser-roidmi 0.1.3 draws every 255 cell in the Unknown colour, black by default, which it also uses for cell values it does not recognise. The Roborock and Dreame parsers draw floor in no room in the Map inside colour. A trial change limited to 255 recoloured only those cells and left the room boxes unchanged. Changing the default Unknown colour would not reach existing setups, because they store the full palette. That 255 is floor on a real viomi.vacuum.v18 comes from the reporter: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/220#issuecomment-8070832176. We have no raw S9 map, and what 255 means on other models using this format is not verified."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-26T08:05:05Z",
       "by": "workflow:afdde102564e8d1e81d4e9f94956dff9",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T08:07:37Z",
+      "by": "workflow:afdde102564e8d1e81d4e9f94956dff9",
+      "action": "position"
     }
   ]
 }
