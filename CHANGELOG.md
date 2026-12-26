@@ -16,6 +16,19 @@
   Home Assistant says that the download fails, not only that the vacuum doesn't answer
   ([#169](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/169)).
 
+## 1.7.0 - 2026-12-26
+
+### Fixed
+
+- **Viomi room names show spaces instead of `+`.** On vacuums read in the Roidmi map format, such as the S9,
+  `Living+room` is now `Living room` on the map, in the rooms data and in the current room name. Update
+  automations or templates that match the old text. Thanks @denymen for the report and testing
+  ([#222](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222)).
+- **Roidmi map format: floor that belongs to no room is no longer black.** It is drawn in the **Scan** colour,
+  light grey by default. If you changed the **Unknown** colour, this floor keeps your colour; if you want it
+  black, set **Scan** to black in the colour options. Thanks @denymen
+  ([#223](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/223)).
+
 ## 1.6.0 - 2026-12-26
 
 ### Fixed
