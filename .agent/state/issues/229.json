@@ -63,7 +63,12 @@
       "at": "2026-12-26T14:56:17Z",
       "by": "workflow:9e51a5ec9e091b34eeba74e97a1a602c/agent",
       "kind": "acceptance-unverified",
-      "detail": "The recorded test covers ordinary retries only. After one refusal and three simulated hours offline, the docked Roborock showed only the cloud error. Verify the connectivity Repair at 30 fresh missed checks alongside failure visibility and recovery on the first eligible retry with no new upload."
+      "detail": "The recorded test covers ordinary retries only. After one refusal and three simulated hours offline, the docked Roborock showed only the cloud error. Verify the connectivity Repair at 30 fresh missed checks alongside failure visibility and recovery on the first eligible retry with no new upload.",
+      "resolved": {
+        "at": "2026-12-26T15:00:19Z",
+        "by": "Build #229",
+        "evidence": "Local 20cb34d95761e683acdf9ad269391fc95df842fc: 472 targeted tests passed. Rechecked recorded test_docked_vacuum_keeps_showing_a_failure_no_map_status_tells for all three errors, normal retries and recovery, plus test_login_retry_restores_current_map_when_nothing_was_uploaded for the 15-minute wait. Three new cases red on a2dc6a42 now pass: test_lan_loss_after_refusal_warns_until_the_first_idle_retry (29 clear, 30 warns, three hours offline, image restored on retry), test_only_fresh_skipped_lan_checks_during_refusal_change_the_warning (unpolled and actual failed attempts preserve counts, reply clears warning while refusal stays), test_transient_lan_loss_does_not_accumulate_across_replies. Both idle recoveries pass. No push or full CI."
+      }
     }
   ],
   "comments": [
@@ -154,6 +159,11 @@
       "at": "2026-12-26T14:57:44Z",
       "by": "workflow:9e51a5ec9e091b34eeba74e97a1a602c",
       "action": "post"
+    },
+    {
+      "at": "2026-12-26T15:00:19Z",
+      "by": "Build #229",
+      "action": "resolve flag acceptance-unverified"
     }
   ],
   "pending": {
