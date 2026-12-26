@@ -134,6 +134,7 @@ class XiaomiCloudMapExtractorConnector:
     _config: XiaomiCloudMapExtractorConnectorConfiguration
     _cloud: CloudSession
     _vacuum: BaseXiaomiCloudVacuum | None
+    skipped_lan_reachable: bool | None = None
     _map_cache: XiaomiCloudMapExtractorData
     _server: str | None
     _auto_update: bool
@@ -204,6 +205,7 @@ class XiaomiCloudMapExtractorConnector:
     async def get_data(self: Self) -> XiaomiCloudMapExtractorData:
         async with self._lock:
             # Whether the vacuum answered on the LAN during this update; None when it was not asked.
+            self.skipped_lan_reachable = None
             self._map_cache.lan_reachable = None
             self._map_cache.map_requested = False
             self._moving = None
@@ -229,6 +231,8 @@ class XiaomiCloudMapExtractorConnector:
                 _LOGGER.debug("Using cached map.")
                 assert decision.skipped is not None  # a decision not to download names why
                 self._health.record_update(decision.skipped, decision.skipped)
+                # A repeated exception hides the cached map from Repairs, but this poll is fresh.
+                self.skipped_lan_reachable = self._map_cache.lan_reachable
                 if decision.skipped == "skipped_failure_backoff" and self._failure is not None:
                     raise self._failure.with_traceback(None)
                 if decision.skipped in ("skipped_idle", "skipped_unchanged_throttle"):
