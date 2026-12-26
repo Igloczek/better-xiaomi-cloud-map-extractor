@@ -27,6 +27,12 @@
       "by": "workflow:415381a990ac9cde0515a066ae2abb80",
       "text": "Keep the proposed local session initialization so Home Assistant can remember when first login requires user action. Extend regression coverage to verify that reloading an entry with no prior session reopens the right prompt for all three challenges without contacting Xiaomi. No changes are requested from the contributor.",
       "evidence": "On master, reloading after a captcha, verification challenge or invalid password repeated the password login in all three cases when no session existed. With a saved session, each prompt reopened with zero Xiaomi requests. The proposed connector test counts password attempts but does not check the Home Assistant prompt or all requests."
+    },
+    {
+      "at": "2026-12-26T13:57:51Z",
+      "by": "Build #227",
+      "text": "Keep the proposed local session initialization so Home Assistant can remember when first login requires user action. Extend regression coverage to verify that reloading an entry with no prior session reopens the right prompt for all three challenges without contacting Xiaomi. No changes are requested from the contributor.",
+      "evidence": "tests/test_session_recovery_refusals.py::test_setup_after_a_restart_starts_reauth_without_calling_xiaomi on 76884736 repeated password login after reload in all three empty-store cases (captcha, verification, invalid password). All stored controls passed. Login rollback left no active session for to_config. On independently authored local a04551f5 all six saved the correct reason, reopened the matching prompt without any additional fake cloud requests and loaded after user login. scripts/verify --changed passed (2759 tests). Contributor 5eb3c4b2 inspected only. Full CI deferred for shared integration after 1.7.0."
     }
   ],
   "flags": [],
@@ -68,6 +74,11 @@
       "at": "2026-12-26T13:37:42Z",
       "by": "workflow:415381a990ac9cde0515a066ae2abb80",
       "action": "post"
+    },
+    {
+      "at": "2026-12-26T13:57:51Z",
+      "by": "Build #227",
+      "action": "position"
     }
   ],
   "pending": {
