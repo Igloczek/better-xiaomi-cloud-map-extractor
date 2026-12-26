@@ -13,7 +13,7 @@
   },
   "resolution": "fix",
   "problem": "When a docked vacuum's map update failed because Xiaomi refused it, a login was waiting, or an unexpected error occurred, the next update showed the cached map as OK. The failure stayed hidden until the hourly check. (Pull request; no user report or affected setup is named.)",
-  "acceptance": "After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, the following updates keep showing that failure instead of OK until a later map update works.",
+  "acceptance": "After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, updates keep showing the latest failure until a map download succeeds. Downloads retry with the usual backoff, respecting the login wait when one is pending.",
   "items": [
     {
       "id": "original",
@@ -68,6 +68,11 @@
       "at": "2026-12-26T14:07:00Z",
       "by": "workflow:a0328b889e7a4cb2d693fbe3b8ef5256",
       "action": "post"
+    },
+    {
+      "at": "2026-12-26T14:07:15Z",
+      "by": "Build #229",
+      "action": "acceptance corrected, our wording: \"After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, the following updates keep showing that failure instead of OK until a later map update works.\" -> \"After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, updates keep showing the latest failure until a map download succeeds. Downloads retry with the usual backoff, respecting the login wait when one is pending.\" (The PR body explicitly asks for the usual retry back-off. Our acceptance wording omitted timing.)"
     }
   ],
   "pending": {
@@ -75,5 +80,11 @@
       "hash": "8da3cc642a515578",
       "at": "2026-12-26T14:06:55Z"
     }
+  },
+  "acceptanceCorrected": {
+    "was": "After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, the following updates keep showing that failure instead of OK until a later map update works.",
+    "reason": "The PR body explicitly asks for the usual retry back-off. Our acceptance wording omitted timing.",
+    "at": "2026-12-26T14:07:15Z",
+    "by": "Build #229"
   }
 }
