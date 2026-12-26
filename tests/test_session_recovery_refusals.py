@@ -43,6 +43,7 @@ from .cloud import (
     stored_session_data,
     vacuum_cloud,
 )
+from .const import PASSWORD
 from .entries import make_entry, reauth_flows
 
 # Map parsing is not under test; the session handling around the download is.
@@ -191,14 +192,28 @@ async def setup_entry(hass: HomeAssistant) -> config_entries.ConfigEntry:
     return entry
 
 
+@pytest.mark.parametrize("has_session", [False, True], ids=["first-login", "stored-session"])
 @pytest.mark.parametrize(
-    ("outcome", "step_id"),
-    [("captcha", "reauth_captcha"), ("two_factor", "reauth_verification"), ("invalid", "reauth_confirm")],
+    ("outcome", "reason", "step_id"),
+    [
+        ("captcha", "captcha_required", "reauth_captcha"),
+        ("two_factor", "verification_required", "reauth_verification"),
+        ("invalid", "invalid_credentials", "reauth_confirm"),
+    ],
 )
 async def test_setup_after_a_restart_starts_reauth_without_calling_xiaomi(
-    hass: HomeAssistant, hass_storage: dict[str, Any], ha_cloud: FakeXiaomiCloud, outcome: str, step_id: str
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    ha_cloud: FakeXiaomiCloud,
+    has_session: bool,
+    outcome: str,
+    reason: str,
+    step_id: str,
 ) -> None:
-    hass_storage[STORE_KEY] = store_data()
+    if has_session:
+        hass_storage[STORE_KEY] = store_data()
+    else:
+        assert STORE_KEY not in hass_storage
     refusing = rejected_session_cloud(outcome)
     ha_cloud.routes = refusing.routes
 
@@ -208,7 +223,8 @@ async def test_setup_after_a_restart_starts_reauth_without_calling_xiaomi(
     [flow] = reauth_flows(hass)
     assert flow["step_id"] == step_id
     assert [r.endpoint for r in ha_cloud.requests if r.endpoint in CODE_SENDING] == []
-    assert hass_storage[STORE_KEY]["data"]["connector_config"]["needs_user"] is not None
+    assert ha_cloud.password_login_count() == 1
+    persisted = hass_storage.get(STORE_KEY)
 
     # Home Assistant restarts with the reauth still open: setup asks Xiaomi nothing.
     requests = len(ha_cloud.requests)
@@ -216,10 +232,14 @@ async def test_setup_after_a_restart_starts_reauth_without_calling_xiaomi(
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
+    assert ha_cloud.password_login_count() == 1
     assert len(ha_cloud.requests) == requests
+    assert persisted is not None
+    assert persisted["data"]["connector_config"]["needs_user"] == reason
     assert entry.state is ConfigEntryState.SETUP_ERROR
     [flow] = reauth_flows(hass)
     assert flow["step_id"] == step_id
+    await complete_reauth(hass, hass_storage, ha_cloud, entry, new_password=outcome == "invalid")
 
 
 async def test_stored_verification_opens_reauth_with_its_link(
@@ -242,18 +262,31 @@ async def test_reauth_clears_the_stored_need_and_the_map_updates_again(
     hass_storage[STORE_KEY] = store_data(needs_user="captcha_required")
     entry = await setup_entry(hass)
     assert ha_cloud.requests == []
+    await complete_reauth(hass, hass_storage, ha_cloud, entry, new_password=False)
 
-    working = vacuum_cloud()  # the captcha was solved in the meantime: the password login goes through
+
+async def complete_reauth(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    ha_cloud: FakeXiaomiCloud,
+    entry: config_entries.ConfigEntry,
+    *,
+    new_password: bool,
+) -> None:
+    working = vacuum_cloud()
     working.pass_token_login()
     working.password_login("ok")
     working.sts_issuing("password-service-token")
     ha_cloud.routes = working.routes
     [flow] = reauth_flows(hass)
     with patch(f"{PACKAGE}.flow.login.async_create_clientsession", lambda _hass: ha_cloud.session_creator()):
-        result = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
-        result = await hass.config_entries.flow.async_configure(
-            flow["flow_id"], {"next_step_id": "auth_saved_credentials"}
-        )
+        configure = hass.config_entries.flow.async_configure
+        await configure(flow["flow_id"], {})
+        if new_password:
+            await configure(flow["flow_id"], {"next_step_id": "auth_credentials"})
+            result = await configure(flow["flow_id"], {"username": entry.data["username"], "password": PASSWORD})
+        else:
+            result = await configure(flow["flow_id"], {"next_step_id": "auth_saved_credentials"})
         await hass.async_block_till_done()  # reauth only logs in: no form for the vacuum follows
 
     assert result["reason"] == "reauth_successful"

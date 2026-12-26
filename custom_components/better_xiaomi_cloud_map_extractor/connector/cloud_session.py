@@ -128,7 +128,10 @@ class CloudSession:
         if self.client is None:
             if self._session_config is None:
                 _LOGGER.debug("Creating a new cloud client...")
-                self.client = XiaomiCloudClient(self._session_creator, server=self._config.server)
+                client = XiaomiCloudClient(self._session_creator, server=self._config.server)
+                # A refused login leaves only a pending session, but to_config reads the active one.
+                await client.create_session()
+                self.client = client
                 self._record("ok", "new")
             else:
                 _LOGGER.debug("Restoring the cloud client from the stored session...")
