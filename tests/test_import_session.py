@@ -99,3 +99,25 @@ async def test_imported_alpha24_session_is_used_until_xiaomi_rejects_it(
     assert data.status == XiaomiCloudMapExtractorConnectorStatus.OK
     assert cloud.calls(SERVICE_LOGIN) == []
     assert cloud.password_login_count() == 0
+
+
+async def test_setup_uses_and_persists_a_pending_client_config(hass: HomeAssistant) -> None:
+    from unittest.mock import patch
+
+    from custom_components import better_xiaomi_cloud_map_extractor as integration
+    from .cloud import MAP_URL, stored_session
+
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    mac = entry.data["mac"]
+    session = stored_session(expires_in=datetime.timedelta(days=20))
+    hass.data[integration.PENDING_SESSIONS] = {(entry.source, mac): ("flow", session)}
+    cloud = vacuum_cloud()
+    cloud.valid_service_tokens.add(session.service_token)
+    with patch.object(integration, "async_create_clientsession", lambda _: cloud.session_creator()):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+
+    assert not hass.data[integration.PENDING_SESSIONS]
+    assert len(cloud.calls(MAP_URL)) == 1
+    assert cloud.password_login_count() == 0
+    assert await restore_connector_config(hass, mac) == session
