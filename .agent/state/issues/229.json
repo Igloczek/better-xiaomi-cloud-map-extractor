@@ -21,7 +21,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T14:04:16Z",
+      "by": "workflow:a0328b889e7a4cb2d693fbe3b8ef5256",
+      "text": "Accept the failure visibility and retry behavior proposed in #229 and retain its three regression cases. Adapt the patch so a docked Roborock reporting no new upload preserves the latest unresolved error, while fresh local connectivity checks still reach Home Assistant Repairs. No action is needed from the contributor.",
+      "evidence": "All three cases failed on master and passed with the patch. In separate Roborock checks after a cloud refusal, the patch showed OK without downloading a map and suppressed the local connectivity repair that master raised after the vacuum stopped responding."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -40,6 +47,11 @@
       "at": "2026-12-26T13:58:27Z",
       "by": "workflow:a0328b889e7a4cb2d693fbe3b8ef5256",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T14:04:16Z",
+      "by": "workflow:a0328b889e7a4cb2d693fbe3b8ef5256",
+      "action": "position"
     }
   ]
 }
