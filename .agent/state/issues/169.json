@@ -52,6 +52,14 @@
       "by": "workflow:3ff8eca7e915f896dc34de57815f73c5",
       "text": "Our side of the break is real and fixed in test build v1.3.2-alpha.169.1 (PR #170): with no map shown, a docked vacuum is asked once per try instead of 4 times, and a cleaning one is asked like one with a map. Whether the S6 MaxV's own upload stall is gone needs @shogun160 to confirm on that build.",
       "evidence": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/170"
+    },
+    {
+      "at": "2026-12-26T16:50:59Z",
+      "by": "workflow:6e982a2492ff7dcf669422ebd9a9f3ef",
+      "text": "Test build v1.8.0-alpha.169.2 replaces v1.3.2-alpha.169.1. Once the vacuum is recognized as docked with no map shown, the integration asks once per try. During cleaning it follows the same schedule as when a map is shown. Only @shogun160 can confirm whether the S6 MaxV’s map keeps updating through subsequent cleans.",
+      "evidence": "PR #170 at 2dc62547 passed 63 focused tests. Docked requests settled to 12 per hour in simulation. The tests supplied a successful upload and cannot establish whether the S6 MaxV’s own stall will recur.",
+      "newEvidence": "The published v1.8.0-alpha.169.2 ZIP includes PR #170 on v1.7.0. Both earlier replies link v1.3.2-alpha.169.1, which is being retired.",
+      "replaces": "Our side of the break is real and fixed in test build v1.3.2-alpha.169.1 (PR #170): with no map shown, a docked vacuum is asked once per try instead of 4 times, and a cleaning one is asked like one with a map. Whether the S6 MaxV's own upload stall is gone needs @shogun160 to confirm on that build."
     }
   ],
   "flags": [],
@@ -128,6 +136,11 @@
       "at": "2026-12-26T16:47:47Z",
       "by": "workflow:6e982a2492ff7dcf669422ebd9a9f3ef",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T16:50:59Z",
+      "by": "workflow:6e982a2492ff7dcf669422ebd9a9f3ef",
+      "action": "position"
     }
   ],
   "pending": {
