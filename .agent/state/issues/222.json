@@ -55,7 +55,13 @@
     }
   ],
   "flags": [],
-  "comments": [],
+  "comments": [
+    {
+      "kind": "post",
+      "url": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222#issuecomment-8092498602",
+      "at": "2026-12-26T12:04:30Z"
+    }
+  ],
   "closed": null,
   "history": [
     {
@@ -97,6 +103,11 @@
       "at": "2026-12-26T12:04:28Z",
       "by": "workflow:26b90a63a302d5e961809efb932f7b3e",
       "action": "about to post post"
+    },
+    {
+      "at": "2026-12-26T12:04:31Z",
+      "by": "workflow:26b90a63a302d5e961809efb932f7b3e",
+      "action": "post"
     }
   ],
   "pending": {
