@@ -18,11 +18,13 @@
     {
       "id": "original",
       "summary": "Roidmi map format: room names show + instead of spaces (Viomi S9, 1.5.0)",
-      "status": "fix-in-build",
+      "status": "reporter-confirmed",
       "evidence": {
-        "at": "2026-12-26T11:59:18Z",
-        "by": "thread:mcp:launch:7459514ae77eea3a276ac6786cf48892b8e7ee6e3ed0b4e1105f04eba77a1a1b",
-        "version": "1.7.0-alpha.223.1"
+        "at": "2026-12-26T12:48:38Z",
+        "by": "denymen",
+        "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222#issuecomment-8093258255",
+        "quote": "The fix works: `Living room` and `Dining room` show with a space on the map, in the rooms data and as the current room name (checked live with the robot driving there).",
+        "commentAt": "2026-12-26T12:43:41Z"
       },
       "log": [
         {
@@ -36,6 +38,14 @@
           "at": "2026-12-26T11:59:18Z",
           "by": "thread:mcp:launch:7459514ae77eea3a276ac6786cf48892b8e7ee6e3ed0b4e1105f04eba77a1a1b",
           "version": "1.7.0-alpha.223.1"
+        },
+        {
+          "status": "reporter-confirmed",
+          "at": "2026-12-26T12:48:38Z",
+          "by": "denymen",
+          "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222#issuecomment-8093258255",
+          "quote": "The fix works: `Living room` and `Dining room` show with a space on the map, in the rooms data and as the current room name (checked live with the robot driving there).",
+          "commentAt": "2026-12-26T12:43:41Z"
         }
       ]
     },
@@ -134,6 +144,11 @@
       "at": "2026-12-26T12:48:32Z",
       "by": "workflow:11ac859e05cc62c49bf0d29de6790eb4/agent",
       "action": "item add accented-room-labels"
+    },
+    {
+      "at": "2026-12-26T12:48:38Z",
+      "by": "workflow:11ac859e05cc62c49bf0d29de6790eb4/agent",
+      "action": "item set original"
     }
   ],
   "pending": {
