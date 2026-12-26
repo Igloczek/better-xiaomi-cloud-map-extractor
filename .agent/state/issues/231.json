@@ -39,6 +39,12 @@
       "by": "build:231",
       "text": "Accept the LAN-only repair fix for batch work and retain the contributor’s regression test. Adapt the shared check to use evidence from the current cloud map request, independently of retry scheduling. A local miss leaves both repairs and the outage timer intact. Clear each repair only when Xiaomi’s response shows that condition has ended. No changes are needed from the contributor.",
       "evidence": "Local 467dfb67 after batch review. Four startup recovery cases failed on 3102425c and now clear the outage and its timer when Xiaomi reports a missing device, encrypted map, disabled map saving or a failed cloud fallback after LAN token refusal. A docked Roborock retry kept the map, both repairs and outage age. 70 targeted tests passed. Simulated only."
+    },
+    {
+      "at": "2026-12-26T15:01:59Z",
+      "by": "workflow:7cda717aab5f63d88965b4e54b6c7713",
+      "text": "Accept the LAN-only repair fix for batch work and retain the contributor’s regression test. Adapt the shared check to use evidence from the current cloud map request, independently of retry scheduling. A local miss leaves both repairs and the outage timer intact. Clear each repair only when Xiaomi’s response shows that condition has ended. No changes are needed from the contributor.",
+      "evidence": "Six LAN-only cases failed on master. The submitted guard also missed recovery when the simulated cloud fallback reported no upload. All 14 focused cases passed on the local batch change, including repeated refusal and startup recovery."
     }
   ],
   "flags": [],
@@ -100,6 +106,11 @@
       "at": "2026-12-26T14:59:07Z",
       "by": "workflow:7cda717aab5f63d88965b4e54b6c7713",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T15:01:59Z",
+      "by": "workflow:7cda717aab5f63d88965b4e54b6c7713",
+      "action": "position"
     }
   ],
   "acceptanceCorrected": {
