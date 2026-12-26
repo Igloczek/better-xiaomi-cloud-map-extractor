@@ -255,6 +255,11 @@
       "at": "2026-12-26T08:35:10Z",
       "by": "workflow:b3faae030975ed8616d2de625da17ff4",
       "action": "post"
+    },
+    {
+      "at": "2026-12-26T08:35:13Z",
+      "by": "workflow:b3faae030975ed8616d2de625da17ff4",
+      "action": "mention"
     }
   ],
   "pending": {
@@ -266,5 +271,14 @@
       "hash": "0ac589e329c86a80",
       "at": "2026-12-26T08:35:05Z"
     }
-  }
+  },
+  "mentions": [
+    {
+      "login": "nirby",
+      "report": "https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/pull/809",
+      "comment": "https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/104#issuecomment-8088783796",
+      "at": "2026-12-26T08:35:13Z",
+      "by": "workflow:b3faae030975ed8616d2de625da17ff4"
+    }
+  ]
 }
