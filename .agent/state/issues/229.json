@@ -75,6 +75,12 @@
         "by": "Build #229",
         "evidence": "Local 20cb34d95761e683acdf9ad269391fc95df842fc: 472 targeted tests passed. Rechecked recorded test_docked_vacuum_keeps_showing_a_failure_no_map_status_tells for all three errors, normal retries and recovery, plus test_login_retry_restores_current_map_when_nothing_was_uploaded for the 15-minute wait. Three new cases red on a2dc6a42 now pass: test_lan_loss_after_refusal_warns_until_the_first_idle_retry (29 clear, 30 warns, three hours offline, image restored on retry), test_only_fresh_skipped_lan_checks_during_refusal_change_the_warning (unpolled and actual failed attempts preserve counts, reply clears warning while refusal stays), test_transient_lan_loss_does_not_accumulate_across_replies. Both idle recoveries pass. No push or full CI."
       }
+    },
+    {
+      "at": "2026-12-26T15:23:09Z",
+      "by": "workflow:a2a86b8c07759c71e02a90336837b48b/agent",
+      "kind": "acceptance-unverified",
+      "detail": "On 20cb34d9 with LAN lost at the 15-minute login deadline, Home Assistant schedules another 840 seconds after every skipped poll. Manual refresh tests miss this. Verify no early login, ordinary scheduling after expiry, the warning at 30 fresh misses and recovery on the first eligible poll."
     }
   ],
   "comments": [
@@ -180,6 +186,11 @@
       "at": "2026-12-26T15:22:42Z",
       "by": "workflow:a2a86b8c07759c71e02a90336837b48b",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T15:23:09Z",
+      "by": "workflow:a2a86b8c07759c71e02a90336837b48b/agent",
+      "action": "flag acceptance-unverified"
     }
   ],
   "pending": {
