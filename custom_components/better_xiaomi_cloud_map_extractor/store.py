@@ -1,10 +1,15 @@
+import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import asdict
+from typing import Any
+from weakref import WeakValueDictionary
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.storage import Store
+from homeassistant.util.hass_dict import HassKey
 
 from .connector.xiaomi_cloud.client import XiaomiCloudClientConfig
 from .const import STORAGE_VERSION, DOMAIN
@@ -12,12 +17,44 @@ from .const import STORAGE_VERSION, DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 
+_LOCKS: HassKey[WeakValueDictionary[str, asyncio.Lock]] = HassKey(f"{DOMAIN}_session_locks")
+
+
+def _session_lock(hass: HomeAssistant, mac: str) -> asyncio.Lock:
+    """Store instances have separate write locks, even for the same file."""
+    locks = hass.data.setdefault(_LOCKS, WeakValueDictionary())
+    return locks.setdefault(format_mac(mac), asyncio.Lock())
+
+
+type SessionData = XiaomiCloudClientConfig | dict[str, Any]
+PENDING_SESSIONS: HassKey[dict[tuple[str, str], tuple[str, SessionData]]] = HassKey(f"{DOMAIN}_pending_sessions")
+
+
+async def _finish[T](hass: HomeAssistant, operation: Coroutine[Any, Any, T]) -> T:
+    """Executor jobs can survive cancellation. Finish the whole operation before releasing the lock."""
+    task = hass.async_create_task(operation, eager_start=True)
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancelled = True
+    result = task.result()
+    if cancelled:
+        raise asyncio.CancelledError
+    return result
+
+
 async def save_connector_config(
-    hass: HomeAssistant, mac: str, config: XiaomiCloudClientConfig
-) -> None:
-    store = session_store(hass, mac)
-    connector_config = asdict(config)
-    await store.async_save({"connector_config": connector_config})
+    hass: HomeAssistant, mac: str, config: SessionData, *, owner: ConfigEntry | None = None
+) -> bool:
+    """Only initial setup saves without a registered owner. Preserve imported payloads verbatim."""
+    async with _session_lock(hass, mac):
+        if owner is not None and hass.config_entries.async_get_entry(owner.entry_id) is not owner:
+            return False
+        data = config if isinstance(config, dict) else {"connector_config": asdict(config)}
+        await _finish(hass, session_store(hass, mac).async_save(data))
+        return owner is None or hass.config_entries.async_get_entry(owner.entry_id) is owner
 
 
 async def restore_connector_config(
@@ -30,7 +67,16 @@ async def restore_connector_config(
     `on_unreadable` gets the error type, to record it.
     """
     store = session_store(hass, mac)
-    stored_data = await store.async_load()
+    async with _session_lock(hass, mac):
+        stored_data = await _finish(hass, store.async_load())
+    return parse_session_data(stored_data, on_unreadable)
+
+
+def parse_session_data(
+    stored_data: SessionData | None, on_unreadable: Callable[[str], None] | None
+) -> XiaomiCloudClientConfig | None:
+    if isinstance(stored_data, XiaomiCloudClientConfig):
+        return stored_data
     if not isinstance(stored_data, dict) or (connector_config := stored_data.get("connector_config")) is None:
         return None
     try:
@@ -48,8 +94,11 @@ async def restore_connector_config(
 
 
 async def remove_connector_config(hass: HomeAssistant, mac: str) -> None:
-    """Delete the stored session (password, session tokens) of a removed entry."""
-    await session_store(hass, mac).async_remove()
+    async def remove() -> None:
+        async with _session_lock(hass, mac):
+            await session_store(hass, mac).async_remove()
+
+    await _finish(hass, remove())
 
 
 def session_store(hass: HomeAssistant, mac: str) -> Store:

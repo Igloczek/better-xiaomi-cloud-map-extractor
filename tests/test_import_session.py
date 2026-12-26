@@ -12,10 +12,11 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
     XiaomiCloudMapExtractorConnectorStatus,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, ORIGINAL_DOMAIN
-from custom_components.better_xiaomi_cloud_map_extractor.migration import async_copy_original_session
+from custom_components.better_xiaomi_cloud_map_extractor.migration import async_read_original_session
 from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config, save_connector_config
 
 from .const import MAC
+from .entries import make_entry
 from .fake_xiaomi import PASS_TOKEN, SERVICE_LOGIN, SSECURITY, USER_ID
 from .cloud import make_connector, vacuum_cloud
 
@@ -43,7 +44,11 @@ def original_store(hass_storage: dict[str, Any], *, expiration: str, pass_token:
 
 
 async def imported_session(hass: HomeAssistant):
-    await async_copy_original_session(hass, MAC)
+    data = await async_read_original_session(hass, MAC)
+    assert data is not None
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    assert await save_connector_config(hass, MAC, data, owner=entry)
     return await restore_connector_config(hass, MAC)
 
 
@@ -94,3 +99,25 @@ async def test_imported_alpha24_session_is_used_until_xiaomi_rejects_it(
     assert data.status == XiaomiCloudMapExtractorConnectorStatus.OK
     assert cloud.calls(SERVICE_LOGIN) == []
     assert cloud.password_login_count() == 0
+
+
+async def test_setup_uses_and_persists_a_pending_client_config(hass: HomeAssistant) -> None:
+    from unittest.mock import patch
+
+    from custom_components import better_xiaomi_cloud_map_extractor as integration
+    from .cloud import MAP_URL, stored_session
+
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    mac = entry.data["mac"]
+    session = stored_session(expires_in=datetime.timedelta(days=20))
+    hass.data[integration.PENDING_SESSIONS] = {(entry.source, mac): ("flow", session)}
+    cloud = vacuum_cloud()
+    cloud.valid_service_tokens.add(session.service_token)
+    with patch.object(integration, "async_create_clientsession", lambda _: cloud.session_creator()):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+
+    assert not hass.data[integration.PENDING_SESSIONS]
+    assert len(cloud.calls(MAP_URL)) == 1
+    assert cloud.password_login_count() == 0
+    assert await restore_connector_config(hass, mac) == session

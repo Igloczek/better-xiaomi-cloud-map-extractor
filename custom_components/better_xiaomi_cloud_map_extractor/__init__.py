@@ -83,7 +83,13 @@ from .issues import (
     async_warn_unknown_format,
     issue_ids,
 )
-from .store import remove_connector_config, restore_connector_config, save_connector_config
+from .store import (
+    PENDING_SESSIONS,
+    parse_session_data,
+    remove_connector_config,
+    restore_connector_config,
+    save_connector_config,
+)
 from .types import XiaomiCloudMapExtractorConfigEntry, XiaomiCloudMapExtractorRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
@@ -160,16 +166,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
         return async_create_clientsession(hass)
 
     unreadable_session: list[str] = []
-    session_config = await restore_connector_config(hass, mac, unreadable_session.append)
+    pending = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(mac)), None)
+    if pending is not None:
+        session_config = parse_session_data(pending[1], unreadable_session.append)
+    else:
+        session_config = await restore_connector_config(hass, mac, unreadable_session.append)
 
     async def session_saver(config: XiaomiCloudClientConfig) -> None:
         # Renewed sessions and background logins must survive a restart, otherwise every restart
         # after the stored session expires means another password login (and another captcha).
-        await save_connector_config(hass, mac, config)
+        await save_connector_config(hass, mac, config, owner=entry)
 
     xcme_connector = XiaomiCloudMapExtractorConnector(
         session_creator, xcme_configuration, session_config, session_saver
     )
+    if pending is not None:
+        try:
+            await save_connector_config(hass, mac, pending[1], owner=entry)
+        except Exception as err:
+            error_type = type(err).__name__
+            xcme_connector.health.record(
+                "cloud_session", "degraded", "imported_session_save_failed", {"error_type": error_type}
+            )
+            _LOGGER.warning("Could not save the imported session (%s). Using it in memory", error_type)
     for error_type in unreadable_session:
         xcme_connector.health.record(
             "cloud_session", "degraded", "stored_session_unreadable", {"error_type": error_type}
