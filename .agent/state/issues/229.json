@@ -18,7 +18,20 @@
     {
       "id": "original",
       "summary": "When a docked vacuum's map update failed because Xiaomi refused it, a login was waiting, or an unexpected error occurred, the next update showed the cached map as OK. The failure stayed hidden until the hourly check. (Pull request; no user report or affected setup is named.)",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-26T14:14:17Z",
+        "by": "Build #229",
+        "test": "tests/test_update_cycle.py::test_docked_vacuum_keeps_showing_a_failure_no_map_status_tells"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-26T14:14:17Z",
+          "by": "Build #229",
+          "test": "tests/test_update_cycle.py::test_docked_vacuum_keeps_showing_a_failure_no_map_status_tells"
+        }
+      ]
     }
   ],
   "positions": [
@@ -73,6 +86,11 @@
       "at": "2026-12-26T14:07:15Z",
       "by": "Build #229",
       "action": "acceptance corrected, our wording: \"After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, the following updates keep showing that failure instead of OK until a later map update works.\" -> \"After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, updates keep showing the latest failure until a map download succeeds. Downloads retry with the usual backoff, respecting the login wait when one is pending.\" (The PR body explicitly asks for the usual retry back-off. Our acceptance wording omitted timing.)"
+    },
+    {
+      "at": "2026-12-26T14:14:17Z",
+      "by": "Build #229",
+      "action": "item set original"
     }
   ],
   "pending": {
