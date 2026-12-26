@@ -178,7 +178,7 @@ def test_decision_once_the_vacuum_answered(setup, moving, lan_reachable, last_fa
     policy, clock = _policy()
     setup(policy, clock)
 
-    assert policy.decide(moving, lan_reachable=lan_reachable, last_failed=last_failed) == expected
+    assert policy.decide(moving, map_off_lan=lan_reachable is False, last_failed=last_failed) == expected
 
 
 # --- Backoff and the map signal --------------------------------------------------------------------
@@ -218,9 +218,9 @@ def test_backoff_that_began_while_not_moving_ends_when_the_vacuum_moves(moving_a
     assert policy.retry_after() is not None
 
     assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) is None
-    assert policy.decide(False, lan_reachable=True, last_failed=True) == skip("skipped_failure_backoff")
+    assert policy.decide(False, map_off_lan=False, last_failed=True) == skip("skipped_failure_backoff")
     assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) is None
-    assert policy.decide(True, lan_reachable=True, last_failed=True) == DOWNLOAD
+    assert policy.decide(True, map_off_lan=False, last_failed=True) == DOWNLOAD
     assert policy.failed_downloads == 0
     assert policy.retry_after() is None
 
@@ -241,7 +241,7 @@ def test_backoff_of_a_vacuum_moving_since_its_unasked_failures_holds() -> None:
     _failed_while(policy, None)
 
     assert policy.decide_before_status(has_map=False, auto_update=True, can_ask=True) is None
-    assert policy.decide(True, lan_reachable=True, last_failed=True) == skip("skipped_failure_backoff")
+    assert policy.decide(True, map_off_lan=False, last_failed=True) == skip("skipped_failure_backoff")
     assert policy.failed_downloads == FAILURE_BACKOFF_AFTER
     assert policy.decide_before_status(has_map=False, auto_update=True, can_ask=True) == skip(
         "skipped_failure_backoff"
@@ -266,7 +266,7 @@ def test_vacuum_that_cannot_tell_is_asked_once_while_backing_off() -> None:
     _failed_while(policy, None)
 
     assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) is None
-    assert policy.decide(None, lan_reachable=None, last_failed=True) == skip("skipped_failure_backoff")
+    assert policy.decide(None, map_off_lan=False, last_failed=True) == skip("skipped_failure_backoff")
     assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) == skip(
         "skipped_failure_backoff"
     )
@@ -277,7 +277,7 @@ def test_moving_vacuum_that_keeps_failing_backs_off_again() -> None:
     policy, _ = _policy()
     _failed_while(policy, False)
     policy.decide_before_status(has_map=True, auto_update=True, can_ask=True)
-    assert policy.decide(True, lan_reachable=True, last_failed=True) == DOWNLOAD
+    assert policy.decide(True, map_off_lan=False, last_failed=True) == DOWNLOAD
 
     _failed_while(policy, True)
     assert policy.retry_after() is not None
@@ -296,9 +296,9 @@ def test_idle_map_without_a_new_upload_waits_for_the_hourly_check() -> None:
 
     assert policy.failed_downloads == 1
     clock.tick(IDLE_MAP_CHECK_INTERVAL - SECOND)
-    assert policy.decide(False, lan_reachable=True, last_failed=True) == skip("skipped_idle")
+    assert policy.decide(False, map_off_lan=False, last_failed=True) == skip("skipped_idle")
     clock.tick(SECOND)
-    assert policy.decide(False, lan_reachable=True, last_failed=True) == DOWNLOAD
+    assert policy.decide(False, map_off_lan=False, last_failed=True) == DOWNLOAD
 
 
 def test_idle_map_without_a_new_upload_stops_following_the_changed_signal() -> None:
@@ -313,7 +313,7 @@ def test_idle_map_without_a_new_upload_stops_following_the_changed_signal() -> N
     clock.tick(MAP_SIGNAL_CHECK_INTERVAL)
     assert policy.start_signal_check()
     assert not policy.map_signal_read("b")
-    assert policy.decide(False, lan_reachable=True, last_failed=False) == skip("skipped_idle")
+    assert policy.decide(False, map_off_lan=False, last_failed=False) == skip("skipped_idle")
 
 
 def test_signal_is_read_once_per_interval() -> None:
@@ -335,9 +335,9 @@ def test_first_signal_is_the_baseline_and_a_change_is_followed_until_the_map_cha
     assert not policy.start_signal_check()  # following: no read needed
 
     _downloaded(policy, changed=False)  # the vacuum has not uploaded the edited map yet
-    assert policy.decide(False, lan_reachable=True, last_failed=False) == DOWNLOAD
+    assert policy.decide(False, map_off_lan=False, last_failed=False) == DOWNLOAD
     _downloaded(policy, changed=True)
-    assert policy.decide(False, lan_reachable=True, last_failed=False) == skip("skipped_idle")
+    assert policy.decide(False, map_off_lan=False, last_failed=False) == skip("skipped_idle")
     assert not policy.map_signal_read("b")  # the new baseline
     assert policy.signal_misses == 0
 
@@ -350,7 +350,7 @@ def test_failed_download_stops_following_until_the_next_read() -> None:
 
     _failed(policy)
 
-    assert policy.decide(False, lan_reachable=True, last_failed=True) == skip("skipped_idle")
+    assert policy.decide(False, map_off_lan=False, last_failed=True) == skip("skipped_idle")
     assert policy.map_signal_read("b")  # still changed: followed again
 
 
@@ -400,6 +400,8 @@ async def test_autumn_clock_change_does_not_stretch_the_retry(monkeypatch: pytes
     vacuum.should_update_map = AsyncMock(return_value=False)  # docked
     vacuum.map_signal = AsyncMock(return_value=3)  # the same map all along
     vacuum.lan_reachable = True
+    vacuum.map_blocked_off_lan = False
+    vacuum.lan_explains_map_failure = False
     extractor._vacuum = vacuum
     extractor._map_cache.map_data = MagicMock(name="map shown")
 
@@ -457,7 +459,7 @@ def test_moving_vacuum_that_has_not_uploaded_is_asked_at_the_next_update() -> No
         assert policy.retry_after() is None
         assert policy.failed_downloads == 0
         assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) is None
-        assert policy.decide(True, lan_reachable=True, last_failed=True) == DOWNLOAD
+        assert policy.decide(True, map_off_lan=False, last_failed=True) == DOWNLOAD
         clock.tick(timedelta(seconds=10))
 
     _downloaded(policy)
@@ -482,7 +484,7 @@ def test_moving_vacuum_whose_upload_is_stuck_is_asked_every_30_seconds() -> None
     )
     clock.tick(NOT_UPLOADED_RETRY)
     assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) is None
-    assert policy.decide(True, lan_reachable=True, last_failed=True) == DOWNLOAD
+    assert policy.decide(True, map_off_lan=False, last_failed=True) == DOWNLOAD
     _not_uploaded_while(policy, True)
     assert policy.retry_after() == NOT_UPLOADED_RETRY.total_seconds()
     assert policy.failed_downloads == 0

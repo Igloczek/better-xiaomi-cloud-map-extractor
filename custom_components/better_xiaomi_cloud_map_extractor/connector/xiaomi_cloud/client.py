@@ -131,10 +131,12 @@ class XiaomiCloudClient:
         return (await self._api.call(url, params)).result
 
     async def call_device_rpc(
-            self: Self, device_id: str, method: str, parameters: dict[str, Any] | list[Any]
+            self: Self, device_id: str, method: str, parameters: dict[str, Any] | list[Any],
+            server: str | None = None,
     ) -> Any:
-        """A miIO or MIoT command (`method`) sent to the vacuum through the cloud: the result, or None."""
-        url = self.get_api_url() + "/v2/home/rpc/" + device_id
+        """A miIO or MIoT command (`method`) the cloud forwards to the vacuum over its own connection, as
+        the Mi Home app does: the answer, or None when Xiaomi answered with an error."""
+        url = self.get_api_url(server) + "/v2/home/rpc/" + str(device_id)
         params = {
             "data": json.dumps({"method": method, "params": parameters}, separators=(",", ":"))
         }
