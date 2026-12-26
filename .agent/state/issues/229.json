@@ -40,6 +40,14 @@
       "by": "workflow:a0328b889e7a4cb2d693fbe3b8ef5256",
       "text": "Accept the failure visibility and retry behavior proposed in #229 and retain its three regression cases. Adapt the patch so a docked Roborock reporting no new upload preserves the latest unresolved error, while fresh local connectivity checks still reach Home Assistant Repairs. No action is needed from the contributor.",
       "evidence": "All three cases failed on master and passed with the patch. In separate Roborock checks after a cloud refusal, the patch showed OK without downloading a map and suppressed the local connectivity repair that master raised after the vacuum stopped responding."
+    },
+    {
+      "at": "2026-12-26T14:36:45Z",
+      "by": "Build #229",
+      "text": "Keep the latest failure visible on skipped updates until a retry completes: with a new map, or with the vacuum reporting nothing new. Respect normal backoff and the login wait. Keep cloud repair clearing separate in #231 and leave LAN reporting as on master.",
+      "evidence": "The PR asks for visibility until retried. The three original cases failed on master. The two recovery cases in tests/test_update_cycle.py now restore the image on the first completed idle retry.",
+      "newEvidence": "On e5ea1a09 both test_docked_retry_restores_current_map_after_refusal and test_login_retry_restores_current_map_when_nothing_was_uploaded failed. Even a successful password login after 15 minutes left the map unavailable when the docked vacuum had no new upload. Both pass after clearing the saved exception on that reply.",
+      "replaces": "Accept the failure visibility and retry behavior proposed in #229 and retain its three regression cases. Adapt the patch so a docked Roborock reporting no new upload preserves the latest unresolved error, while fresh local connectivity checks still reach Home Assistant Repairs. No action is needed from the contributor."
     }
   ],
   "flags": [],
@@ -91,6 +99,11 @@
       "at": "2026-12-26T14:14:17Z",
       "by": "Build #229",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-26T14:36:45Z",
+      "by": "Build #229",
+      "action": "position"
     }
   ],
   "pending": {
