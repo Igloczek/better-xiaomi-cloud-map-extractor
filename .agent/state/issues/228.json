@@ -40,6 +40,12 @@
       "by": "workflow:5d7039e5c6f8ee732b0a9de42501f7e2",
       "text": "Accept the goal of keeping a removed entry’s session out of storage. Broaden the proposed change and its regression tests to cover both cases. No further work is needed from the contributor.",
       "evidence": "Local checks reproduced the problem in two cases. The proposed change and test cover one of them."
+    },
+    {
+      "at": "2026-12-26T12:56:51Z",
+      "by": "workflow:5aaa1f3e8cabd36ca9faec5ced9f9140",
+      "text": "Accept the goal of keeping a removed entry’s session out of storage. Broaden the proposed change and its regression tests to cover both cases. No further work is needed from the contributor.",
+      "evidence": "Removal before a save and removal during a write both left a stored session on master. The expanded regression test verified that neither case left a session on 897f1697."
     }
   ],
   "flags": [],
@@ -96,6 +102,11 @@
       "at": "2026-12-26T12:54:26Z",
       "by": "workflow:5aaa1f3e8cabd36ca9faec5ced9f9140",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T12:56:51Z",
+      "by": "workflow:5aaa1f3e8cabd36ca9faec5ced9f9140",
+      "action": "position"
     }
   ],
   "pending": {
