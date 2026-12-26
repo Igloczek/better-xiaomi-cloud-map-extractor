@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 234,
+  "title": "Viomi S9 map draws boxes for accented letters in room names",
+  "kind": "issue",
+  "reporter": "denymen",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Viomi S9 map draws boxes for accented letters in room names",
+  "acceptance": "On the Viomi S9 Roidmi map, the drawn label for Living éő visibly shows both é and ő in place of boxes.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Viomi S9 map draws boxes for accented letters in room names",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-26T12:49:16Z",
+      "by": "workflow:11ac859e05cc62c49bf0d29de6790eb4",
+      "action": "init"
+    }
+  ]
+}
