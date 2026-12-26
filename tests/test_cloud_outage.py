@@ -18,7 +18,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from .harness import MockConfigEntry
 
-from custom_components.better_xiaomi_cloud_map_extractor.connector import FAILURE_BACKOFF_AFTER
+from custom_components.better_xiaomi_cloud_map_extractor.connector import FAILURE_BACKOFF_AFTER, IDLE_MAP_CHECK_INTERVAL
 from custom_components.better_xiaomi_cloud_map_extractor.connector.cloud_session import (
     PASSWORD_LOGIN_RETRY_INTERVAL,
 )
@@ -27,20 +27,29 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
     XiaomiCloudMapExtractorData,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
+    CloudRefusedException,
+    DeviceNotFoundException,
+    EncryptedMapUnsupportedException,
+    MapFailedTokenRefusedException,
+    MapSavingDisabledException,
     FailedConnectionException,
     InvalidDeviceTokenException,
     FailedLoginException,
     FailedMapDownloadException,
     RetryLaterException,
 )
+from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.lan import OFF_UPDATES
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.issues import (
     CLOUD_OUTAGE_REPAIR_AFTER,
+    DATA_CLOUD_OUTAGE,
     async_report_update,
+    entry_issue_id,
 )
 
 from .const import ENTRY_DATA
 from .entries import failing_extractor
+from .vacuum_home import MAP_URL, VENDORS
 
 OUTAGE = FailedConnectionException(TimeoutError())
 LAST_MAP = datetime(2026, 12, 10, 9, 41, 7, tzinfo=UTC)
@@ -155,6 +164,7 @@ def _kept(status: Status = Status.CLOUD_UNAVAILABLE, *, requested: bool = True) 
         last_successful_update_timestamp=LAST_MAP,
         status=status,
         map_requested=requested,
+        cloud_map_answered=requested and status is not Status.CLOUD_UNAVAILABLE,
     )
 
 
@@ -211,12 +221,59 @@ async def test_outage_since_startup_raises_the_warning_without_a_map(
 
 
 @pytest.mark.parametrize(
+    "reply",
+    [DeviceNotFoundException(), EncryptedMapUnsupportedException("dreame.vacuum.test"),
+     MapSavingDisabledException(), MapFailedTokenRefusedException()],
+    ids=["device missing", "encrypted map", "map saving off", "cloud fallback after token refusal"],
+)
+async def test_cloud_reply_without_a_first_map_ends_the_outage(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, reply: Exception
+) -> None:
+    entry = _entry(hass)
+    async_report_update(hass, entry, OUTAGE)
+    freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
+    async_report_update(hass, entry, OUTAGE)
+    assert _issue(hass, entry)
+
+    async_report_update(hass, entry, reply)
+    assert _issue(hass, entry) is None
+    assert entry.entry_id not in hass.data[DATA_CLOUD_OUTAGE]
+
+
+async def test_docked_roborock_retry_keeps_cloud_repairs(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory
+) -> None:
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.api == "ROBOROCK"))
+    await vacuum.setup()
+    await vacuum.cycles(freezer, OFF_UPDATES + 1)
+    entry = vacuum.entry
+    coordinator = entry.runtime_data.coordinator
+    shown = coordinator.data.map_data
+    assert shown is not None
+    async_report_update(hass, entry, CloudRefusedException(426))
+    async_report_update(hass, entry, OUTAGE)
+    freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
+    async_report_update(hass, entry, OUTAGE)
+    since = hass.data[DATA_CLOUD_OUTAGE][entry.entry_id]
+
+    vacuum.home.lan.roborock_map_name = "retry"
+    freezer.tick(IDLE_MAP_CHECK_INTERVAL)
+    await vacuum.cycles(freezer)
+    assert coordinator.connector.health.as_dict()["stages"]["map_name"]["reason"] == "idle_map_not_uploaded"
+    assert coordinator.data.map_data is shown
+    assert coordinator.data.status is Status.OK
+    assert _issue(hass, entry)
+    assert hass.data[DATA_CLOUD_OUTAGE][entry.entry_id] == since
+    assert ir.async_get(hass).async_get_issue(DOMAIN, entry_issue_id("cloud_refused", entry.entry_id))
+
+
+@pytest.mark.parametrize(
     "answer",
     [FailedMapDownloadException(), InvalidDeviceTokenException("DeviceException"),
      RetryLaterException(600.0, "failed_login")],
-    ids=["map refused", "vacuum token refused", "password login refused"],
+    ids=["unknown download failure", "vacuum token refused", "password login refused"],
 )
-async def test_other_failures_are_not_an_outage(
+async def test_failures_without_a_cloud_reply_do_not_restart_the_outage_clock(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, answer: Exception
 ) -> None:
     entry = _entry(hass)
@@ -225,4 +282,90 @@ async def test_other_failures_are_not_an_outage(
     async_report_update(hass, entry, answer)
     async_report_update(hass, entry, OUTAGE)
 
+    assert _issue(hass, entry) is not None
+
+
+async def test_another_refusal_ends_only_the_outage(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    entry = _entry(hass)
+    refusal = entry_issue_id("cloud_refused", entry.entry_id)
+    async_report_update(hass, entry, CloudRefusedException(426))
+    async_report_update(hass, entry, OUTAGE)
+    freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
+    async_report_update(hass, entry, OUTAGE)
+    assert _issue(hass, entry)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, refusal)
+
+    async_report_update(hass, entry, CloudRefusedException(426))
     assert _issue(hass, entry) is None
+    assert ir.async_get(hass).async_get_issue(DOMAIN, refusal)
+
+
+@pytest.mark.parametrize("error", [CloudRefusedException(426), FailedConnectionException(TimeoutError())],
+                         ids=["cloud_refused", "cloud_unavailable"])
+@pytest.mark.parametrize("name", [None, "retry", ""], ids=["offline", "retry", "empty"])
+async def test_roborock_off_the_lan_keeps_the_repair_about_the_cloud(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, error: Exception, name: str | None
+) -> None:
+    """It names its map on the LAN: without an answer Xiaomi was not asked, so nothing says it works again."""
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.api == "ROBOROCK"))
+    await vacuum.setup()
+    async_report_update(hass, vacuum.entry, error)
+    freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
+    async_report_update(hass, vacuum.entry, error)
+    key = "cloud_refused" if isinstance(error, CloudRefusedException) else "cloud_unavailable"
+    issue_id = entry_issue_id(key, vacuum.entry.entry_id)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+
+    since = hass.data[DATA_CLOUD_OUTAGE].get(vacuum.entry.entry_id)
+    lan = vacuum.home.lan
+    original = lan.roborock_map_name
+    if name is None:
+        lan.reachable = False
+    else:
+        lan.roborock_map_name = name
+    requests = len(vacuum.home.cloud.calls(MAP_URL))
+    vacuum.entry.runtime_data.coordinator.connector.force_refresh()
+    await vacuum.cycles(freezer, failing=None)
+    assert len(vacuum.home.cloud.calls(MAP_URL)) == requests
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+
+    assert hass.data[DATA_CLOUD_OUTAGE].get(vacuum.entry.entry_id) == since
+    lan.reachable = True
+    lan.roborock_map_name = original
+    vacuum.entry.runtime_data.coordinator.connector.force_refresh()
+    await vacuum.cycles(freezer)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+    assert vacuum.entry.entry_id not in hass.data[DATA_CLOUD_OUTAGE]
+
+
+async def test_cloud_map_name_reply_ends_repairs_even_off_lan(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Model the cloud fallback in #22 using the vacuum's real RPC client."""
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.api == "ROBOROCK"))
+    await vacuum.setup()
+    entry = vacuum.entry
+    refusal = entry_issue_id("cloud_refused", entry.entry_id)
+    async_report_update(hass, entry, CloudRefusedException(426))
+    assert ir.async_get(hass).async_get_issue(DOMAIN, refusal)
+    async_report_update(hass, entry, OUTAGE)
+    freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
+    async_report_update(hass, entry, OUTAGE)
+    assert _issue(hass, entry)
+
+    connector = entry.runtime_data.coordinator.connector
+    robot = connector._vacuum
+    vacuum.home.lan.reachable = False
+    vacuum.home.lan.roborock_map_name = "retry"
+
+    async def cloud_name() -> str:
+        robot.lan_reachable = False
+        reply = await robot._client.call_device_rpc(robot._device_id, "get_map_v1", [])
+        return reply["result"][0]
+
+    monkeypatch.setattr(robot, "get_map_name", cloud_name)
+    connector.force_refresh()
+    await vacuum.cycles(freezer, failing=None)
+    assert entry.runtime_data.coordinator.data.map_not_uploaded_answer
+    assert _issue(hass, entry) is None
+    assert ir.async_get(hass).async_get_issue(DOMAIN, refusal) is None

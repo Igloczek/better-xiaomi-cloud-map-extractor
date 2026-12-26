@@ -95,6 +95,8 @@ class XiaomiCloudMapExtractorData:
     # The map name lookup itself failed: no evidence that the vacuum uploads again, so the
     # `map_not_uploaded` repair and its count stay (issues.py).
     map_name_lookup_failed: bool = field(default=False, compare=False)
+    # Only API replies during get_map count, never a run-state check or device discovery.
+    cloud_map_answered: bool = field(default=False, compare=False, kw_only=True)
     # Whether this update tried to download the map. An update that showed the cached map (a docked
     # vacuum) repeats the last status without trying again, so it is no new failure (issues.py).
     map_requested: bool = field(default=False, compare=False)
