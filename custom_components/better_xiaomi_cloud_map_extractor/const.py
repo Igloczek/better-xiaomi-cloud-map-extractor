@@ -2,10 +2,14 @@ from datetime import timedelta
 from typing import Final
 
 from homeassistant.const import Platform
+from homeassistant.util.hass_dict import HassKey
 
 NAME: Final = "Better Xiaomi Cloud Map Extractor"
 
 DOMAIN: Final = "better_xiaomi_cloud_map_extractor"
+
+# The import runs before the entry has a HealthRecorder. Only the error type crosses setup.
+YAML_SAVE_ERRORS: HassKey[dict[str, str]] = HassKey(f"{DOMAIN}_yaml_save_errors")
 
 # The original integration this fork can import setups from (see migration.py).
 ORIGINAL_DOMAIN: Final = "xiaomi_cloud_map_extractor"

@@ -127,7 +127,8 @@ async def test_session_that_cannot_be_stored_is_still_used(caplog: pytest.LogCap
 
     with caplog.at_level(logging.WARNING):
         assert await session.connect() is connector
-    assert "Failed to store the Xiaomi Cloud session: disk full" in caplog.text
+    assert "Failed to store the Xiaomi Cloud session: OSError" in caplog.text
+    assert "disk full" not in caplog.text
 
 
 async def test_without_a_saver_a_new_session_is_only_kept_in_memory() -> None:

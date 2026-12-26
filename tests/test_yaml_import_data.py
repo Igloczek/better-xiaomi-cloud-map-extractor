@@ -7,12 +7,12 @@ validated by the v2 schema like Home Assistant does before the import starts.
 from __future__ import annotations
 
 import logging
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 import pytest
-from homeassistant.config_entries import SOURCE_IMPORT
-from homeassistant.const import CONF_PLATFORM
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.const import CONF_PLATFORM
 from vacuum_map_parser_base.config.color import ColorsPalette
 from vacuum_map_parser_base.config.size import Size
 
@@ -26,11 +26,13 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.vacuums.base.
 from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_options
 from custom_components.better_xiaomi_cloud_map_extractor.legacy import create_config_entry_data_from_yaml
 from custom_components.better_xiaomi_cloud_map_extractor.legacy_schema import LEGACY_PLATFORM_SCHEMA
+from custom_components.better_xiaomi_cloud_map_extractor.diagnostics import async_get_config_entry_diagnostics
+from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config, save_connector_config
 
+from .cloud import MAP_URL, list_devices_in, stored_config, vacuum_cloud
+from .harness import MockConfigEntry
 from .const import HOST, MAC, PASSWORD, TOKEN, USERNAME
 from .fake_xiaomi import USER_ID, FakeXiaomiCloud
-
-FLOW = f"custom_components.{DOMAIN}.flow.original"
 
 DEVICE = {
     "did": "123456789",
@@ -67,7 +69,7 @@ async def test_vacuum_found_in_the_cloud_fills_the_entry() -> None:
         sizes={"vacuum_radius": 8},
     )
 
-    data, options = await create_config_entry_data_from_yaml(yaml, _cloud([DEVICE]).session_creator)
+    data, options, _ = await create_config_entry_data_from_yaml(yaml, _cloud([DEVICE]).session_creator)
 
     assert data == {
         "host": HOST,
@@ -91,7 +93,7 @@ async def test_vacuum_found_in_the_cloud_fills_the_entry() -> None:
 
 async def test_yaml_without_map_settings_starts_with_the_config_flow_defaults() -> None:
     """A vacuum imported from YAML looks like one added in the UI unless the YAML says otherwise."""
-    _, options = await create_config_entry_data_from_yaml(_yaml(country="de"), _cloud([DEVICE]).session_creator)
+    _, options, _ = await create_config_entry_data_from_yaml(_yaml(country="de"), _cloud([DEVICE]).session_creator)
 
     expected = default_options()
     expected[CONF_SIZES][Size.MOP_PATH_WIDTH.value] = 6  # v2 YAML's own default; the parser's is 16
@@ -100,8 +102,9 @@ async def test_yaml_without_map_settings_starts_with_the_config_flow_defaults() 
 
 async def test_vacuum_missing_from_the_cloud_still_gives_an_entry() -> None:
     """Setup asks to log in later and fills in the device; the YAML settings are kept."""
-    data, _ = await create_config_entry_data_from_yaml(_yaml(country="de"), _cloud([]).session_creator)
+    data, _, session = await create_config_entry_data_from_yaml(_yaml(country="de"), _cloud([]).session_creator)
 
+    assert session is None
     assert data["device_id"] is None
     assert data["mac"] is None
     assert data["server"] == "de"
@@ -126,8 +129,9 @@ async def test_vacuum_listed_in_several_regions_imports_the_region_where_it_is_o
     cloud = _other_regions_empty(_cloud([{**DEVICE, "isOnline": True}]))
     _also_in(cloud, "cn", [{**DEVICE, "isOnline": False}])
 
-    data, _ = await create_config_entry_data_from_yaml(_yaml(), cloud.session_creator)
+    data, _, session = await create_config_entry_data_from_yaml(_yaml(), cloud.session_creator)
 
+    assert session is not None and session.server == "de"
     assert (data["device_id"], data["server"]) == ("123456789", "de")
 
 
@@ -135,7 +139,7 @@ async def test_vacuum_listed_in_several_regions_keeps_the_yaml_country() -> None
     cloud = _cloud([DEVICE])
     _also_in(cloud, "cn", [DEVICE])
 
-    data, _ = await create_config_entry_data_from_yaml(_yaml(country="de"), cloud.session_creator)
+    data, _, _ = await create_config_entry_data_from_yaml(_yaml(country="de"), cloud.session_creator)
 
     assert data["server"] == "de"
 
@@ -145,8 +149,9 @@ async def test_vacuum_in_several_regions_that_the_cloud_cannot_tell_apart_leaves
     cloud = _other_regions_empty(_cloud([DEVICE]))
     _also_in(cloud, "cn", [DEVICE])
 
-    data, _ = await create_config_entry_data_from_yaml(_yaml(), cloud.session_creator)
+    data, _, session = await create_config_entry_data_from_yaml(_yaml(), cloud.session_creator)
 
+    assert session is not None and session.server is None
     assert (data["device_id"], data["mac"], data["server"]) == ("123456789", MAC, None)
 
 
@@ -156,7 +161,7 @@ async def test_failed_login_still_gives_an_entry(caplog: pytest.LogCaptureFixtur
     cloud.password_login("invalid")
 
     with caplog.at_level(logging.ERROR):
-        data, options = await create_config_entry_data_from_yaml(_yaml(), cloud.session_creator)
+        data, options, _ = await create_config_entry_data_from_yaml(_yaml(), cloud.session_creator)
 
     assert data["host"] == HOST
     assert data["model"] is None
@@ -166,7 +171,7 @@ async def test_failed_login_still_gives_an_entry(caplog: pytest.LogCaptureFixtur
 
 async def test_force_api_is_stored_as_the_map_format() -> None:
     """v2 YAML spells `force_api` in lower case; the entry must hold a `VacuumApi` value that loads."""
-    data, _ = await create_config_entry_data_from_yaml(
+    data, _, _ = await create_config_entry_data_from_yaml(
         _yaml(country="de", force_api="viomi"), _cloud([DEVICE]).session_creator
     )
 
@@ -185,35 +190,92 @@ async def test_yaml_token_matches_the_cloud_token_in_any_case() -> None:
     yaml = _yaml(country="de")
     yaml["token"] = f"  {TOKEN.upper()} "
 
-    data, _ = await create_config_entry_data_from_yaml(yaml, _cloud([DEVICE]).session_creator)
+    data, _, _ = await create_config_entry_data_from_yaml(yaml, _cloud([DEVICE]).session_creator)
 
     assert data["device_id"] == "123456789"
 
 
-async def test_import_hands_its_session_to_the_entry(hass: HomeAssistant, map_connector: MagicMock) -> None:
-    """Setup logged in with the password again right after the import, which can bring a captcha."""
-    cloud = _cloud([DEVICE])
-    with (
-        patch(f"{FLOW}.async_create_clientsession", side_effect=lambda _hass: cloud.session_creator()),
-        patch(f"{FLOW}.save_connector_config", AsyncMock(), create=True) as save,
-    ):
-        await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=_yaml(country="de"))
-        await hass.async_block_till_done()
+PACKAGE = f"custom_components.{DOMAIN}"
 
-    save.assert_awaited_once()
-    _, mac, session = save.await_args.args
-    assert mac == MAC
-    assert (session.service_token, session.server) == ("yaml-service-token", "de")
+
+def _import_cloud() -> FakeXiaomiCloud:
+    cloud = vacuum_cloud()
+    cloud.pass_token_login(accepted=False)
+    cloud.password_login("ok")
+    cloud.sts_issuing("yaml-service-token")
+    list_devices_in(cloud, "de", {**DEVICE, "isOnline": True})
+    _other_regions_empty(cloud)
+    _also_in(cloud, "cn", [{**DEVICE, "isOnline": False}])
+    return cloud
+
+
+async def _import(hass: HomeAssistant, cloud: FakeXiaomiCloud, **settings):
+    def session_creator(_hass):
+        return cloud.session_creator()
+
+    with (
+        patch(f"{PACKAGE}.flow.original.async_create_clientsession", session_creator),
+        patch(f"{PACKAGE}.async_create_clientsession", session_creator),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_IMPORT}, data=_yaml(**settings)
+        )
+        await hass.async_block_till_done()
+    return result
+
+
+@pytest.mark.usefixtures("no_map_parsing")
+@pytest.mark.parametrize("settings", [{"country": "de"}, {}], ids=["configured", "detected"])
+async def test_yaml_import_reuses_login_on_first_download(hass: HomeAssistant, settings: dict) -> None:
+    cloud = _import_cloud()
+    result = await _import(hass, cloud, **settings)
+
+    entry = result["result"]
+    assert entry.state is ConfigEntryState.LOADED
+    assert (entry.unique_id, entry.data["mac"], entry.data["server"]) == (MAC, MAC, "de")
+    assert len(cloud.calls(MAP_URL)) == 1
     assert cloud.password_login_count() == 1
+    assert "yaml-service-token" not in str((entry.data, entry.options))
+    assert "yaml-service-token" not in str(await async_get_config_entry_diagnostics(hass, entry))
+    session = await restore_connector_config(hass, MAC)
+    assert session is not None
+    assert (session.server, session.service_token) == ("de", "yaml-service-token")
 
 
-async def test_import_without_the_vacuum_stores_no_session(hass: HomeAssistant, map_connector: MagicMock) -> None:
-    cloud = _cloud([])
+@pytest.mark.parametrize("duplicate", [False, True], ids=["missing", "duplicate"])
+async def test_yaml_import_preserves_other_sessions(hass: HomeAssistant, duplicate: bool) -> None:
+    cloud = _import_cloud()
+    previous = stored_config()
+    await save_connector_config(hass, MAC, previous)
+    if duplicate:
+        MockConfigEntry(domain=DOMAIN, unique_id=MAC, data={"mac": MAC}).add_to_hass(hass)
+    else:
+        list_devices_in(cloud, "de")
+
+    result = await _import(hass, cloud, country="de")
+
+    if duplicate:
+        assert result["reason"] == "already_configured"
+    else:
+        assert result["result"].data["mac"] is None
+    assert await restore_connector_config(hass, MAC) == previous
+
+
+@pytest.mark.usefixtures("no_map_parsing")
+async def test_yaml_session_save_failure_is_redacted(hass: HomeAssistant, caplog: pytest.LogCaptureFixture) -> None:
+    cloud = _import_cloud()
     with (
-        patch(f"{FLOW}.async_create_clientsession", side_effect=lambda _hass: cloud.session_creator()),
-        patch(f"{FLOW}.save_connector_config", AsyncMock(), create=True) as save,
+        patch(f"{PACKAGE}.flow.original.save_connector_config", side_effect=OSError("private detail")),
+        patch(f"{PACKAGE}.save_connector_config", side_effect=OSError("private detail")),
     ):
-        await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data=_yaml(country="de"))
-        await hass.async_block_till_done()
+        result = await _import(hass, cloud, country="de")
 
-    save.assert_not_awaited()
+    entry = result["result"]
+    assert entry.state is ConfigEntryState.LOADED
+    assert len(cloud.calls(MAP_URL)) == 1
+    assert cloud.password_login_count() == 2
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    events = diagnostics["health"]["recent_events"]
+    assert any(e["reason"] == "yaml_session_save_failed" and e["detail"]["error_type"] == "OSError" for e in events)
+    assert "private detail" not in str(diagnostics)
+    assert "private detail" not in caplog.text

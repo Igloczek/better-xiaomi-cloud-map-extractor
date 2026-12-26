@@ -99,11 +99,10 @@ def handle_old_config(hass: HomeAssistant, config: ConfigType) -> None:
 
 
 async def create_config_entry_data_from_yaml(
-    import_info: Mapping[str, Any],
-    session_creator: Callable[[], ClientSession],
-    on_vacuum_found: Callable[[XiaomiCloudClientConfig], None] | None = None,
-) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
-    """The entry's data and options; `on_vacuum_found` gets the session that found the vacuum."""
+    import_info: Mapping[str, Any], session_creator: Callable[[], ClientSession]
+) -> tuple[Mapping[str, Any], Mapping[str, Any], XiaomiCloudClientConfig | None]:
+    """Return the entry settings and the matching session for separate private storage."""
+    session = None
     device_id = None
     model = None
     mac = None
@@ -128,9 +127,8 @@ async def create_config_entry_data_from_yaml(
             model = device.model
             mac = format_mac(device.mac)
             name = device.name
-            if on_vacuum_found is not None:
-                client.server = server
-                on_vacuum_found(client.to_config())
+            client.server = server
+            session = client.to_config()
     except Exception:  # the entry is created anyway; setup asks to log in when needed
         _LOGGER.exception("Failed to connect to Xiaomi Cloud")
 
@@ -168,5 +166,5 @@ async def create_config_entry_data_from_yaml(
         Size.OBSTACLE_WITH_PHOTO_RADIUS.value: sizes[LEGACY_CONF_SIZE_OBSTACLE_WITH_PHOTO_RADIUS],
         Size.CHARGER_RADIUS.value: sizes[LEGACY_CONF_SIZE_CHARGER_RADIUS],
     }
-    return data, options
+    return data, options, session
 

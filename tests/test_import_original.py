@@ -364,7 +364,7 @@ async def test_v2_yaml_with_the_new_platform_name_is_imported(
 ) -> None:
     """`camera: platform: better_xiaomi_cloud_map_extractor` replaces the original's v2 YAML."""
     monkeypatch.setattr(
-        original_flow, "create_config_entry_data_from_yaml", AsyncMock(return_value=(ENTRY_DATA, OPTIONS))
+        original_flow, "create_config_entry_data_from_yaml", AsyncMock(return_value=(ENTRY_DATA, OPTIONS, None))
     )
     yaml = {"platform": DOMAIN, "host": HOST, "token": TOKEN, "username": USERNAME, "password": PASSWORD}
 
@@ -382,7 +382,7 @@ async def test_v2_yaml_with_the_new_platform_name_takes_over_the_originals_yaml_
     """The user renamed the YAML platform instead of using the import: one entry, same entity ids."""
     original = add_original(hass, hass_storage, YAML)
     monkeypatch.setattr(
-        original_flow, "create_config_entry_data_from_yaml", AsyncMock(return_value=(YAML.data, OPTIONS))
+        original_flow, "create_config_entry_data_from_yaml", AsyncMock(return_value=(YAML.data, OPTIONS, None))
     )
     yaml = {"platform": DOMAIN, "host": HOST, "token": TOKEN, "username": USERNAME, "password": PASSWORD}
 
@@ -407,7 +407,7 @@ async def test_v2_yaml_for_an_imported_vacuum_does_not_create_a_second_entry(
     await _import_from_menu(hass, original)
     await hass.async_block_till_done()
     monkeypatch.setattr(
-        original_flow, "create_config_entry_data_from_yaml", AsyncMock(return_value=(YAML.data, OPTIONS))
+        original_flow, "create_config_entry_data_from_yaml", AsyncMock(return_value=(YAML.data, OPTIONS, None))
     )
     yaml = {"platform": DOMAIN, "host": HOST, "token": TOKEN, "username": USERNAME, "password": PASSWORD}
 

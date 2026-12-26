@@ -43,6 +43,7 @@ from .connector.model import XiaomiCloudMapExtractorConnectorConfiguration
 from .connector.xiaomi_cloud.client import XiaomiCloudClientConfig
 from .connector.vacuums.base.model import VacuumApi, unsupported_cause
 from .const import (
+    YAML_SAVE_ERRORS,
     ORIGINAL_DOMAIN,
     CONF_SERVER,
     CONF_USED_MAP_API,
@@ -170,6 +171,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     xcme_connector = XiaomiCloudMapExtractorConnector(
         session_creator, xcme_configuration, session_config, session_saver
     )
+    if save_error := hass.data.get(YAML_SAVE_ERRORS, {}).pop(mac, None):
+        xcme_connector.health.record(
+            "cloud_session", "degraded", "yaml_session_save_failed", {"error_type": save_error}
+        )
     for error_type in unreadable_session:
         xcme_connector.health.record(
             "cloud_session", "degraded", "stored_session_unreadable", {"error_type": error_type}
