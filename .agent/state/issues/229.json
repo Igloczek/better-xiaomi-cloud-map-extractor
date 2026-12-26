@@ -80,7 +80,12 @@
       "at": "2026-12-26T15:23:09Z",
       "by": "workflow:a2a86b8c07759c71e02a90336837b48b/agent",
       "kind": "acceptance-unverified",
-      "detail": "On 20cb34d9 with LAN lost at the 15-minute login deadline, Home Assistant schedules another 840 seconds after every skipped poll. Manual refresh tests miss this. Verify no early login, ordinary scheduling after expiry, the warning at 30 fresh misses and recovery on the first eligible poll."
+      "detail": "On 20cb34d9 with LAN lost at the 15-minute login deadline, Home Assistant schedules another 840 seconds after every skipped poll. Manual refresh tests miss this. Verify no early login, ordinary scheduling after expiry, the warning at 30 fresh misses and recovery on the first eligible poll.",
+      "resolved": {
+        "at": "2026-12-26T15:26:36Z",
+        "by": "Build #229",
+        "evidence": "Local 4c6fc755be49684ba0a3c35dc4ff4c9106248800. Both variants of tests/test_update_cycle.py::test_login_retry_restores_current_map_when_nothing_was_uploaded red on 20cb34d9: early skip returned 840 not 830, second scheduled offline check never arrived on time. Now Home Assistant timer verifies no early login, ordinary 10 s polling after expiry, refusal visible and image unavailable, warning absent at 29 and present at 30, clearing and restoring the map on first eligible retry with no upload. Recorded three-case acceptance test and all 516 targeted tests passed. No push or full CI."
+      }
     }
   ],
   "comments": [
@@ -191,6 +196,11 @@
       "at": "2026-12-26T15:23:09Z",
       "by": "workflow:a2a86b8c07759c71e02a90336837b48b/agent",
       "action": "flag acceptance-unverified"
+    },
+    {
+      "at": "2026-12-26T15:26:36Z",
+      "by": "Build #229",
+      "action": "resolve flag acceptance-unverified"
     }
   ],
   "pending": {
