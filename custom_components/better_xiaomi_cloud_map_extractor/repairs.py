@@ -99,6 +99,8 @@ class VacuumLookupRepairFlow(RepairsFlow):
         except (
             FailedLoginException, FailedConnectionException, CloudRefusedException, ClientError, TimeoutError
         ) as err:
+            if self.hass.config_entries.async_get_entry(self._entry_id) is None:
+                return self.async_create_entry(data={})
             if self._failure in LAN_FAILURES:
                 # The vacuum's own settings can be typed in without the cloud.
                 return await self.async_step_vacuum()

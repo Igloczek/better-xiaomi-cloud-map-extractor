@@ -116,3 +116,80 @@ async def test_import_removed_while_saving_its_first_mac(hass: HomeAssistant) ->
     with patch.object(Store, "async_save", write_and_remove):
         assert not await store.save_connector_config(hass, mac, stored_session(expires_in=timedelta(days=20)), owner=entry)
     assert await store.restore_connector_config(hass, mac) is None
+
+
+async def test_cancelled_save_finishes_before_removal(hass: HomeAssistant, hass_storage: dict) -> None:
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    mac = entry.data[CONF_MAC]
+    session = stored_session(expires_in=timedelta(days=20))
+    started, finish = asyncio.Event(), asyncio.Event()
+    write = Store.async_save
+
+    async def disk_write(self, data):
+        started.set()
+        await finish.wait()
+        await write(self, data)
+
+    async def submit(self, data):
+        # Like an executor job, a submitted write survives cancellation of its waiter.
+        await asyncio.shield(hass.async_create_task(disk_write(self, data)))
+
+    deleting = asyncio.Event()
+
+    async def delete(*args):
+        deleting.set()
+        await store.remove_connector_config(*args)
+
+    with patch.object(Store, "async_save", submit), patch.object(integration, "remove_connector_config", delete):
+        saving = hass.async_create_task(store.save_connector_config(hass, mac, session, owner=entry))
+        await started.wait()
+        saving.cancel()
+        await asyncio.sleep(0)
+        removal = hass.async_create_task(hass.config_entries.async_remove(entry.entry_id), eager_start=True)
+        await deleting.wait()
+        finish.set()
+        with pytest.raises(asyncio.CancelledError):
+            await saving
+        await removal
+        await hass.async_block_till_done()
+    assert STORE_KEY not in hass_storage
+
+
+@pytest.mark.parametrize("copy_original", [False, True])
+async def test_replacement_during_queued_removal(hass: HomeAssistant, hass_storage: dict, copy_original: bool) -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.const import ORIGINAL_DOMAIN
+    from custom_components.better_xiaomi_cloud_map_extractor.migration import async_copy_original_session
+
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    mac = entry.data[CONF_MAC]
+    old = stored_session(expires_in=timedelta(days=20))
+    await store.save_connector_config(hass, mac, old)
+    deleting = asyncio.Event()
+
+    async def delete(*args):
+        deleting.set()
+        await store.remove_connector_config(*args)
+
+    with patch.object(integration, "remove_connector_config", delete):
+        async with store._session_lock(hass, mac):
+            removal = hass.async_create_task(hass.config_entries.async_remove(entry.entry_id))
+            await deleting.wait()
+            assert not removal.done()
+            if copy_original:
+                key = f"{ORIGINAL_DOMAIN}_{mac}"
+                copied = stored_session(expires_in=timedelta(days=3))
+                hass_storage[key] = {**stored_session_data(copied), "key": key}
+                importing = hass.async_create_task(async_copy_original_session(hass, mac), eager_start=True)
+            else:
+                make_entry().add_to_hass(hass)
+                reading = hass.async_create_task(store.restore_connector_config(hass, mac), eager_start=True)
+
+    await removal
+    if copy_original:
+        await importing
+        assert (await store.restore_connector_config(hass, mac)).expiration == copied.expiration
+    else:
+        assert await reading is None
+        assert STORE_KEY not in hass_storage

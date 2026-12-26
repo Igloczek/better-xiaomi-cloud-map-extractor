@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import asdict
+from typing import Any
 from weakref import WeakValueDictionary
 
 from homeassistant.config_entries import ConfigEntry
@@ -35,18 +36,33 @@ def _has_owner(hass: HomeAssistant, mac: str) -> bool:
 async def save_connector_config(
     hass: HomeAssistant, mac: str, config: XiaomiCloudClientConfig, *, owner: ConfigEntry | None = None
 ) -> bool:
-    """Only initial setup can write without a registered entry."""
+    """Return whether the entry still owns the session, not a disk durability guarantee."""
+    return await save_session_data(hass, mac, {"connector_config": asdict(config)}, owner=owner)
+
+
+async def save_session_data(
+    hass: HomeAssistant, mac: str, data: dict[str, Any], *, owner: ConfigEntry | None = None
+) -> bool:
+    """Keep the lock until a submitted disk write finishes, even if its caller is cancelled."""
     async with _session_lock(hass, mac):
         if owner is not None and hass.config_entries.async_get_entry(owner.entry_id) is not owner:
             return False
         store = session_store(hass, mac)
-        await store.async_save({"connector_config": asdict(config)})
-        if owner is not None and hass.config_entries.async_get_entry(owner.entry_id) is not owner:
-            # An imported entry can disappear before its first MAC is attached by reauth.
-            if not owner.data.get(CONF_MAC) and not _has_owner(hass, mac):
-                await store.async_remove()
-            return False
-        return True
+        write = hass.async_create_task(store.async_save(data), eager_start=True)
+        cancelled = False
+        while not write.done():
+            try:
+                await asyncio.shield(write)
+            except asyncio.CancelledError:
+                cancelled = True
+        write.result()
+        current = owner is None or hass.config_entries.async_get_entry(owner.entry_id) is owner
+        # An imported entry can disappear before its first MAC is attached by reauth.
+        if not current and owner is not None and not owner.data.get(CONF_MAC) and not _has_owner(hass, mac):
+            await store.async_remove()
+        if cancelled:
+            raise asyncio.CancelledError
+        return current
 
 
 async def restore_connector_config(
@@ -59,7 +75,8 @@ async def restore_connector_config(
     `on_unreadable` gets the error type, to record it.
     """
     store = session_store(hass, mac)
-    stored_data = await store.async_load()
+    async with _session_lock(hass, mac):
+        stored_data = await store.async_load()
     if not isinstance(stored_data, dict) or (connector_config := stored_data.get("connector_config")) is None:
         return None
     try:
@@ -77,10 +94,11 @@ async def restore_connector_config(
 
 
 async def remove_connector_config(hass: HomeAssistant, mac: str) -> None:
-    """Delete the stored session (password, session tokens) of a removed entry."""
+    """Only peers already registered at removal can inherit this session."""
+    if _has_owner(hass, mac):
+        return
     async with _session_lock(hass, mac):
-        if not _has_owner(hass, mac):
-            await session_store(hass, mac).async_remove()
+        await session_store(hass, mac).async_remove()
 
 
 def session_store(hass: HomeAssistant, mac: str) -> Store:

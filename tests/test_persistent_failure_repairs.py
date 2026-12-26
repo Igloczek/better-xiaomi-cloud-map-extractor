@@ -687,3 +687,19 @@ async def test_repair_renewal_after_removal(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "renewed" in cloud.valid_service_tokens
     assert await restore_connector_config(hass, MAC) is None
+
+
+async def test_repair_lookup_fails_after_removal(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    entry = await _entry(hass, cloud, map_connector)
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    async def lookup():
+        await hass.config_entries.async_remove(entry.entry_id)
+        raise TimeoutError
+
+    with patch(f"custom_components.{DOMAIN}.repairs.VacuumLookupRepairFlow._find_vacuum", side_effect=lookup):
+        _, result = await _fix(hass, "device_not_found")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
