@@ -469,10 +469,18 @@ async def test_first_login_registers_mac_before_save_and_retries(
 ) -> None:
     entry = _yaml_entry()
     entry.add_to_hass(hass)
-    no_store.side_effect = [OSError("read-only"), True]
+    observed = []
+
+    async def fail(*args, **kwargs):
+        observed.append(entry.data["mac"])
+        raise OSError("read-only")
+
+    no_store.side_effect = fail
     result = await _reauth(hass, entry)
     assert result["errors"] == {"base": "session_not_saved"}
-    assert entry.data["mac"] == MAC
+    assert observed == [MAC]
+    assert entry.data["mac"] is None
+    no_store.side_effect = None
     await hass.async_block_till_done()
     map_connector.get_data.assert_not_awaited()
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})

@@ -85,6 +85,7 @@ from .issues import (
 )
 from .store import (
     PENDING_SESSIONS,
+    UNSAVED_SESSIONS,
     parse_session_data,
     remove_connector_config,
     restore_connector_config,
@@ -168,7 +169,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     unreadable_session: list[str] = []
     pending = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(mac)), None)
     if pending is not None:
-        session_config = parse_session_data(pending[1], unreadable_session.append)
+        hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = pending[1]
+    imported = hass.data.get(UNSAVED_SESSIONS, {}).get(entry.entry_id)
+    if imported is not None:
+        session_config = parse_session_data(imported, unreadable_session.append)
     else:
         session_config = await restore_connector_config(hass, mac, unreadable_session.append)
 
@@ -180,9 +184,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     xcme_connector = XiaomiCloudMapExtractorConnector(
         session_creator, xcme_configuration, session_config, session_saver
     )
-    if pending is not None:
+    if imported is not None:
         try:
-            await save_connector_config(hass, mac, pending[1], owner=entry)
+            await save_connector_config(hass, mac, imported, owner=entry)
         except Exception as err:
             error_type = type(err).__name__
             xcme_connector.health.record(
@@ -212,6 +216,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
     for issue_id in issue_ids(entry.entry_id):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
     ir.async_delete_issue(hass, DOMAIN, original_yaml_issue_id(entry))
+    hass.data.get(UNSAVED_SESSIONS, {}).pop(entry.entry_id, None)
     async_imported_entry_removed(hass, entry)
     mac = entry.data.get(CONF_MAC)
     if mac and not any(

@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from asyncio import Task
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigFlow, ConfigFlowResult
+from homeassistant.const import CONF_MAC
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -53,6 +56,23 @@ class FlowBase(ConfigFlow):
         self._reauth_cloud_values: dict[str, str] = {}
         self._preselected_vacuum: XiaomiCloudDeviceInfo | None = None
         self._reconfigure_values: dict[str, str] | None = None
+
+    @contextmanager
+    def _login_mac(self, entry: ConfigEntry | None, mac: str) -> Iterator[None]:
+        """Let removal find a first login in progress, without committing a failed selection."""
+        entries = self.hass.config_entries
+        if entry is None or entry.data.get(CONF_MAC) or entries.async_get_entry(entry.entry_id) is not entry:
+            yield
+            return
+        before = entry.data
+        entries.async_update_entry(entry, data={**before, CONF_MAC: mac})
+        staged = entry.data
+        try:
+            yield
+        except Exception:
+            if entries.async_get_entry(entry.entry_id) is entry and entry.data is staged:
+                entries.async_update_entry(entry, data=dict(before))
+            raise
 
     def _update_and_reload(
             self, entry: ConfigEntry, unique_id: str | None, data_updates: dict[str, Any]

@@ -27,6 +27,7 @@ def _session_lock(hass: HomeAssistant, mac: str) -> asyncio.Lock:
 
 
 type SessionData = XiaomiCloudClientConfig | dict[str, Any]
+UNSAVED_SESSIONS: HassKey[dict[str, SessionData]] = HassKey(f"{DOMAIN}_unsaved_sessions")
 PENDING_SESSIONS: HassKey[dict[tuple[str, str], tuple[str, SessionData]]] = HassKey(f"{DOMAIN}_pending_sessions")
 
 
@@ -54,6 +55,8 @@ async def save_connector_config(
             return False
         data = config if isinstance(config, dict) else {"connector_config": asdict(config)}
         await _finish(hass, session_store(hass, mac).async_save(data))
+        if owner is not None:
+            hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
         return owner is None or hass.config_entries.async_get_entry(owner.entry_id) is owner
 
 

@@ -32,6 +32,7 @@ from .connector.vacuums.base.model import VacuumApi
 from .connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo
 from .const import CONF_USED_MAP_API, DOMAIN, ORIGINAL_DOMAIN, STORAGE_VERSION
 from .original_yaml import original_yaml_block
+from .store import UNSAVED_SESSIONS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -272,6 +273,8 @@ def async_map_shown(hass: HomeAssistant, entry: ConfigEntry, vacuum: XiaomiCloud
     user disabled since then still has its own until the next setup. One enabled again is in use:
     Home Assistant 2026.9 announces that only when the entry loads (`async_original_changed`).
     """
+    if entry.entry_id in hass.data.get(UNSAVED_SESSIONS, {}):
+        return
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
         if not _is_about(_active_issue(hass, original_kept_issue_id(original)), entry):
             continue

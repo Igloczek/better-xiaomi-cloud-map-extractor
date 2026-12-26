@@ -572,3 +572,7 @@ async def test_import_uses_session_in_memory_when_save_fails(
     assert event["detail"] == {"error_type": "OSError"}
     assert "private detail" not in str(diagnostics)
     assert "private detail" not in caplog.text
+
+    assert entry.entry_id in hass.data[integration.UNSAVED_SESSIONS]
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert not hass.data[integration.UNSAVED_SESSIONS]

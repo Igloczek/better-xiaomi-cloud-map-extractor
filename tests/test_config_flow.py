@@ -417,12 +417,13 @@ async def test_user_flow_adopts_yaml_entry_with_same_host(
     assert entry.data["username"] == USERNAME
 
 
+@pytest.mark.parametrize("unique_id", [None, "11:22:33:44:55:66"])
 async def test_user_flow_does_not_take_over_another_vacuums_entry_on_same_host(
-    hass: HomeAssistant, cloud_connector: MagicMock
+    hass: HomeAssistant, cloud_connector: MagicMock, unique_id: str | None
 ) -> None:
     """The vacuum's IP was reused by another vacuum: create a new entry, keep the old one."""
     other = MockConfigEntry(
-        domain=DOMAIN, unique_id="11:22:33:44:55:66", data={**ENTRY_DATA, "mac": "11:22:33:44:55:66"}
+        domain=DOMAIN, unique_id=unique_id, data={**ENTRY_DATA, "mac": "11:22:33:44:55:66"}
     )
     other.add_to_hass(hass)
 
@@ -554,3 +555,14 @@ async def test_user_flow_stops_if_yaml_entry_is_removed_during_adoption(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "entry_removed"
     assert await restore_connector_config(hass, MAC) is None
+
+
+async def test_failed_adoption_keeps_yaml_entry_unresolved(
+    hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, no_store: AsyncMock
+) -> None:
+    entry = _yaml_imported_entry(host=HOST, mac=None)
+    entry.add_to_hass(hass)
+    no_store.side_effect = OSError("read-only")
+    result = await _confirm(hass, await _submit_credentials(hass, await _start_credentials_login(hass)))
+    assert result["errors"] == {"base": "session_not_saved"}
+    assert entry.data["mac"] is None

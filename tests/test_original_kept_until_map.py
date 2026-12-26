@@ -976,3 +976,20 @@ async def test_importing_from_the_menu_takes_the_vacuum_off_discovered(
         DOMAIN, match_context={"source": config_entries.SOURCE_INTEGRATION_DISCOVERY}
     )
     assert OTHER_DATA["host"] in card["context"]["title_placeholders"]["name"]
+
+
+@pytest.mark.parametrize("retry", [False, True])
+async def test_import_retries_unsaved_session_before_recommending_deletion(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, retry: bool
+) -> None:
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    _answers(map_connector, NO_MAP["cloud_down"] if retry else shown_map())
+    with patch.object(integration, "save_connector_config", side_effect=OSError("read-only")):
+        entry = await _import(hass, original)
+    assert _said(hass, original) == "kept"
+
+    _answers(map_connector, shown_map())
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
+    assert _said(hass, original) == "left"
