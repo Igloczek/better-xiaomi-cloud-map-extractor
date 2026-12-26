@@ -332,7 +332,7 @@ async def test_token_fix_offers_the_cloud_values_and_saves_what_is_submitted(
     assert defaults == {"host": CLOUD_HOST, "token": CLOUD_TOKEN}
 
     _fails(map_connector, Status.OK)
-    result = await manager.async_configure(result["flow_id"], {"host": "192.168.1.20", "token": CLOUD_TOKEN})
+    result = await manager.async_configure(result["flow_id"], {"host": " 192.168.1.20 ", "token": CLOUD_TOKEN})
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
