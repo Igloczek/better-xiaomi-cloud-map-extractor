@@ -166,8 +166,6 @@ class XiaomiCloudMapExtractorConnector:
         # whether the current run of failures was logged.
         self._failure: Exception | None = None
         self._failure_logged = False
-        # The last download's failure when no map status shows it (a refusal, a waiting login, a bug).
-        self._failure_without_status: Exception | None = None
         # What the vacuum said this update about moving; None when it was not asked or cannot tell.
         self._moving: bool | None = None
         # This update needs a map (it moves, none is shown, or "Force map update"): a vacuum answering it
@@ -177,6 +175,18 @@ class XiaomiCloudMapExtractorConnector:
     @property
     def health(self: Self) -> HealthRecorder:
         return self._health
+
+    @property
+    def lan_reachable(self: Self) -> bool | None:
+        """The LAN observation from this update, even when the map update raised."""
+        return self._map_cache.lan_reachable
+
+    @property
+    def _failure_without_status(self: Self) -> Exception | None:
+        """A failure the cached map status cannot show."""
+        if self._failure is not None and _download_failure(self._failure)[0] is None:
+            return self._failure
+        return None
 
     @property
     def listed_vacuum(self: Self) -> XiaomiCloudDeviceInfo | None:
@@ -224,15 +234,12 @@ class XiaomiCloudMapExtractorConnector:
                 _LOGGER.debug("Using cached map.")
                 assert decision.skipped is not None  # a decision not to download names why
                 self._health.record_update(decision.skipped, decision.skipped)
-                if decision.skipped == "skipped_failure_backoff" and self._failure is not None:
-                    # Nothing new to show: the update keeps failing the way the last attempt did.
-                    raise self._failure.with_traceback(None)
-                if (
-                    decision.skipped in ("skipped_idle", "skipped_unchanged_throttle")
-                    and self._failure_without_status is not None
-                ):
-                    # The status is still the last good one: showing it would hide the failure.
-                    raise self._failure_without_status.with_traceback(None)
+            if not self._map_cache.map_requested and decision.skipped != "skipped_auto_update_off":
+                failure = self._failure if decision.skipped == "skipped_failure_backoff" else self._failure_without_status
+                if isinstance(failure, RetryLaterException):
+                    raise RetryLaterException(self._policy.login_retry_after(), failure.cause)
+                if failure is not None:
+                    raise failure.with_traceback(None)
             # A copy: the coordinator compares it with the previous one to skip unchanged updates.
             return dataclasses.replace(self._map_cache)
 
@@ -492,9 +499,10 @@ class XiaomiCloudMapExtractorConnector:
         except _IdleMapKept:
             self._policy.download_not_uploaded_idle()
             return
-        except RetryLaterException:
+        except RetryLaterException as err:
             # No download was tried; the exception says when the login may be tried again.
-            self._policy.download_failed(counted=False)
+            self._failure = err
+            self._policy.login_wait(err.retry_after)
             raise
         except Exception as err:
             self._policy.download_failed(moving=self._moving)
@@ -544,7 +552,6 @@ class XiaomiCloudMapExtractorConnector:
     async def _try_download(self: Self) -> bool | None:
         """Download the map: whether it changed, None when it failed but the update keeps the map."""
         self._policy.download_started()
-        self._failure_without_status = None
         download: MapDownload | None = None
         changed: bool | None = None
         failure_outcome: str | None = None
@@ -578,8 +585,6 @@ class XiaomiCloudMapExtractorConnector:
             status, failure_outcome, on_failure = _download_failure(err)
             if status is not None:
                 self._map_cache.status = status
-            else:
-                self._failure_without_status = err
             self._map_cache.map_not_uploaded = isinstance(err, MapNotUploadedException)
             self._map_cache.map_name_lookup_failed = isinstance(err, MapNameLookupFailedException)
             if isinstance(err, MapNotUploadedException):

@@ -178,7 +178,7 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
             ) from err
         except Exception as err:  # every failure gets a translated message
             if (entry := self._entry_to_report()) is not None:
-                async_report_update(self.hass, entry, err)
+                async_report_update(self.hass, entry, err, lan_reachable=self.connector.lan_reachable)
             key = update_failure_key(err)
             # Only the integration's own messages are known to be redacted: python-miio's name the
             # vacuum's address, and Home Assistant logs this message with every failed update.

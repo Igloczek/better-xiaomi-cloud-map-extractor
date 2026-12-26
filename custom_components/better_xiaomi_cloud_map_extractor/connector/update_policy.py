@@ -76,6 +76,7 @@ class MapUpdatePolicy:
     def __init__(self: Self, clock: Callable[[], float] | None = None) -> None:
         self._clock = clock if clock is not None else time.monotonic
         self._forced = False
+        self._login_retry_at: float | None = None
         self._last_download: float | None = None
         self._unchanged_downloads = 0
         self._failed_downloads = 0
@@ -125,9 +126,16 @@ class MapUpdatePolicy:
         """"Force map update": the next update downloads, whatever the backoff."""
         self._forced = True
 
+    def login_retry_after(self: Self) -> float | None:
+        """Remaining login wait for the coordinator, independent of download backoff."""
+        if self._login_retry_at is None:
+            return None
+        remaining = self._login_retry_at - self._clock()
+        return remaining if remaining > 0 else None
+
     def retry_after(self: Self) -> float | None:
         """Seconds until a download that keeps failing is tried again; None when the next update tries."""
-        if self._last_download is None:
+        if self._last_download is None or self._login_retry_at is not None:
             return None
         stuck = self._since(self._not_uploaded_since)
         wait = NOT_UPLOADED_RETRY if stuck is not None and stuck >= NOT_UPLOADED_STUCK_AFTER else timedelta(0)
@@ -148,6 +156,10 @@ class MapUpdatePolicy:
             self._forced = False
             self._failed_downloads = 0
             return DOWNLOAD
+        if self.login_retry_after() is not None:
+            if auto_update and has_map:
+                return None  # still observe the LAN while login waits
+            return _skip("skipped_failure_backoff")
         if self.retry_after() is not None:
             if can_ask and auto_update and self._ask_moving_in_backoff:
                 return None  # waiting, unless it started moving since (`decide`)
@@ -185,9 +197,11 @@ class MapUpdatePolicy:
     def decide(self: Self, moving: bool | None, *, lan_reachable: bool | None, last_failed: bool) -> UpdateDecision:
         """The decision once the vacuum said whether it moves (None: it cannot tell).
 
-        `last_failed`: the last download failed (the map status says so), so an idle vacuum is tried
+        `last_failed`: the last download failed, so an idle vacuum is tried
         again after FAILED_MAP_RETRY_INTERVAL instead of the hourly check.
         """
+        if self.login_retry_after() is not None:
+            return _skip("skipped_failure_backoff")
         if self.retry_after() is not None:
             if moving and (self._idle_in_backoff or self._not_uploaded_unasked):
                 # Idle when it failed or since, and moving now (cleaning started): its map changes now.
@@ -203,7 +217,8 @@ class MapUpdatePolicy:
             return _skip("skipped_failure_backoff")
         if moving:
             return DOWNLOAD
-        since = self._since(self._last_download)
+        # Once the login wait expires, even an idle or unchanged map is due.
+        since = self._since(self._last_download) if self._login_retry_at is None else None
         if moving is None:
             if (
                 self._unchanged_downloads < UNCHANGED_MAP_DOWNLOADS
@@ -225,7 +240,13 @@ class MapUpdatePolicy:
             return DOWNLOAD
         return _skip("skipped_idle")
 
+    def login_wait(self: Self, seconds: float | None) -> None:
+        """A pending login sets its own retry time without counting another failed download."""
+        self.download_failed(counted=False)
+        self._login_retry_at = None if seconds is None else self._clock() + seconds
+
     def download_started(self: Self) -> None:
+        self._login_retry_at = None
         self._last_download = self._clock()
         self._tried = True
 

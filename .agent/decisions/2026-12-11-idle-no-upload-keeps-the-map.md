@@ -13,3 +13,8 @@ Why: the docked S8 got a false "map download failing" repair, and a clean starti
 5-minute wait showed no live map until it ended.
 
 Source: [#135](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135), [#137](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/137).
+
+[PR #229](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/229): keeping the shown
+map also keeps any unresolved error that the cached status cannot show. A docked Roborock answering
+`retry` proves that it answered on the LAN, but says nothing about whether Xiaomi will now allow the
+download. Repairs needs that fresh LAN observation even when the update still raises the cloud error.

@@ -265,7 +265,8 @@ def persistent_failure(outcome: Exception | Status | None) -> str | None:
 
 @callback
 def async_report_update(
-    hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
+    hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData,
+    *, lan_reachable: bool | None = None,
 ) -> None:
     """Counts failures in a row and raises an issue once they keep happening; clears it once fixed."""
     _async_track_unreadable(hass, entry, outcome)
@@ -278,12 +279,7 @@ def async_report_update(
     # What this update counts towards: the error, the map status, or None for nothing new.
     counted: Exception | Status | None = outcome if isinstance(outcome, Exception) else None
     if isinstance(outcome, XiaomiCloudMapExtractorData):
-        if outcome.lan_reachable is None and VACUUM_UNREACHABLE in previous:
-            counts[VACUUM_UNREACHABLE] = previous[VACUUM_UNREACHABLE]  # not asked: nothing new
-        elif outcome.lan_reachable is False:
-            counts[VACUUM_UNREACHABLE] = previous.get(VACUUM_UNREACHABLE, 0) + 1
-        elif outcome.lan_reachable:
-            ir.async_delete_issue(hass, DOMAIN, entry_issue_id(VACUUM_UNREACHABLE, entry.entry_id))
+        lan_reachable = outcome.lan_reachable
         if outcome.status in (Status.OK, Status.UNSUPPORTED_MODEL):
             for key in MAP_FAILURES:
                 ir.async_delete_issue(hass, DOMAIN, entry_issue_id(key, entry.entry_id))
@@ -299,8 +295,12 @@ def async_report_update(
             counted = None
         if outcome.map_requested and outcome.map_not_uploaded_answer:
             counted = None  # the vacuum said it has not uploaded: `map_not_uploaded` explains it
-    elif VACUUM_UNREACHABLE in previous:
-        counts[VACUUM_UNREACHABLE] = previous[VACUUM_UNREACHABLE]  # the cloud failed: nothing new
+    if lan_reachable is None and VACUUM_UNREACHABLE in previous:
+        counts[VACUUM_UNREACHABLE] = previous[VACUUM_UNREACHABLE]
+    elif lan_reachable is False:
+        counts[VACUUM_UNREACHABLE] = previous.get(VACUUM_UNREACHABLE, 0) + 1
+    elif lan_reachable:
+        ir.async_delete_issue(hass, DOMAIN, entry_issue_id(VACUUM_UNREACHABLE, entry.entry_id))
     if (failure := persistent_failure(counted)) is not None:
         counts[failure] = previous.get(failure, 0) + 1
     counters[entry.entry_id] = counts
