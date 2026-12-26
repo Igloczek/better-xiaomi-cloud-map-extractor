@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 228,
+  "title": "Contributor pull request: a map update still running while its config entry is removed could renew the cloud session and write it back to storage, password included. Explicit request: accept the pull request's change so that a session is not stored for an entry that was removed.",
+  "kind": "pr",
+  "reporter": "IoannisArmamentos",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Contributor pull request: a map update still running while its config entry is removed could renew the cloud session and write it back to storage, password included. Explicit request: accept the pull request's change so that a session is not stored for an entry that was removed.",
+  "acceptance": "After a vacuum's config entry is removed while a map update is still running, no stored cloud session (account password or session tokens) for that entry reappears in Home Assistant storage.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Contributor pull request: a map update still running while its config entry is removed could renew the cloud session and write it back to storage, password included. Explicit request: accept the pull request's change so that a session is not stored for an entry that was removed.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-26T11:23:32Z",
+      "by": "workflow:b6acc85d9ca140a5fc592d99f9acba66/agent",
+      "action": "init"
+    }
+  ]
+}
