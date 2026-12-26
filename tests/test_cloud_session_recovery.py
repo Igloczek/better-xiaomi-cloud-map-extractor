@@ -194,23 +194,63 @@ async def test_background_password_login_asks_xiaomi_to_send_no_code() -> None:
     )
 
 
-async def test_waits_ignore_a_wall_clock_change(
-    freezer: FrozenDateTimeFactory, monkeypatch: pytest.MonkeyPatch
+@pytest.fixture
+def uptime(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    clock = MagicMock()
+    clock.monotonic.return_value = 1000.0
+    monkeypatch.setattr(cloud_session, "time", clock, raising=False)
+    return clock.monotonic
+
+
+@pytest.mark.parametrize("hours", [-1, 1])
+async def test_password_retry_ignores_wall_clock_jump(
+    freezer: FrozenDateTimeFactory, uptime: MagicMock, hours: int
 ) -> None:
-    """The clock set back an hour stretched the 15-minute wait before the next password login by that hour."""
-    uptime = 1000.0
-    monkeypatch.setattr(cloud_session, "time", MagicMock(monotonic=lambda: uptime), raising=False)
     session, connector, _ = _session(has_token=False, pass_token=False)
-    connector.login_with_credentials = AsyncMock(side_effect=FailedConnectionException(TimeoutError()))
+    login = connector.login_with_credentials = AsyncMock(side_effect=FailedConnectionException(TimeoutError()))
     with pytest.raises(FailedConnectionException):
         await session.connect()
 
-    freezer.tick(timedelta(hours=-1))
-    with pytest.raises(RetryLaterException) as waiting:
-        await session.connect()
-    assert waiting.value.retry_after == PASSWORD_LOGIN_RETRY_INTERVAL.total_seconds()
+    freezer.tick(timedelta(hours=hours))
+    for elapsed in (0, 899):
+        uptime.return_value = 1000.0 + elapsed
+        with pytest.raises(RetryLaterException) as waiting:
+            await session.connect()
+        assert waiting.value.retry_after == 900 - elapsed
+        assert login.await_count == 1
 
-    uptime += PASSWORD_LOGIN_RETRY_INTERVAL.total_seconds()
+    uptime.return_value += 1
     with pytest.raises(FailedConnectionException):
         await session.connect()
-    assert connector.login_with_credentials.await_count == 2
+    assert login.await_count == 2
+
+
+@pytest.mark.parametrize("hours", [-1, 1])
+async def test_proactive_renewal_ignores_wall_clock_jump(
+    freezer: FrozenDateTimeFactory, uptime: MagicMock, hours: int
+) -> None:
+    session, connector, _ = _session(expiring=True)
+    renew = connector.renew_session = AsyncMock(return_value=False)
+    await session.connect()
+
+    freezer.tick(timedelta(hours=hours))
+    for elapsed in (0, 3599):
+        uptime.return_value = 1000.0 + elapsed
+        assert await session.connect() is connector
+        assert renew.await_count == 1
+
+    uptime.return_value += 1
+    assert await session.connect() is connector
+    assert renew.await_count == 2
+    connector.login_with_credentials.assert_not_called()
+
+
+async def test_reactive_recovery_does_not_wait_for_proactive_renewal() -> None:
+    session, connector, _ = _session(expiring=True)
+    connector.renew_session = AsyncMock(side_effect=[False, True])
+    await session.connect()
+    assert connector.renew_session.await_count == 1
+
+    await session.recover()
+    assert connector.renew_session.await_count == 2
+    connector.login_with_credentials.assert_not_called()
