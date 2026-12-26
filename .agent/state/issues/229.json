@@ -13,7 +13,7 @@
   },
   "resolution": "fix",
   "problem": "When a docked vacuum's map update failed because Xiaomi refused it, a login was waiting, or an unexpected error occurred, the next update showed the cached map as OK. The failure stayed hidden until the hourly check. (Pull request; no user report or affected setup is named.)",
-  "acceptance": "After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, updates keep showing the latest failure until a map download succeeds. Downloads retry with the usual backoff, respecting the login wait when one is pending.",
+  "acceptance": "After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, the following updates keep showing that failure instead of OK until the update is retried. The retry comes with the usual back-off, or when the pending login may be tried again, not only at the hourly check. A retry that works shows the map again.",
   "items": [
     {
       "id": "original",
@@ -104,6 +104,11 @@
       "at": "2026-12-26T14:36:45Z",
       "by": "Build #229",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T14:41:25Z",
+      "by": "Chief of staff",
+      "action": "acceptance corrected, our wording: \"After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, updates keep showing the latest failure until a map download succeeds. Downloads retry with the usual backoff, respecting the login wait when one is pending.\" -> \"After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, the following updates keep showing that failure instead of OK until the update is retried. The retry comes with the usual back-off, or when the pending login may be tried again, not only at the hourly check. A retry that works shows the map again.\" (Back to the author's own words: the title says until it is retried, the body says the usual back-off. Our text said until a map download succeeds, which would hide a current map after Xiaomi has recovered.)"
     }
   ],
   "pending": {
@@ -112,10 +117,18 @@
       "at": "2026-12-26T14:06:55Z"
     }
   },
-  "acceptanceCorrected": {
-    "was": "After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, the following updates keep showing that failure instead of OK until a later map update works.",
-    "reason": "The PR body explicitly asks for the usual retry back-off. Our acceptance wording omitted timing.",
-    "at": "2026-12-26T14:07:15Z",
-    "by": "Build #229"
-  }
+  "acceptanceCorrected": [
+    {
+      "was": "After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, the following updates keep showing that failure instead of OK until a later map update works.",
+      "reason": "The PR body explicitly asks for the usual retry back-off. Our acceptance wording omitted timing.",
+      "at": "2026-12-26T14:07:15Z",
+      "by": "Build #229"
+    },
+    {
+      "was": "After a docked vacuum's map update fails because Xiaomi refused it, a login is waiting, or an unexpected error occurred, updates keep showing the latest failure until a map download succeeds. Downloads retry with the usual backoff, respecting the login wait when one is pending.",
+      "reason": "Back to the author's own words: the title says until it is retried, the body says the usual back-off. Our text said until a map download succeeds, which would hide a current map after Xiaomi has recovered.",
+      "at": "2026-12-26T14:41:25Z",
+      "by": "Chief of staff"
+    }
+  ]
 }
