@@ -5,7 +5,8 @@ of all consumer projects. Its job: find what went wrong, fix the system that let
 check that last week's fixes worked. The data was collected by `scripts/retro_collect.ts` into
 `week.json` (every agent comment with its text, reopenings, releases published and deleted,
 ledgers, `oss-issue` runs with critic verdicts) and `metrics.json` (this week, deltas against last
-week, and last week's changes).
+week, and last week's changes). Each retro thread (reviewer A, reviewer B, apply) settles itself at
+the end of its turn (`thread_organize`, `action: "settle"`).
 
 ## review
 
@@ -13,8 +14,9 @@ Two reviewers work independently on the same data. Read every agent comment of t
 ledgers and the runs, and the projects' `Chief of staff` sweep reports (`thread_read` on each
 `chiefOfStaffThread` in `week.json`, last 7 days). Look for concrete failures, each with links:
 
-- a claim retracted or contradicted later; a position changed without new evidence; "fixed",
-  "live" or a final comment before the reporter confirmed; an issue closed or reopened wrongly;
+- a claim retracted or contradicted later; a position changed without new evidence; "fixed", "live"
+  or a final comment before the reporter confirmed (our own issues close with `own-done`); an issue
+  closed or reopened wrongly;
 - walls of text, repetition, routine steps spelled out instead of the FAQ, several replies where one
   would do, a reply with nothing for the reader;
 - a standing rule broken ([standing-rules](../topics/standing-rules.md)): a star ask out of place,
@@ -39,13 +41,14 @@ did its metric move? `yes`, `no` or `unclear`, with why. Change no file.
    show. A finding both reviewers made, or one you verified yourself, stands.
 2. **Guardrails.** A fix may tighten or clarify; it never loosens a standing rule
    ([standing-rules](../topics/standing-rules.md) is pinned by lint). A fix that would contradict
-   one is not applied: it goes in the report as a question for the maintainer.
+   one is not applied: it is recorded in `retro/<date>.md` as held back.
 3. **System fixes** (playbook, gate, critic, tests, FAQ template, workflow) go in **one pull request
    here** from this worktree: each change cites the failure links it prevents and the metric it
    should move. Revert last week's changes judged `no` (failure recurred, metric did not move)
    unless a standing rule requires them. `scripts/check` passes locally before the one push; the
    council reviews it as `AGENTS.md` says (one reviewer for Markdown only, two otherwise, rounds
-   until they agree); merge; tag; `scripts/sync.ts install`, `pr --all`, `merge --all`.
+   until they agree); merge; tag; then `git fetch origin && git switch --detach origin/main` and
+   `scripts/sync.ts install`, `push --all` (sync refuses any other HEAD).
 4. **Product bugs** go to the project's `Chief of staff` (`thread_send` to its
    `chiefOfStaffThread`) as a precise brief: the failure with links, what correct looks like, the
    test that should catch it, `Refs #N`.
@@ -55,6 +58,7 @@ did its metric move? `yes`, `no` or `unclear`, with why. Change no file.
 
 ## report
 
-One message of at most 10 lines to the maintainer's thread named in `AGENTS.md` (`thread_send`):
-what broke (with links), what changed (pull requests), the metric deltas, what was reverted, and
-any question the guardrails held back. No preamble. Then submit the result to the workflow.
+No message to the maintainer: a retro result is never a blocker
+([escalation](../topics/escalation.md)). `retro/<date>.md` is the report: what broke (with links),
+what changed (pull requests), the metric deltas, what was reverted, and what the guardrails held
+back. Then submit the result to the workflow.

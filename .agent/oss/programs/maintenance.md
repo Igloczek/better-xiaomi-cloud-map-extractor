@@ -7,7 +7,8 @@ it merges ships like any other merge ([releases](../topics/releases.md)).
 ## 0. Set up
 
 `git fetch --no-tags origin` and read from the default branch on origin: `.agent/oss.json`, the
-project's `AGENTS.md`, and the topics below. Read the unsettled threads first so nothing runs twice.
+project's `AGENTS.md`, and the topics below. Read the threads first so nothing runs twice
+([chief-of-staff](../topics/chief-of-staff.md#rules-for-every-thread)).
 Each round that changes code runs in its own worktree thread, briefed as
 [chief-of-staff](../topics/chief-of-staff.md) says.
 
@@ -22,14 +23,22 @@ Each round that changes code runs in its own worktree thread, briefed as
 3. **Dependencies.** Safe bumps Dependabot does not cover are applied; postponed ones are named
    ([dependencies](../topics/dependencies.md)).
 4. **Security audit** ([security](../topics/security.md)): alerts, the ecosystem audit, upstream
-   advisories against the floors, and the review of credentials, network and logging paths.
-5. **Upstream review**: what changed upstream since the last round that the daily watch only skimmed
+   advisories against the floors, and a substantive rotating deep check from the Deep Security
+   Review & Hardening checklist (rotate sections 1-5; always apply section 6; name the section,
+   evidence, findings and residual risk in the report), plus the review of credentials, network
+   and logging paths.
+5. **Upstream review**: what changed upstream since the last round that the daily watch only skimmed,
+   and the checks run against each upstream's newest stable release (unless its harness is stalled)
    ([dependencies](../topics/dependencies.md)).
 6. Anything the project's `AGENTS.md` adds to the round.
 
-Each change goes through a pull request with `{config.verify}` green on its head.
+Each code change goes through a pull request with `{config.verify}` green on its head; a change
+that touches no code (stale memory, docs) goes straight to the default branch with `[skip ci]`
+([engineering](../topics/engineering.md#changes)). The refactor round also checks that every
+`push` and `pull_request` workflow ignores the non-code paths.
 
 ## 2. Report and settle
 
 One message to `Chief of staff`: what each round changed (pull requests), what was postponed and
-why, and the security and upstream results. Nothing to do: one line. Settle the thread.
+why, and the security and upstream results. Nothing changed, postponed or found: only the
+security check's section, evidence and residual risk. Settle the thread.

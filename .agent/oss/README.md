@@ -9,11 +9,21 @@ This directory is vendored, byte for byte, from
 ([rule changes](topics/rule-changes.md)); `VERSION.json` names the version, commit and content hash
 of this copy.
 
+## Only with a reason
+
+Do something only when there is a reason for it: no spam, no ceremony. That goes for issues, pull
+requests, comments and messages alike. This is a pointer, not a ban: open an issue for your own
+finding when it has a real use, not because a finding needs one.
+
 ## How to read it
 
 - **The project's config** is `.agent/oss.json` ([schema](oss.schema.json)): the repository, its
   channel, package, commands and the paths of its own docs. Every `{config.x}` below means a value
-  from it.
+  from it. Its optional `models` selects work agents (`primary`), the workflow's API-council
+  review/critic agents (`council`, defaulting to `primary` when omitted; your own `delegate_task`
+  council defaults to Opus 5.6 high when unset) and an optional verification-only gate (`verify`,
+  never a worker); absent uses the default Claude Opus 5.6 medium workflow selections. It must
+  match the project's entry in oss-autopilot's `consumers.json`.
 - **The project's `AGENTS.md`** holds only what is specific to it: build, test and architecture
   pointers, scope, its public API. Where it and this playbook disagree on anything this playbook
   covers, this playbook wins; ask upstream for an exception instead of working around it.
@@ -28,16 +38,20 @@ of this copy.
 | Who decides, the council, the three buckets | [autonomy](topics/autonomy.md) |
 | The `Chief of staff` and the threads it runs | [chief-of-staff](topics/chief-of-staff.md) |
 | Engineering: red-first tests, no red CI, `gh` hygiene | [engineering](topics/engineering.md) |
+| Required CodeRabbit review and private triage before merge | [CodeRabbit](topics/coderabbit.md) |
 | Project memory (`iglo.memory`) | [memory](topics/memory.md) |
 | Issue triage | [triage](topics/triage.md) |
+| Checking reports and evaluating alternatives | [investigation](topics/investigation.md) |
 | Reporter comms: short replies, FAQ links, claims, reminders | [comms](topics/comms.md) |
 | Definition of done: the issue ledger and the posting gate | [issue-ledger](topics/issue-ledger.md) |
+| Ledger records that post nothing | [ledger-records](topics/ledger-records.md) |
 | Fixing a user's report: hotfix, alpha or repro request | [reported-fixes](topics/reported-fixes.md) |
 | Alphas from unmerged branches | [alphas](topics/alphas.md) |
 | Releases and what counts as confirmed | [releases](topics/releases.md) |
 | The final "release is live + star" comment | [final-comment](topics/final-comment.md) |
 | External pull requests and Dependabot | [external-prs](topics/external-prs.md) |
-| Security alerts and advisories | [security](topics/security.md) |
+| Bots are participants: Dependabot, CodeRabbit, CI | [bots](topics/bots.md) |
+| Security alerts, advisories and the deep review checklist | [security](topics/security.md) |
 | Dependencies and the upstream watch | [dependencies](topics/dependencies.md) |
 | Zero clutter: pruning temporary versions | [pruning](topics/pruning.md) |
 | When an issue closes | [closing](topics/closing.md) |

@@ -66,13 +66,18 @@ from .migration import (
     async_adopt_original_entities,
     async_fill_unique_id,
     async_flag_leftover_originals,
+    async_follow_device_id,
+    async_imported_entry_removed,
+    async_link_original,
     async_original_changed,
+    entries_of_other_vacuums,
     importable_original_entries,
     unknown_map_format,
 )
 from .original_yaml import async_check_original_yaml, async_find_original_yaml, original_yaml_issue_id
 from .issues import (
     async_check_format_upgrade,
+    async_check_settings,
     async_check_unsupported,
     async_clear_entry_state,
     async_warn_unknown_format,
@@ -136,12 +141,16 @@ def _async_enable_force_update_button(
 
 async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> bool:
     async_fill_unique_id(hass, entry)
-    async_check_original_yaml(hass, entry)
+    async_check_original_yaml(hass, entry, entries_of_other_vacuums(hass, entry))
+    async_link_original(hass, entry)
     await async_adopt_original_entities(hass, entry)
+    async_follow_device_id(hass, entry)
     _async_enable_force_update_button(hass, entry)
     async_warn_unknown_format(hass, entry)
     async_check_format_upgrade(hass, entry)
     async_check_unsupported(hass, entry)
+    async_check_settings(hass, entry)
+    settings = entry.data
     xcme_configuration = to_configuration(entry)
     # Only a YAML import the cloud lookup failed for lacks the MAC, and to_configuration starts reauth for it.
     mac = xcme_configuration.mac
@@ -165,7 +174,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
         xcme_connector.health.record(
             "cloud_session", "degraded", "stored_session_unreadable", {"error_type": error_type}
         )
-    xcme_update_coordinator = XiaomiCloudMapExtractorDataUpdateCoordinator(hass, xcme_connector, entry)
+    xcme_update_coordinator = XiaomiCloudMapExtractorDataUpdateCoordinator(hass, xcme_connector, entry, settings)
     # Set before the first refresh so a reauth flow started by it can read why it was started.
     entry.runtime_data = XiaomiCloudMapExtractorRuntimeData(xcme_update_coordinator)
     await xcme_update_coordinator.async_config_entry_first_refresh()
@@ -184,6 +193,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
     for issue_id in issue_ids(entry.entry_id):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
     ir.async_delete_issue(hass, DOMAIN, original_yaml_issue_id(entry))
+    async_imported_entry_removed(hass, entry)
     mac = entry.data.get(CONF_MAC)
     if mac and not any(
         other.data.get(CONF_MAC) and format_mac(other.data[CONF_MAC]) == format_mac(mac)

@@ -13,8 +13,10 @@ repository hit the same thing.
 GitHub matches prose too: any tense of fix, close or resolve directly before `#N` is a closing
 keyword, so a description saying "merging it closed #130" links #130 for closing again. The pull
 request adding this rule ([#140](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/140))
-did exactly that until its description was reworded. After opening a pull request, check
-`gh pr view <n> --json closingIssuesReferences` is empty.
+did exactly that until its description was reworded. After opening a pull request and before every
+merge, `bun .agent/oss/bin/oss_check.ts --pr <n> --message-file <squash message>` must pass: it fails
+on a closing keyword in the title, body, commits or squash message and on any issue GitHub links to
+close.
 
 Rule (`.agent/oss/topics/closing.md`, `.agent/oss/topics/engineering.md`): write `Refs #N` in pull requests and commit
 messages, including squash-merge messages. The issue closes only once the reporter confirmed the

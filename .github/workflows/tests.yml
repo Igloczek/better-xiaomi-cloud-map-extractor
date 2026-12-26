@@ -1,28 +1,58 @@
 name: Tests
 
+# Changes that touch no code run nothing here (.agent/oss/topics/engineering.md, "Changes"): docs,
+# agent notes and memory, triage, README.md and CHANGELOG.md. They go straight to master after
+# scripts/verify --ci, which runs the tests that read README and CHANGELOG and HACS's README check.
+# hacs.yaml and hassfest.yaml keep the same list; tests/test_verify_script.py checks that no code
+# or CI config file falls under it.
 on:
   push:
     branches:
       - master
+    paths-ignore:
+      - '*.md'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches:
       - master
+    paths-ignore:
+      - '*.md'
+      - '.coderabbit.yaml'
+      - '.agent/**'
+      - '.agents/skills/sync-upstream/**'
+      - 'docs/**'
+      - 'images/**'
+      - '.github/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
+
+permissions:
+  contents: read
 
 jobs:
   tests:
     name: Lint and test (Home Assistant ${{ matrix.homeassistant }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # latest: requirements_test.txt as pinned. minimum: the same requirements with the
-        # pytest-homeassistant-custom-component pin of requirements_test_min.txt, the oldest
-        # Home Assistant that hacs.json declares.
+        # latest: requirements_test.txt as pinned, the newest stable Home Assistant with its own
+        # pytest-homeassistant (scripts/verify --ci keeps the pin current). minimum: the same
+        # requirements with the pytest-homeassistant-custom-component pin of
+        # requirements_test_min.txt, the oldest Home Assistant that hacs.json declares.
         homeassistant: [latest, minimum]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version-file: .python-version
           cache: pip
@@ -31,12 +61,17 @@ jobs:
       - name: Install dependencies
         run: |
           if [ "${{ matrix.homeassistant }}" = minimum ]; then
-            grep -v '^pytest-homeassistant-custom-component==' requirements_test.txt > "$RUNNER_TEMP/requirements.txt"
+            grep -v '^pytest-homeassistant==' requirements_test.txt > "$RUNNER_TEMP/requirements.txt"
             cat requirements_test_min.txt >> "$RUNNER_TEMP/requirements.txt"
           else
             cp requirements_test.txt "$RUNNER_TEMP/requirements.txt"
           fi
           pip install -r "$RUNNER_TEMP/requirements.txt"
+          # Home Assistant pins its integrations' libraries (habluetooth, bleak and the like) only
+          # in package_constraints.txt; without it they float to releases the harness's fixtures
+          # do not know. scripts/verify installs the same way.
+          constraints=$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).with_name("package_constraints.txt"))')
+          pip install -r "$RUNNER_TEMP/requirements.txt" -c "$constraints"
           python -c 'from homeassistant.const import __version__; print("Home Assistant", __version__)'
 
       # The same entrypoint agents run locally: ruff check ., mypy and the full pytest suite on

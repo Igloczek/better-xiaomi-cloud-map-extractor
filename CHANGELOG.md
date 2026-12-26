@@ -11,6 +11,87 @@
   10 minutes), and while docked once per try, after the first few updates that follow a restart
   ([#169](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/169)).
 
+## 1.6.0 - 2026-12-26
+
+### Fixed
+
+- **After a new login for a disabled vacuum, repairs about its old settings close.** When the login changed
+  the region, the account, the IP address or the token, repairs about the old values stayed open until you
+  enabled the vacuum or restarted Home Assistant. Repairs the login doesn't touch stay open. Adding a
+  vacuum that takes over a disabled entry at the same IP address closes failure repairs about the old one too
+  ([#202](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202)).
+- **A new login reloads the vacuum once, not twice.** The second reload asked Xiaomi for everything again
+  right after the login. Home Assistant's log also no longer asks you to report that this integration "has an
+  update listener and should use it for scheduling a reload"
+  ([#202](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202)).
+
+## 1.5.0 - 2026-12-25
+
+### Changed
+
+- **Newer `pycryptodome` and `protobuf` are required, past published security advisories.** The minimums are
+  now `pycryptodome` 3.19.1 ([GHSA-j225-cvw7-qrx7](https://github.com/advisories/GHSA-j225-cvw7-qrx7)) and
+  `protobuf` 6.32.0 ([GHSA-8qvm-5x2c-j2w7](https://github.com/advisories/GHSA-8qvm-5x2c-j2w7)), the version
+  Home Assistant 2026.9 comes with. That one still has
+  [GHSA-7gcm-g887-7qv7](https://github.com/advisories/GHSA-7gcm-g887-7qv7), in a JSON function this
+  integration doesn't use; Home Assistant 2026.10 and newer have it fixed
+  ([#208](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/208)).
+
+### Fixed
+
+- **A vacuum that answers with an error, or refuses its token, gets the repair that fits.** With the Xiaomi
+  map format it was reported as not answering on your network, where a new IP address can't help, and a
+  refused token got no repair before the first map. A Roborock that refuses to say what it is doing or which
+  map to download no longer keeps an old map without a word
+  ([#201](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/201)).
+- **After you change a vacuum's settings, only the current ones ask for a login or keep a repair open.** A
+  map update still running with the old settings could ask for a login or raise a repair, and repairs for
+  the old settings stayed until a map loaded. Repairs the change doesn't touch stay open. Reconfigure of a
+  vacuum imported from YAML that was never looked up now asks for a login; before, it could end in an error
+  ([#202](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202)).
+- **A vacuum imported from YAML without a region gets its map when the Xiaomi login is for another region.**
+  It was found in its own region, but its map and commands were still asked for in the region of the login
+  ([#206](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/206)).
+- **A vacuum paired again in Xiaomi Home keeps its entities.** Xiaomi Cloud can list it with a new device
+  id. After the login or the repair that finds it again, its entities now keep their ids, names and
+  history. Before, a second set was created and dashboards kept pointing at the first, unavailable one.
+  If you already have two sets, nothing changes: the one in use stays, and you can delete the other
+  ([#199](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/199)).
+- **Maps that keep being unreadable show up in Repairs, for every vacuum brand.** Before, the last map stayed,
+  or none was shown, and nothing said why. After three unreadable maps over at least five minutes, a repair
+  says what to check and how to report it, or offers the vacuum's own map format when another one is set. The
+  next readable map clears it
+  ([#209](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/209)).
+- **Diagnostics say why a docked Xiaomi vacuum's map edits aren't noticed at once.** When the vacuum refused
+  that check, refused its token or didn't answer, `map_signal` always said `empty`; now it gives the reason
+  ([#201](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/201)).
+
+## 1.4.0 - 2026-12-23
+
+### Fixed
+
+- **After you change the vacuum's Xiaomi region with the repair, every request goes to the new region.** Some still
+  went to the old one: a vacuum that Home Assistant asks through Xiaomi Cloud, such as some Dreame, Ijai and Xiaomi
+  models, could stay without a map until you logged in again. Restarting Home Assistant did not help
+  ([#205](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/205)).
+- **After an import from Xiaomi Cloud Map Extractor, you are asked to delete the original only once the
+  vacuum's map shows here.** The repair saying the original's entry is no longer needed came up
+  right after the import, before the first map. Until that map, a repair now says to keep the disabled
+  entry, what to check when no map shows and how to go back
+  ([#194](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/194)).
+- **A vacuum imported from Xiaomi Cloud Map Extractor is no longer offered again under Discovered after
+  its address changes.** It happened when the original never got the vacuum running and logging in here
+  saved its new address; importing it again created a second entry that could not be set up. It can still
+  be offered when the login changed its token too, or when another vacuum in the original has the same
+  token. Importing it from the menu now also takes it off Discovered right away
+  ([#200](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/200)).
+- **The import steps and its repairs no longer promise more than is true.** The import says that only a
+  vacuum that has entities in the original keeps their ids. The leftover-YAML repair no longer says the
+  vacuum already runs here. It and the advice to delete the original's entry pick the YAML block more
+  carefully when vacuums share a token or changed addresses, and ask you to check that the block is this
+  vacuum's before you delete it. That advice no longer says the map shows right now
+  ([#200](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/200)).
+
 ## 1.3.1 - 2026-12-14
 
 ### Fixed

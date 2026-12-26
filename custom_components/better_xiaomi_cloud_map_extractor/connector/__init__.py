@@ -10,7 +10,7 @@ import logging
 import time
 from collections.abc import Callable
 from enum import Enum, auto
-from typing import Self
+from typing import Any, Self
 
 from aiohttp import ClientError, ClientSession
 from homeassistant.util import dt as dt_util
@@ -35,14 +35,18 @@ from .utils.exceptions import (
     SessionExpiredException,
     SessionRefusedException,
     InvalidDeviceTokenException,
+    MapFailedTokenRefusedException,
     TwoFactorAuthRequiredException,
     FailedLoginException,
     FailedMapDownloadException,
     FailedMapParseException,
+    MapNameLookupFailedException,
     MapNotUploadedException,
     MapSavingDisabledException,
     EncryptedMapUnsupportedException,
 )
+from .utils.compare import same_value
+from .vacuums.base.lan import LAN_FAILURES, lan_failure_reason
 from .vacuums.base.model import UnsupportedCause, VacuumConfig, VacuumApi
 from .update_policy import (
     FAILED_MAP_RETRY_INTERVAL,
@@ -97,6 +101,7 @@ _DOWNLOAD_FAILURES: tuple[tuple[type[Exception], Status | None, str | None, _OnF
     (DeviceNotFoundException, Status.DEVICE_NOT_FOUND, None, _OnFailure.RAISE),
     (InvalidCredentialsException, Status.INVALID_CREDENTIALS, None, _OnFailure.RAISE),
     (FailedLoginException, Status.FAILED_LOGIN, None, _OnFailure.RAISE),
+    (MapFailedTokenRefusedException, Status.INVALID_TOKEN, None, _OnFailure.KEEP_SHOWN_MAP),
     (InvalidDeviceTokenException, Status.INVALID_TOKEN, None, _OnFailure.RAISE),
     (TwoFactorAuthRequiredException, Status.TWO_FACTOR_REQUIRED, None, _OnFailure.RAISE),
     (FailedMapDownloadException, Status.FAILED_MAP_DOWNLOAD, None, _OnFailure.KEEP_MAP),
@@ -147,6 +152,10 @@ class XiaomiCloudMapExtractorConnector:
         self._lock = asyncio.Lock()
         self._cloud = CloudSession(session_creator, config, session_config, on_session_changed, self._health)
         self._vacuum: BaseXiaomiCloudVacuum | None = None
+        self._device: XiaomiCloudDeviceInfo | None = None
+        # When a failed download last had the vacuum looked up again (time.monotonic()).
+        self._looked_up_at: float | None = None
+        self._lookup_degraded = False
         self._map_cache = XiaomiCloudMapExtractorData()
         self._server = self._config.server
         self._used_api = self._config.used_api
@@ -166,6 +175,24 @@ class XiaomiCloudMapExtractorConnector:
     @property
     def health(self: Self) -> HealthRecorder:
         return self._health
+
+    @property
+    def listed_vacuum(self: Self) -> XiaomiCloudDeviceInfo | None:
+        """The vacuum Xiaomi Cloud lists for the configured one; None until its lookup succeeds."""
+        return self._device
+
+    @property
+    def map_source(self: Self) -> XiaomiCloudDeviceInfo | None:
+        """The vacuum the maps are of, as Xiaomi Cloud lists it; None when that is not certain.
+
+        A Roborock names its map on the LAN: with a token that is not the listed vacuum's, the one that
+        answers at the configured address may be another.
+        """
+        if self._vacuum is None or self._device is None:
+            return None
+        if self._vacuum.map_needs_lan and same_value(self._config.token) != same_value(self._device.token):
+            return None
+        return self._device
 
     async def get_data(self: Self) -> XiaomiCloudMapExtractorData:
         async with self._lock:
@@ -187,6 +214,8 @@ class XiaomiCloudMapExtractorConnector:
             if decision.download:
                 _LOGGER.debug("Downloading new map.")
                 self._map_cache.map_requested = True
+                if forced:
+                    self._looked_up_at = None  # the user asks now: no waiting
                 # Re-asked within the update (`NOT_UPLOADED_REASK`) only when the map cannot wait: a docked
                 # vacuum that has uploaded nothing answers "not uploaded" to every re-ask (#169). Without a
                 # map, a vacuum not asked whether it moves (the first try after setup) or that cannot tell is.
@@ -241,6 +270,8 @@ class XiaomiCloudMapExtractorConnector:
             _LOGGER.debug("Initializing...")
             self._vacuum = await self._initialize(client)
             _LOGGER.debug("Initialized.")
+        elif self._may_be_a_stale_copy():
+            await self._leave_stale_copy(client)
 
         total_start = time.perf_counter()
         _LOGGER.debug("Downloading map...")
@@ -299,8 +330,63 @@ class XiaomiCloudMapExtractorConnector:
         )
         return download
 
+    def _may_be_a_stale_copy(self: Self) -> bool:
+        """Whether a failed download may be the region's fault: the entry has none, and the listing found was not
+        online. The region the vacuum is online in may not have answered that lookup. Asked at most as often as
+        the longest backoff: a vacuum that is off can fail every update without one."""
+        return (
+            self._config.server is None
+            and self._map_cache.status is not XiaomiCloudMapExtractorConnectorStatus.OK
+            and self._device is not None
+            and not self._device.is_online
+            and (self._looked_up_at is None or time.monotonic() - self._looked_up_at >= FAILURE_BACKOFF[-1].total_seconds())
+        )
+
+    async def _leave_stale_copy(self: Self, client: XiaomiCloudClient) -> None:
+        """Moves to the region the vacuum is online in. Any other answer changes nothing: the region found first
+        may be the right one, only down now, and a rebuilt vacuum forgets what it was told so far."""
+        assert self._device is not None  # `_may_be_a_stale_copy`
+        self._looked_up_at = time.monotonic()
+        try:
+            listing = await client.get_device_details(self._config.device_id)
+        # One region can refuse a session the vacuum's own region accepts, so no session error here asks for a
+        # login: if the map's region refuses it too, the map request right after this one recovers the session.
+        except SessionRefusedException as err:
+            self._second_lookup_failed("session_refused", {"http_status": err.status})
+            return
+        except SessionExpiredException:
+            self._second_lookup_failed("session_expired")
+            return
+        except Exception as err:
+            _LOGGER.debug("Looking the vacuum up again failed (%s)", type(err).__name__)
+            self._second_lookup_failed("cloud_unavailable", {"error_type": type(err).__name__})
+            return
+        if listing is None or not (listing.is_online or listing.server == self._server):
+            # Not `device_not_found`: a region that did not answer, or several offline listings, end here too.
+            self._second_lookup_failed("not_found_online")
+            return
+        if listing.is_online:
+            moved = (listing.server, listing.user_id) != (self._device.server, self._device.user_id)
+            self._device = listing
+            if moved:
+                _LOGGER.debug(
+                    "The vacuum is online in the %s region (was %s) or has a new owner", listing.server, self._server
+                )
+                self._server = client.server = listing.server
+                self._vacuum = self._create_device(client, listing)
+        self._device_lookup_ok()
+
+    def _second_lookup_failed(self: Self, reason: str, detail: dict[str, Any] | None = None) -> None:
+        self._lookup_degraded = True
+        self._health.record("device_lookup", "degraded", reason, {"server": self._server, **(detail or {})})
+
+    def _device_lookup_ok(self: Self) -> None:
+        self._lookup_degraded = False
+        self._health.record("device_lookup", "ok", "ok", {"server": self._server, "platform": str(self._used_api)})
+
     async def _initialize(self: Self, client: XiaomiCloudClient) -> BaseXiaomiCloudVacuum:
         _LOGGER.debug("Retrieving device info, server: %s", self._config.server)
+        self._device = None
         try:
             device_details = await client.get_device_details(
                 self._config.device_id, self._config.server
@@ -327,15 +413,14 @@ class XiaomiCloudMapExtractorConnector:
             self._health.record("device_lookup", "failed", "device_not_found", {"server": self._config.server})
             raise DeviceNotFoundException()
         self._server = device_details.server
+        self._device = device_details
+        if self._config.server is None:
+            # Requests and commands go to the client's region: the login's, which need not be the one the vacuum is in.
+            client.server = device_details.server
         _LOGGER.debug("Retrieved device model: %s", device_details.model)
         vacuum = self._create_device(client, device_details)
         _LOGGER.debug("Created device, used api: %s", self._used_api)
-        self._health.record(
-            "device_lookup",
-            "ok",
-            "ok",
-            {"server": self._server, "platform": str(self._used_api)},
-        )
+        self._device_lookup_ok()
         return vacuum
 
     def retry_after(self: Self) -> float | None:
@@ -354,7 +439,12 @@ class XiaomiCloudMapExtractorConnector:
         if decision is not None:
             return decision
         assert vacuum is not None  # without a vacuum the policy decides on its own
-        moving = self._moving = await vacuum.should_update_map()
+        try:
+            moving = self._moving = await vacuum.should_update_map()
+        except InvalidDeviceTokenException:
+            if has_map:
+                raise
+            moving = None  # the cloud may still have the map; a download that needs the vacuum reports the token
         self._map_cache.lan_reachable = vacuum.lan_reachable
         if moving is False and has_map and self._policy.start_signal_check():
             # The signal the shown map matches: without a map there is nothing to compare it with.
@@ -366,27 +456,39 @@ class XiaomiCloudMapExtractorConnector:
             last_failed=self._map_cache.status in (
                 XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD,
                 XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE,
+                XiaomiCloudMapExtractorConnectorStatus.INVALID_TOKEN,
             ),
         )
 
     async def _read_map_signal(self: Self, vacuum: BaseXiaomiCloudVacuum) -> None:
-        signal = await vacuum.map_signal()
+        try:
+            signal = await vacuum.map_signal()
+        except LAN_FAILURES as err:
+            _LOGGER.debug("The vacuum did not report its map signal on the local network (%s)", err.error_type)
+            self._record_map_signal("degraded", lan_failure_reason(err), {"error_type": err.error_type})
+            return
         if signal is None:
             if vacuum.has_map_signal:
                 self._record_map_signal("degraded", "empty")
-            return  # none, or unreadable: the hourly check and the button still work
+            return  # none: the hourly check and the button still work
         if self._policy.map_signal_read(signal):
             _LOGGER.debug("The map signal changed while the vacuum is idle, downloading the map")
             self._record_map_signal("ok", "changed")
         else:
             self._record_map_signal("ok", "ok")
 
-    def _record_map_signal(self: Self, status: StageStatus, reason: str) -> None:
+    def _record_map_signal(
+        self: Self, status: StageStatus, reason: str, detail: dict[str, Any] | None = None
+    ) -> None:
         self._health.record(
             "map_signal",
             status,
             reason,
-            {"signal_misses": self._policy.signal_misses, "noisy_disabled": self._policy.signal_ignored},
+            {
+                "signal_misses": self._policy.signal_misses,
+                "noisy_disabled": self._policy.signal_ignored,
+                **(detail or {}),
+            },
         )
 
     async def _get_map(self: Self) -> None:
@@ -441,6 +543,8 @@ class XiaomiCloudMapExtractorConnector:
             _LOGGER.info("The %s map updates again", self._config.model)
         self._failure = None
         self._failure_logged = False
+        if self._lookup_degraded:
+            self._device_lookup_ok()  # the map came from this region: no further lookup is needed to say so
 
     async def _try_download(self: Self) -> bool | None:
         """Download the map: whether it changed, None when it failed but the update keeps the map."""
@@ -452,6 +556,7 @@ class XiaomiCloudMapExtractorConnector:
         was_not_uploaded = self._map_cache.map_not_uploaded
         self._map_cache.map_not_uploaded = False
         self._map_cache.map_not_uploaded_answer = False
+        self._map_cache.map_name_lookup_failed = False
         try:
             download = await self._update()
             self._map_cache.status = XiaomiCloudMapExtractorConnectorStatus.OK
@@ -478,6 +583,7 @@ class XiaomiCloudMapExtractorConnector:
             if status is not None:
                 self._map_cache.status = status
             self._map_cache.map_not_uploaded = isinstance(err, MapNotUploadedException)
+            self._map_cache.map_name_lookup_failed = isinstance(err, MapNameLookupFailedException)
             if isinstance(err, MapNotUploadedException):
                 self._record_not_uploaded(err)
             if isinstance(err, TwoFactorAuthRequiredException):

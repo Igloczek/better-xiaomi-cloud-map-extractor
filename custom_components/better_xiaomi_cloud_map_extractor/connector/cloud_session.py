@@ -135,6 +135,9 @@ class CloudSession:
                 self.client = await XiaomiCloudClient.from_config(
                     self._session_config, self._session_creator
                 )
+                if self._config.server is not None:
+                    # The region repair changes the entry only; commands go to the session's region.
+                    self.client.server = self._config.server
                 self._record("ok", "restored")
 
         await self._ensure_session()

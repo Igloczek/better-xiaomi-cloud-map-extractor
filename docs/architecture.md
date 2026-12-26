@@ -79,8 +79,11 @@ and `.github/ISSUE_TEMPLATE/agent_report.yml`.
 
 ## Tests
 
-`pytest-homeassistant-custom-component`; the Xiaomi cloud and the vacuum are always mocked
-(`tests/conftest.py`). `tests/fake_xiaomi.py` is a fake cloud as strict as the real servers (a real
+Home Assistant's own `pytest-homeassistant` on the newest stable release (`scripts/verify --ci` fails
+while a newer monthly release is out; a newer patch release only warns) and `pytest-homeassistant-custom-component` on the minimum one; tests import
+the harness through `tests/harness.py`. `tests/test_private_homeassistant_api.py` fails on any
+private or internal Home Assistant API in the integration. The Xiaomi cloud and the vacuum are always
+mocked (`tests/conftest.py`). `tests/fake_xiaomi.py` is a fake cloud as strict as the real servers (a real
 cookie jar, Xiaomi's answer shapes, signed map URLs that refuse extra headers); the vendor tests run
 the real map parsers on captured, scrubbed maps in `tests/fixtures/`. Test a bug where it lives:
 flow and setup behaviour through Home Assistant (`hass.config_entries.flow`, `async_setup`), the

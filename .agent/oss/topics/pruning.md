@@ -19,8 +19,9 @@ deleted, the GitHub release **and** its tag together. Stable releases are never 
     it, then nudge the issue (`oss_issue.ts nudge N --why "build removed"`) only when no marked
     comment posted after the reporter's latest comment saying they still run it names that stable;
     the run may answer `nothing`;
-  - its fix's pull request is still open: cut a fresh alpha ([alphas](alphas.md), versioned and
-    announced as there); the old build then goes as a superseded alpha;
+  - its fix's pull request is still open: nudge the issue workflow with the reporter's evidence.
+    Only its reviewed handoff can direct a fresh alpha ([alphas](alphas.md)). Keep the old build
+    until the replacement is announced and the old one qualifies as superseded.
   - its fix was dropped or its pull request closed: as [alphas](alphas.md) says for an abandoned
     fix (`--why "fix dropped"`), then delete it.
 - **Pre-release tags without a release** (for example from a failed run).
@@ -45,6 +46,10 @@ deleted, the GitHub release **and** its tag together. Stable releases are never 
   `gh release delete <tag> -R {config.repo} --yes --cleanup-tag`, or for a tag without a release
   `gh api -X DELETE repos/{config.repo}/git/refs/tags/<tag>`.
 - **Delete nothing when GitHub can't answer**: a failed lookup keeps everything.
+- **A temporary alpha branch has no pull request**, and GitHub links a fork's commit to its pull
+  request only after the merge. A tool that keeps a tag with "no pull request found" has not
+  decided: look the pull request up by the alpha's `<issue>` or its `Refs #N`. Nor may an
+  older alpha's merged pull request delete a newer one whose pull request is still open.
 - A deletion cannot be undone, so an agent reads the list first. Never touch a stable tag.
 - **On npm, agents cannot clean up**: they only have trusted publishing (`npm publish` from the
   publish workflow). An npm pre-release version, deprecation or dist-tag other than `latest` is
@@ -60,5 +65,7 @@ deleted, the GitHub release **and** its tag together. Stable releases are never 
 ## Other clutter
 
 - Duplicate agent comments with no reply between them are merged ([comms](comms.md)).
-- Finished threads settle and their clean worktrees are removed
+- A leftover `alpha/*` branch whose alpha is published, or failed, is deleted once its
+  checks have finished ([alphas](alphas.md)).
+- Idle threads settle and finished ones' clean worktrees are removed
   ([chief-of-staff](chief-of-staff.md)).

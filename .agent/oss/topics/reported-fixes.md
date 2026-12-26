@@ -1,15 +1,25 @@
 # Fixing a user's report
 
-Fixes kept being announced as done and then the reporter came back, again and again, saying it
-still didn't work. So a fix for a problem someone other than the maintainer reported (in an issue or
-in their own pull request), whatever kind of change it is, ships only when we are sure it fixes
+Fixes kept being announced as done and then the reporter came back saying it still didn't work.
+So a fix for a problem someone other than the maintainer reported (in an issue or
+in their own pull request), whatever kind of change, ships only when we are sure it fixes
 **their** problem. Which path it takes depends on the channel and on whether we can prove it
-ourselves, never on how urgent it is.
+ourselves, never on urgency.
 
-Work no user reported (Dependabot, refactors, our own fixes and features) keeps the normal flow:
-merge when reviewed and green, then [releases](releases.md).
+Work no user reported (Dependabot, refactors, our own work) keeps the normal flow: merge when
+reviewed and green, [release](releases.md), [close our own issue](closing.md#our-own-issues).
+
+Apply [the feature decision](autonomy.md#is-a-feature-needed) before choosing a path. The default
+alpha tests a justified change against the reporter's outcome. It cannot establish the need for
+a speculative feature.
 
 ## Proof and confirmation
+
+Check the entire recorded acceptance for the original problem. In `acceptanceProof`, name
+the reproducing test (`test` for `fixed-in`) and cite the reporter's words (`confirmation` for
+`final`). Return null for each missing or partial proof. On an unresolved mismatch return
+both null, alert the owner and arrange a nudge on resolution. Preserve agreed requirements
+until reconciled with the reporter. Never claim a partial result as the whole fix.
 
 - **Proven by us** means a red-first test reproduces the reporter's own failure (the same error,
   status or wrong output, under the conditions their report names, built from their data: their
@@ -24,7 +34,7 @@ merge when reviewed and green, then [releases](releases.md).
   return if nothing breaks again and shipping a working fix is already strictly better. Still hold
   if anything remains broken, it only partially works, or the reporter has not tested the actual
   failing scenario from the issue yet. Another affected user's word is recorded and helps, but it
-  does not confirm: when only others answer, the sweep lists the issue for the maintainer
+  does not confirm: when only others answer on an alpha, it is a blocker for the maintainer
   ([escalation](escalation.md)). A 👍, a thanks or silence is not a confirmation. A user who still
   has the problem on the latest build blocks the merge until it is solved or the maintainer decides.
 
@@ -83,7 +93,8 @@ exact words; `fixed-in` and `final` refuse until the ledger allows them.
 - **It still fails:** the build thread works on. After an alpha, the next alpha gets a new comment.
   After a fast-path release, the next fix takes the alpha path (npm: a new test or a reproduction
   request).
-- **No answer:** one reminder ([comms](comms.md)), then [escalation](escalation.md). Never merge,
+- **No answer:** one reminder ([comms](comms.md)), then, on an alpha, a blocker
+  ([escalation](escalation.md)). Never merge,
   close or call it confirmed on the assumption that it works.
 - **The fix is dropped:** as [alphas](alphas.md) says: a nudge, the workflow's reply telling anyone
   on its alpha to go back to the latest stable release, then the pull request closes (its alphas
@@ -92,9 +103,9 @@ exact words; `fixed-in` and `final` refuse until the ledger allows them.
 
 ## Don't stall on a silent reporter
 
-When the likely cause can be reproduced in our fixtures or on a setup we have, start the build
-instead of waiting for the reporter's data; ask only for what cannot be reproduced locally.
-Building never replaces the confirmation the path needs.
+When we can reproduce the likely cause in our fixtures or setup, start the build
+instead of waiting for the reporter's data; ask only for what we can't.
+Building never replaces a needed confirmation.
 
 ## The pull request
 
@@ -102,7 +113,8 @@ Building never replaces the confirmation the path needs.
   its body.
 - **The code that merges is the code that was confirmed.** `git diff <alpha tag> <PR head>` over the
   shipped code is empty, or differs only by a conflict-free rebase on the default branch
-  (`git range-diff`); any other change needs a new alpha and a new confirmation.
+  (`git range-diff`) or merge of it (empty `git show --remerge-diff`); anything else needs
+  a new alpha and confirmation.
 - `Chief of staff` merges a pull request tied to a user's report only when its decided path is met:
   proven by us (fast path or npm), or its alpha confirmed. Green checks alone, a test of a guess or
   silence are never enough. Only the maintainer can waive a confirmation.

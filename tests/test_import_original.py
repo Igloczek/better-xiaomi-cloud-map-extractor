@@ -19,12 +19,13 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from .harness import MockConfigEntry
 
 from custom_components.better_xiaomi_cloud_map_extractor.flow import original as original_flow
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN, ORIGINAL_DOMAIN
 
 from .const import ENTRY_DATA, HOST, MAC, PASSWORD, TOKEN, USERNAME
+from .maps import shown_map
 from .original_entries import (
     ALPHA24_ENTITIES,
     ENABLED,
@@ -184,6 +185,7 @@ async def test_import_while_the_original_is_installed_and_loaded(
     It disables the original entry (reversible), moves the device and entities with everything the
     user set on them, and loads the imported entry; the original can then be deleted.
     """
+    map_connector.get_data.return_value = shown_map()
     shape = original_shape
     original = add_original(hass, hass_storage, shape)
     registry = er.async_get(hass)
@@ -205,8 +207,11 @@ async def test_import_while_the_original_is_installed_and_loaded(
     assert dict(entry.data) == shape.data
     assert entry.unique_id == shape.mac
 
+    # Without a MAC setup still asks to log in, so there is no map and the original is kept.
     issues = ir.async_get(hass)
-    assert issues.async_get_issue(DOMAIN, f"original_left_{original.entry_id}") is not None
+    said, unsaid = ("left", "kept") if shape.has_entities else ("kept", "left")
+    assert issues.async_get_issue(DOMAIN, f"original_{said}_{original.entry_id}") is not None
+    assert issues.async_get_issue(DOMAIN, f"original_{unsaid}_{original.entry_id}") is None
 
     if shape.has_entities:
         assert entry.state is ConfigEntryState.LOADED
@@ -242,7 +247,7 @@ async def test_import_while_the_original_is_installed_and_loaded(
     assert await hass.config_entries.async_remove(original.entry_id)
     await hass.async_block_till_done()
     assert hass.config_entries.async_entries(ORIGINAL_DOMAIN) == []
-    assert issues.async_get_issue(DOMAIN, f"original_left_{original.entry_id}") is None
+    assert issues.async_get_issue(DOMAIN, f"original_{said}_{original.entry_id}") is None
     if shape.has_entities:
         assert {e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)} == before.keys()
         assert dr.async_get(hass).async_get(device.id).name_by_user == "Robot"

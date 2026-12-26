@@ -1,0 +1,21 @@
+# pip: the latest test leg follows the newest stable Home Assistant: Dependabot opens the daily bump of Home
+# Assistant's own test plugin (requirements_test.txt), which pins homeassistant to the same version.
+# Only that package: the minimum leg (requirements_test_min.txt) stays on the oldest supported Home
+# Assistant, and the integration's requirements follow manifest.json.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: daily  # scripts/verify --ci fails a monthly release behind
+    allow:
+      - dependency-name: pytest-homeassistant
+  # The workflows pin actions by commit SHA. Dependabot moves a pin to the newest version tag, or, for a
+  # commit no tag names (hacs/action), to the head of its branch. One pull request for all of them.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']

@@ -11,7 +11,7 @@ What changed here:
 - `AGENTS.md` keeps only what is specific to this project (north star, compatibility, API surface,
   privacy, checks, map); the playbook wins on everything it covers.
 - Issue and pull request replies come only from the `oss-issue` workflow through the issue ledger
-  gate (`.agent/oss/bin/oss_issue.py`), not from the old issue triage agent or build threads.
+  gate (`.agent/oss/bin/oss_issue.ts`), not from the old issue triage agent or build threads.
 - New maintainer rules that apply to every project go upstream as a pull request to oss-autopilot,
   replacing the old practice of copying each instruction to the map card's `Chief of staff`.
 - `verify` is `scripts/verify --ci`, not `--full`: the hassfest, HACS and minimum Home Assistant

@@ -12,13 +12,13 @@ moves the issue, never repeating anything, and linking the FAQ for every routine
 
 ## The marker
 
-Every comment an agent posts starts with the marker and a one-line header linking the FAQ's
-[AI agent replies](../templates/FAQ.md) section; the gate adds both:
+The gate adds the invisible marker and a single quoted line to each new issue or pull request
+reply. Leave one blank line between the header and the reply body.
 
 ```markdown
 <!-- triage-agent -->
 
-🤖 [AI agent reply](https://github.com/{config.repo}/blob/{config.defaultBranch}/docs/FAQ.md#ai-agent-replies), not the maintainer.
+> 🤖 **AI agent reply.**
 ```
 
 A comment the maintainer approved word for word is theirs and carries no marker. Earlier comments
@@ -33,6 +33,10 @@ with the longer header stay as they are.
   acknowledgements ("recorded, leaving open").
 - **Promise nothing on the maintainer's behalf**: no "will be fixed", "will be looked at", "the
   maintainer will decide", and no dates. Say what is true now and what the user can do themselves.
+  Wording that only implies a delivery from us is a promise too: "stay on it until a reworked build
+  is posted here", "once the new build is ready", "wait for the fix". Only a decision recorded in
+  the ledger backs it (a build owner with a handoff for that build); otherwise say only what the
+  reader should do now (extractor #172, 2026-12-18: retracted 19 minutes later).
 - Write plainly and kindly, without filler or a "thanks for the report" opener, in the user's
   language when they did not write English. **At most 120 words**, links and quoted text excluded.
 - **Never repeat**: not the reporter's words, not an earlier comment, not the thread's history.
@@ -47,7 +51,12 @@ with the longer header stay as they are.
 - **Say only what you checked.** A diagnosis verified in the code, docs or releases can be stated
   plainly; an inferred one is "most likely", with the check that tells.
 - **Mention only people in the thread**, at most two: every @-mention notifies. Credit others by
-  name without the @.
+  name without the @. One exception: someone who reported the same problem elsewhere may be
+  mentioned once, ever, in a comment that links their own report and answers it (say what the
+  release or fix changes for them). The gate checks the link's author, refuses anyone the
+  maintainer's account mentioned before anywhere on GitHub (upstream issues included), and records
+  each such mention. Mentioning the same people again, in several places, or to pull them into a
+  thread is spam; a post outside the gate (a release script) names people without the @.
 - Link users to the GitHub release of the exact version, never to `latest` for anything but the
   stable release.
 
@@ -59,8 +68,8 @@ reproduces **their** failure and passes with the fix; then name the test, for ex
 `tests/test_x.py::test_y`, which reproduces your case". A test of our guess at their setup does not
 count. Otherwise say what changed, that we could not verify it on their setup, and ask: "This should
 fix it, but we couldn't verify it on your setup. Please install `1.3.0-alpha.80.1` and let us know
-if it works." A named test allows only the firmer wording; it never closes the issue
-([closing](closing.md)). The issue and its pull request stay open until the reporter confirms.
+if it works." A named test allows only the firmer wording; it never closes a
+reporter's issue ([closing](closing.md)), which stays open with its pull request until they confirm.
 
 ## Notify, don't rewrite
 
@@ -75,13 +84,17 @@ About 7 days after the comment that asked the reporter to act (an alpha, a relea
 a request for data or a reproduction) with no answer, the sweep nudges the issue's workflow
 (`oss_issue.ts nudge N --why "reminder due"`), which posts one short reminder: what to try
 again (with its link) and exactly what to send back. One per alpha, release or request, never a
-second. After that the issue stays open and the daily sweep lists it with its age; what happens
+second. After that the issue stays open and the sweep's next report lists it with its age; what happens
 next is in [escalation](escalation.md). Silence never merges, closes or confirms anything. A user
 who answers later resumes the flow at once.
 
 ## Contributors and escalations
 
+- Once we decide what to do with an external contributor's pull request, one marked comment tells its
+  author ([external-prs](external-prs.md#tell-the-author-once-it-is-decided)). A decision is a concrete
+  result, never an empty acknowledgement.
 - Never merge or ship an external contributor's pull request silently: a marked comment thanks them
   and says what happened and the version it ships in ([external-prs](external-prs.md)).
-- Hand-offs, reviews, council records and escalations go to `Chief of staff` and the maintainer in
-  chat, never to GitHub. Pull request descriptions stay short.
+- Hand-offs, reviews, council records and escalations go to `Chief of staff`, and from it to the
+  maintainer through the `assistant` project ([escalation](escalation.md#where-it-goes)), never to
+  GitHub. Pull request descriptions stay short.

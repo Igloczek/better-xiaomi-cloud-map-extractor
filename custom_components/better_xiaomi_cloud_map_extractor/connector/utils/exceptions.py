@@ -150,6 +150,10 @@ class InvalidDeviceTokenException(XiaomiCloudMapExtractorException):
         self.error_type = error_type
 
 
+class MapFailedTokenRefusedException(InvalidDeviceTokenException):
+    """The cloud stood in for a vacuum that refused the token, and that gave no map: a shown map stays."""
+
+
 class VacuumUnreachableException(XiaomiCloudMapExtractorException):
     """The vacuum did not answer on the local network, and the cloud could not stand in for it.
 
@@ -164,8 +168,18 @@ class VacuumUnreachableException(XiaomiCloudMapExtractorException):
         return f"The vacuum did not answer on the local network ({self.error_type})"
 
 
+class VacuumRefusedCommandException(VacuumUnreachableException):
+    """The vacuum answered on the local network, with an error instead of what was asked for (a command it
+    does not know). Handled like no answer where only the value matters; it is on the network, though.
+    Never shown: every caller turns it into the failure it means there."""
+
+
 class FailedMapDownloadException(XiaomiCloudMapExtractorException):
     pass
+
+
+class MapNameLookupFailedException(FailedMapDownloadException):
+    """Nothing usable answered which map to download: neither a map name nor "not uploaded"."""
 
 
 class MapNotUploadedException(FailedMapDownloadException):

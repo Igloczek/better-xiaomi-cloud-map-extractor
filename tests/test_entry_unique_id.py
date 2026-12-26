@@ -16,7 +16,7 @@ import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from .harness import MockConfigEntry
 
 from custom_components.better_xiaomi_cloud_map_extractor.flow import original as original_flow
 from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN

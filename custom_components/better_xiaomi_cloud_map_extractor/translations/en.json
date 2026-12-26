@@ -98,14 +98,14 @@
       },
       "import_original": {
         "title": "Import from {original_name}",
-        "description": "Moves the vacuum's settings, map options, Xiaomi cloud session, device and entities here from {original_name}. Entity ids stay the same, so dashboards and automations keep working.\n\nIts entry in {original_name} is disabled (you can enable it again); nothing is deleted. Afterwards you can delete that entry and uninstall {original_name}.",
+        "description": "Copies the vacuum's settings and map options here from {original_name}, with its Xiaomi cloud session if one is saved. Its device and entities, if it has any there, move here with their entity ids, so dashboards and automations that use them keep working. If {original_name} never got this vacuum running, it has none: they are created here once the vacuum is set up, and you may have to log in first.\n\nIts entry in {original_name} is disabled (you can enable it again); nothing is deleted. Keep that entry at least until the map shows here. Settings > Repairs lists the steps to finish switching once it is certain that you no longer need it.",
         "data": {
           "original_entry": "Vacuum"
         }
       },
       "import_original_confirm": {
         "title": "Import {name}",
-        "description": "{name} is set up in {original_name}. Move its settings, map options, Xiaomi cloud session, device and entities here? Entity ids stay the same.\n\nIts entry in {original_name} is disabled (you can enable it again); nothing is deleted."
+        "description": "{name} is set up in {original_name}. Import it here?\n\nIts settings and map options are copied, with its Xiaomi cloud session if one is saved. Its device and entities, if it has any there, move here with their entity ids. If {original_name} never got this vacuum running, it has none: they are created here once the vacuum is set up, and you may have to log in first.\n\nIts entry in {original_name} is disabled (you can enable it again); nothing is deleted. Keep that entry at least until the map shows here. Settings > Repairs lists the steps to finish switching once it is certain that you no longer need it."
       },
       "reauth_captcha": {
         "title": "Xiaomi asked for a captcha",
@@ -747,17 +747,21 @@
       "description": "Configuring {integration_title} using YAML is being removed.\n\nYour existing YAML configuration has been imported into the UI automatically.\n\nRemove the `{domain}` camera from your configuration.yaml file and restart Home Assistant to fix this issue.",
       "title": "The {integration_title} YAML configuration is being removed"
     },
+    "original_kept": {
+      "title": "Keep the Xiaomi Cloud Map Extractor entry of {name} for now",
+      "description": "{name} is now set up in Better Xiaomi Cloud Map Extractor, which has not shown its map yet since then or since the last restart of Home Assistant.\n\nIts entry in Xiaomi Cloud Map Extractor is disabled and kept, so you can go back. Don't delete that entry or uninstall Xiaomi Cloud Map Extractor yet. Once the map shows here, this message goes away. The steps to finish switching appear instead when it is certain that you no longer need that entry.\n\nIf the map doesn't show, follow any other repair for this vacuum first. Then open Better Xiaomi Cloud Map Extractor under Settings > Devices & services: its entry says what is wrong or asks you to log in.\n\nTo go back, delete the entry of {name} in Better Xiaomi Cloud Map Extractor, then enable its entry in Xiaomi Cloud Map Extractor (install it again first if you removed it). A device and entities that moved here are created again, so set up any names and entity ids you changed once more."
+    },
     "original_left": {
-      "title": "{name} moved from Xiaomi Cloud Map Extractor",
-      "description": "{name} now runs in Better Xiaomi Cloud Map Extractor with the same device and entity ids. Its entry in Xiaomi Cloud Map Extractor is disabled and no longer needed.\n\nTo finish switching, delete the disabled Xiaomi Cloud Map Extractor entry under Settings > Devices & services (the device and entities stay here), then uninstall Xiaomi Cloud Map Extractor."
+      "title": "Finish switching {name} from Xiaomi Cloud Map Extractor",
+      "description": "{name} is set up in Better Xiaomi Cloud Map Extractor, which has shown its map at least once since Home Assistant last started. Its entry in Xiaomi Cloud Map Extractor is disabled and no longer needed.\n\nIf you added this vacuum here yourself instead of importing it, its map options were not copied: set the ones you want here first.\n\nTo finish switching, delete the disabled Xiaomi Cloud Map Extractor entry under Settings > Devices & services (the device and entities here stay). When no other entry is left there, uninstall Xiaomi Cloud Map Extractor. If your YAML configuration still has a `xiaomi_cloud_map_extractor` camera, delete it before that and restart Home Assistant, or it reports an error at every start."
     },
     "original_left_yaml": {
-      "title": "{name} moved from Xiaomi Cloud Map Extractor",
-      "description": "{name} now runs in Better Xiaomi Cloud Map Extractor with the same device and entity ids. Its entry in Xiaomi Cloud Map Extractor is disabled and no longer needed.\n\nTo finish switching, in this order:\n\n1. Delete the `xiaomi_cloud_map_extractor` camera from `{file}` (line {line}) — the **Remove the leftover YAML of the original Xiaomi Cloud Map Extractor** repair shows the block — and restart Home Assistant. If the original is uninstalled while the block is still there, Home Assistant reports an error at every start.\n2. Delete the disabled Xiaomi Cloud Map Extractor entry under Settings > Devices & services (the device and entities stay here).\n3. Uninstall Xiaomi Cloud Map Extractor."
+      "title": "Finish switching {name} from Xiaomi Cloud Map Extractor",
+      "description": "{name} is set up in Better Xiaomi Cloud Map Extractor, which has shown its map at least once since Home Assistant last started. Its entry in Xiaomi Cloud Map Extractor is disabled and no longer needed.\n\nIf you added this vacuum here yourself instead of importing it, its map options were not copied: set the ones you want here first.\n\nTo finish switching, in this order:\n\n1. Open `{file}`: the `xiaomi_cloud_map_extractor` camera at line {line} appears to be this vacuum's, going by its address or token. Check its address, which can be an old one, and its name there. If it belongs to another vacuum, don't delete it because of this message; otherwise delete it and restart Home Assistant. If the original is uninstalled while any such camera is left, Home Assistant reports an error at every start.\n2. Delete the disabled Xiaomi Cloud Map Extractor entry under Settings > Devices & services (the device and entities here stay).\n3. When no other entry is left there, uninstall Xiaomi Cloud Map Extractor."
     },
     "original_yaml": {
-      "title": "Remove the leftover YAML of the original Xiaomi Cloud Map Extractor",
-      "description": "{name} now runs in Better Xiaomi Cloud Map Extractor, but `{file}` still sets it up for the original Xiaomi Cloud Map Extractor (line {line}):\n\n{snippet}\n\nBetter Xiaomi Cloud Map Extractor does not use this block. Without the original installed, it makes Home Assistant report \"Integration 'xiaomi_cloud_map_extractor' not found\" at every start.\n\nDelete this `- platform: xiaomi_cloud_map_extractor` item from `{file}` (and the `camera:` line, if nothing else is under it), then restart Home Assistant. Your vacuum, entities and settings stay as they are. The username, password and token are hidden above; your file may show them or use `!secret`."
+      "title": "Check for leftover YAML of the original Xiaomi Cloud Map Extractor",
+      "description": "{name} has an entry in Better Xiaomi Cloud Map Extractor. `{file}` (line {line}) also has a block for the original Xiaomi Cloud Map Extractor that appears to be this vacuum's, going by its address or token:\n\n{snippet}\n\nBetter Xiaomi Cloud Map Extractor does not use this block. Without the original installed, it makes Home Assistant report \"Integration 'xiaomi_cloud_map_extractor' not found\" at every start.\n\nFirst check that the block really is this vacuum's: look at its address (`host`), which can be an old one, and its name if it has one. If it belongs to another vacuum, don't delete it because of this message.\n\nIf it is this vacuum's, delete this `- platform: xiaomi_cloud_map_extractor` item from `{file}` (and the `camera:` line, if nothing else is under it), then restart Home Assistant. This changes nothing in Better Xiaomi Cloud Map Extractor. The username, password and token are hidden above; your file may show them or use `!secret`."
     },
     "wrong_map_format": {
       "title": "{name}: the map cannot be read in the {used_api} map format",
@@ -993,6 +997,14 @@
       "title": "Xiaomi Cloud isn't answering for {name}",
       "description": "For over 30 minutes, Home Assistant hasn't been able to get the map of {name}: Xiaomi Cloud isn't answering. Either Home Assistant's internet connection or DNS isn't working, or Xiaomi Cloud itself is down.\n\nThere is no map to show until it answers. Check that Home Assistant can reach the internet. Nothing in this integration needs changing; this warning goes away by itself once Xiaomi Cloud answers again."
     },
+    "map_unreadable": {
+      "title": "The map of {name} can't be read",
+      "description": "Home Assistant downloads the map of {name} ({model}) from Xiaomi Cloud, but can't read it in the {map_format} map format. If a map was shown before, it stays on screen but is out of date.\n\n1. Update this integration in Settings → Marketplace (in HACS on older Home Assistant) if a newer version is available.\n2. Open the map in the Xiaomi Home app. If it is missing or incomplete there too, let the vacuum finish a cleaning so it uploads a new one.\n3. If the map looks right in the app but still can't be read here, [report it]({report_url}) with the model {model}. That page says what to share. Don't post a map file or the whole diagnostics file in public: they can show the layout of your home.\n\nHome Assistant keeps trying, and this message goes away by itself with the first map it can read."
+    },
+    "map_unreadable_unknown_model": {
+      "title": "The map of {name} can't be read in the {map_format} format",
+      "description": "This version doesn't recognise {model}, so it can't tell which map format fits, and the map can't be read in the {map_format} format.\n\nOpen **Reconfigure** on the integration's entry and try the other map formats one at a time. If none shows the map, [request support for {model}]({request_url}). This message goes away by itself with the first map that can be read."
+    },
     "map_encrypted": {
       "title": "The map of {name} can't be decrypted yet",
       "description": "Xiaomi Cloud sends the map of {name} ({model}) encrypted, and this integration doesn't know yet how to decrypt maps of this model, so Home Assistant can't show it. Nothing in Home Assistant or the Xiaomi Home app changes this, and your configuration is fine.\n\nSupport for the model needs an update of the integration. To help, open [the integration's issue tracker]({issues_url}) and look for {model}, or open an issue with the model name. This issue goes away by itself with the first map that can be read."
@@ -1067,7 +1079,7 @@
       "message": "The vacuum has not uploaded a map to Xiaomi Cloud, so there is nothing to download. Open the vacuum in the Xiaomi Home app. If it shows as offline there, restart the vacuum and check that it can reach the internet: Home Assistant may still reach it on your local network, but the map only comes through Xiaomi Cloud. If it is online, open its map in the app once or let it finish a cleaning. The map appears on the next update."
     },
     "map_parse_failed": {
-      "message": "The downloaded map could not be read. It is retried on the next update."
+      "message": "The downloaded map could not be read. Home Assistant keeps trying; if this continues, Settings → Repairs says what to do."
     },
     "map_encrypted": {
       "message": "Xiaomi Cloud sends this vacuum's map encrypted, and this integration can't decrypt maps of this model yet. Nothing in your configuration causes it; Settings → Repairs says where support for the model is tracked."

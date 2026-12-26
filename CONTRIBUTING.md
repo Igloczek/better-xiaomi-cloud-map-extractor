@@ -5,13 +5,19 @@ against `master`.
 
 ## Development setup
 
-Create a virtual environment with Python 3.14 (matching `.python-version`) and install the test
-requirements:
+Install [uv](https://docs.astral.sh/uv/), then run `scripts/verify`. It builds `.venv` with Python
+3.14 (matching `.python-version`) the way CI installs the test requirements, and rebuilds it whenever
+they change:
 
 ```sh
-uv venv -p 3.14 .venv
-uv pip install -p .venv -r requirements_test.txt
+uv python install 3.14
+scripts/verify
 ```
+
+The install runs twice: once to bring in Home Assistant, then within that Home Assistant's
+`package_constraints.txt`. That file pins the libraries its integrations use (habluetooth, bleak and
+the like). Without it they float to releases the test harness does not know, and every test errors
+at setup. `scripts/verify --ci` builds `.venv-ha-min`, for the minimum Home Assistant, the same way.
 
 Keep `requirements_test.txt` in step with `custom_components/better_xiaomi_cloud_map_extractor/manifest.json`.
 
@@ -23,6 +29,19 @@ Run this before every push (it needs [uv](https://docs.astral.sh/uv/) and Docker
 scripts/verify --ci   # everything CI checks: ruff, mypy and the tests on the latest and the
                       # oldest supported Home Assistant, hassfest and the HACS checks
 ```
+
+The tests run on Home Assistant's own test plugin, `pytest-homeassistant`, pinned in
+`requirements_test.txt` to the newest stable Home Assistant: `scripts/verify --ci` fails the latest
+leg once a newer monthly release is out and warns on a newer patch, and Dependabot opens the bump
+daily. When the pin is flagged, merge the bump first (Dependabot's pull request or your own, with any
+fixes the new Home Assistant needs), then rebase your work on it. The minimum leg runs the version in
+`hacs.json`, which predates that plugin, on `pytest-homeassistant-custom-component`
+(`requirements_test_min.txt`). Import test helpers such as `MockConfigEntry` from
+`tests/harness.py`, which works on both.
+
+The integration may use only public Home Assistant API: `tests/test_private_homeassistant_api.py`
+fails on private names and `restore_state` internals, and its allowlist takes a name only with the
+documentation that makes it public.
 
 Every bug fix starts with a failing test (red first) that reproduces the bug and closes the gap in
 the test suite. See [`docs/architecture.md`](docs/architecture.md) for the project map, [`AGENTS.md`](AGENTS.md)

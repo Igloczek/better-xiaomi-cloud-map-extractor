@@ -13,7 +13,7 @@ from homeassistant.const import ATTR_ENTITY_ID, EVENT_STATE_CHANGED
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import async_capture_events
+from .harness import async_capture_events
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector import utils as connector_utils
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (

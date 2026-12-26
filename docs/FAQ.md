@@ -16,6 +16,7 @@ repeating the steps.
 - [Room taps, zones, zoom or the dashboard card don't work](#map-card)
 - [How do I switch from the original Xiaomi Cloud Map Extractor?](#switch-from-original)
 - [Is my issue from the original project fixed here?](#upstream-issue)
+- [Keep a static map when the cloud map keeps losing rooms](#static-map)
 
 ## How to update
 
@@ -44,7 +45,7 @@ The same way as a [test build](#install-a-test-build), picking the [latest stabl
 
 ## What to attach to a bug report
 
-The one-click diagnostics file, first: **Settings → Devices & services → Better Xiaomi Cloud Map Extractor → ⋮ → Download diagnostics**. It already holds the integration, Home Assistant and map parser versions, the vacuum model, the map format, active repairs and a record of every map update step and recent failure, with credentials, tokens and map keys removed. Debug logs are needed only when we ask for them.
+The `health` part of the one-click diagnostics file, first: **Settings → Devices & services → Better Xiaomi Cloud Map Extractor → ⋮ → Download diagnostics**, then open the file and paste only `health`. Don't attach the whole file: it holds your last map and room names, which show the layout of your home. `health` has no map. It already holds the integration, Home Assistant and map parser versions, the vacuum model, the map format, active repairs and a record of every map update step and recent failure, with credentials, tokens and map keys removed. Debug logs are needed only when we ask for them.
 
 Easiest of all: let your AI agent collect and redact everything with the [`report-problem` guide](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/docs/report-a-problem.md).
 
@@ -97,10 +98,32 @@ The card on your dashboard is a separate project: please report it on the [Bette
 
 ## How do I switch from the original Xiaomi Cloud Map Extractor?
 
-Install this integration next to the original, then use **Import from Xiaomi Cloud Map Extractor** in its setup (or **Discovered** under Devices & services). Your entity ids, dashboards and automations keep working, and no new login is needed. Details: [Coming from Xiaomi Cloud Map Extractor](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor#coming-from-xiaomi-cloud-map-extractor).
+Install this integration next to the original, then use **Import from Xiaomi Cloud Map Extractor** in its setup (or **Discovered** under Devices & services). A vacuum that worked there keeps its entity ids, so dashboards and automations keep working, and usually no new login is needed. A vacuum the original never got running has no entities to keep: they are created once you log in. Details: [Coming from Xiaomi Cloud Map Extractor](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor#coming-from-xiaomi-cloud-map-extractor).
 
 <a id="upstream-issue"></a>
 
 ## Is my issue from the original project fixed here?
 
 Every issue from the original project that a release of this fork fixes is listed in [Upstream issues fixed in this fork](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/104). The status of the others is in [TRIAGE.md](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/blob/master/TRIAGE.md).
+
+<a id="static-map"></a>
+
+## Keep a static map when the cloud map keeps losing rooms
+
+When Xiaomi Home itself keeps dropping rooms, the [map card](https://github.com/Igloczek/lovelace-better-xiaomi-vacuum-map-card) can show a saved picture of a good map instead of the live one. These steps assume the card shows this integration's **Live map** image.
+
+1. When Xiaomi Home shows every room (for example right after the vacuum restarts), press **Force map update** and check that **Live map** shows them all too. Do steps 2 to 4 right away, before the map changes again.
+2. In **Developer tools → Actions**, run `image.snapshot` on the **Live map** entity with the file name `/config/www/vacuum_map.png`. If the `www` folder did not exist before, restart Home Assistant once. The picture shows your floor plan, and anyone who can reach this Home Assistant and knows or guesses its address can open it without logging in. If Home Assistant is reachable from the internet, use a hard-to-guess file name here and in `map_source` (step 5); that lowers the risk but doesn't protect the file.
+3. In **Developer tools → States**, open the same **Live map** entity and copy its `calibration_points` attribute.
+4. In the card editor, press **Generate rooms config**.
+5. In the card's code editor, change only `map_source` and `calibration_source` and keep the generated `map_modes`:
+
+   ```yaml
+   map_source:
+     image: /local/vacuum_map.png
+   calibration_source:
+     calibration_points:
+       # the three points from step 3, indented under this line
+   ```
+
+The card then stops following the cloud map: room cleaning sends the same room ids as before, and the map refresh button disappears. After re-mapping in Xiaomi Home, do all the steps again with a new file name (such as `vacuum_map_2.png`, or another hard-to-guess one if you used one): room ids and positions change, and browsers keep showing the old picture under the old name.

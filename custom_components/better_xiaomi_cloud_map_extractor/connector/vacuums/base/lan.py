@@ -10,9 +10,13 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from miio.exceptions import DeviceException
+from miio.exceptions import DeviceError, DeviceException, PayloadDecodeException
 
-from ...utils.exceptions import InvalidDeviceTokenException, VacuumUnreachableException
+from ...utils.exceptions import (
+    InvalidDeviceTokenException,
+    VacuumRefusedCommandException,
+    VacuumUnreachableException,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -21,6 +25,13 @@ _LOGGER = logging.getLogger(__name__)
 OFF_UPDATES = 3
 # Either way the vacuum did not give an answer the integration can use.
 LAN_FAILURES = (InvalidDeviceTokenException, VacuumUnreachableException)
+
+
+def lan_failure_reason(err: InvalidDeviceTokenException | VacuumUnreachableException) -> str:
+    """The health record's reason for one of `LAN_FAILURES`."""
+    if isinstance(err, InvalidDeviceTokenException):
+        return "invalid_token"
+    return "command_refused" if isinstance(err, VacuumRefusedCommandException) else "lan_unreachable"
 
 
 def is_token_refusal(err: DeviceException) -> bool:
@@ -32,14 +43,19 @@ async def call_lan[T](func: Callable[..., T], *args: Any) -> T:
     """`func(*args)`, a blocking python-miio call, on a worker thread.
 
     Raises InvalidDeviceTokenException when the vacuum refuses the token (it changed after a reset or
-    re-pairing) and VacuumUnreachableException when it does not answer. Neither keeps python-miio's
-    error, which names the vacuum's address, so a logged traceback cannot print it.
+    re-pairing), VacuumRefusedCommandException when it answers with an error (or something unreadable),
+    and VacuumUnreachableException when it does not answer. python-miio raises no `DeviceError` for the
+    errors it retries ("user ack timeout": the Wi-Fi module answers, the vacuum behind it does not), so
+    those stay no answer. None keeps python-miio's error, which names the vacuum's address, so a logged
+    traceback cannot print it.
     """
     try:
         return await asyncio.to_thread(func, *args)
     except DeviceException as err:
         if is_token_refusal(err):
             raise InvalidDeviceTokenException(type(err).__name__) from None
+        if isinstance(err, (DeviceError, PayloadDecodeException)):
+            raise VacuumRefusedCommandException(type(err).__name__) from None
         raise VacuumUnreachableException(type(err).__name__) from None
     except OSError as err:
         raise VacuumUnreachableException(type(err).__name__) from None

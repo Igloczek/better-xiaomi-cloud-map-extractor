@@ -1,7 +1,9 @@
 # The final comment: the release is live, and a star, once
 
-Every issue we solve ends with one last marked comment. It is posted only after the reporter
-confirmed the fix works **and** the stable release that carries it is out. Nothing is posted after it, and it closes the issue as `completed`.
+Every issue a person reported ends, once solved, with one last marked comment ([our
+own](closing.md#our-own-issues) get a shorter one). It is posted only after the reporter confirmed
+the fix works **and** the stable release that carries it is out. Nothing is posted after it, and it
+closes the issue as `completed`.
 
 It is posted **only** by `oss_issue.ts final N --release <tag>` (`--no-release` for an answer or
 workaround), which refuses unless the ledger shows the original problem `reporter-confirmed` and a
@@ -15,13 +17,17 @@ below from the ledger ([issue-ledger](issue-ledger.md)). Never write it by hand.
   works (or the maintainer decides).
 - **After an answer or workaround** (no release): when the reporter says it worked, without the
   release and update parts.
+- **Never twice on one confirmation:** an issue reopened after its final is a reopen to handle, not
+  a final due: `final` refuses it, and the audit lists it as `reopened-after-final`, never
+  `confirmed-no-final`. A confirmation written since lets `final` close it again; otherwise it is
+  the maintainer's to close ([closing](closing.md)), with the new problem split off.
 
 ## What it says
 
 Short, generated (template in [comments](../templates/comments.md)):
 
-1. What was confirmed (the ledger's acceptance check), by whom, with a link to their comment and
-   their words quoted.
+1. Who confirmed, with a link to their comment and their words quoted. Only their words: never
+   the ledger's acceptance check, which is ours and may hold notes or conditions they did not state.
 2. **"The release with your fix is live"**, with a direct link to that exact version's release page
    (`https://github.com/{config.repo}/releases/tag/<tag>`) and a link to
    [the FAQ's update steps](../templates/FAQ.md) (`docs/FAQ.md#how-to-update`). No steps inline.

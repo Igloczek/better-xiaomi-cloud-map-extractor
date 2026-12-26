@@ -1,6 +1,6 @@
 """The integration's own log records, apart from what anything else logged during a test.
 
-`pytest-homeassistant-custom-component` runs every test loop in asyncio debug mode, so a callback
+The Home Assistant test harness runs every test loop in asyncio debug mode, so a callback
 slower than 0.1 s on a busy runner logs "Executing <Task ... coro=<test_...>> took 0.1 seconds" at
 WARNING, with the test's name in it. A test that counts or matches records must only look at the
 integration's own loggers, or that warning lands in its count at random.

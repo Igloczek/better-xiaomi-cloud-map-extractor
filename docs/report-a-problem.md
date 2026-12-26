@@ -94,11 +94,12 @@ rendered report and confirm. The removal of private data is done by the report t
 ## No agent?
 
 Use the [bug form](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/new?template=bug_report.yml)
-and attach the **Download diagnostics** file from Home Assistant (Settings → Devices & services →
-Better Xiaomi Cloud Map Extractor → `⋮` → **Download diagnostics**). It already includes your
-versions, vacuum model, map format, active repairs, and an always-on redacted health record of what
-succeeded or failed — usually no debug logging is needed. Hand-written reports without diagnostics
-take longer to reproduce, so triage may ask for the diagnostics file or suggest an agent report.
+and paste the `health` part of the **Download diagnostics** file from Home Assistant (Settings →
+Devices & services → Better Xiaomi Cloud Map Extractor → `⋮` → **Download diagnostics**). The report
+is public, so don't attach the whole file: `device_data` in it holds your last map and room names,
+which show the layout of your home. The `health` part has no map. It already includes your versions, vacuum model, map format, active repairs, and an always-on redacted health record of what
+succeeded or failed — usually no debug logging is needed. Hand-written reports without it
+take longer to reproduce, so triage may ask for it or suggest an agent report.
 
 ## For agents and maintainers
 
