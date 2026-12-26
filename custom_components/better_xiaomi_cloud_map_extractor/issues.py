@@ -436,6 +436,16 @@ def _async_track_not_uploaded(
     )
 
 
+def _cloud_not_asked(outcome: XiaomiCloudMapExtractorData) -> bool:
+    """Whether the update says nothing about Xiaomi Cloud: it only showed the cached map, or a Roborock, which
+    names its map on the LAN, named none (the other vendors that report `map_not_uploaded` don't use the LAN)."""
+    return (
+        not outcome.map_requested
+        or outcome.map_name_lookup_failed
+        or (outcome.map_not_uploaded and outcome.lan_reachable is not None)
+    )
+
+
 def _is_cloud_outage(err: Exception) -> bool:
     """A raised update failure because Xiaomi Cloud did not answer (no map to keep showing)."""
     if isinstance(err, RetryLaterException):
@@ -450,8 +460,8 @@ def _async_track_cloud_outage(
     """Raises `cloud_unavailable` once Xiaomi Cloud has not answered for CLOUD_OUTAGE_REPAIR_AFTER."""
     last_map = None
     if isinstance(outcome, XiaomiCloudMapExtractorData):
-        if not outcome.map_requested:
-            return  # the cached map shown again without asking the cloud: nothing new
+        if _cloud_not_asked(outcome):
+            return  # nothing new
         outage = outcome.status is Status.CLOUD_UNAVAILABLE
         if outcome.map_data is not None:
             last_map = outcome.last_successful_update_timestamp
@@ -492,7 +502,7 @@ def _async_track_cloud_refusal(
     """Raises `cloud_refused` when Xiaomi refuses even a fresh session; clears it once a map comes through."""
     issue_id = entry_issue_id(CLOUD_REFUSED, entry.entry_id)
     if isinstance(outcome, XiaomiCloudMapExtractorData):
-        if outcome.map_requested and outcome.status is not Status.CLOUD_UNAVAILABLE:
+        if not _cloud_not_asked(outcome) and outcome.status is not Status.CLOUD_UNAVAILABLE:
             ir.async_delete_issue(hass, DOMAIN, issue_id)  # Xiaomi answered the map update
         return
     if isinstance(outcome, RetryLaterException) and outcome.cause == CLOUD_REFUSED:

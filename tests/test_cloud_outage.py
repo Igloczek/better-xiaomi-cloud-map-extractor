@@ -27,6 +27,7 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
     XiaomiCloudMapExtractorData,
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
+    CloudRefusedException,
     FailedConnectionException,
     InvalidDeviceTokenException,
     FailedLoginException,
@@ -37,10 +38,12 @@ from custom_components.better_xiaomi_cloud_map_extractor.const import DOMAIN
 from custom_components.better_xiaomi_cloud_map_extractor.issues import (
     CLOUD_OUTAGE_REPAIR_AFTER,
     async_report_update,
+    entry_issue_id,
 )
 
 from .const import ENTRY_DATA
 from .entries import failing_extractor
+from .vacuum_home import MAP_URL, VENDORS
 
 OUTAGE = FailedConnectionException(TimeoutError())
 LAST_MAP = datetime(2026, 12, 10, 9, 41, 7, tzinfo=UTC)
@@ -226,3 +229,31 @@ async def test_other_failures_are_not_an_outage(
     async_report_update(hass, entry, OUTAGE)
 
     assert _issue(hass, entry) is None
+
+
+@pytest.mark.parametrize("error", [CloudRefusedException(426), FailedConnectionException(TimeoutError())],
+                         ids=["cloud_refused", "cloud_unavailable"])
+async def test_roborock_off_the_lan_keeps_the_repair_about_the_cloud(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, error: Exception
+) -> None:
+    """It names its map on the LAN: without an answer Xiaomi was not asked, so nothing says it works again."""
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.api == "ROBOROCK"))
+    await vacuum.setup()
+    async_report_update(hass, vacuum.entry, error)
+    freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
+    async_report_update(hass, vacuum.entry, error)
+    key = "cloud_refused" if isinstance(error, CloudRefusedException) else "cloud_unavailable"
+    issue_id = entry_issue_id(key, vacuum.entry.entry_id)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+
+    vacuum.home.lan.reachable = False
+    requests = len(vacuum.home.cloud.calls(MAP_URL))
+    vacuum.entry.runtime_data.coordinator.connector.force_refresh()
+    await vacuum.cycles(freezer, failing=None)
+    assert len(vacuum.home.cloud.calls(MAP_URL)) == requests
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+
+    vacuum.home.lan.reachable = True
+    vacuum.entry.runtime_data.coordinator.connector.force_refresh()
+    await vacuum.cycles(freezer)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
