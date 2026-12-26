@@ -7,8 +7,9 @@
   "reporter": "IoannisArmamentos",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:92f1225c56537579f8e49264ec2679be",
-    "since": "2026-12-26T11:24:18Z"
+    "name": "workflow:9e84749c82b095eaebdc208318097351",
+    "since": "2026-12-26T14:08:41Z",
+    "from": "workflow:92f1225c56537579f8e49264ec2679be"
   },
   "resolution": "fix",
   "problem": "Contributor pull request: a Roborock that does not answer on the LAN fails before Xiaomi is asked for the map, and that still closed the `cloud_refused` and `cloud_unavailable` repairs. Request: keep them open until Xiaomi answers.",
@@ -33,6 +34,11 @@
     {
       "at": "2026-12-26T11:24:18Z",
       "by": "workflow:92f1225c56537579f8e49264ec2679be",
+      "action": "claim"
+    },
+    {
+      "at": "2026-12-26T14:08:41Z",
+      "by": "workflow:9e84749c82b095eaebdc208318097351",
       "action": "claim"
     }
   ]
