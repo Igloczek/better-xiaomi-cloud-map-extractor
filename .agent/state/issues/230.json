@@ -6,7 +6,10 @@
   "kind": "pr",
   "reporter": "IoannisArmamentos",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:21b63663297d523545b2c0e5b92e3ecc",
+    "since": "2026-12-26T11:23:47Z"
+  },
   "resolution": "fix",
   "problem": "The YAML import logged in to find the vacuum, then dropped the session, so setup logged in with the password a second time.",
   "acceptance": "After importing a v2 YAML camera whose vacuum is found in the Xiaomi account, setup of the new entry works without a second password login.",
@@ -26,6 +29,11 @@
       "at": "2026-12-26T11:23:25Z",
       "by": "workflow:21b63663297d523545b2c0e5b92e3ecc/agent",
       "action": "init"
+    },
+    {
+      "at": "2026-12-26T11:23:47Z",
+      "by": "workflow:21b63663297d523545b2c0e5b92e3ecc",
+      "action": "claim"
     }
   ]
 }
