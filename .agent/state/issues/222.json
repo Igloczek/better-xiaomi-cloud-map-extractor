@@ -187,6 +187,11 @@
       "at": "2026-12-26T15:28:07Z",
       "by": "workflow:8fb89d5c15f83aa62fbf191797413f1a",
       "action": "final mode"
+    },
+    {
+      "at": "2026-12-26T15:28:10Z",
+      "by": "workflow:8fb89d5c15f83aa62fbf191797413f1a",
+      "action": "about to post final"
     }
   ],
   "pending": {
@@ -197,6 +202,10 @@
     "11ac859e05cc62c49bf0d29de6790eb4:split-accented-room-labels": {
       "hash": "ff7dd123cba042ab",
       "at": "2026-12-26T12:49:06Z"
+    },
+    "8fb89d5c15f83aa62fbf191797413f1a:final": {
+      "hash": "3377a9307b1d6614",
+      "at": "2026-12-26T15:28:09Z"
     }
   },
   "finalMode": {
