@@ -65,6 +65,14 @@
       "evidence": "On an invented map the alpha drew grid value 255 light grey and left unrecognised value 99 black. All 46 focused tests passed, including custom colours. No real S9 map was available.",
       "newEvidence": "The design review in #225 settled the colour choice and customisation rule left open in the previous position. The approved behaviour is now available in the published v1.7.0-alpha.223.1 test build.",
       "replaces": "This is a real defect in how the Roidmi map format is drawn, and we want to fix it in our Roidmi connector: floor that belongs to no room (grid value 255) should be drawn in a floor colour, while cell values the parser does not recognise keep the Unknown colour. No new option is needed. Which existing colour to use, and how to respect an Unknown colour the user has already changed, goes through a design review before anything is built."
+    },
+    {
+      "at": "2026-12-26T12:52:34Z",
+      "by": "workflow:c6d0b07211bfeb9236fc9de1900081f6",
+      "text": "In test build 1.7.0-alpha.223.1, the Roidmi connector draws floor belonging to no room in the Scan colour (light grey by default) when Unknown is at its default opaque black. A customised Unknown colour still applies to that floor. Unrecognised cells retain Unknown. No new option is needed. denymen confirmed the default-colour result on their Viomi S9. The tested change merged in #225 and awaits stable release.",
+      "evidence": "With Roidmi and default Unknown and Scan colours, denymen saw light grey (RGB 223, 223, 223) on unassigned floor. Only those pixels changed from 1.5.0. https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/223#issuecomment-8093258780",
+      "newEvidence": "The previously missing real S9 confirmation is now recorded. PR #225 merged as 40f053c6 with the same integration code as the tested alpha.",
+      "replaces": "In test build 1.7.0-alpha.223.1, the Roidmi connector draws floor belonging to no room in the Scan colour (light grey by default) when Unknown is at its default opaque black. A customised Unknown colour still applies to that floor. Unrecognised cells retain Unknown. No new option is needed. The result still needs confirmation on denymen’s Viomi S9."
     }
   ],
   "flags": [],
@@ -136,6 +144,11 @@
       "at": "2026-12-26T12:51:02Z",
       "by": "thread:mcp:launch:7771ad6c9d8c8165877931b62d1c891293e95ea5ae4daeddce576f0a3d74f6fc",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-26T12:52:34Z",
+      "by": "workflow:c6d0b07211bfeb9236fc9de1900081f6",
+      "action": "position"
     }
   ],
   "pending": {
