@@ -366,6 +366,11 @@
       "at": "2026-12-27T08:09:21Z",
       "by": "workflow:c06a69b51d1ce21ae9f19ae6e69954cf",
       "action": "position"
+    },
+    {
+      "at": "2026-12-27T08:10:40Z",
+      "by": "workflow:c06a69b51d1ce21ae9f19ae6e69954cf",
+      "action": "about to post post"
     }
   ],
   "finalMode": {
@@ -383,6 +388,10 @@
     "313c456785cc13cd6adb37f9e7c374c7:post": {
       "hash": "c251c6ab3d2d09df",
       "at": "2026-12-15T08:15:07Z"
+    },
+    "c06a69b51d1ce21ae9f19ae6e69954cf:post": {
+      "hash": "ece6b992b6704e8f",
+      "at": "2026-12-27T08:10:39Z"
     }
   },
   "closedBefore": [
