@@ -6,6 +6,7 @@ from vacuum_map_parser_base.map_data import MapData
 from vacuum_map_parser_viomi.map_data_parser import ViomiMapDataParser
 
 from ..utils.exceptions import FailedMapParseException
+from .room_labels import install_room_labels
 from .base.model import VacuumConfig, VacuumApi
 from .base.cloud_run_state import VIOMI_RUN_STATES, CloudRunState
 from .base.interim_file import BaseInterimFileVacuum
@@ -57,6 +58,7 @@ class ViomiCloudVacuum(BaseInterimFileVacuum):
             vacuum_config.image_config,
             vacuum_config.texts
         )
+        install_room_labels(self._viomi_map_data_parser, vacuum_config)
         self._compression = None
 
     async def should_update_map(self: Self) -> bool | None:

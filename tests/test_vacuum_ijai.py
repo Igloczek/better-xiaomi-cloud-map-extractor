@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 from miio.exceptions import DeviceException
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 from vacuum_map_parser_base.config.color import ColorsPalette, SupportedColor
 from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.config.image_config import ImageConfig, TrimConfig
@@ -884,3 +884,29 @@ async def test_patches_carpets_and_obstacles_are_drawn_in_their_colors(
             list(FLOOR_TYPE_PIXELS)[offset]
         )
     assert "unknown pixel" not in caplog.text
+
+
+@pytest.mark.parametrize("fit", [False, True])
+async def test_ijai_ascii_name_matches_original_pixels(ijai, fit: bool) -> None:
+    rendered = await _render(ijai, fit_to_explored=fit)
+    original = await _render(ijai, fit_to_explored=fit, drawables=[Drawable.CHARGER])
+    point = original.rooms[ROOM + 1].point().to_img(original.image.dimensions)
+    draw = ImageDraw.Draw(original.image.data)
+    font = ImageFont.load_default(size=10 * FIT_SCALE) if fit else None
+    left, top, right, bottom = draw.textbbox((0, 0), "Kitchen", font)
+    draw.text((point.x - (right - left) / 2, point.y - (bottom - top) / 2), "Kitchen", font=font, fill=ROOM_NAME)
+    assert rendered.image.data.tobytes() == original.image.data.tobytes()
+
+
+async def test_ijai_zoom_scales_accented_room_labels(ijai) -> None:
+    robot_map = RobotMap.FromString(build_island_map())
+    robot_map.roomDataInfo[0].roomName = "éő"
+    raw = robot_map.SerializeToString()
+    full = await _render(ijai, raw)
+    fitted = await _render(ijai, raw, fit_to_explored=True)
+    robot_map.roomDataInfo[0].roomName = "\uffff\uffff"
+    missing = await _render(ijai, robot_map.SerializeToString(), fit_to_explored=True)
+    assert fitted.image.data.tobytes() != missing.image.data.tobytes()
+    left, _, right, _ = _box(full.image.data, ROOM_NAME)
+    fit_left, _, fit_right, _ = _box(fitted.image.data, ROOM_NAME)
+    assert (fit_right - fit_left) / (right - left) == pytest.approx(FIT_SCALE, rel=0.2)

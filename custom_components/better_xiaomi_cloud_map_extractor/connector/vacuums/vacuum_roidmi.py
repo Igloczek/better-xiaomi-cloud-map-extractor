@@ -4,6 +4,7 @@ from urllib.parse import unquote_plus
 
 from vacuum_map_parser_base.map_data import Point, Room
 from vacuum_map_parser_roidmi.map_data_parser import RoidmiMapDataParser
+from .room_labels import install_room_labels
 from .base.model import VacuumConfig, VacuumApi
 from .base.cloud_run_state import ROIDMI_RUN_STATES, CloudRunState
 from .base.interim_file import BaseInterimFileVacuum
@@ -45,6 +46,7 @@ class RoidmiCloudVacuum(BaseInterimFileVacuum):
             vacuum_config.image_config,
             vacuum_config.texts
         )
+        install_room_labels(self._roidmi_map_data_parser, vacuum_config)
         self._roidmi_map_data_parser._image_parser = UnassignedFloorImageParser(
             vacuum_config.palette, vacuum_config.image_config)
 

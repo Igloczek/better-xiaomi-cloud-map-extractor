@@ -5,6 +5,7 @@ from typing import Self
 from miio import RoborockVacuum
 
 from vacuum_map_parser_roborock.map_data_parser import RoborockMapDataParser
+from .room_labels import install_room_labels
 from .base.lan import call_lan
 from .base.model import VacuumConfig, VacuumApi
 from .base.vacuum_base import BaseXiaomiCloudVacuum
@@ -55,6 +56,7 @@ class RoborockCloudVacuum(BaseXiaomiCloudVacuum):
             vacuum_config.image_config,
             vacuum_config.texts
         )
+        install_room_labels(self._roborock_map_data_parser, vacuum_config)
         self._vacuum = RoborockVacuum(vacuum_config.host, vacuum_config.token)
         self._map_status: int | None = None
 
