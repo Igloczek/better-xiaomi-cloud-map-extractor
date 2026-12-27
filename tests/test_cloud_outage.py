@@ -49,7 +49,8 @@ from custom_components.better_xiaomi_cloud_map_extractor.issues import (
 
 from .const import ENTRY_DATA
 from .entries import failing_extractor
-from .vacuum_home import MAP_URL, VENDORS
+from .fake_miio import lan_vacuum
+from .vacuum_home import DEVICE_ID, MAP_URL, VENDORS
 
 OUTAGE = FailedConnectionException(TimeoutError())
 LAST_MAP = datetime(2026, 12, 10, 9, 41, 7, tzinfo=UTC)
@@ -226,18 +227,49 @@ async def test_outage_since_startup_raises_the_warning_without_a_map(
      MapSavingDisabledException(), MapFailedTokenRefusedException()],
     ids=["device missing", "encrypted map", "map saving off", "cloud fallback after token refusal"],
 )
-async def test_cloud_reply_without_a_first_map_ends_the_outage(
+async def test_cloud_reply_without_a_first_map_ends_both_repairs(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, reply: Exception
 ) -> None:
     entry = _entry(hass)
+    refusal = entry_issue_id("cloud_refused", entry.entry_id)
+    async_report_update(hass, entry, CloudRefusedException(426))
     async_report_update(hass, entry, OUTAGE)
     freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
     async_report_update(hass, entry, OUTAGE)
     assert _issue(hass, entry)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, refusal)
 
     async_report_update(hass, entry, reply)
     assert _issue(hass, entry) is None
+    assert ir.async_get(hass).async_get_issue(DOMAIN, refusal) is None
     assert entry.entry_id not in hass.data[DATA_CLOUD_OUTAGE]
+
+
+@pytest.mark.parametrize("token_refused", [True, False], ids=["token refused", "unreachable"])
+async def test_empty_cloud_properties_end_repairs_even_when_setup_raises_the_lan_error(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, token_refused: bool
+) -> None:
+    vacuum = setup_vacuum(next(v for v in VENDORS if v.model == "xiaomi.vacuum.ov81gl"))
+    vacuum.home.lan.token_refused = token_refused
+    vacuum.home.lan.reachable = token_refused
+    vacuum.home.cloud.encrypted_rpc(f"/v2/home/rpc/{DEVICE_ID}", lambda _: {"code": 0, "result": []})
+    entry = vacuum.entry
+    entry.add_to_hass(hass)
+    refusal = entry_issue_id("cloud_refused", entry.entry_id)
+    async_report_update(hass, entry, CloudRefusedException(426))
+    async_report_update(hass, entry, OUTAGE)
+    freezer.tick(CLOUD_OUTAGE_REPAIR_AFTER)
+    async_report_update(hass, entry, OUTAGE)
+    assert _issue(hass, entry)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, refusal)
+
+    with lan_vacuum(vacuum.home.lan):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.error_reason_translation_key == ("vacuum_token_refused" if token_refused else "vacuum_unreachable")
+    assert _issue(hass, entry) is None
+    assert entry.entry_id not in hass.data[DATA_CLOUD_OUTAGE]
+    assert ir.async_get(hass).async_get_issue(DOMAIN, refusal) is None
 
 
 async def test_docked_roborock_retry_keeps_cloud_repairs(

@@ -266,12 +266,16 @@ def persistent_failure(outcome: Exception | Status | None) -> str | None:
 
 @callback
 def async_report_update(
-    hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
+    hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData,
+    *, cloud_map_answered: bool = False,
 ) -> None:
     """Counts failures in a row and raises an issue once they keep happening; clears it once fixed."""
     _async_track_unreadable(hass, entry, outcome)
-    _async_track_cloud_outage(hass, entry, outcome)
-    _async_track_cloud_refusal(hass, entry, outcome)
+    outage = _is_cloud_outage(outcome)
+    if outage or isinstance(outcome, CloudRefusedException) or _cloud_replied(outcome, cloud_map_answered):
+        _async_track_cloud_outage(hass, entry, outcome, outage)
+        if not outage:
+            _async_track_cloud_refusal(hass, entry, outcome)
     _async_track_not_uploaded(hass, entry, outcome)
     counters = hass.data.setdefault(DATA_FAILURES, {})
     previous = counters.get(entry.entry_id, {})
@@ -446,26 +450,25 @@ def _is_cloud_outage(err: Exception | XiaomiCloudMapExtractorData) -> bool:
     return isinstance(err, (FailedConnectionException, ClientError, TimeoutError))
 
 
+def _cloud_replied(outcome: Exception | XiaomiCloudMapExtractorData, cloud_map_answered: bool) -> bool:
+    """An API reply can leave a LAN error when the cloud gave no usable map properties."""
+    if isinstance(outcome, XiaomiCloudMapExtractorData):
+        return outcome.cloud_map_answered
+    if isinstance(outcome, RetryLaterException):
+        return False
+    return cloud_map_answered or isinstance(outcome, (
+        DeviceNotFoundException, EncryptedMapUnsupportedException, MapSavingDisabledException, MapFailedTokenRefusedException,
+    ))
+
+
 @callback
 def _async_track_cloud_outage(
-    hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData
+    hass: HomeAssistant, entry: ConfigEntry, outcome: Exception | XiaomiCloudMapExtractorData, outage: bool
 ) -> None:
     """Raises `cloud_unavailable` once Xiaomi Cloud has not answered for CLOUD_OUTAGE_REPAIR_AFTER."""
     last_map = None
-    outage = _is_cloud_outage(outcome)
-    if isinstance(outcome, XiaomiCloudMapExtractorData):
-        if not outage and not outcome.cloud_map_answered:
-            return
-        if outcome.map_data is not None:
-            last_map = outcome.last_successful_update_timestamp
-    elif not outage and not isinstance(outcome, (
-        CloudRefusedException,
-        DeviceNotFoundException,
-        EncryptedMapUnsupportedException,
-        MapSavingDisabledException,
-        MapFailedTokenRefusedException,  # the cloud fallback answered after the LAN refused the token
-    )):
-        return
+    if isinstance(outcome, XiaomiCloudMapExtractorData) and outcome.map_data is not None:
+        last_map = outcome.last_successful_update_timestamp
     outages = hass.data.setdefault(DATA_CLOUD_OUTAGE, {})
     issue_id = entry_issue_id(CLOUD_UNAVAILABLE, entry.entry_id)
     if not outage:
@@ -500,14 +503,8 @@ def _async_track_cloud_refusal(
 ) -> None:
     """Raises `cloud_refused` when Xiaomi refuses even a fresh session; clears it on a non-refused map reply."""
     issue_id = entry_issue_id(CLOUD_REFUSED, entry.entry_id)
-    if isinstance(outcome, XiaomiCloudMapExtractorData):
-        if outcome.cloud_map_answered and not _is_cloud_outage(outcome):
-            ir.async_delete_issue(hass, DOMAIN, issue_id)  # Xiaomi answered the map update
-        return
-    if isinstance(outcome, RetryLaterException) and outcome.cause == CLOUD_REFUSED:
-        # The password login waits after the account server refused it; the issue raised then stays.
-        return
     if not isinstance(outcome, CloudRefusedException):
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
     if ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None:
         _LOGGER.warning("%s: Xiaomi Cloud refuses map updates (HTTP %d) even after logging in again, "

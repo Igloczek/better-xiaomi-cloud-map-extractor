@@ -177,6 +177,11 @@ class XiaomiCloudMapExtractorConnector:
         return self._health
 
     @property
+    def cloud_map_answered(self: Self) -> bool:
+        """Whether Xiaomi replied during this map request, even if get_data raised."""
+        return self._map_cache.cloud_map_answered
+
+    @property
     def listed_vacuum(self: Self) -> XiaomiCloudDeviceInfo | None:
         """The vacuum Xiaomi Cloud lists for the configured one; None until its lookup succeeds."""
         return self._device
