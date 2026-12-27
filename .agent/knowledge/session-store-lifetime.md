@@ -5,6 +5,8 @@ file need a shared lock keyed by normalized MAC. First login and adoption set a 
 MAC on the entry before saving so its removal hook can identify the file. The temporary
 MAC cannot preserve a peer's login. Cancellation before persistence rolls it back.
 A verified write commits it even if the caller was cancelled during the write.
+Failure rolls back only the staged MAC, preserving concurrent settings changes. A
+renewal rechecks the MAC after I/O before it can postpone deletion or cache a retry.
 
 Home Assistant can log a write or serialization error and return from `Store.async_save`
 normally. Read back through a fresh store under the same lock and compare the payload
@@ -14,6 +16,9 @@ after restart must still leave the original available for rollback.
 A confirmed import holds the original session in memory until setup for the same source
 and MAC takes it. Closing the flow discards any unused session. Only the normal setup
 form saves before registration so it can report a failed write to the user.
+After a restart, a missing or unreadable destination can be recovered from a disabled
+original linked by Repairs when the user or discovery entry still matches the copied
+title, data, options and MAC. A YAML registration cannot take this path.
 
 ## Overlapping operations for one vacuum
 

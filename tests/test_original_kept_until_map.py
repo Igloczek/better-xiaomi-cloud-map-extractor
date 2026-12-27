@@ -1075,3 +1075,21 @@ async def test_import_setup_retry_before_entity_adoption_keeps_handoff(
     await hass.async_block_till_done()
     assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
     assert _said(hass, original) == "left"
+
+
+@pytest.mark.parametrize("source", [config_entries.SOURCE_USER, config_entries.SOURCE_IMPORT])
+async def test_restart_resumes_exact_import(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, source: str
+) -> None:
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=MAC, source=source, title=original.title, data=original.data, options=original.options
+    )
+    entry.add_to_hass(hass)
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+    if source == config_entries.SOURCE_USER:
+        assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
+    else:
+        assert f"{DOMAIN}_{MAC}" not in hass_storage

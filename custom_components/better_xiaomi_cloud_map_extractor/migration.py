@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigEntryDisabler
+from homeassistant.config_entries import ConfigEntry, ConfigEntryDisabler, SOURCE_USER, SOURCE_INTEGRATION_DISCOVERY
 from homeassistant.const import CONF_DEVICE_ID, CONF_HOST, CONF_MAC, CONF_TOKEN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
@@ -32,7 +32,7 @@ from .connector.vacuums.base.model import VacuumApi
 from .connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo
 from .const import CONF_USED_MAP_API, DOMAIN, ORIGINAL_DOMAIN, STORAGE_VERSION
 from .original_yaml import original_yaml_block
-from .store import UNSAVED_SESSIONS
+from .store import STAGED_LOGINS, UNSAVED_SESSIONS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -74,7 +74,9 @@ def async_fill_unique_id(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     Entries created by the v2 YAML import of 0.1.0 and earlier have none.
     """
-    if entry.unique_id is not None or not (mac := entry.data.get(CONF_MAC)):
+    if entry.unique_id is not None or entry.entry_id in hass.data.get(STAGED_LOGINS, set()):
+        return
+    if not (mac := entry.data.get(CONF_MAC)):
         return
     if unique_id_taken(hass, mac := format_mac(mac), entry.entry_id):
         return
@@ -376,6 +378,21 @@ async def async_read_original_session(hass: HomeAssistant, mac: str) -> dict[str
     """Read the original session without modifying its file."""
     original: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{ORIGINAL_DOMAIN}_{format_mac(mac)}")
     return await original.async_load()
+
+
+async def async_recover_original_session(hass: HomeAssistant, entry: ConfigEntry, mac: str) -> dict[str, Any] | None:
+    """Resume an import interrupted before its in-memory handoff reached storage."""
+    if entry.source not in (SOURCE_USER, SOURCE_INTEGRATION_DISCOVERY):
+        return None
+    for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
+        if (
+            original.disabled_by == ConfigEntryDisabler.USER
+            and _is_about(_active_issue(hass, original_kept_issue_id(original)), entry)
+            and original.data == entry.data and original.options == entry.options and original.title == entry.title
+            and vacuum_mac(original) == format_mac(mac)
+        ):
+            return await async_read_original_session(hass, mac)
+    return None
 
 
 async def async_adopt_original_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:

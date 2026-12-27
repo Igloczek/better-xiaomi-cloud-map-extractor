@@ -67,14 +67,19 @@ class FlowBase(ConfigFlow):
             return
         before = entry.data
         entries.async_update_entry(entry, data={**before, CONF_MAC: mac})
-        staged = entry.data
         pending = self.hass.data.setdefault(STAGED_LOGINS, set())
         pending.add(entry.entry_id)
         try:
             yield
         except (Exception, CancelledError):
-            if entry.entry_id in pending and entries.async_get_entry(entry.entry_id) is entry and entry.data is staged:
-                entries.async_update_entry(entry, data=dict(before))
+            if (
+                entry.entry_id in pending and entries.async_get_entry(entry.entry_id) is entry
+                and entry.data.get(CONF_MAC) == mac
+            ):
+                restored = {**entry.data, CONF_MAC: before.get(CONF_MAC)}
+                if CONF_MAC not in before:
+                    del restored[CONF_MAC]
+                entries.async_update_entry(entry, data=restored)
             raise
         finally:
             pending.discard(entry.entry_id)

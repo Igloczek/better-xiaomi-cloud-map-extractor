@@ -55,6 +55,22 @@ async def _finish[T](hass: HomeAssistant, operation: Coroutine[Any, Any, T]) -> 
     return result
 
 
+def owns_session(hass: HomeAssistant, entry: ConfigEntry, mac: str) -> bool:
+    address = entry.data.get(CONF_MAC)
+    return (
+        hass.config_entries.async_get_entry(entry.entry_id) is entry
+        and address is not None and format_mac(address) == format_mac(mac)
+    )
+
+
+def has_committed_owner(hass: HomeAssistant, mac: str, *, excluding: ConfigEntry | None = None) -> bool:
+    staged = hass.data.get(STAGED_LOGINS, set())
+    return any(
+        entry is not excluding and entry.entry_id not in staged and owns_session(hass, entry, mac)
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    )
+
+
 async def save_connector_config(
     hass: HomeAssistant, mac: str, config: SessionData, *, owner: ConfigEntry | None = None, adopting: bool = False
 ) -> bool:
@@ -72,32 +88,32 @@ async def save_connector_config(
             data["connector_config"]["expiration"] = config.expiration.isoformat()
         store = session_store(hass, mac)
 
+        staged = owner is not None and owner.entry_id in hass.data.get(STAGED_LOGINS, set())
+        committed = False
+
         async def persist() -> None:
+            nonlocal committed
             await store.async_save(data)
             # Store logs some write failures and returns normally. Read through a fresh instance.
             if await session_store(hass, mac).async_load() != data:
                 raise OSError("Session write could not be verified")
-            if owner is not None and not switching:
+            if owner is not None and not switching and owns_session(hass, owner, mac):
                 hass.data.get(STAGED_LOGINS, set()).discard(owner.entry_id)
                 hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
-                if hass.config_entries.async_get_entry(owner.entry_id) is owner:
-                    lock.revision += 1
+                lock.revision += 1
+                committed = True
 
-        completed = False
         try:
             await _finish(hass, persist())
-            completed = owner is None or hass.config_entries.async_get_entry(owner.entry_id) is owner
-            if completed and (owner is None or switching):
+            if owner is None or (switching and hass.config_entries.async_get_entry(owner.entry_id) is owner):
+                committed = True
                 lock.revision += 1
                 if owner is not None:
                     hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
-            return completed
+            return committed and (owner is None or switching or owns_session(hass, owner, mac))
         finally:
-            # Until adoption commits, removal only knows the previous MAC.
-            if switching and not completed and not any(
-                (address := entry.data.get(CONF_MAC)) and format_mac(address) == format_mac(mac)
-                for entry in hass.config_entries.async_entries(DOMAIN)
-            ):
+            # A first login or switch can write before verification fails and its MAC rolls back.
+            if (switching or staged) and not committed and not has_committed_owner(hass, mac):
                 await _finish(hass, store.async_remove())
 
 

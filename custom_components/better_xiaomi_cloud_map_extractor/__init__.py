@@ -69,6 +69,7 @@ from .migration import (
     async_follow_device_id,
     async_imported_entry_removed,
     async_link_original,
+    async_recover_original_session,
     async_original_changed,
     entries_of_other_vacuums,
     importable_original_entries,
@@ -85,7 +86,8 @@ from .issues import (
 )
 from .store import (
     PENDING_SESSIONS,
-    STAGED_LOGINS,
+    has_committed_owner,
+    owns_session,
     UNSAVED_SESSIONS,
     parse_session_data,
     remove_connector_config,
@@ -173,10 +175,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
 
     unreadable_session: list[str] = []
     imported = hass.data.get(UNSAVED_SESSIONS, {}).get(entry.entry_id)
+    session_config = None
+    if imported is None:
+        session_config = await restore_connector_config(hass, mac, unreadable_session.append)
+        if session_config is None:
+            imported = await async_recover_original_session(hass, entry, mac)
+            if imported is not None and owns_session(hass, entry, mac):
+                hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = imported
     if imported is not None:
         session_config = parse_session_data(imported, unreadable_session.append)
-    else:
-        session_config = await restore_connector_config(hass, mac, unreadable_session.append)
 
     async def session_saver(config: XiaomiCloudClientConfig) -> None:
         # Renewed sessions and background logins must survive a restart, otherwise every restart
@@ -184,7 +191,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
         try:
             await save_connector_config(hass, mac, config, owner=entry)
         except Exception:
-            if hass.config_entries.async_get_entry(entry.entry_id) is entry:
+            if owns_session(hass, entry, mac):
                 hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = config
             raise
 
@@ -226,11 +233,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
     hass.data.get(UNSAVED_SESSIONS, {}).pop(entry.entry_id, None)
     async_imported_entry_removed(hass, entry)
     mac = entry.data.get(CONF_MAC)
-    if mac and not any(
-        other.data.get(CONF_MAC) and format_mac(other.data[CONF_MAC]) == format_mac(mac)
-        for other in hass.config_entries.async_entries(DOMAIN)
-        if other.entry_id != entry.entry_id and other.entry_id not in hass.data.get(STAGED_LOGINS, set())
-    ):
+    if mac and not has_committed_owner(hass, mac, excluding=entry):
         # The stored session holds the password and session tokens; it must not outlive the entry.
         await remove_connector_config(hass, mac)
 

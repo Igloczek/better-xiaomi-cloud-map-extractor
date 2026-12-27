@@ -555,3 +555,57 @@ async def test_interrupted_first_login(
             await removing
     assert entry.data["mac"] is None
     assert await store.restore_connector_config(hass, MAC) is None
+
+
+@pytest.mark.parametrize("peer", [False, True])
+async def test_failed_first_verification(
+    hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock, peer: bool, hass_storage: dict
+) -> None:
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    from homeassistant.helpers.storage import Store
+    from .cloud import stored_session
+
+    entry = _yaml_entry()
+    entry.add_to_hass(hass)
+    if peer:
+        _yaml_entry(mac=MAC).add_to_hass(hass)
+    cloud_connector.to_config.return_value = stored_session(expires_in=timedelta(days=10))
+    key = f"{DOMAIN}_{MAC}"
+    load = Store.async_load
+
+    async def fail(self):
+        if self.key == key and key in hass_storage:
+            raise OSError("readback")
+        return await load(self)
+
+    with patch.object(Store, "async_load", fail):
+        assert (await _reauth(hass, entry))["errors"] == {"base": "session_not_saved"}
+    assert entry.data["mac"] is None
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert (key in hass_storage) is peer
+
+
+@pytest.mark.parametrize("missing", [True, False])
+async def test_failed_first_login_keeps_concurrent_settings_only(
+    hass: HomeAssistant, cloud_connector: MagicMock, no_store: AsyncMock, missing: bool
+) -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.migration import async_fill_unique_id
+
+    entry = _yaml_entry()
+    entry.add_to_hass(hass)
+    if missing:
+        hass.config_entries.async_update_entry(entry, data={k: v for k, v in entry.data.items() if k != "mac"})
+
+    async def fail(*args, **kwargs):
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "host": OTHER_HOST})
+        async_fill_unique_id(hass, entry)
+        raise OSError("read-only")
+
+    no_store.side_effect = fail
+    assert (await _reauth(hass, entry))["errors"] == {"base": "session_not_saved"}
+    assert entry.data["host"] == OTHER_HOST
+    assert ("mac" not in entry.data) == missing
+    assert entry.data.get("mac") is None
+    assert entry.unique_id is None

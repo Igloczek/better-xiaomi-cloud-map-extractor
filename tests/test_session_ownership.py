@@ -280,3 +280,41 @@ async def test_cancelled_removal_keeps_its_place_before_a_read(hass: HomeAssista
     with pytest.raises(asyncio.CancelledError):
         await removal
     assert await reading is None
+
+
+async def test_failed_adoption_with_staged_peer(hass: HomeAssistant, hass_storage: dict) -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
+
+    owner, peer = make_entry(), make_entry()
+    mac = owner.data[CONF_MAC]
+    for entry, address in [(owner, "other"), (peer, None)]:
+        entry.add_to_hass(hass)
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_MAC: address})
+    flow = XiaomiCloudMapExtractorFlowHandler()
+    flow.hass = hass
+    session = stored_session(expires_in=timedelta(days=3))
+    write = Store.async_save
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def pause(self, data):
+        if started.is_set():
+            raise OSError("write")
+        await write(self, data)
+        started.set()
+        await finish.wait()
+
+    async def first_login():
+        with flow._login_mac(peer, mac):
+            await store.save_connector_config(hass, mac, session, owner=peer)
+
+    with patch.object(Store, "async_save", pause), patch.object(Store, "async_load", side_effect=OSError("read")):
+        adoption = hass.async_create_task(store.save_connector_config(hass, mac, session, owner=owner, adopting=True))
+        await asyncio.wait_for(started.wait(), 5)
+        login = hass.async_create_task(first_login(), eager_start=True)
+        finish.set()
+        with pytest.raises(OSError, match="read"):
+            await adoption
+        with pytest.raises(OSError, match="write"):
+            await login
+    assert peer.data[CONF_MAC] is None
+    assert STORE_KEY not in hass_storage

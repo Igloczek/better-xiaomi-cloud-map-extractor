@@ -601,3 +601,50 @@ async def test_adoption_write_survives_removal_of_previous_target(
     await hass.async_block_till_done()
     assert entry.unique_id == ANOTHER["mac"]
     assert await restore_connector_config(hass, entry.unique_id) == session
+
+
+@pytest.mark.parametrize("failed", [False, True])
+async def test_old_renewal_finishes_after_switch(
+    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock, failed: bool
+) -> None:
+    from datetime import timedelta
+
+    from homeassistant.helpers.storage import Store
+    from custom_components import better_xiaomi_cloud_map_extractor as integration
+    from custom_components.better_xiaomi_cloud_map_extractor import store
+    from .cloud import stored_session
+
+    entry = await _second_entry_of_a_vacuum(hass, map_connector)
+    peer = next(e for e in hass.config_entries.async_entries(DOMAIN) if e is not entry)
+    save = integration.XiaomiCloudMapExtractorConnector.call_args.args[3]
+    new = stored_session(expires_in=timedelta(days=20))
+    cloud_connector.to_config.return_value = new
+    write = Store.async_save
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def pause(self, data):
+        if self.key == f"{DOMAIN}_{MAC}":
+            started.set()
+            await finish.wait()
+            if failed:
+                raise OSError("write")
+        await write(self, data)
+
+    with patch.object(Store, "async_save", pause):
+        saving = hass.async_create_task(save(stored_session(expires_in=timedelta(days=1))))
+        await asyncio.wait_for(started.wait(), 5)
+        result = await _add_another_vacuum_at_its_address(hass, cloud_connector)
+        assert result["reason"] == "reauth_successful"
+        removing = hass.async_create_task(hass.config_entries.async_remove(peer.entry_id), eager_start=True)
+        await asyncio.sleep(0)
+        finish.set()
+        if failed:
+            with pytest.raises(OSError):
+                await saving
+        else:
+            await saving
+        await removing
+    await hass.async_block_till_done()
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert await store.restore_connector_config(hass, MAC) is None
+    assert await store.restore_connector_config(hass, ANOTHER["mac"]) == new
