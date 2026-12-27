@@ -152,7 +152,8 @@ class OriginalImportSteps(FlowBase):
             if session is not None:
                 self._pending_key = (self.context["source"], format_mac(mac))
                 self.hass.data.setdefault(PENDING_SESSIONS, {})[self._pending_key] = (self.flow_id, session, original.entry_id)
-        await async_disable_original(self.hass, original)
+        if self._pending_key is None:
+            await async_disable_original(self.hass, original)
         self._async_close_discovered(original.entry_id)
         return self.async_create_entry(title=original.title, data=dict(original.data), options=dict(original.options))
 

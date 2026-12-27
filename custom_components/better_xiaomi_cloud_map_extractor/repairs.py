@@ -35,7 +35,7 @@ from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .flow.errors import valid_token
 from .flow.match import listings_of, same_value
 from .issues import CLOUD_REFUSED, LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
-from .store import login_guard, restore_connector_config, save_connector_config
+from .store import UNSAVED_SESSIONS, login_guard, parse_session_data, restore_connector_config, save_connector_config
 from .issues import async_check_settings
 
 
@@ -130,7 +130,9 @@ class VacuumLookupRepairFlow(RepairsFlow):
         if not mac:
             raise FailedLoginException()
         current = login_guard(self.hass, mac)
-        if (config := await restore_connector_config(self.hass, mac)) is None:
+        active = self.hass.data.get(UNSAVED_SESSIONS, {}).get(entry.entry_id)
+        config = parse_session_data(active, None) if active is not None else await restore_connector_config(self.hass, mac)
+        if config is None:
             raise FailedLoginException()
 
         def session_creator() -> ClientSession:

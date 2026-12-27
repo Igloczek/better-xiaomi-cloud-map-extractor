@@ -1140,7 +1140,7 @@ def _receipt(hass_storage, entry, original):
     hass_storage[key] = {"version": 1, "key": key, "data": {"entry": entry.entry_id, "original": original.entry_id}}
 
 
-@pytest.mark.parametrize("case", ["manual", "read_error", "stale"])
+@pytest.mark.parametrize("case", ["manual", "read_error", "stale", "missing_original", "storage_error"])
 async def test_import_retry_receipt(
     hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, case: str
 ) -> None:
@@ -1158,12 +1158,16 @@ async def test_import_retry_receipt(
     if case != "manual":
         _receipt(hass_storage, entry, original)
     key = f"{DOMAIN}_{MAC}"
-    if case == "stale":
+    if case == "missing_original":
+        await hass.config_entries.async_remove(original.entry_id)
+    if case in ("stale", "missing_original"):
         hass_storage[key] = {**stored_session_data(stored_session(expires_in=timedelta(days=8))), "key": key}
     load = Store.async_load
 
     async def read(self):
-        if self.key == f"{ORIGINAL_DOMAIN}_{MAC}" and case == "read_error":
+        if self.key == key and case == "storage_error":
+            raise OSError("read failed")
+        if self.key == f"{ORIGINAL_DOMAIN}_{MAC}" and case in ("read_error", "storage_error"):
             raise HomeAssistantError("private detail")
         return await load(self)
 
@@ -1171,12 +1175,14 @@ async def test_import_retry_receipt(
         assert await async_setup_component(hass, DOMAIN, {})
         await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    if case == "stale":
+    if case == "missing_original":
+        assert integration.XiaomiCloudMapExtractorConnector.call_args.args[2] is not None
+    elif case == "stale":
         assert hass_storage[key]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
         assert f"{DOMAIN}_import_{MAC}" not in hass_storage
     else:
         assert key not in hass_storage
-    if case == "read_error":
+    if case in ("read_error", "storage_error"):
         assert any(e["reason"] == "stored_session_unreadable" for e in map_connector.health.as_dict()["recent_events"])
 
 
@@ -1206,3 +1212,19 @@ async def test_import_confirmation_write_failure_still_uses_current_handoff(
     assert entry.state is ConfigEntryState.LOADED
     assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
     assert any(e["reason"] == "stored_session_unreadable" for e in map_connector.health.as_dict()["recent_events"])
+
+
+async def test_import_waits_for_durable_handoff(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock
+) -> None:
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    with patch.object(integration, "record_import", side_effect=OSError), patch.object(
+        integration, "save_connector_config", side_effect=OSError
+    ):
+        entry = await _import(hass, original)
+    assert original.disabled_by is None
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert original.disabled_by is ConfigEntryDisabler.USER
+    assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]

@@ -22,6 +22,7 @@ from homeassistant.config_entries import (
     ConfigEntryChange,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util.hass_dict import HassKey
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import discovery_flow
@@ -64,6 +65,7 @@ from .const import (
 from .coordinator import XiaomiCloudMapExtractorDataUpdateCoordinator
 from .migration import (
     async_adopt_original_entities,
+    async_disable_original,
     async_fill_unique_id,
     async_flag_leftover_originals,
     async_follow_device_id,
@@ -153,18 +155,44 @@ def _async_enable_force_update_button(
             registry.async_update_entity(entity_entry.entity_id, **updates)
 
 
+_IMPORT_ORIGINALS: HassKey[dict[str, str]] = HassKey(f"{DOMAIN}_import_originals")
+
+
+async def _prepare_import(hass: HomeAssistant, entry: ConfigEntry, address: str, errors: list[str]) -> None:
+    pending = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(address)), None)
+    originals = hass.data.setdefault(_IMPORT_ORIGINALS, {})
+    if pending is not None:
+        hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = pending[1]
+        originals[entry.entry_id] = pending[2]
+    retries = hass.data.get(UNSAVED_SESSIONS, {})
+    original_id = originals.get(entry.entry_id)
+    session = retries.get(entry.entry_id)
+    if original_id is None or session is None:
+        originals.pop(entry.entry_id, None)
+        return
+    # Leave the original enabled until either the confirmation or the session survives a restart.
+    try:
+        await record_import(hass, entry, address, original_id)
+    except (HomeAssistantError, OSError) as err:
+        errors.append(type(err).__name__)
+        try:
+            await save_connector_config(
+                hass, address, session, owner=entry, current=lambda: retries.get(entry.entry_id) is session
+            )
+        except (HomeAssistantError, OSError) as failure:
+            raise ConfigEntryNotReady("Could not save the import. Check Home Assistant storage") from failure
+    original = hass.config_entries.async_get_entry(original_id)
+    if original is not None and original.domain == ORIGINAL_DOMAIN and owns_session(hass, entry, address):
+        await async_disable_original(hass, original)
+    originals.pop(entry.entry_id, None)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> bool:
     if entry.entry_id in hass.data.get(STAGED_LOGINS, set()):
         raise ConfigEntryNotReady("Waiting for the first login to finish")
     unreadable_session: list[str] = []
     if address := entry.data.get(CONF_MAC):
-        pending = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(address)), None)
-        if pending is not None:
-            hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = pending[1]
-            try:
-                await record_import(hass, entry, address, pending[2])
-            except (HomeAssistantError, OSError) as err:
-                unreadable_session.append(type(err).__name__)
+        await _prepare_import(hass, entry, address, unreadable_session)
     async_fill_unique_id(hass, entry)
     async_check_original_yaml(hass, entry, entries_of_other_vacuums(hass, entry))
     async_link_original(hass, entry)
@@ -194,10 +222,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
                 imported = await async_recover_original_session(hass, entry, mac, receipt.get("original", ""))
                 if imported is not None and current() and owns_session(hass, entry, mac):
                     hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = imported
-            else:
-                session_config = await restore_connector_config(hass, mac, unreadable_session.append)
         except (HomeAssistantError, OSError) as err:
             unreadable_session.append(type(err).__name__)
+        if imported is None:
+            try:
+                session_config = await restore_connector_config(hass, mac, unreadable_session.append)
+            except (HomeAssistantError, OSError) as err:
+                unreadable_session.append(type(err).__name__)
     if imported is not None:
         session_config = parse_session_data(imported, unreadable_session.append)
 
@@ -247,6 +278,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
         ir.async_delete_issue(hass, DOMAIN, issue_id)
     ir.async_delete_issue(hass, DOMAIN, original_yaml_issue_id(entry))
     hass.data.get(UNSAVED_SESSIONS, {}).pop(entry.entry_id, None)
+    hass.data.get(_IMPORT_ORIGINALS, {}).pop(entry.entry_id, None)
     async_imported_entry_removed(hass, entry)
     mac = entry.data.get(CONF_MAC)
     if mac and not has_committed_owner(hass, mac, excluding=entry):

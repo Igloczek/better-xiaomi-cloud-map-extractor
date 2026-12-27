@@ -350,3 +350,9 @@ async def test_repair_cannot_renew_without_a_mac(hass: HomeAssistant) -> None:
     repair.hass = hass
     with pytest.raises(FailedLoginException):
         await repair._find_vacuum()
+
+
+async def test_import_confirmation_requires_a_current_owner(hass: HomeAssistant) -> None:
+    entry = make_entry()
+    with pytest.raises(OSError, match="Import interrupted"):
+        await store.record_import(hass, entry, entry.data[CONF_MAC], "original")

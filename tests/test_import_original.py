@@ -513,25 +513,27 @@ async def test_import_stops_if_destination_claimed_while_copy_waits(
 async def test_yaml_registration_during_disable_never_receives_original_session(
     hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from homeassistant.data_entry_flow import UnknownFlow
+    from custom_components import better_xiaomi_cloud_map_extractor as integration
     from .original_entries import CONFIG_FLOW
 
     original = add_original(hass, hass_storage, CONFIG_FLOW)
-    disable = original_flow.async_disable_original
-    monkeypatch.setattr(original_flow, "create_config_entry_data_from_yaml", AsyncMock(return_value=(ENTRY_DATA, OPTIONS)))
+    disable = integration.async_disable_original
+    attempts = []
 
     async def disable_and_import(hass, entry):
-        assert (config_entries.SOURCE_USER, MAC) in hass.data[original_flow.PENDING_SESSIONS]
+        assert f"{DOMAIN}_import_{MAC}" in hass_storage
+        assert f"{DOMAIN}_{MAC}" not in hass_storage
         await disable(hass, entry)
-        result = await hass.config_entries.flow.async_init(
+        attempts.append(await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_IMPORT}, data={"host": HOST}
-        )
-        assert result["type"] is FlowResultType.CREATE_ENTRY
+        ))
 
-    monkeypatch.setattr(original_flow, "async_disable_original", disable_and_import)
-    with pytest.raises(UnknownFlow):
-        await _import_from_menu(hass, original)
-    assert f"{DOMAIN}_{MAC}" not in hass_storage
+    monkeypatch.setattr(integration, "async_disable_original", disable_and_import)
+    replacement = (await _import_from_menu(hass, original))["result"]
+    assert replacement.state is ConfigEntryState.LOADED
+    assert [attempt["type"] for attempt in attempts] == [FlowResultType.ABORT]
+    assert hass.config_entries.async_entries(DOMAIN) == [replacement]
+    assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
     assert not hass.data.get(original_flow.PENDING_SESSIONS)
 
 

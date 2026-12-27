@@ -489,7 +489,7 @@ async def test_first_login_registers_mac_before_save_and_retries(
     assert entry.state is ConfigEntryState.LOADED
 
 
-@pytest.mark.parametrize("when", ["queued", "persisted", "peer_removed"])
+@pytest.mark.parametrize("when", ["queued", "persisted", "existing", "peer_removed"])
 async def test_interrupted_first_login(
     hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock, when: str
 ) -> None:
@@ -501,7 +501,7 @@ async def test_interrupted_first_login(
     from custom_components.better_xiaomi_cloud_map_extractor import store
     from .cloud import stored_session
 
-    entry = _yaml_entry()
+    entry = _entry(password="previous") if when == "existing" else _yaml_entry()
     entry.add_to_hass(hass)
     session = stored_session(expires_in=timedelta(days=10))
     cloud_connector.to_config.return_value = session
@@ -530,7 +530,7 @@ async def test_interrupted_first_login(
         async def pause(self, data):
             if self.key != f"{DOMAIN}_{MAC}":
                 return await write(self, data)
-            if when == "persisted":
+            if when in ("persisted", "existing"):
                 await write(self, data)
             started.set()
             await finish.wait()
@@ -540,11 +540,12 @@ async def test_interrupted_first_login(
         with patch.object(Store, "async_save", pause):
             login = hass.async_create_task(_reauth(hass, entry))
             await asyncio.wait_for(started.wait(), 5)
-            if when == "persisted":
+            if when in ("persisted", "existing"):
                 login.cancel()
                 finish.set()
                 with pytest.raises(asyncio.CancelledError):
                     await login
+                assert entry.data["password"] == PASSWORD
                 assert entry.data["mac"] == MAC
                 assert entry.data["device_id"] == ROBOROCK_DATA["device_id"]
                 await hass.async_block_till_done()
@@ -560,9 +561,9 @@ async def test_interrupted_first_login(
     assert await store.restore_connector_config(hass, MAC) is None
 
 
-@pytest.mark.parametrize("peer", [False, True])
+@pytest.mark.parametrize("peer", [False, True, "silent", "raised"])
 async def test_failed_first_verification(
-    hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock, peer: bool, hass_storage: dict
+    hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock, peer: bool | str, hass_storage: dict
 ) -> None:
     from datetime import timedelta
     from unittest.mock import patch
@@ -589,10 +590,23 @@ async def test_failed_first_verification(
             raise OSError("readback")
         return await load(self)
 
-    with patch.object(Store, "async_load", fail):
+    save = Store.async_save
+
+    async def compensate(self, data):
+        if self.key == key and data["connector_config"]["expiration"] == previous.expiration.isoformat():
+            if peer == "silent":
+                return
+            if peer == "raised":
+                raise OSError("failed rollback")
+        await save(self, data)
+
+    with patch.object(Store, "async_load", fail), patch.object(Store, "async_save", compensate):
         assert (await _reauth(hass, entry))["errors"] == {"base": "session_not_saved"}
     assert entry.data["mac"] is None
     await hass.config_entries.async_remove(entry.entry_id)
+    if isinstance(peer, str):
+        assert key not in hass_storage
+        return
     assert (key in hass_storage) is peer
     if peer:
         assert await store.restore_connector_config(hass, MAC) == previous

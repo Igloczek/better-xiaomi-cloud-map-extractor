@@ -703,3 +703,16 @@ async def test_repair_lookup_fails_after_removal(
     with patch(f"custom_components.{DOMAIN}.repairs.VacuumLookupRepairFlow._find_vacuum", side_effect=lookup):
         _, result = await _fix(hass, "device_not_found")
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_fix_uses_active_import(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock, hass_storage: dict
+) -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.store import UNSAVED_SESSIONS
+
+    entry = await _entry(hass, cloud, map_connector)
+    hass.data[UNSAVED_SESSIONS] = {entry.entry_id: hass_storage.pop(f"{DOMAIN}_{MAC}")["data"]}
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+    _, result = await _fix(hass, "device_not_found")
+    assert result["step_id"] == "confirm_device"

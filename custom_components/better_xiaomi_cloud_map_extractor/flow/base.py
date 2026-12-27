@@ -22,7 +22,7 @@ from ..connector.vacuums.base.model import VacuumApi
 from ..coordinator import AuthIssue
 from ..issues import async_check_settings
 from ..const import DOMAIN
-from ..store import STAGED_LOGINS
+from ..store import LoginCommitted, STAGED_LOGINS, owns_session
 from ..types import XiaomiCloudMapExtractorConfigEntry
 
 
@@ -74,13 +74,17 @@ class FlowBase(ConfigFlow):
             raise OSError("Another login is in progress")
         active.add(entry.entry_id)
         try:
-            with self._stage_first_mac(entry, mac, updates):
+            with self._stage_first_mac(entry, mac):
                 yield
+        except LoginCommitted:
+            if updates is not None and owns_session(self.hass, entry, mac):
+                self._update_and_reload(entry, self._unique_id_for(entry, mac), updates)
+            raise
         finally:
             active.remove(entry.entry_id)
 
     @contextmanager
-    def _stage_first_mac(self, entry: ConfigEntry, mac: str, updates: dict[str, Any] | None) -> Iterator[None]:
+    def _stage_first_mac(self, entry: ConfigEntry, mac: str) -> Iterator[None]:
         """Let removal find a first login in progress, without committing a failed selection."""
         entries = self.hass.config_entries
         if entry.data.get(CONF_MAC) or entries.async_get_entry(entry.entry_id) is not entry:
@@ -101,10 +105,6 @@ class FlowBase(ConfigFlow):
                 if CONF_MAC not in before:
                     del restored[CONF_MAC]
                 entries.async_update_entry(entry, data=restored)
-            elif updates is not None and entry.entry_id not in pending and entries.async_get_entry(entry.entry_id) is entry:
-                # The shielded save committed before cancellation reached this flow.
-                entries.async_update_entry(entry, data={**entry.data, **updates})
-                entries.async_schedule_reload(entry.entry_id)
             raise
         finally:
             pending.discard(entry.entry_id)

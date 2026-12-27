@@ -18,6 +18,10 @@ from .const import STORAGE_VERSION, DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 
+class LoginCommitted(asyncio.CancelledError):
+    """The caller was cancelled after the new login became durable."""
+
+
 class _SessionLock(asyncio.Lock):
     """Distinguish a replacement write from registration alone while removal waits."""
 
@@ -86,11 +90,12 @@ def import_receipt(hass: HomeAssistant, mac: str) -> Store[dict[str, str]]:
 
 async def record_import(hass: HomeAssistant, entry: ConfigEntry, mac: str, original_id: str) -> None:
     async with _session_lock(hass, mac):
-        if owns_session(hass, entry, mac) and hass.state is not CoreState.stopping:
-            receipt = {"entry": entry.entry_id, "original": original_id}
-            await _finish(hass, import_receipt(hass, mac).async_save(receipt))
-            if await import_receipt(hass, mac).async_load() != receipt:
-                raise OSError("Import confirmation could not be verified")
+        if not owns_session(hass, entry, mac) or hass.state is CoreState.stopping:
+            raise OSError("Import interrupted")
+        receipt = {"entry": entry.entry_id, "original": original_id}
+        await _finish(hass, import_receipt(hass, mac).async_save(receipt))
+        if await import_receipt(hass, mac).async_load() != receipt:
+            raise OSError("Import confirmation could not be verified")
 
 
 def _retire_logins(hass: HomeAssistant, mac: str, lock: _SessionLock) -> None:
@@ -151,6 +156,21 @@ async def save_connector_config(
                     _retire_logins(hass, mac, lock)
                 committed = True
 
+        async def rollback() -> None:
+            if backup is not None and has_committed_owner(hass, mac):
+                try:
+                    if hass.state is not CoreState.stopping:
+                        await store.async_save(backup)
+                except Exception:
+                    _LOGGER.warning("Could not write the previous login during rollback")
+                try:
+                    if await session_store(hass, mac).async_load() == backup:
+                        return
+                except Exception:
+                    _LOGGER.warning("Could not verify the previous login during rollback")
+                _LOGGER.error("Previous login could not be restored. Removing the unverified session")
+            await store.async_remove()
+
         try:
             await _finish(hass, persist())
             if owner is None or (switching and hass.config_entries.async_get_entry(owner.entry_id) is owner):
@@ -160,13 +180,14 @@ async def save_connector_config(
                 if owner is not None:
                     hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
             return committed and (owner is None or switching or owns_session(hass, owner, mac))
+        except asyncio.CancelledError as err:
+            if committed and explicit:
+                raise LoginCommitted from err
+            raise
         finally:
             # A failed verification can follow a successful replacement of a peer's login.
             if explicit and submitted and not committed:
-                if backup is not None and has_committed_owner(hass, mac):
-                    await _finish(hass, store.async_save(backup))
-                else:
-                    await _finish(hass, store.async_remove())
+                await _finish(hass, rollback())
 
 
 async def restore_connector_config(
