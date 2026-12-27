@@ -52,6 +52,12 @@
       "by": "workflow:a2525308b5a38b417aaad1aa959ca97f",
       "text": "Accept the monotonic clock approach in #233 for both retry timers. Preserve the 15-minute wait after a transient password login failure and the separate one-hour interval for proactive renewal. Verification should cover both clock directions, remaining retry time, actual retry boundaries and persisted reauthentication. No code changes are requested from the author.",
       "evidence": "Wall-clock jumps can extend both waits or allow immediate retries. The patch measures elapsed time independently for each wait. The submitted test covers only password retry after a rollback."
+    },
+    {
+      "at": "2026-12-27T11:30:31Z",
+      "by": "workflow:9e6bee388b2d5d9505faa8c28b964e60",
+      "text": "Accept the monotonic clock approach in #233 for both retry timers. Preserve the 15-minute wait after a transient password login failure and the separate one-hour interval for proactive renewal. Verification should cover both clock directions, remaining retry time, actual retry boundaries and persisted reauthentication. No code changes are requested from the author.",
+      "evidence": "All four clock-jump cases failed on master and passed on 3bbae9a8 at both retry boundaries. The published v1.8.0-alpha.233.1 ZIP contains the reviewed session code."
     }
   ],
   "flags": [],
@@ -123,6 +129,11 @@
       "at": "2026-12-27T11:28:04Z",
       "by": "workflow:9e6bee388b2d5d9505faa8c28b964e60",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-27T11:30:31Z",
+      "by": "workflow:9e6bee388b2d5d9505faa8c28b964e60",
+      "action": "position"
     }
   ],
   "acceptanceCorrected": {
