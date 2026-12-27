@@ -7,9 +7,9 @@
   "reporter": "YanisKyr",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:a82498a3eac596f70078f7b8975da89e",
-    "since": "2026-12-26T16:54:38Z",
-    "from": "workflow:ff1431c0b3c567f8eb641eb578683876"
+    "name": "workflow:2d1eb2584cb0d13adafaebde17d9771f",
+    "since": "2026-12-27T09:35:57Z",
+    "from": "workflow:a82498a3eac596f70078f7b8975da89e"
   },
   "resolution": "fix",
   "problem": "Separate problem: the Roborock map stops updating (get_map_v1 answers retry, 'map loading', map_download_failing repair returns); same cause as #135",
@@ -243,6 +243,11 @@
       "at": "2026-12-26T17:02:25Z",
       "by": "workflow:a82498a3eac596f70078f7b8975da89e",
       "action": "post"
+    },
+    {
+      "at": "2026-12-27T09:35:57Z",
+      "by": "workflow:2d1eb2584cb0d13adafaebde17d9771f",
+      "action": "claim"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
