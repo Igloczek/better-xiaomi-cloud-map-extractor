@@ -51,6 +51,12 @@
       "by": "build:231",
       "text": "Accept the LAN-only repair fix for batch work and retain the contributor’s regression test. Adapt the shared check to use evidence from the current cloud map request, independently of retry scheduling. A local miss leaves both repairs and the outage timer intact. Clear each repair only when Xiaomi’s response shows that condition has ended. No changes are needed from the contributor.",
       "evidence": "Review follow-up 8740db4e. On 3af429df four cloud-answer exceptions left cloud_refused open and two empty property RPC replies followed by LAN errors left the outage open. All six now pass, 88 focused tests passed. Simulated only, pending verification and alpha."
+    },
+    {
+      "at": "2026-12-27T13:29:04Z",
+      "by": "workflow:a07d44854b537031447483a2eb1e4bd5",
+      "text": "Accept the LAN-only repair fix for batch work and retain the contributor’s regression test. Adapt the shared check to use evidence from the current cloud map request, independently of retry scheduling. A local miss leaves both repairs and the outage timer intact. Clear each repair only when Xiaomi’s response shows that condition has ended. No changes are needed from the contributor.",
+      "evidence": "All six LAN-only cases failed on master. Six recovery cases failed on 3af429df. All 14 simulated cases passed locally on 8740db4e, including recovery without a map and a repeated refusal that kept cloud_refused open."
     }
   ],
   "flags": [],
@@ -127,6 +133,11 @@
       "at": "2026-12-27T13:26:33Z",
       "by": "workflow:a07d44854b537031447483a2eb1e4bd5",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-27T13:29:04Z",
+      "by": "workflow:a07d44854b537031447483a2eb1e4bd5",
+      "action": "position"
     }
   ],
   "acceptanceCorrected": {
