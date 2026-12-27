@@ -18,11 +18,11 @@
     {
       "id": "original",
       "summary": "Contributor pull request: when the first login of an entry without a stored session needed a captcha, a verification code or a new password, that state could not be saved, so every restart or reload logged in with the password again. The author asks to merge a fix for this.",
-      "status": "test-passing",
+      "status": "fix-in-build",
       "evidence": {
-        "at": "2026-12-26T14:33:33Z",
-        "by": "workflow:0d6a21caf2523f24f5c91982cf4b2f07/agent",
-        "test": "tests/test_session_recovery_refusals.py::test_setup_after_a_restart_starts_reauth_without_calling_xiaomi"
+        "at": "2026-12-27T09:24:44Z",
+        "by": "Build #227",
+        "version": "1.8.0-alpha.227.1"
       },
       "log": [
         {
@@ -30,6 +30,12 @@
           "at": "2026-12-26T14:33:33Z",
           "by": "workflow:0d6a21caf2523f24f5c91982cf4b2f07/agent",
           "test": "tests/test_session_recovery_refusals.py::test_setup_after_a_restart_starts_reauth_without_calling_xiaomi"
+        },
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-27T09:24:44Z",
+          "by": "Build #227",
+          "version": "1.8.0-alpha.227.1"
         }
       ]
     }
@@ -112,6 +118,11 @@
     {
       "at": "2026-12-26T14:33:33Z",
       "by": "workflow:0d6a21caf2523f24f5c91982cf4b2f07/agent",
+      "action": "item set original"
+    },
+    {
+      "at": "2026-12-27T09:24:44Z",
+      "by": "Build #227",
       "action": "item set original"
     }
   ],
