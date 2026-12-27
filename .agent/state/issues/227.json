@@ -58,6 +58,12 @@
       "by": "workflow:0d6a21caf2523f24f5c91982cf4b2f07",
       "text": "Keep the proposed local session initialization so Home Assistant can remember when first login requires user action. Extend regression coverage to verify that reloading an entry with no prior session reopens the right prompt for all three challenges without contacting Xiaomi. No changes are requested from the contributor.",
       "evidence": "On master, all three first-login reload cases failed and the stored-session controls passed. With the independent local fix, all six cases reopened the correct prompt without further requests to the simulated Xiaomi cloud."
+    },
+    {
+      "at": "2026-12-27T09:28:19Z",
+      "by": "workflow:28dbf1133801b161800875aaf60be6d8",
+      "text": "Keep the proposed local session initialization so Home Assistant can remember when first login requires user action. Extend regression coverage to verify that reloading an entry with no prior session reopens the right prompt for all three challenges without contacting Xiaomi. No changes are requested from the contributor.",
+      "evidence": "All three first-login cases repeated the password login on the baseline. With the reviewed change, each reload reopened the matching prompt without further requests to the simulated Xiaomi cloud. The published alpha contains the reviewed connector."
     }
   ],
   "flags": [],
@@ -129,6 +135,11 @@
       "at": "2026-12-27T09:25:56Z",
       "by": "workflow:28dbf1133801b161800875aaf60be6d8",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-27T09:28:19Z",
+      "by": "workflow:28dbf1133801b161800875aaf60be6d8",
+      "action": "position"
     }
   ],
   "pending": {
