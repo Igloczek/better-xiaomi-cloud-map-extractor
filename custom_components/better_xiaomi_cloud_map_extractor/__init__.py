@@ -28,7 +28,7 @@ from homeassistant.helpers import discovery_flow
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.device_registry import format_mac
 from vacuum_map_parser_base.config.color import ColorsPalette, SupportedColor
@@ -86,6 +86,8 @@ from .issues import (
 )
 from .store import (
     PENDING_SESSIONS,
+    STAGED_LOGINS,
+    login_guard,
     has_committed_owner,
     owns_session,
     UNSAVED_SESSIONS,
@@ -150,6 +152,8 @@ def _async_enable_force_update_button(
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> bool:
+    if entry.entry_id in hass.data.get(STAGED_LOGINS, set()):
+        raise ConfigEntryNotReady("Waiting for the first login to finish")
     if address := entry.data.get(CONF_MAC):
         pending = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(address)), None)
         if pending is not None:
@@ -173,6 +177,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     def session_creator() -> ClientSession:
         return async_create_clientsession(hass)
 
+    current = login_guard(hass, mac)
     unreadable_session: list[str] = []
     imported = hass.data.get(UNSAVED_SESSIONS, {}).get(entry.entry_id)
     session_config = None
@@ -180,7 +185,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
         session_config = await restore_connector_config(hass, mac, unreadable_session.append)
         if session_config is None:
             imported = await async_recover_original_session(hass, entry, mac)
-            if imported is not None and owns_session(hass, entry, mac):
+            if imported is not None and current() and owns_session(hass, entry, mac):
                 hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = imported
     if imported is not None:
         session_config = parse_session_data(imported, unreadable_session.append)
@@ -189,9 +194,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
         # Renewed sessions and background logins must survive a restart, otherwise every restart
         # after the stored session expires means another password login (and another captcha).
         try:
-            await save_connector_config(hass, mac, config, owner=entry)
+            await save_connector_config(hass, mac, config, owner=entry, current=current)
         except Exception:
-            if owns_session(hass, entry, mac):
+            if current() and owns_session(hass, entry, mac):
                 hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = config
             raise
 
@@ -200,7 +205,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     )
     if imported is not None:
         try:
-            await save_connector_config(hass, mac, imported, owner=entry)
+            await save_connector_config(hass, mac, imported, owner=entry, current=current)
         except Exception as err:
             error_type = type(err).__name__
             xcme_connector.health.record(

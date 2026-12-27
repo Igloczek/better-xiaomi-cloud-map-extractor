@@ -7,18 +7,24 @@ MAC cannot preserve a peer's login. Cancellation before persistence rolls it bac
 A verified write commits it even if the caller was cancelled during the write.
 Failure rolls back only the staged MAC, preserving concurrent settings changes. A
 renewal rechecks the MAC after I/O before it can postpone deletion or cache a retry.
+Only one login can claim an entry at a time. Setup waits for first login before
+moving entities. An explicit login invalidates older renewal callbacks for that MAC,
+even if the entry and vacuum stay the same.
 
 Home Assistant can log a write or serialization error and return from `Store.async_save`
 normally. Read back through a fresh store under the same lock and compare the payload
 before treating a login as saved. A map downloaded with an unsaved background login
-after restart must still leave the original available for rollback.
+after restart must still leave the original available for rollback. During shutdown,
+Home Assistant defers new saves until final write. Reject them before submission,
+because otherwise a deferred write can run after removal releases the lock.
 
 A confirmed import holds the original session in memory until setup for the same source
 and MAC takes it. Closing the flow discards any unused session. Only the normal setup
 form saves before registration so it can report a failed write to the user.
 After a restart, a missing or unreadable destination can be recovered from a disabled
 original linked by Repairs when the user or discovery entry still matches the copied
-title, data, options and MAC. A YAML registration cannot take this path.
+title, MAC and account data. Repairs and Reconfigure can change the address, token,
+map format, server and device ID. A YAML registration cannot take this path.
 
 ## Overlapping operations for one vacuum
 

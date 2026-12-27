@@ -35,7 +35,7 @@ from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .flow.errors import valid_token
 from .flow.match import listings_of, same_value
 from .issues import CLOUD_REFUSED, LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
-from .store import restore_connector_config, save_connector_config
+from .store import login_guard, restore_connector_config, save_connector_config
 from .issues import async_check_settings
 
 
@@ -127,14 +127,17 @@ class VacuumLookupRepairFlow(RepairsFlow):
     async def _find_vacuum(self) -> list[XiaomiCloudDeviceInfo]:
         entry = self._entry
         mac = entry.data.get(CONF_MAC)
-        if not mac or (config := await restore_connector_config(self.hass, mac)) is None:
+        if not mac:
+            raise FailedLoginException()
+        current = login_guard(self.hass, mac)
+        if (config := await restore_connector_config(self.hass, mac)) is None:
             raise FailedLoginException()
 
         def session_creator() -> ClientSession:
             return async_create_clientsession(self.hass)
 
         async def save(session: XiaomiCloudClientConfig) -> None:
-            await save_connector_config(self.hass, mac, session, owner=entry)
+            await save_connector_config(self.hass, mac, session, owner=entry, current=current)
 
         # The stored session, renewed with its passToken when needed; a password login is left to reauth.
         cloud = CloudSession(session_creator, StoredSessionOnly(config.server), config, save)

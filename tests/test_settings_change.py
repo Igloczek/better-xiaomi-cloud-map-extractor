@@ -648,3 +648,29 @@ async def test_old_renewal_finishes_after_switch(
     await hass.config_entries.async_reload(entry.entry_id)
     assert await store.restore_connector_config(hass, MAC) is None
     assert await store.restore_connector_config(hass, ANOTHER["mac"]) == new
+
+
+@pytest.mark.parametrize("first_mac", [False, True])
+async def test_parallel_login_cannot_rebind_busy_entry(
+    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock, first_mac: bool
+) -> None:
+    from datetime import timedelta
+
+    from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
+    from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config
+    from .cloud import stored_session
+
+    entry = await _second_entry_of_a_vacuum(hass, map_connector)
+    if first_mac:
+        await hass.config_entries.async_unload(entry.entry_id)
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "mac": None})
+    flow = XiaomiCloudMapExtractorFlowHandler()
+    flow.hass = hass
+    cloud_connector.to_config.return_value = stored_session(expires_in=timedelta(days=10))
+    with pytest.raises(OSError, match="first failed"):
+        with flow._login_mac(entry, MAC):
+            result = await _add_another_vacuum_at_its_address(hass, cloud_connector)
+            raise OSError("first failed")
+    assert result.get("errors") == {"base": "session_not_saved"}
+    assert await restore_connector_config(hass, ANOTHER["mac"]) is None
+    assert entry.unique_id is None

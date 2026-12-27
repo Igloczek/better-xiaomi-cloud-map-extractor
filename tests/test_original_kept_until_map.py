@@ -1093,3 +1093,41 @@ async def test_restart_resumes_exact_import(
         assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
     else:
         assert f"{DOMAIN}_{MAC}" not in hass_storage
+
+
+@pytest.mark.parametrize("changed_account", [False, True])
+async def test_restart_resumes_reconfigured_import(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, changed_account: bool
+) -> None:
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    data = {**original.data, "host": "changed.local", "used_map_api": "VIOMI"}
+    if changed_account:
+        data["username"] = "another"
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=MAC, source=config_entries.SOURCE_USER, title=original.title, data=data, options=OPTIONS
+    )
+    entry.add_to_hass(hass)
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+    assert (f"{DOMAIN}_{MAC}" in hass_storage) is not changed_account
+
+
+async def test_staged_mac_does_not_move_entities(hass: HomeAssistant, hass_storage: dict) -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=None, source=config_entries.SOURCE_IMPORT,
+                            data={**original.data, "mac": None, "device_id": None}, options=OPTIONS)
+    entry.add_to_hass(hass)
+    flow = XiaomiCloudMapExtractorFlowHandler()
+    flow.hass = hass
+    registry = er.async_get(hass)
+    before = er.async_entries_for_config_entry(registry, original.entry_id)
+    assert before
+    with pytest.raises(OSError, match="failed"):
+        with flow._login_mac(entry, MAC):
+            await hass.config_entries.async_setup(entry.entry_id)
+            raise OSError("failed")
+    assert er.async_entries_for_config_entry(registry, original.entry_id) == before

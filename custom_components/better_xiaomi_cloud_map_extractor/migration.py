@@ -30,7 +30,7 @@ from homeassistant.loader import IntegrationNotFound, async_get_integration
 from .connector.utils.compare import same_value
 from .connector.vacuums.base.model import VacuumApi
 from .connector.xiaomi_cloud.client import XiaomiCloudDeviceInfo
-from .const import CONF_USED_MAP_API, DOMAIN, ORIGINAL_DOMAIN, STORAGE_VERSION
+from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN, ORIGINAL_DOMAIN, STORAGE_VERSION
 from .original_yaml import original_yaml_block
 from .store import STAGED_LOGINS, UNSAVED_SESSIONS
 
@@ -384,11 +384,17 @@ async def async_recover_original_session(hass: HomeAssistant, entry: ConfigEntry
     """Resume an import interrupted before its in-memory handoff reached storage."""
     if entry.source not in (SOURCE_USER, SOURCE_INTEGRATION_DISCOVERY):
         return None
+    # Repairs and Reconfigure can change these without changing the Xiaomi account.
+    editable = {CONF_HOST, CONF_TOKEN, CONF_USED_MAP_API, CONF_SERVER, CONF_DEVICE_ID}
+
+    def identity(candidate: ConfigEntry) -> dict[str, Any]:
+        return {key: value for key, value in candidate.data.items() if key not in editable}
+
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
         if (
             original.disabled_by == ConfigEntryDisabler.USER
             and _is_about(_active_issue(hass, original_kept_issue_id(original)), entry)
-            and original.data == entry.data and original.options == entry.options and original.title == entry.title
+            and identity(original) == identity(entry) and original.title == entry.title
             and vacuum_mac(original) == format_mac(mac)
         ):
             return await async_read_original_session(hass, mac)

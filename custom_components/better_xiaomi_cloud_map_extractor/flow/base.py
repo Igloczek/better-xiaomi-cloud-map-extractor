@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_MAC
+from homeassistant.util.hass_dict import HassKey
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -20,8 +21,12 @@ from ..connector.xiaomi_cloud.client import XiaomiCloudClient, XiaomiCloudDevice
 from ..connector.vacuums.base.model import VacuumApi
 from ..coordinator import AuthIssue
 from ..issues import async_check_settings
+from ..const import DOMAIN
 from ..store import STAGED_LOGINS
 from ..types import XiaomiCloudMapExtractorConfigEntry
+
+
+_ACTIVE_LOGINS: HassKey[set[str]] = HassKey(f"{DOMAIN}_active_logins")
 
 
 def map_format_selector(detected: VacuumApi) -> SelectSelector:
@@ -60,9 +65,25 @@ class FlowBase(ConfigFlow):
 
     @contextmanager
     def _login_mac(self, entry: ConfigEntry | None, mac: str) -> Iterator[None]:
+        """Two different vacuum locks cannot protect a single entry from competing switches."""
+        if entry is None:
+            yield
+            return
+        active = self.hass.data.setdefault(_ACTIVE_LOGINS, set())
+        if entry.entry_id in active:
+            raise OSError("Another login is in progress")
+        active.add(entry.entry_id)
+        try:
+            with self._stage_first_mac(entry, mac):
+                yield
+        finally:
+            active.remove(entry.entry_id)
+
+    @contextmanager
+    def _stage_first_mac(self, entry: ConfigEntry, mac: str) -> Iterator[None]:
         """Let removal find a first login in progress, without committing a failed selection."""
         entries = self.hass.config_entries
-        if entry is None or entry.data.get(CONF_MAC) or entries.async_get_entry(entry.entry_id) is not entry:
+        if entry.data.get(CONF_MAC) or entries.async_get_entry(entry.entry_id) is not entry:
             yield
             return
         before = entry.data

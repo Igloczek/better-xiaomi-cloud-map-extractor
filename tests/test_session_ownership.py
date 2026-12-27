@@ -317,4 +317,36 @@ async def test_failed_adoption_with_staged_peer(hass: HomeAssistant, hass_storag
         with pytest.raises(OSError, match="write"):
             await login
     assert peer.data[CONF_MAC] is None
+    assert not await store.save_connector_config(hass, mac, session, owner=peer, adopting=True)
     assert STORE_KEY not in hass_storage
+
+
+async def test_stopping_write_cannot_outlive_removal(hass: HomeAssistant, hass_storage: dict) -> None:
+    from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
+    from homeassistant.core import CoreState
+
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    mac = entry.data[CONF_MAC]
+    with patch.object(hass, "state", CoreState.stopping):
+        try:
+            saved = await store.save_connector_config(hass, mac, stored_session(expires_in=timedelta(days=2)), owner=entry)
+        except OSError:
+            saved = False
+        await hass.config_entries.async_remove(entry.entry_id)
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_FINAL_WRITE)
+        await hass.async_block_till_done()
+    assert STORE_KEY not in hass_storage
+    assert not saved
+
+
+async def test_repair_cannot_renew_without_a_mac(hass: HomeAssistant) -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.repairs import FailedLoginException, VacuumLookupRepairFlow
+
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_MAC: None})
+    repair = VacuumLookupRepairFlow(entry.entry_id, "device_not_found")
+    repair.hass = hass
+    with pytest.raises(FailedLoginException):
+        await repair._find_vacuum()

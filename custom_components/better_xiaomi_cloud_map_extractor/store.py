@@ -7,7 +7,7 @@ from weakref import WeakValueDictionary
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_MAC
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
@@ -22,6 +22,7 @@ class _SessionLock(asyncio.Lock):
     """Distinguish a replacement write from registration alone while removal waits."""
 
     revision = 0
+    login = 0
 
 
 _LOCKS: HassKey[WeakValueDictionary[str, _SessionLock]] = HassKey(f"{DOMAIN}_session_locks")
@@ -31,6 +32,13 @@ def _session_lock(hass: HomeAssistant, mac: str) -> _SessionLock:
     """Store instances have separate write locks, even for the same file."""
     locks = hass.data.setdefault(_LOCKS, WeakValueDictionary())
     return locks.setdefault(format_mac(mac), _SessionLock())
+
+
+def login_guard(hass: HomeAssistant, mac: str) -> Callable[[], bool]:
+    """Renewals belong to the login that started them, even on the same entry and MAC."""
+    lock = _session_lock(hass, mac)
+    login = lock.login
+    return lambda: lock.login == login
 
 
 STAGED_LOGINS: HassKey[set[str]] = HassKey(f"{DOMAIN}_staged_logins")
@@ -72,14 +80,20 @@ def has_committed_owner(hass: HomeAssistant, mac: str, *, excluding: ConfigEntry
 
 
 async def save_connector_config(
-    hass: HomeAssistant, mac: str, config: SessionData, *, owner: ConfigEntry | None = None, adopting: bool = False
+    hass: HomeAssistant, mac: str, config: SessionData, *,
+    owner: ConfigEntry | None = None, adopting: bool = False, reauth: bool = False,
+    current: Callable[[], bool] | None = None,
 ) -> bool:
     """Only initial setup saves without a registered owner. Preserve imported payloads verbatim."""
     lock = _session_lock(hass, mac)
     async with lock:
+        if current is not None and not current():
+            return False
         if owner is not None and hass.config_entries.async_get_entry(owner.entry_id) is not owner:
             return False
         previous = owner.data.get(CONF_MAC) if owner else None
+        if owner is not None and not previous:
+            return False
         switching = previous is not None and format_mac(previous) != format_mac(mac)
         if switching and not adopting:
             return False
@@ -93,6 +107,9 @@ async def save_connector_config(
 
         async def persist() -> None:
             nonlocal committed
+            # HA defers shutdown saves until final write, outside this lock and after removal.
+            if hass.state is CoreState.stopping:
+                raise OSError("Session storage is stopping")
             await store.async_save(data)
             # Store logs some write failures and returns normally. Read through a fresh instance.
             if await session_store(hass, mac).async_load() != data:
@@ -101,12 +118,15 @@ async def save_connector_config(
                 hass.data.get(STAGED_LOGINS, set()).discard(owner.entry_id)
                 hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
                 lock.revision += 1
+                if adopting or reauth:
+                    lock.login += 1
                 committed = True
 
         try:
             await _finish(hass, persist())
             if owner is None or (switching and hass.config_entries.async_get_entry(owner.entry_id) is owner):
                 committed = True
+                lock.login += 1
                 lock.revision += 1
                 if owner is not None:
                     hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
