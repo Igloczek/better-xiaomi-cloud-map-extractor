@@ -64,7 +64,12 @@
       "at": "2026-12-25T12:58:58Z",
       "by": "workflow:2b139a6541f6fecac7b09869d1bf9b1f",
       "kind": "own-done-refused",
-      "detail": "REFUSED: reviewer: Condition 3: a login that changes the settings of a disabled entry leaves the repairs about the old settings open, so 'only its current settings can keep a repair open' does not fully hold. `_finish_reauth` in flow/reauth.py saves server, device id, username, password and possibly host/token through `async_update_reload_and_abort`, but never calls `async_check_settings`. That function runs only in `async_setup_entry`, in Reconfigure and in the two repair flows that change settings, and Home Assistant does not set up a disabled entry on reload. This is reachable: the `device_"
+      "detail": "REFUSED: reviewer: Condition 3: a login that changes the settings of a disabled entry leaves the repairs about the old settings open, so 'only its current settings can keep a repair open' does not fully hold. `_finish_reauth` in flow/reauth.py saves server, device id, username, password and possibly host/token through `async_update_reload_and_abort`, but never calls `async_check_settings`. That function runs only in `async_setup_entry`, in Reconfigure and in the two repair flows that change settings, and Home Assistant does not set up a disabled entry on reload. This is reachable: the `device_",
+      "resolved": {
+        "at": "2026-12-27T08:05:45Z",
+        "by": "Chief of staff (daily sweep)",
+        "evidence": "The gated own-done was posted later: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/202#issuecomment-8088860918"
+      }
     }
   ],
   "comments": [
@@ -168,6 +173,11 @@
       "at": "2026-12-26T08:39:46Z",
       "by": "workflow:a9229256bfc7552e5b7f5b4d83899745",
       "action": "closed at"
+    },
+    {
+      "at": "2026-12-27T08:05:45Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "resolve flag own-done-refused"
     }
   ],
   "own": {
