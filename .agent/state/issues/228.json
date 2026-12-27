@@ -94,6 +94,12 @@
       "by": "workflow:4c1fef3e24f6deb53a6273d1ecd6369c",
       "text": "Accept the goal of keeping a removed entry’s session out of storage. Broaden the proposed change and its regression tests to cover both cases. No further work is needed from the contributor.",
       "evidence": "Both removal cases failed on master and passed locally on fdc74678. No session remained after removal before saving or during the write."
+    },
+    {
+      "at": "2026-12-27T12:37:22Z",
+      "by": "workflow:4d9e26b0b3144573a245cee7399b033a",
+      "text": "Accept the goal of keeping a removed entry’s session out of storage. Broaden the proposed change and its regression tests to cover both cases. No further work is needed from the contributor.",
+      "evidence": "Both removal cases failed on master and passed locally on 494e2d96 on both supported Home Assistant versions. No session remained after removal before saving or during the write."
     }
   ],
   "flags": [],
@@ -240,6 +246,11 @@
       "at": "2026-12-27T12:34:43Z",
       "by": "workflow:4d9e26b0b3144573a245cee7399b033a",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-27T12:37:22Z",
+      "by": "workflow:4d9e26b0b3144573a245cee7399b033a",
+      "action": "position"
     }
   ],
   "pending": {
