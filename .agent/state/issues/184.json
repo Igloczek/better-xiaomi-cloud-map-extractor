@@ -70,13 +70,23 @@
       "at": "2026-12-25T10:36:23Z",
       "by": "workflow:a61520b8877fe9d9adcc4232b51b7b60",
       "kind": "own-done-refused",
-      "detail": "REFUSED: 5b231ee28631 changes what users get: pass --release with the stable release that has it"
+      "detail": "REFUSED: 5b231ee28631 changes what users get: pass --release with the stable release that has it",
+      "resolved": {
+        "at": "2026-12-27T08:05:39Z",
+        "by": "Chief of staff (daily sweep)",
+        "evidence": "The gated own-done was posted later: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/184#issuecomment-8070364121"
+      }
     },
     {
       "at": "2026-12-25T15:36:07Z",
       "by": "workflow:f746d52cbc40894da3c2a434abc5331a",
       "kind": "own-done-refused",
-      "detail": "REFUSED: the reviewer gave no readable verdict; failing closed"
+      "detail": "REFUSED: the reviewer gave no readable verdict; failing closed",
+      "resolved": {
+        "at": "2026-12-27T08:05:39Z",
+        "by": "Chief of staff (daily sweep)",
+        "evidence": "The gated own-done was posted later: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/184#issuecomment-8070364121"
+      }
     }
   ],
   "comments": [
@@ -185,6 +195,11 @@
       "at": "2026-12-25T15:51:48Z",
       "by": "workflow:2e1a584f8f66f2e0ac481b2b4d978179",
       "action": "closed at"
+    },
+    {
+      "at": "2026-12-27T08:05:39Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "resolve flag own-done-refused"
     }
   ],
   "own": {
