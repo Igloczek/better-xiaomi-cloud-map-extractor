@@ -566,3 +566,33 @@ async def test_failed_adoption_keeps_yaml_entry_unresolved(
     result = await _confirm(hass, await _submit_credentials(hass, await _start_credentials_login(hass)))
     assert result["errors"] == {"base": "session_not_saved"}
     assert entry.data["mac"] is None
+
+
+async def test_successful_setup_write_survives_old_entry_removal(
+    hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, no_store: AsyncMock
+) -> None:
+    import asyncio
+    from unittest.mock import patch
+
+    from homeassistant.helpers.storage import Store
+    from custom_components.better_xiaomi_cloud_map_extractor import store
+
+    old = _yaml_imported_entry(host=OLD_HOST, mac=MAC)
+    old.add_to_hass(hass)
+    no_store.side_effect = store.save_connector_config
+    write = Store.async_save
+    removing = None
+
+    async def pause(self, data):
+        nonlocal removing
+        if self.key == f"{DOMAIN}_{MAC}":
+            removing = hass.async_create_task(hass.config_entries.async_remove(old.entry_id), eager_start=True)
+            await asyncio.sleep(0)
+        await write(self, data)
+
+    with patch.object(Store, "async_save", pause):
+        result = await _confirm(hass, await _submit_credentials(hass, await _start_credentials_login(hass)))
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert removing is not None
+    await removing
+    assert await store.restore_connector_config(hass, MAC) is not None

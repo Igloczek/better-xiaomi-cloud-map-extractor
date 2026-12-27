@@ -993,3 +993,85 @@ async def test_import_retries_unsaved_session_before_recommending_deletion(
     await hass.async_block_till_done()
     assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
     assert _said(hass, original) == "left"
+
+
+@pytest.mark.parametrize("fault", ["write", "serialization"])
+async def test_import_verifies_the_saved_copy_before_deletion_advice(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, fault: str
+) -> None:
+    from homeassistant.helpers.storage import Store
+    from homeassistant.util.file import WriteError
+    from homeassistant.util.json import SerializationError
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    _answers(map_connector, shown_map())
+    key = f"{DOMAIN}_{MAC}"
+    hass_storage[key] = {"version": 1, "key": key, "data": {"connector_config": {}}}
+    error = WriteError if fault == "write" else SerializationError
+    write = Store._async_write_data
+
+    async def fail(self, data):
+        if self.key == key:
+            raise error("write failed")
+        await write(self, data)
+
+    with patch.object(Store, "_async_write_data", fail):
+        entry = await _import(hass, original)
+    assert entry.state is ConfigEntryState.LOADED
+    assert _said(hass, original) == "kept"
+    assert any(e["reason"] == "imported_session_save_failed" for e in map_connector.health.as_dict()["recent_events"])
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass_storage[key]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
+    assert _said(hass, original) == "left"
+
+
+@pytest.mark.usefixtures("no_map_parsing")
+async def test_restart_after_failed_import_needs_a_saved_background_login(
+    hass: HomeAssistant, hass_storage: dict
+) -> None:
+    from .cloud import MAP_URL, device_listing, list_devices_in, vacuum_cloud
+
+    # Only the entries and the original's file survived the failed import.
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=MAC, data=original.data, options=OPTIONS)
+    entry.add_to_hass(hass)
+    cloud = vacuum_cloud()
+    list_devices_in(cloud, "de", device_listing())
+    cloud.pass_token_login(accepted=False)
+    cloud.password_login("ok")
+    cloud.sts_issuing("new-login")
+    with (
+        patch.object(integration, "async_create_clientsession", lambda _: cloud.session_creator()),
+        patch.object(ViomiCloudVacuum, "decode_and_parse", return_value=shown_map().map_data),
+    ):
+        with patch.object(integration, "save_connector_config", side_effect=OSError("read-only")):
+            assert await async_setup_component(hass, DOMAIN, {})
+            await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.LOADED
+        assert cloud.password_login_count() == 1
+        assert len(cloud.calls(MAP_URL)) == 1
+        assert _said(hass, original) == "kept"
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert cloud.password_login_count() == 1
+    assert f"{DOMAIN}_{MAC}" in hass_storage
+    assert _said(hass, original) == "left"
+
+
+async def test_import_setup_retry_before_entity_adoption_keeps_handoff(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock
+) -> None:
+    from homeassistant.exceptions import ConfigEntryNotReady
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    with patch.object(integration, "async_adopt_original_entities", side_effect=ConfigEntryNotReady):
+        entry = await _import(hass, original)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert _said(hass, original) == "kept"
+    _answers(map_connector, shown_map())
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
+    assert _said(hass, original) == "left"

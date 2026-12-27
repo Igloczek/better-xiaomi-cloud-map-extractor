@@ -576,3 +576,24 @@ async def test_import_uses_session_in_memory_when_save_fails(
     assert entry.entry_id in hass.data[integration.UNSAVED_SESSIONS]
     await hass.config_entries.async_remove(entry.entry_id)
     assert not hass.data[integration.UNSAVED_SESSIONS]
+
+
+async def test_closed_flow_cannot_stage_a_session_after_read(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from .original_entries import CONFIG_FLOW
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    read = original_flow.async_read_original_session
+
+    async def close_during_read(*args):
+        flow = hass.config_entries.flow
+        active = next(f for f in flow.async_progress_by_handler(DOMAIN) if f["context"]["source"] == "user")
+        flow.async_abort(active["flow_id"])
+        return await read(*args)
+
+    monkeypatch.setattr(original_flow, "async_read_original_session", close_during_read)
+    result = await _import_from_menu(hass, original)
+    assert result["type"] is FlowResultType.ABORT
+    assert not hass.data.get(original_flow.PENDING_SESSIONS)
+    assert original.disabled_by is None

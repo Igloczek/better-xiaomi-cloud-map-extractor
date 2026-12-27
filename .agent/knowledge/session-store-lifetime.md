@@ -2,7 +2,14 @@
 
 Home Assistant serializes writes per `Store` instance. Different instances for the same
 file need a shared lock keyed by normalized MAC. First login and adoption set a missing
-MAC on the entry before saving so its removal hook can identify the file.
+MAC on the entry before saving so its removal hook can identify the file. The temporary
+MAC cannot preserve a peer's login. Cancellation before persistence rolls it back.
+A verified write commits it even if the caller was cancelled during the write.
+
+Home Assistant can log a write or serialization error and return from `Store.async_save`
+normally. Read back through a fresh store under the same lock and compare the payload
+before treating a login as saved. A map downloaded with an unsaved background login
+after restart must still leave the original available for rollback.
 
 A confirmed import holds the original session in memory until setup for the same source
 and MAC takes it. Closing the flow discards any unused session. Only the normal setup
@@ -11,13 +18,14 @@ form saves before registration so it can report a failed write to the user.
 ## Overlapping operations for one vacuum
 
 The order below follows the lock in `store.py`. A removal checks for existing peers
-before queuing deletion. A replacement that registers later cannot inherit the old file.
+before queuing deletion. A verified successor write advances the lock's revision and
+survives a queued deletion. Registration alone cannot inherit the old file.
 Started storage operations finish even if the caller is cancelled.
 
 | Pair | Result |
 | --- | --- |
 | Save and save | The last eligible write wins. A removed entry cannot start a write. |
-| Save and removal | Removal clears a write already in progress. An existing peer keeps the session. |
+| Save and removal | Removal clears the departing entry's write. A committed peer or a successful successor keeps its login. |
 | Save and read | A read sees the previous value or the completed write, in lock order. |
 | Removal and removal | The last owner to leave triggers deletion. Repeated deletion is harmless. |
 | Removal and read | A read queued after deletion sees no session. An earlier reader cannot save after its entry leaves. |

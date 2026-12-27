@@ -34,11 +34,13 @@ from ..migration import (
 
 
 class OriginalImportSteps(FlowBase):
+    _import_closed = False
     _pending_key: tuple[str, str] | None = None
 
     @callback
     def async_remove(self) -> None:
         """Discard the handoff if setup never took it."""
+        self._import_closed = True
         sessions = self.hass.data.get(PENDING_SESSIONS, {})
         if self._pending_key and (pending := sessions.get(self._pending_key)) and pending[0] == self.flow_id:
             del sessions[self._pending_key]
@@ -145,7 +147,7 @@ class OriginalImportSteps(FlowBase):
         self._abort_if_unique_id_configured()
         if (mac := vacuum_mac(original)) is not None:
             session = await async_read_original_session(self.hass, mac)
-            if original not in importable_original_entries(self.hass):
+            if self._import_closed or original not in importable_original_entries(self.hass):
                 return self.async_abort(reason="already_configured")
             if session is not None:
                 self._pending_key = (self.context["source"], format_mac(mac))

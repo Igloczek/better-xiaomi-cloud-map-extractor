@@ -567,3 +567,37 @@ async def test_interrupted_adoption_does_not_leave_the_new_login(
             assert not await saving
     assert f"{DOMAIN}_{MAC}" in hass_storage
     assert f"{DOMAIN}_{ANOTHER['mac']}" not in hass_storage
+
+
+async def test_adoption_write_survives_removal_of_previous_target(
+    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock
+) -> None:
+    from datetime import timedelta
+
+    from homeassistant.helpers.storage import Store
+    from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config
+    from .cloud import stored_session
+
+    entry = await _second_entry_of_a_vacuum(hass, map_connector)
+    old = MockConfigEntry(domain=DOMAIN, unique_id=None, data={**VIOMI, **ANOTHER, "host": OTHER_HOST})
+    old.add_to_hass(hass)
+    session = stored_session(expires_in=timedelta(days=10))
+    cloud_connector.to_config.return_value = session
+    write = Store.async_save
+    removing = None
+
+    async def pause(self, data):
+        nonlocal removing
+        if self.key == f"{DOMAIN}_{ANOTHER['mac']}":
+            removing = hass.async_create_task(hass.config_entries.async_remove(old.entry_id), eager_start=True)
+            await asyncio.sleep(0)
+        await write(self, data)
+
+    with patch.object(Store, "async_save", pause):
+        result = await _add_another_vacuum_at_its_address(hass, cloud_connector)
+    assert result["reason"] == "reauth_successful"
+    assert removing is not None
+    await removing
+    await hass.async_block_till_done()
+    assert entry.unique_id == ANOTHER["mac"]
+    assert await restore_connector_config(hass, entry.unique_id) == session

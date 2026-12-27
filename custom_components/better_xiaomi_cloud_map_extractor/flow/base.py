@@ -1,7 +1,7 @@
 """The state the config flow steps share."""
 from __future__ import annotations
 
-from asyncio import Task
+from asyncio import CancelledError, Task
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
@@ -20,6 +20,7 @@ from ..connector.xiaomi_cloud.client import XiaomiCloudClient, XiaomiCloudDevice
 from ..connector.vacuums.base.model import VacuumApi
 from ..coordinator import AuthIssue
 from ..issues import async_check_settings
+from ..store import STAGED_LOGINS
 from ..types import XiaomiCloudMapExtractorConfigEntry
 
 
@@ -67,12 +68,16 @@ class FlowBase(ConfigFlow):
         before = entry.data
         entries.async_update_entry(entry, data={**before, CONF_MAC: mac})
         staged = entry.data
+        pending = self.hass.data.setdefault(STAGED_LOGINS, set())
+        pending.add(entry.entry_id)
         try:
             yield
-        except Exception:
-            if entries.async_get_entry(entry.entry_id) is entry and entry.data is staged:
+        except (Exception, CancelledError):
+            if entry.entry_id in pending and entries.async_get_entry(entry.entry_id) is entry and entry.data is staged:
                 entries.async_update_entry(entry, data=dict(before))
             raise
+        finally:
+            pending.discard(entry.entry_id)
 
     def _update_and_reload(
             self, entry: ConfigEntry, unique_id: str | None, data_updates: dict[str, Any]

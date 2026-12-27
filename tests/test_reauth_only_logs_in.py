@@ -487,3 +487,71 @@ async def test_first_login_registers_mac_before_save_and_retries(
     await hass.async_block_till_done()
     assert result["reason"] == "reauth_successful"
     assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.parametrize("when", ["queued", "persisted", "peer_removed"])
+async def test_interrupted_first_login(
+    hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock, when: str
+) -> None:
+    import asyncio
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    from homeassistant.helpers.storage import Store
+    from custom_components.better_xiaomi_cloud_map_extractor import store
+    from .cloud import stored_session
+
+    entry = _yaml_entry()
+    entry.add_to_hass(hass)
+    session = stored_session(expires_in=timedelta(days=10))
+    cloud_connector.to_config.return_value = session
+    lock = store._session_lock(hass, MAC)
+    if when == "queued":
+        waiting = asyncio.Event()
+
+        def wait_for_lock(*args):
+            waiting.set()
+            return lock
+
+        async with lock:
+            with patch.object(store, "_session_lock", wait_for_lock):
+                login = hass.async_create_task(_reauth(hass, entry))
+                await asyncio.wait_for(waiting.wait(), 5)
+                login.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await login
+    else:
+        old = _yaml_entry(mac=MAC)
+        old.add_to_hass(hass)
+        await store.save_connector_config(hass, MAC, stored_session(expires_in=timedelta(days=1)), owner=old)
+        write = Store.async_save
+        started, finish = asyncio.Event(), asyncio.Event()
+
+        async def pause(self, data):
+            if self.key != f"{DOMAIN}_{MAC}":
+                return await write(self, data)
+            if when == "persisted":
+                await write(self, data)
+            started.set()
+            await finish.wait()
+            if when == "peer_removed":
+                raise OSError("read-only")
+
+        with patch.object(Store, "async_save", pause):
+            login = hass.async_create_task(_reauth(hass, entry))
+            await asyncio.wait_for(started.wait(), 5)
+            if when == "persisted":
+                login.cancel()
+                finish.set()
+                with pytest.raises(asyncio.CancelledError):
+                    await login
+                assert entry.data["mac"] == MAC
+                assert await store.restore_connector_config(hass, MAC) == session
+                return
+            removing = hass.async_create_task(hass.config_entries.async_remove(old.entry_id), eager_start=True)
+            await asyncio.sleep(0)
+            finish.set()
+            assert (await login)["errors"] == {"base": "session_not_saved"}
+            await removing
+    assert entry.data["mac"] is None
+    assert await store.restore_connector_config(hass, MAC) is None

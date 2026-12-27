@@ -85,6 +85,7 @@ from .issues import (
 )
 from .store import (
     PENDING_SESSIONS,
+    STAGED_LOGINS,
     UNSAVED_SESSIONS,
     parse_session_data,
     remove_connector_config,
@@ -147,6 +148,10 @@ def _async_enable_force_update_button(
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> bool:
+    if address := entry.data.get(CONF_MAC):
+        pending = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(address)), None)
+        if pending is not None:
+            hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = pending[1]
     async_fill_unique_id(hass, entry)
     async_check_original_yaml(hass, entry, entries_of_other_vacuums(hass, entry))
     async_link_original(hass, entry)
@@ -167,9 +172,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
         return async_create_clientsession(hass)
 
     unreadable_session: list[str] = []
-    pending = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(mac)), None)
-    if pending is not None:
-        hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = pending[1]
     imported = hass.data.get(UNSAVED_SESSIONS, {}).get(entry.entry_id)
     if imported is not None:
         session_config = parse_session_data(imported, unreadable_session.append)
@@ -179,7 +181,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     async def session_saver(config: XiaomiCloudClientConfig) -> None:
         # Renewed sessions and background logins must survive a restart, otherwise every restart
         # after the stored session expires means another password login (and another captcha).
-        await save_connector_config(hass, mac, config, owner=entry)
+        try:
+            await save_connector_config(hass, mac, config, owner=entry)
+        except Exception:
+            if hass.config_entries.async_get_entry(entry.entry_id) is entry:
+                hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = config
+            raise
 
     xcme_connector = XiaomiCloudMapExtractorConnector(
         session_creator, xcme_configuration, session_config, session_saver
@@ -222,7 +229,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
     if mac and not any(
         other.data.get(CONF_MAC) and format_mac(other.data[CONF_MAC]) == format_mac(mac)
         for other in hass.config_entries.async_entries(DOMAIN)
-        if other.entry_id != entry.entry_id
+        if other.entry_id != entry.entry_id and other.entry_id not in hass.data.get(STAGED_LOGINS, set())
     ):
         # The stored session holds the password and session tokens; it must not outlive the entry.
         await remove_connector_config(hass, mac)
