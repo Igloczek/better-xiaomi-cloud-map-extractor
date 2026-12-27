@@ -80,7 +80,12 @@
       "at": "2026-12-13T16:50:59Z",
       "by": "workflow:c435f14f24ad21b4164bb75ff33b6d7e",
       "kind": "final-refused",
-      "detail": "REFUSED: reviewer: The acceptance check has two parts: the entry stays on de, and the map keeps downloading. The reporter confirmed only the first. In the quoted comment they say the entry stayed on de and diagnostics show server: \"de\". The same comment says the map stopped updating again: the 'map cannot be downloaded' repair (map_download_failing, server de) came back, and get_map_v1 returns 'retry' on every attempt.; reviewer: A later comment from the reporter says the Xiaomi app shows the map stuck at 'map loading'. That is a failure that is still happening.; reviewer: On 2026-12-13 the ag"
+      "detail": "REFUSED: reviewer: The acceptance check has two parts: the entry stays on de, and the map keeps downloading. The reporter confirmed only the first. In the quoted comment they say the entry stayed on de and diagnostics show server: \"de\". The same comment says the map stopped updating again: the 'map cannot be downloaded' repair (map_download_failing, server de) came back, and get_map_v1 returns 'retry' on every attempt.; reviewer: A later comment from the reporter says the Xiaomi app shows the map stuck at 'map loading'. That is a failure that is still happening.; reviewer: On 2026-12-13 the ag",
+      "resolved": {
+        "at": "2026-12-27T08:05:28Z",
+        "by": "Chief of staff (daily sweep)",
+        "evidence": "The gated final was posted later: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/75#issuecomment-7691804534"
+      }
     },
     {
       "at": "2026-12-14T08:03:38Z",
@@ -205,6 +210,11 @@
       "at": "2026-12-19T08:26:24Z",
       "by": "Chief of staff",
       "action": "resolve flag acceptance-not-restated"
+    },
+    {
+      "at": "2026-12-27T08:05:28Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "resolve flag final-refused"
     }
   ],
   "pending": {
