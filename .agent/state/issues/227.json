@@ -7,9 +7,9 @@
   "reporter": "IoannisArmamentos",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:0d6a21caf2523f24f5c91982cf4b2f07",
-    "since": "2026-12-26T14:29:59Z",
-    "from": "workflow:415381a990ac9cde0515a066ae2abb80"
+    "name": "workflow:28dbf1133801b161800875aaf60be6d8",
+    "since": "2026-12-27T09:25:56Z",
+    "from": "workflow:0d6a21caf2523f24f5c91982cf4b2f07"
   },
   "resolution": "fix",
   "problem": "Contributor pull request: when the first login of an entry without a stored session needed a captcha, a verification code or a new password, that state could not be saved, so every restart or reload logged in with the password again. The author asks to merge a fix for this.",
@@ -124,6 +124,11 @@
       "at": "2026-12-27T09:24:44Z",
       "by": "Build #227",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-27T09:25:56Z",
+      "by": "workflow:28dbf1133801b161800875aaf60be6d8",
+      "action": "claim"
     }
   ],
   "pending": {
