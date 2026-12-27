@@ -18,11 +18,11 @@
     {
       "id": "original",
       "summary": "The waits before the next login or renewal used the wall clock. Setting the clock back an hour made the 15-minute wait 75 minutes.",
-      "status": "fix-in-build",
+      "status": "test-passing",
       "evidence": {
-        "at": "2026-12-27T11:26:56Z",
-        "by": "mcp:launch:6a23fe6e8956c055ea041579d1c16de8bb1c5566291f0f512f2dc1f4b252e8c4",
-        "version": "v1.8.0-alpha.233.1"
+        "at": "2026-12-27T11:31:06Z",
+        "by": "workflow:9e6bee388b2d5d9505faa8c28b964e60/agent",
+        "test": "tests/test_cloud_session_recovery.py::test_password_retry_ignores_wall_clock_jump and tests/test_cloud_session_recovery.py::test_proactive_renewal_ignores_wall_clock_jump (each −1 and +1 hour, failed on c18726fe and passed on 3bbae9a8, v1.8.0-alpha.233.1)"
       },
       "log": [
         {
@@ -36,6 +36,12 @@
           "at": "2026-12-27T11:26:56Z",
           "by": "mcp:launch:6a23fe6e8956c055ea041579d1c16de8bb1c5566291f0f512f2dc1f4b252e8c4",
           "version": "v1.8.0-alpha.233.1"
+        },
+        {
+          "status": "test-passing",
+          "at": "2026-12-27T11:31:06Z",
+          "by": "workflow:9e6bee388b2d5d9505faa8c28b964e60/agent",
+          "test": "tests/test_cloud_session_recovery.py::test_password_retry_ignores_wall_clock_jump and tests/test_cloud_session_recovery.py::test_proactive_renewal_ignores_wall_clock_jump (each −1 and +1 hour, failed on c18726fe and passed on 3bbae9a8, v1.8.0-alpha.233.1)"
         }
       ]
     }
@@ -134,6 +140,11 @@
       "at": "2026-12-27T11:30:31Z",
       "by": "workflow:9e6bee388b2d5d9505faa8c28b964e60",
       "action": "position"
+    },
+    {
+      "at": "2026-12-27T11:31:06Z",
+      "by": "workflow:9e6bee388b2d5d9505faa8c28b964e60/agent",
+      "action": "item set original"
     }
   ],
   "acceptanceCorrected": {
