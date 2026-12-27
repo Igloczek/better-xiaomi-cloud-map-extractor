@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from enum import Enum
+from types import MappingProxyType
 from typing import Any
 
 from aiohttp import ClientSession
@@ -22,7 +23,6 @@ from homeassistant.config_entries import (
     ConfigEntryChange,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.util.hass_dict import HassKey
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import discovery_flow
@@ -72,6 +72,8 @@ from .migration import (
     async_imported_entry_removed,
     async_link_original,
     async_recover_original_session,
+    async_read_original_session,
+    vacuum_mac,
     async_original_changed,
     entries_of_other_vacuums,
     importable_original_entries,
@@ -155,21 +157,30 @@ def _async_enable_force_update_button(
             registry.async_update_entity(entity_entry.entity_id, **updates)
 
 
-_IMPORT_ORIGINALS: HassKey[dict[str, str]] = HassKey(f"{DOMAIN}_import_originals")
-
-
 async def _prepare_import(hass: HomeAssistant, entry: ConfigEntry, address: str, errors: list[str]) -> None:
     pending = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(address)), None)
-    originals = hass.data.setdefault(_IMPORT_ORIGINALS, {})
+    keys = entry.discovery_keys.get(DOMAIN)
+    retries = hass.data.setdefault(UNSAVED_SESSIONS, {})
     if pending is not None:
-        hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = pending[1]
-        originals[entry.entry_id] = pending[2]
-    retries = hass.data.get(UNSAVED_SESSIONS, {})
-    original_id = originals.get(entry.entry_id)
-    session = retries.get(entry.entry_id)
-    if original_id is None or session is None:
-        originals.pop(entry.entry_id, None)
+        _, session, original_id = pending
+    elif keys and isinstance(keys[0].key, str):
+        original_id = keys[0].key
+        source = hass.config_entries.async_get_entry(original_id)
+        if (
+            source is None or source.domain != ORIGINAL_DOMAIN or vacuum_mac(source) != format_mac(address)
+            or source.data != entry.data
+        ):
+            return
+        try:
+            recovered = await async_read_original_session(hass, address)
+        except (HomeAssistantError, OSError) as err:
+            raise ConfigEntryNotReady("Could not read the original login. Check Home Assistant storage") from err
+        if recovered is None or not owns_session(hass, entry, address):
+            return
+        session = recovered
+    else:
         return
+    retries[entry.entry_id] = session
     # Leave the original enabled until either the confirmation or the session survives a restart.
     try:
         await record_import(hass, entry, address, original_id)
@@ -184,7 +195,9 @@ async def _prepare_import(hass: HomeAssistant, entry: ConfigEntry, address: str,
     original = hass.config_entries.async_get_entry(original_id)
     if original is not None and original.domain == ORIGINAL_DOMAIN and owns_session(hass, entry, address):
         await async_disable_original(hass, original)
-    originals.pop(entry.entry_id, None)
+    if keys and owns_session(hass, entry, address):
+        remaining = {k: v for k, v in entry.discovery_keys.items() if k != DOMAIN}
+        hass.config_entries.async_update_entry(entry, discovery_keys=MappingProxyType(remaining))
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> bool:
@@ -247,7 +260,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     )
     if imported is not None:
         try:
-            await save_connector_config(hass, mac, imported, owner=entry, current=current)
+            await save_connector_config(
+                hass, mac, imported, owner=entry,
+                current=lambda: current() and hass.data.get(UNSAVED_SESSIONS, {}).get(entry.entry_id) is imported,
+            )
         except Exception as err:
             error_type = type(err).__name__
             xcme_connector.health.record(
@@ -278,7 +294,6 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
         ir.async_delete_issue(hass, DOMAIN, issue_id)
     ir.async_delete_issue(hass, DOMAIN, original_yaml_issue_id(entry))
     hass.data.get(UNSAVED_SESSIONS, {}).pop(entry.entry_id, None)
-    hass.data.get(_IMPORT_ORIGINALS, {}).pop(entry.entry_id, None)
     async_imported_entry_removed(hass, entry)
     mac = entry.data.get(CONF_MAC)
     if mac and not has_committed_owner(hass, mac, excluding=entry):

@@ -674,3 +674,31 @@ async def test_parallel_login_cannot_rebind_busy_entry(
     assert result.get("errors") == {"base": "session_not_saved"}
     assert await restore_connector_config(hass, ANOTHER["mac"]) is None
     assert entry.unique_id is None
+
+
+async def test_switch_loses_last_peer(
+    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock
+) -> None:
+    from datetime import timedelta
+    from homeassistant.helpers.storage import Store
+    from custom_components.better_xiaomi_cloud_map_extractor import store
+    from .cloud import stored_session
+
+    entry = await _second_entry_of_a_vacuum(hass, map_connector)
+    peer = next(e for e in hass.config_entries.async_entries(DOMAIN) if e is not entry)
+    session = stored_session(expires_in=timedelta(days=10))
+    await store.save_connector_config(hass, MAC, session, owner=peer)
+    cloud_connector.to_config.return_value = session
+    read = Store.async_load
+
+    async def verify(self):
+        if self.key == f"{DOMAIN}_{ANOTHER['mac']}" and hass.config_entries.async_get_entry(peer.entry_id):
+            await hass.config_entries.async_remove(peer.entry_id)
+        return await read(self)
+
+    with patch.object(Store, "async_load", verify):
+        result = await _add_another_vacuum_at_its_address(hass, cloud_connector)
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+    assert await store.restore_connector_config(hass, ANOTHER["mac"]) == session
+    assert await store.restore_connector_config(hass, MAC) is None

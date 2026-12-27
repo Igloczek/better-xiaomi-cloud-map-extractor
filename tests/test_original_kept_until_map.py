@@ -1106,7 +1106,7 @@ async def test_restart_resumes_reconfigured_import(
     if changed_account:
         data["username"] = "another"
     entry = MockConfigEntry(
-        domain=DOMAIN, unique_id=MAC, source=config_entries.SOURCE_USER, title=original.title, data=data, options=OPTIONS
+        domain=DOMAIN, unique_id=MAC, source=config_entries.SOURCE_USER, title="Renamed", data=data, options=OPTIONS
     )
     entry.add_to_hass(hass)
     _receipt(hass_storage, entry, original)

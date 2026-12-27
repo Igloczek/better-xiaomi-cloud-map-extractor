@@ -11,10 +11,13 @@ Failure rolls back only the staged MAC, preserving concurrent settings changes. 
 renewal rechecks the MAC after I/O before it can postpone deletion or cache a retry.
 Only one login can claim an entry at a time. Setup waits for first login before
 moving entities. An explicit login invalidates older renewal callbacks for that MAC,
-even if the entry and vacuum stay the same. It clears cached retries across peers.
+even if the entry and vacuum stay the same. Every verified renewal clears cached
+retries across peers. Switching a duplicate entry rechecks the old vacuum after
+the switch because its last peer may have left during verification.
 An explicit login snapshots a committed owner's payload before writing, so a failed
 readback can restore it while the same lock still excludes other writers. If the
-restored login cannot be verified, remove the unverified session.
+restored login cannot be verified, remove the unverified session and keep the
+previous payload in memory for the remaining owners to retry.
 
 Home Assistant can log a write or serialization error and return from `Store.async_save`
 normally. Read back through a fresh store under the same lock and compare the payload
@@ -26,7 +29,10 @@ because otherwise a deferred write can run after removal releases the lock.
 A confirmed import holds the original session in memory until setup for the same source
 and MAC takes it. Closing the flow discards any unused session. Only the normal setup
 form saves before registration so it can report a failed write to the user.
-Setup records the source and replacement entry IDs in a private per-vacuum store.
+Home Assistant saves the confirmed source entry ID as a discovery key with
+the replacement. This allows setup to resume before the first session write.
+Setup clears that key after disabling the source so a later manual re-enable
+is respected. Setup records both entry IDs in a private per-vacuum store.
 For a session transfer the original stays enabled until setup verifies either
 this record or the destination session. Repairs uses the same in-memory retry
 as the map update. After restart this record distinguishes a confirmed but unfinished import from an

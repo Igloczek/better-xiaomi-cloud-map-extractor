@@ -395,7 +395,7 @@ async def async_recover_original_session(hass: HomeAssistant, entry: ConfigEntry
             original.entry_id == original_id
             and original.disabled_by == ConfigEntryDisabler.USER
             and _is_about(_active_issue(hass, original_kept_issue_id(original)), entry)
-            and identity(original) == identity(entry) and original.title == entry.title
+            and identity(original) == identity(entry)
             and vacuum_mac(original) == format_mac(mac)
         ):
             return await async_read_original_session(hass, mac)

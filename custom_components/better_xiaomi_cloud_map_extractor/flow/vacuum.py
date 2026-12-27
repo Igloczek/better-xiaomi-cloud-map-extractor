@@ -34,7 +34,7 @@ from ..const import (
     CONF_SERVER,
 )
 from ..defaults import default_options
-from ..store import save_connector_config
+from ..store import has_committed_owner, remove_connector_config, save_connector_config
 from ..types import XiaomiCloudMapExtractorConfigEntry
 
 
@@ -180,9 +180,14 @@ class VacuumSteps(FlowBase):
                     errors["base"] = "session_not_saved"
                 else:
                     if existing_entry:
-                        return self._update_and_reload(
+                        previous = existing_entry.data.get(CONF_MAC)
+                        result = self._update_and_reload(
                             existing_entry, self._unique_id_for(existing_entry, unique_id), data
                         )
+                        # The peer that made adoption eligible may have left during verification.
+                        if previous and format_mac(previous) != unique_id and not has_committed_owner(self.hass, previous):
+                            await remove_connector_config(self.hass, previous)
+                        return result
                     return self.async_create_entry(title=vacuum.name, data=data, options=default_options())
 
         detected_api = VacuumApi.detect(vacuum.model)

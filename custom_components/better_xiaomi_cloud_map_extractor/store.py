@@ -85,7 +85,7 @@ def has_committed_owner(hass: HomeAssistant, mac: str, *, excluding: ConfigEntry
 
 def import_receipt(hass: HomeAssistant, mac: str) -> Store[dict[str, str]]:
     """Only the confirmed handoff can authorize a retry after restart."""
-    return Store(hass, 1, f"{DOMAIN}_import_{format_mac(mac)}")
+    return Store(hass, 1, f"{DOMAIN}_import_{format_mac(mac)}", private=True)
 
 
 async def record_import(hass: HomeAssistant, entry: ConfigEntry, mac: str, original_id: str) -> None:
@@ -100,6 +100,10 @@ async def record_import(hass: HomeAssistant, entry: ConfigEntry, mac: str, origi
 
 def _retire_logins(hass: HomeAssistant, mac: str, lock: _SessionLock) -> None:
     lock.login += 1
+    _clear_retries(hass, mac)
+
+
+def _clear_retries(hass: HomeAssistant, mac: str) -> None:
     retries = hass.data.get(UNSAVED_SESSIONS, {})
     for peer in hass.config_entries.async_entries(DOMAIN):
         if owns_session(hass, peer, mac):
@@ -146,14 +150,18 @@ async def save_connector_config(
             # Store logs some write failures and returns normally. Read through a fresh instance.
             if await session_store(hass, mac).async_load() != data:
                 raise OSError("Session write could not be verified")
-            if explicit or (owner is not None and owner.entry_id in hass.data.get(UNSAVED_SESSIONS, {})):
+            if explicit or any(
+                peer.entry_id in hass.data.get(UNSAVED_SESSIONS, {}) and owns_session(hass, peer, mac)
+                for peer in hass.config_entries.async_entries(DOMAIN)
+            ):
                 await import_receipt(hass, mac).async_remove()
             if owner is not None and not switching and owns_session(hass, owner, mac):
                 hass.data.get(STAGED_LOGINS, set()).discard(owner.entry_id)
-                hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
                 lock.revision += 1
                 if adopting or reauth:
                     _retire_logins(hass, mac, lock)
+                else:
+                    _clear_retries(hass, mac)
                 committed = True
 
         async def rollback() -> None:
@@ -169,6 +177,10 @@ async def save_connector_config(
                 except Exception:
                     _LOGGER.warning("Could not verify the previous login during rollback")
                 _LOGGER.error("Previous login could not be restored. Removing the unverified session")
+                retries = hass.data.setdefault(UNSAVED_SESSIONS, {})
+                for peer in hass.config_entries.async_entries(DOMAIN):
+                    if peer.entry_id not in hass.data.get(STAGED_LOGINS, set()) and owns_session(hass, peer, mac):
+                        retries.setdefault(peer.entry_id, backup)
             await store.async_remove()
 
         try:

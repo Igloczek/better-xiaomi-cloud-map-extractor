@@ -577,7 +577,8 @@ async def test_failed_first_verification(
 
     previous = stored_session(expires_in=timedelta(days=2))
     if peer:
-        _yaml_entry(mac=MAC).add_to_hass(hass)
+        other = _entry(unique_id=None)
+        other.add_to_hass(hass)
         await store.save_connector_config(hass, MAC, previous)
     cloud_connector.to_config.return_value = stored_session(expires_in=timedelta(days=10))
     key = f"{DOMAIN}_{MAC}"
@@ -606,6 +607,9 @@ async def test_failed_first_verification(
     await hass.config_entries.async_remove(entry.entry_id)
     if isinstance(peer, str):
         assert key not in hass_storage
+        assert await hass.config_entries.async_setup(other.entry_id)
+        await hass.async_block_till_done()
+        assert await store.restore_connector_config(hass, MAC) == previous
         return
     assert (key in hass_storage) is peer
     if peer:
@@ -669,8 +673,9 @@ async def test_old_callback_after_account_change(
     assert await store.restore_connector_config(hass, MAC) == new
 
 
+@pytest.mark.parametrize("renewal", [True, False])
 async def test_peer_retry_after_account_change(
-    hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock
+    renewal: bool, hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock
 ) -> None:
     from dataclasses import replace
     from datetime import timedelta
@@ -690,7 +695,10 @@ async def test_peer_retry_after_account_change(
     with patch.object(integration, "save_connector_config", side_effect=OSError), pytest.raises(OSError):
         await save(replace(new, user_id="previous"))
     cloud_connector.to_config.return_value = new
-    assert (await _reauth(hass, entry))["reason"] == "reauth_successful"
+    if renewal:
+        assert await store.save_connector_config(hass, MAC, new, owner=entry)
+    else:
+        assert (await _reauth(hass, entry))["reason"] == "reauth_successful"
     await hass.async_block_till_done()
     await hass.config_entries.async_reload(peer.entry_id)
     assert await store.restore_connector_config(hass, MAC) == new
