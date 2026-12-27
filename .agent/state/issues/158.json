@@ -87,6 +87,14 @@
       "evidence": "PR #170 head 2dc62547 matches the published .2 build and includes v1.7.0. All 101 focused tests passed. The two rockrobo.vacuum.v1 tests cover startup without a map, while #75 describes a previously working map stalling. Home Assistant honors the five-minute retry delay, and Force bypasses it.",
       "newEvidence": "PR #170 published v1.8.0-alpha.169.2 on December 26 to replace .1. Comparing the tested startup case with the reporter’s earlier successful map and later stall shows that a shared cause with #135 was inferred, never established.",
       "replaces": "Same cause as #135. v1.3.0 does not stop all the repeated asking: a Roborock without a map shown was still asked 4 times per try while docked. Test build v1.3.2-alpha.169.1 (PR #170) fixes that and covers rockrobo.vacuum.v1 in tests. While cleaning it is asked every update, then every 30 s once stuck. Not yet verified on the reporter's setup: ask @YanisKyr to test the alpha for a day or two, with diagnostics if the map stops."
+    },
+    {
+      "at": "2026-12-27T09:42:48Z",
+      "by": "workflow:2d1eb2584cb0d13adafaebde17d9771f",
+      "text": "Withdraw the request to test .2. Keep the current retry timing for now. With a map already shown, v1.6.0 spaces automatic attempts at least 30 seconds apart after ten continuous minutes of not_uploaded while cleaning. Each attempt can make up to four requests. The December 26 burst followed the stall. Recovery while disabled and recurrence after re-enabling leave earlier integration activity as a possible contributor. Slowing sooner would reduce traffic, but whether it would restore this model’s map is unknown. Keep #158 open for the maintainer, separate from #169 testing.",
+      "evidence": "#158 comment 8117052141 and simulated runs on .1, v1.6.0 and .2 support 160 requests in about nine minutes. In #135 the S8 also had longer waits and lacked quick retries. The S6 MaxV ran smoothly with Force every 30 seconds, but an earlier slowdown did not promptly restore a stalled upload.",
+      "newEvidence": "YanisKyr reported that the earlier alpha still stalled, the app map returned December 23 while disabled, and the first cleaning request failed about 16 hours after re-enabling. They switched to Valetudo and cannot test .2.",
+      "replaces": "In #158 only, let @YanisKyr know they can stop testing v1.3.2-alpha.169.1 and switch to v1.8.0-alpha.169.2, based on v1.7.0. Observations from .1 are still welcome. If no map is shown after a long time docked, it can normally take up to five minutes after cleaning starts for the map to appear. Force map update asks immediately. The cause of the original stall and recovery on this vacuum remain unconfirmed."
     }
   ],
   "flags": [],
@@ -248,6 +256,11 @@
       "at": "2026-12-27T09:35:57Z",
       "by": "workflow:2d1eb2584cb0d13adafaebde17d9771f",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-27T09:42:48Z",
+      "by": "workflow:2d1eb2584cb0d13adafaebde17d9771f",
+      "action": "position"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
