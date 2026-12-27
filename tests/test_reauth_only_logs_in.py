@@ -547,6 +547,8 @@ async def test_interrupted_first_login(
                     await login
                 assert entry.data["mac"] == MAC
                 assert entry.data["device_id"] == ROBOROCK_DATA["device_id"]
+                await hass.async_block_till_done()
+                assert entry.state is ConfigEntryState.LOADED
                 assert await store.restore_connector_config(hass, MAC) == session
                 return
             removing = hass.async_create_task(hass.config_entries.async_remove(old.entry_id), eager_start=True)
