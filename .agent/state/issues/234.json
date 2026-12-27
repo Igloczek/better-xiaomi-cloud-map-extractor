@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-27T08:14:31Z",
+      "by": "workflow:2af9b03f048cdac300578800418ec1d4",
+      "text": "A room-label rendering fix is warranted so the Viomi S9 Roidmi map visibly shows both é and ő in “Living éő”.",
+      "evidence": "The Roidmi parser decoded “Living éő” correctly. With Pillow 13.0.0, each accented letter rendered identically to a missing character, matching the report in #222."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-27T08:11:46Z",
       "by": "workflow:2af9b03f048cdac300578800418ec1d4",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-27T08:14:31Z",
+      "by": "workflow:2af9b03f048cdac300578800418ec1d4",
+      "action": "position"
     }
   ]
 }
