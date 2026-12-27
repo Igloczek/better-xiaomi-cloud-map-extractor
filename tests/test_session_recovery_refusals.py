@@ -19,6 +19,7 @@ import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.cloud_session import (
@@ -235,7 +236,11 @@ async def test_setup_after_a_restart_starts_reauth_without_calling_xiaomi(
     assert ha_cloud.password_login_count() == 1
     assert len(ha_cloud.requests) == requests
     assert persisted is not None
-    assert persisted["data"]["connector_config"]["needs_user"] == reason
+    saved = persisted["data"]["connector_config"]
+    assert saved["needs_user"] == reason
+    if not has_session:
+        assert saved["username"] is None
+        assert saved["password"] is None
     assert entry.state is ConfigEntryState.SETUP_ERROR
     [flow] = reauth_flows(hass)
     assert flow["step_id"] == step_id
@@ -284,12 +289,16 @@ async def complete_reauth(
         await configure(flow["flow_id"], {})
         if new_password:
             await configure(flow["flow_id"], {"next_step_id": "auth_credentials"})
-            result = await configure(flow["flow_id"], {"username": entry.data["username"], "password": PASSWORD})
+            result = await configure(
+                flow["flow_id"], {CONF_USERNAME: entry.data[CONF_USERNAME], CONF_PASSWORD: PASSWORD}
+            )
         else:
             result = await configure(flow["flow_id"], {"next_step_id": "auth_saved_credentials"})
         await hass.async_block_till_done()  # reauth only logs in: no form for the vacuum follows
 
     assert result["reason"] == "reauth_successful"
+    if new_password:
+        assert entry.data[CONF_PASSWORD] == PASSWORD
     stored = hass_storage[STORE_KEY]["data"]["connector_config"]
     assert stored["needs_user"] is None
     assert stored["service_token"] == "password-service-token"

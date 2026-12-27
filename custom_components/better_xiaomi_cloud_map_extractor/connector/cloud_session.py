@@ -313,6 +313,10 @@ class CloudSession:
             if self._needs_user is not None:
                 config.needs_user = self._needs_user.reason
                 config.verification_url = self._needs_user.verification_url
+                if config.service_token is None and config.pass_token is None:
+                    # Reauth reads credentials from the entry. A refusal alone needs no copy.
+                    config.username = None
+                    config.password = None
             config.refused_status = self._refused_status
             await self._on_session_changed(config)
         except Exception as e:
