@@ -182,8 +182,11 @@ class MapUpdatePolicy:
         self._signal_downloads = UNCHANGED_MAP_DOWNLOADS
         return True
 
-    def decide(self: Self, moving: bool | None, *, lan_reachable: bool | None, last_failed: bool) -> UpdateDecision:
+    def decide(self: Self, moving: bool | None, *, map_off_lan: bool, last_failed: bool) -> UpdateDecision:
         """The decision once the vacuum said whether it moves (None: it cannot tell).
+
+        `map_off_lan`: the vacuum did not answer on the LAN and its map needs it (a Roborock the cloud
+        could not reach either: `map_blocked_off_lan`).
 
         `last_failed`: the last download failed (the map status says so), so an idle vacuum is tried
         again after FAILED_MAP_RETRY_INTERVAL instead of the hourly check.
@@ -214,9 +217,9 @@ class MapUpdatePolicy:
             return _skip("skipped_unchanged_throttle")
         if self._signal_downloads:
             return DOWNLOAD  # a changed signal is followed until the map changes
-        if lan_reachable is False:
+        if map_off_lan:
             # Not moving because the vacuum did not answer on the LAN (Roborock), where it names its
-            # current map: a download would fail. The LAN repair tells the user.
+            # current map, nor through the cloud: a download would fail. The LAN repair tells the user.
             return _skip("skipped_idle")
         if since is None:
             return DOWNLOAD

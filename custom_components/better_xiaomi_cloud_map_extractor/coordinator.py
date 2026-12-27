@@ -109,8 +109,8 @@ _STATUS_FAILURE_KEYS: dict[XiaomiCloudMapExtractorConnectorStatus, str] = {
 def status_failure_key(data: XiaomiCloudMapExtractorData) -> str | None:
     """Why the map shown is not current, as a translated message; None when it is."""
     if data.status is XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD:
-        if data.lan_reachable is False:
-            # A Roborock names its map only on the LAN (the LAN repair has the fix, issues.py).
+        if data.lan_explains_map_failure:
+            # A Roborock the cloud could not reach either names no map (the LAN repair has the fix, issues.py).
             return "vacuum_unreachable"
         if data.map_not_uploaded:
             return "map_not_uploaded"

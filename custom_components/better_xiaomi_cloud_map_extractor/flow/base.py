@@ -41,6 +41,8 @@ class FlowBase(ConfigFlow):
         self._password: str | None = None
         self._cloud_vacuums: list[XiaomiCloudDeviceInfo] = []
         self._cloud_vacuum: XiaomiCloudDeviceInfo | None = None
+        # The last checked vacuum answered on the local network, not only through the cloud (vacuum.py).
+        self._answered_on_lan = True
         self._client: XiaomiCloudClient | None = None
         self._captcha_exception: CaptchaRequiredException | None = None
         self._two_factor_exception: TwoFactorAuthRequiredException | None = None

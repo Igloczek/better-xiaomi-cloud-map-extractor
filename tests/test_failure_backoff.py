@@ -158,7 +158,8 @@ async def test_raised_failure_is_raised_again_while_backing_off(freezer: FrozenD
         (True, True, True, False),
         (None, True, None, False),  # cannot tell whether it moves
         (False, False, True, False),  # no map to keep: a vacuum that never uploads gets the repair
-        (False, True, False, False),  # the map name went unanswered on the LAN: the LAN repair counts it
+        (False, True, False, False),  # the map name went unanswered on the LAN and through the cloud: the
+        # LAN repair counts it
     ],
     ids=["idle", "idle, cloud status", "moving", "cannot tell", "no map yet", "off the LAN"],
 )
@@ -174,6 +175,8 @@ async def test_idle_vacuum_without_a_new_upload_keeps_its_map(
 
     async def no_map_name(**_kwargs: object) -> None:
         vacuum.lan_reachable = lan_reachable  # a Roborock asks the map name on the LAN too
+        vacuum.map_blocked_off_lan = lan_reachable is False  # ...and the cloud did not answer either
+        vacuum.lan_explains_map_failure = lan_reachable is False
         raise MapNotUploadedException()
 
     vacuum.get_map = AsyncMock(side_effect=no_map_name)
@@ -275,14 +278,17 @@ async def test_update_failure_tells_home_assistant_when_to_retry(
 async def test_vacuum_off_the_lan_is_asked_at_every_update(
     freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A Roborock names its map only on the LAN: without an answer the cloud is not asked, and the LAN
-    repair counts updates, so these failures do not back off. They are still logged once."""
+    """A Roborock names its map on the LAN or through the cloud: when neither answers, no map URL is
+    asked for, and the LAN repair counts updates, so these failures do not back off. They are still
+    logged once."""
     caplog.set_level(logging.DEBUG)
     extractor = failing_extractor(moving=True)
     vacuum = extractor._vacuum
 
     async def off_the_lan(**_kwargs: object) -> None:
         vacuum.lan_reachable = False
+        vacuum.map_blocked_off_lan = True
+        vacuum.lan_explains_map_failure = True
         raise FailedMapDownloadException()
 
     vacuum.get_map = AsyncMock(side_effect=off_the_lan)

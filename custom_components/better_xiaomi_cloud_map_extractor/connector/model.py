@@ -86,6 +86,9 @@ class XiaomiCloudMapExtractorData:
     additional_vacuum_data: dict[str, Any] | None = field(default=None, compare=False)
     # Whether the vacuum answered on the local network during this update; None when it was not asked.
     lan_reachable: bool | None = field(default=None, compare=False)
+    # A failed download during this update is explained by the vacuum not answering on the local network
+    # (the LAN repair has the fix), not a map failure: False once Xiaomi Cloud answered for a Roborock.
+    lan_explains_map_failure: bool = field(default=False, compare=False)
     # The last download failed because the vacuum named no map: it has not uploaded one (coordinator.py).
     map_not_uploaded: bool = field(default=False, compare=False)
     # This update asked for the map and the vacuum itself answered that it has not uploaded one (a
