@@ -60,6 +60,12 @@
       "by": "Build #234",
       "text": "Use an automatic bundled font for non-ASCII room labels, then seek denymen's S9 confirmation via an unmerged alpha after review and checks.",
       "evidence": "API council agreed on a host-independent subset across all six vendors and fitted Ijai. Independent review approved the alpha path, reproduced the red pixel test and passed 229 focused tests on both HA legs at ef9351b3. At 3a94bf13 the trademark and repeated-warning regressions raised in review also pass (28 Roidmi tests), and the diagnostic stage is documented. Full verification queued."
+    },
+    {
+      "at": "2026-12-27T08:27:52Z",
+      "by": "workflow:e124e9126592012e96a3d79014b7dd61",
+      "text": "Use an automatic bundled font for non-ASCII room labels, then seek denymen's S9 confirmation via an unmerged alpha after review and checks.",
+      "evidence": "The Roidmi pixel test reproduced both missing glyphs on c18726fe. On 3a94bf13 it showed both accents in “Living éő” with unchanged calibration."
     }
   ],
   "flags": [],
@@ -110,6 +116,11 @@
       "at": "2026-12-27T08:25:20Z",
       "by": "workflow:e124e9126592012e96a3d79014b7dd61",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-27T08:27:52Z",
+      "by": "workflow:e124e9126592012e96a3d79014b7dd61",
+      "action": "position"
     }
   ]
 }
