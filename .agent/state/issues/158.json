@@ -261,6 +261,11 @@
       "at": "2026-12-27T09:42:48Z",
       "by": "workflow:2d1eb2584cb0d13adafaebde17d9771f",
       "action": "position"
+    },
+    {
+      "at": "2026-12-27T09:44:35Z",
+      "by": "workflow:2d1eb2584cb0d13adafaebde17d9771f",
+      "action": "about to post post"
     }
   ],
   "originalAcceptance": "after re-adding with de, the entry stays on de (diagnostics server: de) and the map keeps downloading",
@@ -280,6 +285,10 @@
     "a82498a3eac596f70078f7b8975da89e:post": {
       "hash": "81b1058125b523d0",
       "at": "2026-12-26T17:02:20Z"
+    },
+    "2d1eb2584cb0d13adafaebde17d9771f:post": {
+      "hash": "a8fe5d467f03ab38",
+      "at": "2026-12-27T09:44:34Z"
     }
   }
 }
