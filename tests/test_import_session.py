@@ -113,7 +113,7 @@ async def test_setup_uses_and_persists_a_pending_client_config(hass: HomeAssista
     entry.add_to_hass(hass)
     mac = entry.data["mac"]
     session = stored_session(expires_in=datetime.timedelta(days=20))
-    hass.data[integration.PENDING_SESSIONS] = {(entry.source, mac): ("flow", session)}
+    hass.data[integration.PENDING_SESSIONS] = {(entry.source, mac): ("flow", session, "original")}
     cloud = vacuum_cloud()
     cloud.valid_service_tokens.add(session.service_token)
     with patch.object(integration, "async_create_clientsession", lambda _: cloud.session_creator()):

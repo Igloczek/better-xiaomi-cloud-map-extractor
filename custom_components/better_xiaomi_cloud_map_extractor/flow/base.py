@@ -64,7 +64,7 @@ class FlowBase(ConfigFlow):
         self._reconfigure_values: dict[str, str] | None = None
 
     @contextmanager
-    def _login_mac(self, entry: ConfigEntry | None, mac: str) -> Iterator[None]:
+    def _login_mac(self, entry: ConfigEntry | None, mac: str, updates: dict[str, Any] | None = None) -> Iterator[None]:
         """Two different vacuum locks cannot protect a single entry from competing switches."""
         if entry is None:
             yield
@@ -74,13 +74,13 @@ class FlowBase(ConfigFlow):
             raise OSError("Another login is in progress")
         active.add(entry.entry_id)
         try:
-            with self._stage_first_mac(entry, mac):
+            with self._stage_first_mac(entry, mac, updates):
                 yield
         finally:
             active.remove(entry.entry_id)
 
     @contextmanager
-    def _stage_first_mac(self, entry: ConfigEntry, mac: str) -> Iterator[None]:
+    def _stage_first_mac(self, entry: ConfigEntry, mac: str, updates: dict[str, Any] | None) -> Iterator[None]:
         """Let removal find a first login in progress, without committing a failed selection."""
         entries = self.hass.config_entries
         if entry.data.get(CONF_MAC) or entries.async_get_entry(entry.entry_id) is not entry:
@@ -101,6 +101,10 @@ class FlowBase(ConfigFlow):
                 if CONF_MAC not in before:
                     del restored[CONF_MAC]
                 entries.async_update_entry(entry, data=restored)
+            elif updates is not None and entry.entry_id not in pending and entries.async_get_entry(entry.entry_id) is entry:
+                # The shielded save committed before cancellation reached this flow.
+                entries.async_update_entry(entry, data={**entry.data, **updates})
+                entries.async_schedule_reload(entry.entry_id)
             raise
         finally:
             pending.discard(entry.entry_id)

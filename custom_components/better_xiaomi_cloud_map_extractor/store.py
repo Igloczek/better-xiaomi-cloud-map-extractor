@@ -45,7 +45,7 @@ STAGED_LOGINS: HassKey[set[str]] = HassKey(f"{DOMAIN}_staged_logins")
 
 type SessionData = XiaomiCloudClientConfig | dict[str, Any]
 UNSAVED_SESSIONS: HassKey[dict[str, SessionData]] = HassKey(f"{DOMAIN}_unsaved_sessions")
-PENDING_SESSIONS: HassKey[dict[tuple[str, str], tuple[str, SessionData]]] = HassKey(f"{DOMAIN}_pending_sessions")
+PENDING_SESSIONS: HassKey[dict[tuple[str, str], tuple[str, SessionData, str]]] = HassKey(f"{DOMAIN}_pending_sessions")
 
 
 async def _finish[T](hass: HomeAssistant, operation: Coroutine[Any, Any, T]) -> T:
@@ -79,6 +79,28 @@ def has_committed_owner(hass: HomeAssistant, mac: str, *, excluding: ConfigEntry
     )
 
 
+def import_receipt(hass: HomeAssistant, mac: str) -> Store[dict[str, str]]:
+    """Only the confirmed handoff can authorize a retry after restart."""
+    return Store(hass, 1, f"{DOMAIN}_import_{format_mac(mac)}")
+
+
+async def record_import(hass: HomeAssistant, entry: ConfigEntry, mac: str, original_id: str) -> None:
+    async with _session_lock(hass, mac):
+        if owns_session(hass, entry, mac) and hass.state is not CoreState.stopping:
+            receipt = {"entry": entry.entry_id, "original": original_id}
+            await _finish(hass, import_receipt(hass, mac).async_save(receipt))
+            if await import_receipt(hass, mac).async_load() != receipt:
+                raise OSError("Import confirmation could not be verified")
+
+
+def _retire_logins(hass: HomeAssistant, mac: str, lock: _SessionLock) -> None:
+    lock.login += 1
+    retries = hass.data.get(UNSAVED_SESSIONS, {})
+    for peer in hass.config_entries.async_entries(DOMAIN):
+        if owns_session(hass, peer, mac):
+            retries.pop(peer.entry_id, None)
+
+
 async def save_connector_config(
     hass: HomeAssistant, mac: str, config: SessionData, *,
     owner: ConfigEntry | None = None, adopting: bool = False, reauth: bool = False,
@@ -102,39 +124,49 @@ async def save_connector_config(
             data["connector_config"]["expiration"] = config.expiration.isoformat()
         store = session_store(hass, mac)
 
-        staged = owner is not None and owner.entry_id in hass.data.get(STAGED_LOGINS, set())
+        explicit = adopting or reauth or owner is None
+        backup = None
+        if explicit and has_committed_owner(hass, mac):
+            backup = await _finish(hass, store.async_load())
+        submitted = False
         committed = False
 
         async def persist() -> None:
-            nonlocal committed
+            nonlocal committed, submitted
             # HA defers shutdown saves until final write, outside this lock and after removal.
             if hass.state is CoreState.stopping:
                 raise OSError("Session storage is stopping")
+            submitted = True
             await store.async_save(data)
             # Store logs some write failures and returns normally. Read through a fresh instance.
             if await session_store(hass, mac).async_load() != data:
                 raise OSError("Session write could not be verified")
+            if explicit or (owner is not None and owner.entry_id in hass.data.get(UNSAVED_SESSIONS, {})):
+                await import_receipt(hass, mac).async_remove()
             if owner is not None and not switching and owns_session(hass, owner, mac):
                 hass.data.get(STAGED_LOGINS, set()).discard(owner.entry_id)
                 hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
                 lock.revision += 1
                 if adopting or reauth:
-                    lock.login += 1
+                    _retire_logins(hass, mac, lock)
                 committed = True
 
         try:
             await _finish(hass, persist())
             if owner is None or (switching and hass.config_entries.async_get_entry(owner.entry_id) is owner):
                 committed = True
-                lock.login += 1
+                _retire_logins(hass, mac, lock)
                 lock.revision += 1
                 if owner is not None:
                     hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
             return committed and (owner is None or switching or owns_session(hass, owner, mac))
         finally:
-            # A first login or switch can write before verification fails and its MAC rolls back.
-            if (switching or staged) and not committed and not has_committed_owner(hass, mac):
-                await _finish(hass, store.async_remove())
+            # A failed verification can follow a successful replacement of a peer's login.
+            if explicit and submitted and not committed:
+                if backup is not None and has_committed_owner(hass, mac):
+                    await _finish(hass, store.async_save(backup))
+                else:
+                    await _finish(hass, store.async_remove())
 
 
 async def restore_connector_config(
@@ -181,6 +213,7 @@ async def remove_connector_config(hass: HomeAssistant, mac: str) -> None:
         async with lock:
             if lock.revision == revision:
                 await session_store(hass, mac).async_remove()
+                await import_receipt(hass, mac).async_remove()
 
     await _finish(hass, remove())
 

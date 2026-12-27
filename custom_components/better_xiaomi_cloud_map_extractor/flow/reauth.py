@@ -200,7 +200,7 @@ class ReauthSteps(FlowBase):
             updates[CONF_USERNAME] = None
             updates[CONF_PASSWORD] = None
         try:
-            with self._login_mac(entry, mac):
+            with self._login_mac(entry, mac, updates):
                 if not await save_connector_config(self.hass, mac, self._client.to_config(), owner=entry, reauth=True):
                     return self.async_abort(reason="entry_removed")
         except Exception:  # without the session the entry could not log in

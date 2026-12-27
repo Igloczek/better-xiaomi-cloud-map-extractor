@@ -157,8 +157,20 @@ class VacuumSteps(FlowBase):
                     and (not entry.data.get(CONF_MAC) or format_mac(entry.data[CONF_MAC]) in eligible)
                 ), None)
                 self._client.server = vacuum.server
+                data = {
+                    CONF_HOST: host,
+                    CONF_TOKEN: token,
+                    CONF_DEVICE_ID: vacuum.device_id,
+                    CONF_MODEL: vacuum.model,
+                    CONF_MAC: format_mac(mac),
+                    CONF_NAME: vacuum.name,
+                    CONF_USERNAME: self._username,
+                    CONF_PASSWORD: self._password,
+                    CONF_SERVER: vacuum.server,
+                    CONF_USED_MAP_API: used_map_api,
+                }
                 try:
-                    with self._login_mac(existing_entry, unique_id):
+                    with self._login_mac(existing_entry, unique_id, data):
                         if not await save_connector_config(
                             self.hass, mac, self._client.to_config(), owner=existing_entry, adopting=True
                         ):
@@ -167,18 +179,6 @@ class VacuumSteps(FlowBase):
                     _LOGGER.exception("Could not save the Xiaomi Cloud session")
                     errors["base"] = "session_not_saved"
                 else:
-                    data = {
-                        CONF_HOST: host,
-                        CONF_TOKEN: token,
-                        CONF_DEVICE_ID: vacuum.device_id,
-                        CONF_MODEL: vacuum.model,
-                        CONF_MAC: format_mac(mac),
-                        CONF_NAME: vacuum.name,
-                        CONF_USERNAME: self._username,
-                        CONF_PASSWORD: self._password,
-                        CONF_SERVER: vacuum.server,
-                        CONF_USED_MAP_API: used_map_api,
-                    }
                     if existing_entry:
                         return self._update_and_reload(
                             existing_entry, self._unique_id_for(existing_entry, unique_id), data

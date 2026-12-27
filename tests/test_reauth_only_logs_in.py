@@ -546,6 +546,7 @@ async def test_interrupted_first_login(
                 with pytest.raises(asyncio.CancelledError):
                     await login
                 assert entry.data["mac"] == MAC
+                assert entry.data["device_id"] == ROBOROCK_DATA["device_id"]
                 assert await store.restore_connector_config(hass, MAC) == session
                 return
             removing = hass.async_create_task(hass.config_entries.async_remove(old.entry_id), eager_start=True)
@@ -569,14 +570,20 @@ async def test_failed_first_verification(
 
     entry = _yaml_entry()
     entry.add_to_hass(hass)
+    from custom_components.better_xiaomi_cloud_map_extractor import store
+
+    previous = stored_session(expires_in=timedelta(days=2))
     if peer:
         _yaml_entry(mac=MAC).add_to_hass(hass)
+        await store.save_connector_config(hass, MAC, previous)
     cloud_connector.to_config.return_value = stored_session(expires_in=timedelta(days=10))
     key = f"{DOMAIN}_{MAC}"
     load = Store.async_load
 
     async def fail(self):
-        if self.key == key and key in hass_storage:
+        if self.key == key and key in hass_storage and (
+            hass_storage[key]["data"]["connector_config"]["expiration"] != previous.expiration.isoformat()
+        ):
             raise OSError("readback")
         return await load(self)
 
@@ -585,6 +592,8 @@ async def test_failed_first_verification(
     assert entry.data["mac"] is None
     await hass.config_entries.async_remove(entry.entry_id)
     assert (key in hass_storage) is peer
+    if peer:
+        assert await store.restore_connector_config(hass, MAC) == previous
 
 
 @pytest.mark.parametrize("missing", [True, False])
@@ -641,4 +650,31 @@ async def test_old_callback_after_account_change(
     else:
         await old_save(old)
     await hass.config_entries.async_reload(entry.entry_id)
+    assert await store.restore_connector_config(hass, MAC) == new
+
+
+async def test_peer_retry_after_account_change(
+    hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock
+) -> None:
+    from dataclasses import replace
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    from custom_components import better_xiaomi_cloud_map_extractor as integration
+    from custom_components.better_xiaomi_cloud_map_extractor import store
+    from .cloud import stored_session
+
+    entry, peer = _entry(), _entry(unique_id=None)
+    entry.add_to_hass(hass)
+    peer.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(peer.entry_id)
+    await hass.async_block_till_done()
+    save = integration.XiaomiCloudMapExtractorConnector.call_args.args[3]
+    new = stored_session(expires_in=timedelta(days=10))
+    with patch.object(integration, "save_connector_config", side_effect=OSError), pytest.raises(OSError):
+        await save(replace(new, user_id="previous"))
+    cloud_connector.to_config.return_value = new
+    assert (await _reauth(hass, entry))["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+    await hass.config_entries.async_reload(peer.entry_id)
     assert await store.restore_connector_config(hass, MAC) == new
