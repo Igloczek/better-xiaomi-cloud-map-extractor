@@ -1,13 +1,14 @@
 # Home Assistant storage and entry lifetime
 
 Home Assistant serializes writes per `Store` instance. Different instances for the same
-file need a shared lock keyed by normalized MAC. First login and adoption set a missing
-MAC on the entry before saving so its removal hook can identify the file. The temporary
-MAC cannot preserve a peer's login. Cancellation before persistence rolls it back.
+file need a shared lock keyed by normalized MAC. First login and adoption keep a missing
+MAC in memory so removal can find the file while the save runs. Home Assistant
+cannot persist the selection until the flow commits the verified login.
+A pending selection cannot preserve a peer's login.
 A verified write commits it even if the caller was cancelled during the write.
 The flow applies account and device changes before propagating cancellation,
 including when reauthentication kept the existing MAC.
-Failure rolls back only the staged MAC, preserving concurrent settings changes. A
+Failure discards the staged MAC, preserving concurrent settings changes. A
 renewal rechecks the MAC after I/O before it can postpone deletion or cache a retry.
 Only one login can claim an entry at a time. Setup waits for first login before
 moving entities. An explicit login invalidates older renewal callbacks for that MAC,
@@ -31,8 +32,9 @@ and MAC takes it. Closing the flow discards any unused session. Only the normal 
 form saves before registration so it can report a failed write to the user.
 Home Assistant saves the confirmed source entry ID as a discovery key with
 the replacement. This allows setup to resume before the first session write.
-Setup clears that key after disabling the source so a later manual re-enable
-is respected. Setup records both entry IDs in a private per-vacuum store.
+Setup clears that key immediately before disabling the source so a later
+manual re-enable is respected. It checks the source, account and login again
+after reading the session and recording the transfer. Setup records both entry IDs in a private per-vacuum store.
 For a session transfer the original stays enabled until setup verifies either
 this record or the destination session. Repairs uses the same in-memory retry
 as the map update. After restart this record distinguishes a confirmed but unfinished import from an

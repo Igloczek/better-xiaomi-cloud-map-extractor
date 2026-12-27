@@ -74,7 +74,7 @@ def async_fill_unique_id(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     Entries created by the v2 YAML import of 0.1.0 and earlier have none.
     """
-    if entry.unique_id is not None or entry.entry_id in hass.data.get(STAGED_LOGINS, set()):
+    if entry.unique_id is not None or entry.entry_id in hass.data.get(STAGED_LOGINS, {}):
         return
     if not (mac := entry.data.get(CONF_MAC)):
         return
@@ -380,22 +380,26 @@ async def async_read_original_session(hass: HomeAssistant, mac: str) -> dict[str
     return await original.async_load()
 
 
-async def async_recover_original_session(hass: HomeAssistant, entry: ConfigEntry, mac: str, original_id: str) -> dict[str, Any] | None:
-    """Resume an import interrupted before its in-memory handoff reached storage."""
-    if entry.source not in (SOURCE_USER, SOURCE_INTEGRATION_DISCOVERY):
-        return None
+def same_import_account(original: ConfigEntry, entry: ConfigEntry) -> bool:
     # Repairs and Reconfigure can change these without changing the Xiaomi account.
     editable = {CONF_HOST, CONF_TOKEN, CONF_USED_MAP_API, CONF_SERVER, CONF_DEVICE_ID}
 
     def identity(candidate: ConfigEntry) -> dict[str, Any]:
         return {key: value for key, value in candidate.data.items() if key not in editable}
 
+    return identity(original) == identity(entry)
+
+
+async def async_recover_original_session(hass: HomeAssistant, entry: ConfigEntry, mac: str, original_id: str) -> dict[str, Any] | None:
+    """Resume an import interrupted before its in-memory handoff reached storage."""
+    if entry.source not in (SOURCE_USER, SOURCE_INTEGRATION_DISCOVERY):
+        return None
     for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
         if (
             original.entry_id == original_id
             and original.disabled_by == ConfigEntryDisabler.USER
             and _is_about(_active_issue(hass, original_kept_issue_id(original)), entry)
-            and identity(original) == identity(entry)
+            and same_import_account(original, entry)
             and vacuum_mac(original) == format_mac(mac)
         ):
             return await async_read_original_session(hass, mac)

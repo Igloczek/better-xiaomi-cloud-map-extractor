@@ -601,7 +601,9 @@ async def test_closed_flow_cannot_stage_a_session_after_read(
     assert original.disabled_by is None
 
 
-@pytest.mark.parametrize("restart", ["normal", "removed", "unreadable", "missing"])
+@pytest.mark.parametrize("restart", [
+    "normal", "removed", "unreadable", "missing", "reauth", "changed", "receipt", "host", "interrupted",
+])
 async def test_closing_import_discards_handoff_when_setup_never_starts(
     restart: str, map_connector: MagicMock, hass: HomeAssistant, hass_storage: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -623,6 +625,38 @@ async def test_closing_import_discards_handoff_when_setup_never_starts(
     assert original.disabled_by is None
     assert f"{DOMAIN}_{MAC}" not in hass_storage
     monkeypatch.setattr(integration, "async_setup_entry", setup)
+    if restart == "host":
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "host": OTHER_HOST})
+    if restart in ("reauth", "changed", "receipt"):
+        from datetime import timedelta
+        from .cloud import stored_session
+
+        new = stored_session(expires_in=timedelta(days=10))
+        operation = "record_import" if restart == "receipt" else "async_read_original_session"
+        original_operation = getattr(integration, operation)
+
+        async def change(*args, **kwargs):
+            result = await original_operation(*args, **kwargs)
+            if restart == "reauth":
+                await integration.save_connector_config(hass, MAC, new, owner=entry, reauth=True)
+            else:
+                hass.config_entries.async_update_entry(original, data={**original.data, "mac": OTHER_MAC})
+            return result
+
+        monkeypatch.setattr(integration, operation, change)
+    if restart == "interrupted":
+        disable = integration.async_disable_original
+
+        async def interrupt(*args):
+            await disable(*args)
+            raise ConfigEntryNotReady("Interrupted")
+
+        with monkeypatch.context() as context:
+            context.setattr(integration, "async_disable_original", interrupt)
+            await hass.config_entries.async_reload(entry.entry_id)
+        assert original.disabled_by is config_entries.ConfigEntryDisabler.USER
+        await hass.config_entries.async_set_disabled_by(original.entry_id, None)
+        hass.data[integration.UNSAVED_SESSIONS].clear()
     if restart == "removed":
         await hass.config_entries.async_remove(original.entry_id)
     elif restart == "missing":
@@ -635,7 +669,10 @@ async def test_closing_import_discards_handoff_when_setup_never_starts(
             assert original.disabled_by is None
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    if restart in ("removed", "missing"):
+    if restart == "reauth":
+        assert await integration.restore_connector_config(hass, MAC) == new
+        return
+    if restart in ("removed", "missing", "changed", "receipt", "interrupted"):
         assert f"{DOMAIN}_{MAC}" not in hass_storage
         assert original.disabled_by is None
         return

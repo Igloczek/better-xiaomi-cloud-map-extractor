@@ -146,9 +146,11 @@ class OriginalImportSteps(FlowBase):
         # a MAC (the YAML import's cloud lookup failed), setup asks to log in, which fills it in.
         await self.async_set_unique_id(vacuum_mac(original), raise_on_progress=False)
         self._abort_if_unique_id_configured()
-        if (mac := vacuum_mac(original)) is not None:
+        mac = vacuum_mac(original)
+        if mac and format_mac(original.data.get(CONF_MAC) or mac) == format_mac(mac):
+            before = original.data
             session = await async_read_original_session(self.hass, mac)
-            if self._import_closed or original not in importable_original_entries(self.hass):
+            if self._import_closed or original.data != before or original not in importable_original_entries(self.hass):
                 return self.async_abort(reason="already_configured")
             if session is not None:
                 # HA persists discovery provenance together with the replacement, before setup runs.

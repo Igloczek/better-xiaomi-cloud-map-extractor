@@ -469,16 +469,19 @@ async def test_first_login_registers_mac_before_save_and_retries(
 ) -> None:
     entry = _yaml_entry()
     entry.add_to_hass(hass)
+    from custom_components.better_xiaomi_cloud_map_extractor.store import STAGED_LOGINS
+
     observed = []
 
     async def fail(*args, **kwargs):
-        observed.append(entry.data["mac"])
+        observed.append((entry.data["mac"], hass.data[STAGED_LOGINS][entry.entry_id]))
         raise OSError("read-only")
 
     no_store.side_effect = fail
     result = await _reauth(hass, entry)
     assert result["errors"] == {"base": "session_not_saved"}
-    assert observed == [MAC]
+    assert observed == [(None, MAC)]
+    assert entry.entry_id not in hass.data[STAGED_LOGINS]
     assert entry.data["mac"] is None
     no_store.side_effect = None
     await hass.async_block_till_done()

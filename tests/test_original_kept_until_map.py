@@ -564,9 +564,14 @@ async def test_an_original_holding_another_vacuums_settings_is_not_advised_away(
     """alpha-24 lets a vacuum added at a used address replace that entry's data, but not its unique id."""
     shape = dataclasses.replace(CONFIG_FLOW, data={**CONFIG_FLOW.data, **OTHER_DATA})
     original = add_original(hass, hass_storage, shape)
+    for mac in (MAC, OTHER_MAC):
+        key = f"{ORIGINAL_DOMAIN}_{mac}"
+        hass_storage[key] = {"version": 1, "key": key, "data": {"connector_config": {}}}
     _answers(map_connector, shown_map())
 
     await _import(hass, original)
+    assert f"{DOMAIN}_{MAC}" not in hass_storage
+    assert f"{DOMAIN}_{OTHER_MAC}" not in hass_storage
 
     assert original.disabled_by is ConfigEntryDisabler.USER
     assert _said(hass, original) is None

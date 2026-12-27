@@ -45,7 +45,7 @@ def login_guard(hass: HomeAssistant, mac: str) -> Callable[[], bool]:
     return lambda: lock.login == login
 
 
-STAGED_LOGINS: HassKey[set[str]] = HassKey(f"{DOMAIN}_staged_logins")
+STAGED_LOGINS: HassKey[dict[str, str]] = HassKey(f"{DOMAIN}_staged_logins")
 
 type SessionData = XiaomiCloudClientConfig | dict[str, Any]
 UNSAVED_SESSIONS: HassKey[dict[str, SessionData]] = HassKey(f"{DOMAIN}_unsaved_sessions")
@@ -68,7 +68,7 @@ async def _finish[T](hass: HomeAssistant, operation: Coroutine[Any, Any, T]) -> 
 
 
 def owns_session(hass: HomeAssistant, entry: ConfigEntry, mac: str) -> bool:
-    address = entry.data.get(CONF_MAC)
+    address = entry.data.get(CONF_MAC) or hass.data.get(STAGED_LOGINS, {}).get(entry.entry_id)
     return (
         hass.config_entries.async_get_entry(entry.entry_id) is entry
         and address is not None and format_mac(address) == format_mac(mac)
@@ -76,7 +76,7 @@ def owns_session(hass: HomeAssistant, entry: ConfigEntry, mac: str) -> bool:
 
 
 def has_committed_owner(hass: HomeAssistant, mac: str, *, excluding: ConfigEntry | None = None) -> bool:
-    staged = hass.data.get(STAGED_LOGINS, set())
+    staged = hass.data.get(STAGED_LOGINS, {})
     return any(
         entry is not excluding and entry.entry_id not in staged and owns_session(hass, entry, mac)
         for entry in hass.config_entries.async_entries(DOMAIN)
@@ -88,9 +88,11 @@ def import_receipt(hass: HomeAssistant, mac: str) -> Store[dict[str, str]]:
     return Store(hass, 1, f"{DOMAIN}_import_{format_mac(mac)}", private=True)
 
 
-async def record_import(hass: HomeAssistant, entry: ConfigEntry, mac: str, original_id: str) -> None:
+async def record_import(
+    hass: HomeAssistant, entry: ConfigEntry, mac: str, original_id: str, *, current: Callable[[], bool] | None = None
+) -> None:
     async with _session_lock(hass, mac):
-        if not owns_session(hass, entry, mac) or hass.state is CoreState.stopping:
+        if not owns_session(hass, entry, mac) or hass.state is CoreState.stopping or (current and not current()):
             raise OSError("Import interrupted")
         receipt = {"entry": entry.entry_id, "original": original_id}
         await _finish(hass, import_receipt(hass, mac).async_save(receipt))
@@ -122,7 +124,7 @@ async def save_connector_config(
             return False
         if owner is not None and hass.config_entries.async_get_entry(owner.entry_id) is not owner:
             return False
-        previous = owner.data.get(CONF_MAC) if owner else None
+        previous = (owner.data.get(CONF_MAC) or hass.data.get(STAGED_LOGINS, {}).get(owner.entry_id)) if owner else None
         if owner is not None and not previous:
             return False
         switching = previous is not None and format_mac(previous) != format_mac(mac)
@@ -156,8 +158,6 @@ async def save_connector_config(
             ):
                 await import_receipt(hass, mac).async_remove()
             if owner is not None and not switching and owns_session(hass, owner, mac):
-                hass.data.get(STAGED_LOGINS, set()).discard(owner.entry_id)
-                lock.revision += 1
                 if adopting or reauth:
                     _retire_logins(hass, mac, lock)
                 else:
@@ -179,7 +179,7 @@ async def save_connector_config(
                 _LOGGER.error("Previous login could not be restored. Removing the unverified session")
                 retries = hass.data.setdefault(UNSAVED_SESSIONS, {})
                 for peer in hass.config_entries.async_entries(DOMAIN):
-                    if peer.entry_id not in hass.data.get(STAGED_LOGINS, set()) and owns_session(hass, peer, mac):
+                    if peer.entry_id not in hass.data.get(STAGED_LOGINS, {}) and owns_session(hass, peer, mac):
                         retries.setdefault(peer.entry_id, backup)
             await store.async_remove()
 
@@ -188,7 +188,6 @@ async def save_connector_config(
             if owner is None or (switching and hass.config_entries.async_get_entry(owner.entry_id) is owner):
                 committed = True
                 _retire_logins(hass, mac, lock)
-                lock.revision += 1
                 if owner is not None:
                     hass.data.get(UNSAVED_SESSIONS, {}).pop(owner.entry_id, None)
             return committed and (owner is None or switching or owns_session(hass, owner, mac))
@@ -197,6 +196,8 @@ async def save_connector_config(
                 raise LoginCommitted from err
             raise
         finally:
+            if committed and (owner is None or switching or owns_session(hass, owner, mac)):
+                lock.revision += 1
             # A failed verification can follow a successful replacement of a peer's login.
             if explicit and submitted and not committed:
                 await _finish(hass, rollback())

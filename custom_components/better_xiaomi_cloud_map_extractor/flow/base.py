@@ -1,7 +1,7 @@
 """The state the config flow steps share."""
 from __future__ import annotations
 
-from asyncio import CancelledError, Task
+from asyncio import Task
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
@@ -73,41 +73,20 @@ class FlowBase(ConfigFlow):
         if entry.entry_id in active:
             raise OSError("Another login is in progress")
         active.add(entry.entry_id)
+        # The removal hook needs the address, but HA must never persist an unverified selection.
+        staged = self.hass.data.setdefault(STAGED_LOGINS, {})
+        if not entry.data.get(CONF_MAC):
+            staged[entry.entry_id] = mac
         try:
-            with self._stage_first_mac(entry, mac):
-                yield
+            yield
         except LoginCommitted:
             if updates is not None and owns_session(self.hass, entry, mac):
+                staged.pop(entry.entry_id, None)
                 self._update_and_reload(entry, self._unique_id_for(entry, mac), updates)
             raise
         finally:
+            staged.pop(entry.entry_id, None)
             active.remove(entry.entry_id)
-
-    @contextmanager
-    def _stage_first_mac(self, entry: ConfigEntry, mac: str) -> Iterator[None]:
-        """Let removal find a first login in progress, without committing a failed selection."""
-        entries = self.hass.config_entries
-        if entry.data.get(CONF_MAC) or entries.async_get_entry(entry.entry_id) is not entry:
-            yield
-            return
-        before = entry.data
-        entries.async_update_entry(entry, data={**before, CONF_MAC: mac})
-        pending = self.hass.data.setdefault(STAGED_LOGINS, set())
-        pending.add(entry.entry_id)
-        try:
-            yield
-        except (Exception, CancelledError):
-            if (
-                entry.entry_id in pending and entries.async_get_entry(entry.entry_id) is entry
-                and entry.data.get(CONF_MAC) == mac
-            ):
-                restored = {**entry.data, CONF_MAC: before.get(CONF_MAC)}
-                if CONF_MAC not in before:
-                    del restored[CONF_MAC]
-                entries.async_update_entry(entry, data=restored)
-            raise
-        finally:
-            pending.discard(entry.entry_id)
 
     def _update_and_reload(
             self, entry: ConfigEntry, unique_id: str | None, data_updates: dict[str, Any]

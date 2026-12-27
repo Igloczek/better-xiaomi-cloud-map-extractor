@@ -73,6 +73,7 @@ from .migration import (
     async_link_original,
     async_recover_original_session,
     async_read_original_session,
+    same_import_account,
     vacuum_mac,
     async_original_changed,
     entries_of_other_vacuums,
@@ -162,46 +163,59 @@ async def _prepare_import(hass: HomeAssistant, entry: ConfigEntry, address: str,
     keys = entry.discovery_keys.get(DOMAIN)
     retries = hass.data.setdefault(UNSAVED_SESSIONS, {})
     if pending is not None:
-        _, session, original_id = pending
+        original_id = pending[2]
     elif keys and isinstance(keys[0].key, str):
         original_id = keys[0].key
-        source = hass.config_entries.async_get_entry(original_id)
-        if (
-            source is None or source.domain != ORIGINAL_DOMAIN or vacuum_mac(source) != format_mac(address)
-            or source.data != entry.data
-        ):
-            return
-        try:
-            recovered = await async_read_original_session(hass, address)
-        except (HomeAssistantError, OSError) as err:
-            raise ConfigEntryNotReady("Could not read the original login. Check Home Assistant storage") from err
-        if recovered is None or not owns_session(hass, entry, address):
-            return
-        session = recovered
     else:
         return
-    retries[entry.entry_id] = session
+    source = hass.config_entries.async_get_entry(original_id)
+    current = login_guard(hass, address)
+    before = source.data if source is not None else None
+
+    def valid() -> bool:
+        return (
+            current() and owns_session(hass, entry, address)
+            and (not keys or (
+                source is not None and source is hass.config_entries.async_get_entry(original_id)
+                and source.domain == ORIGINAL_DOMAIN and vacuum_mac(source) == format_mac(address)
+                and source.data == before and same_import_account(source, entry)
+            ))
+        )
+
+    def consume_confirmation() -> None:
+        if keys and owns_session(hass, entry, address):
+            remaining = {k: v for k, v in entry.discovery_keys.items() if k != DOMAIN}
+            hass.config_entries.async_update_entry(entry, discovery_keys=MappingProxyType(remaining))
+
+    if not valid():
+        consume_confirmation()
+        return
+    try:
+        session = pending[1] if pending else await async_read_original_session(hass, address)
+    except (HomeAssistantError, OSError) as err:
+        raise ConfigEntryNotReady("Could not read the original login. Check Home Assistant storage") from err
+    if session is None or not valid():
+        consume_confirmation()
+        return
     # Leave the original enabled until either the confirmation or the session survives a restart.
     try:
-        await record_import(hass, entry, address, original_id)
+        await record_import(hass, entry, address, original_id, current=valid)
     except (HomeAssistantError, OSError) as err:
         errors.append(type(err).__name__)
         try:
-            await save_connector_config(
-                hass, address, session, owner=entry, current=lambda: retries.get(entry.entry_id) is session
-            )
+            await save_connector_config(hass, address, session, owner=entry, current=valid)
         except (HomeAssistantError, OSError) as failure:
             raise ConfigEntryNotReady("Could not save the import. Check Home Assistant storage") from failure
-    original = hass.config_entries.async_get_entry(original_id)
-    if original is not None and original.domain == ORIGINAL_DOMAIN and owns_session(hass, entry, address):
-        await async_disable_original(hass, original)
-    if keys and owns_session(hass, entry, address):
-        remaining = {k: v for k, v in entry.discovery_keys.items() if k != DOMAIN}
-        hass.config_entries.async_update_entry(entry, discovery_keys=MappingProxyType(remaining))
+    # HA records both changes together. Never persist a disabled source with permission to disable it again.
+    consume_confirmation()
+    if valid():
+        retries[entry.entry_id] = session
+        if source is not None:
+            await async_disable_original(hass, source)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> bool:
-    if entry.entry_id in hass.data.get(STAGED_LOGINS, set()):
+    if entry.entry_id in hass.data.get(STAGED_LOGINS, {}):
         raise ConfigEntryNotReady("Waiting for the first login to finish")
     unreadable_session: list[str] = []
     if address := entry.data.get(CONF_MAC):
@@ -295,7 +309,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
     ir.async_delete_issue(hass, DOMAIN, original_yaml_issue_id(entry))
     hass.data.get(UNSAVED_SESSIONS, {}).pop(entry.entry_id, None)
     async_imported_entry_removed(hass, entry)
-    mac = entry.data.get(CONF_MAC)
+    mac = entry.data.get(CONF_MAC) or hass.data.get(STAGED_LOGINS, {}).get(entry.entry_id)
     if mac and not has_committed_owner(hass, mac, excluding=entry):
         # The stored session holds the password and session tokens; it must not outlive the entry.
         await remove_connector_config(hass, mac)
