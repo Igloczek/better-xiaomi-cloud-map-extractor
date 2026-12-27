@@ -54,6 +54,12 @@
       "by": "workflow:3c33612569f25323e5742ad702778ad7",
       "text": "Use an automatic bundled font for non-ASCII room labels, then seek denymen's S9 confirmation via an unmerged alpha after review and checks.",
       "evidence": "The real Roidmi parser’s pixel test failed on master and passed on ef9351b3 with Pillow 12.3 and 13.0. Both accents appeared above their respective letters with calibration unchanged."
+    },
+    {
+      "at": "2026-12-27T08:23:49Z",
+      "by": "Build #234",
+      "text": "Use an automatic bundled font for non-ASCII room labels, then seek denymen's S9 confirmation via an unmerged alpha after review and checks.",
+      "evidence": "API council agreed on a host-independent subset across all six vendors and fitted Ijai. Independent review approved the alpha path, reproduced the red pixel test and passed 229 focused tests on both HA legs at ef9351b3. At 3a94bf13 the trademark and repeated-warning regressions raised in review also pass (28 Roidmi tests), and the diagnostic stage is documented. Full verification queued."
     }
   ],
   "flags": [],
@@ -94,6 +100,11 @@
       "at": "2026-12-27T08:23:46Z",
       "by": "workflow:3c33612569f25323e5742ad702778ad7/agent",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-27T08:23:49Z",
+      "by": "Build #234",
+      "action": "position"
     }
   ]
 }
