@@ -27,6 +27,14 @@
       "by": "workflow:2af9b03f048cdac300578800418ec1d4",
       "text": "A room-label rendering fix is warranted so the Viomi S9 Roidmi map visibly shows both é and ő in “Living éő”.",
       "evidence": "The Roidmi parser decoded “Living éő” correctly. With Pillow 13.0.0, each accented letter rendered identically to a missing character, matching the report in #222."
+    },
+    {
+      "at": "2026-12-27T08:21:24Z",
+      "by": "Build #234",
+      "text": "Use an automatic bundled font for non-ASCII room labels, then seek denymen's S9 confirmation via an unmerged alpha after review and checks.",
+      "evidence": "test_viomi_draws_both_accents_on_the_map failed on c18726fe: U+FFFF in place of é gave identical pixels. On ef9351b3 the real 160 × 60 Roidmi map shows extra ink above e and o, unchanged bases and calibration. ASCII and Ijai zoom comparisons pass. No host font required.",
+      "newEvidence": "Council agreed to one shared Latin, Greek and Cyrillic subset. A host font alone is unreliable. No S9 confirmation yet.",
+      "replaces": "A room-label rendering fix is warranted so the Viomi S9 Roidmi map visibly shows both é and ő in “Living éő”."
     }
   ],
   "flags": [],
@@ -52,6 +60,11 @@
       "at": "2026-12-27T08:20:52Z",
       "by": "workflow:3c33612569f25323e5742ad702778ad7",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-27T08:21:24Z",
+      "by": "Build #234",
+      "action": "position"
     }
   ]
 }
