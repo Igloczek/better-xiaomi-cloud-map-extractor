@@ -18,7 +18,20 @@
     {
       "id": "original",
       "summary": "Contributor pull request: a Roborock that does not answer on the LAN fails before Xiaomi is asked for the map, and that still closed the `cloud_refused` and `cloud_unavailable` repairs. Request: keep them open until Xiaomi answers.",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-27T13:29:31Z",
+        "by": "workflow:a07d44854b537031447483a2eb1e4bd5/agent",
+        "test": "tests/test_cloud_outage.py::test_roborock_off_the_lan_keeps_the_repair_about_the_cloud (contributor reproduction and recovery), with test_another_refusal_ends_only_the_outage and test_cloud_map_name_reply_ends_repairs_even_off_lan"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-27T13:29:31Z",
+          "by": "workflow:a07d44854b537031447483a2eb1e4bd5/agent",
+          "test": "tests/test_cloud_outage.py::test_roborock_off_the_lan_keeps_the_repair_about_the_cloud (contributor reproduction and recovery), with test_another_refusal_ends_only_the_outage and test_cloud_map_name_reply_ends_repairs_even_off_lan"
+        }
+      ]
     }
   ],
   "positions": [
@@ -138,6 +151,11 @@
       "at": "2026-12-27T13:29:04Z",
       "by": "workflow:a07d44854b537031447483a2eb1e4bd5",
       "action": "position"
+    },
+    {
+      "at": "2026-12-27T13:29:31Z",
+      "by": "workflow:a07d44854b537031447483a2eb1e4bd5/agent",
+      "action": "item set original"
     }
   ],
   "acceptanceCorrected": {
