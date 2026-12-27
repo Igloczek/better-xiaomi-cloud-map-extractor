@@ -18,11 +18,11 @@
     {
       "id": "original",
       "summary": "Contributor pull request: a Roborock that does not answer on the LAN fails before Xiaomi is asked for the map, and that still closed the `cloud_refused` and `cloud_unavailable` repairs. Request: keep them open until Xiaomi answers.",
-      "status": "fix-in-build",
+      "status": "test-passing",
       "evidence": {
-        "at": "2026-12-27T15:33:21Z",
-        "by": "build:231",
-        "version": "v1.8.0-alpha.231.1"
+        "at": "2026-12-27T15:38:16Z",
+        "by": "workflow:167d7223b2baaec6183ddc97383087e3/agent",
+        "test": "tests/test_cloud_outage.py::test_roborock_off_the_lan_keeps_the_repair_about_the_cloud with test_another_refusal_ends_only_the_outage and test_cloud_map_name_reply_ends_repairs_even_off_lan (v1.8.0-alpha.231.1, 8740db4e, simulated)"
       },
       "log": [
         {
@@ -36,6 +36,12 @@
           "at": "2026-12-27T15:33:21Z",
           "by": "build:231",
           "version": "v1.8.0-alpha.231.1"
+        },
+        {
+          "status": "test-passing",
+          "at": "2026-12-27T15:38:16Z",
+          "by": "workflow:167d7223b2baaec6183ddc97383087e3/agent",
+          "test": "tests/test_cloud_outage.py::test_roborock_off_the_lan_keeps_the_repair_about_the_cloud with test_another_refusal_ends_only_the_outage and test_cloud_map_name_reply_ends_repairs_even_off_lan (v1.8.0-alpha.231.1, 8740db4e, simulated)"
         }
       ]
     }
@@ -183,6 +189,11 @@
       "at": "2026-12-27T15:37:33Z",
       "by": "workflow:167d7223b2baaec6183ddc97383087e3",
       "action": "position"
+    },
+    {
+      "at": "2026-12-27T15:38:16Z",
+      "by": "workflow:167d7223b2baaec6183ddc97383087e3/agent",
+      "action": "item set original"
     }
   ],
   "acceptanceCorrected": {
