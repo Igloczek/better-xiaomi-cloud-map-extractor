@@ -536,7 +536,7 @@ async def test_vacuum_without_a_mac_aborts_with_a_reason(
 async def test_user_flow_stops_if_yaml_entry_is_removed_during_adoption(
     hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, no_store: AsyncMock
 ) -> None:
-    from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config, save_connector_config
+    from custom_components.better_xiaomi_cloud_map_extractor import store
 
     entry = _yaml_imported_entry(host=HOST, mac=None)
     entry.add_to_hass(hass)
@@ -544,17 +544,18 @@ async def test_user_flow_stops_if_yaml_entry_is_removed_during_adoption(
     observed = []
 
     async def remove_before_save(*args, **kwargs):
-        observed.append(entry.data["mac"])
+        observed.append((entry.data["mac"], hass.data[store.STAGED_LOGINS][entry.entry_id]))
         await hass.config_entries.async_remove(entry.entry_id)
-        return await save_connector_config(*args, **kwargs)
+        return await store.save_connector_config(*args, **kwargs)
 
     no_store.side_effect = remove_before_save
     result = await _confirm(hass, await _submit_credentials(hass, await _start_credentials_login(hass)))
 
-    assert observed == [MAC]
+    assert observed == [(None, MAC)]
+    assert entry.entry_id not in hass.data[store.STAGED_LOGINS]
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "entry_removed"
-    assert await restore_connector_config(hass, MAC) is None
+    assert await store.restore_connector_config(hass, MAC) is None
 
 
 async def test_failed_adoption_keeps_yaml_entry_unresolved(
