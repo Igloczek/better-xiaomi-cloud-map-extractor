@@ -18,7 +18,20 @@
     {
       "id": "original",
       "summary": "Viomi S9 map draws boxes for accented letters in room names",
-      "status": "open"
+      "status": "test-passing",
+      "evidence": {
+        "at": "2026-12-27T08:23:46Z",
+        "by": "workflow:3c33612569f25323e5742ad702778ad7/agent",
+        "test": "tests/test_vacuum_roidmi.py::test_viomi_draws_both_accents_on_the_map"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-27T08:23:46Z",
+          "by": "workflow:3c33612569f25323e5742ad702778ad7/agent",
+          "test": "tests/test_vacuum_roidmi.py::test_viomi_draws_both_accents_on_the_map"
+        }
+      ]
     }
   ],
   "positions": [
@@ -76,6 +89,11 @@
       "at": "2026-12-27T08:23:18Z",
       "by": "workflow:3c33612569f25323e5742ad702778ad7",
       "action": "position"
+    },
+    {
+      "at": "2026-12-27T08:23:46Z",
+      "by": "workflow:3c33612569f25323e5742ad702778ad7/agent",
+      "action": "item set original"
     }
   ]
 }
