@@ -118,13 +118,23 @@
       "at": "2026-12-17T07:10:23Z",
       "by": "workflow:dacaf798021d241481b34b0fe64301d6",
       "kind": "post-refused",
-      "detail": "REFUSED: the comment claims a result (\"fixed\") but no --claim-basis item is test-passing or reporter-confirmed: write 'this should fix it, please test' instead"
+      "detail": "REFUSED: the comment claims a result (\"fixed\") but no --claim-basis item is test-passing or reporter-confirmed: write 'this should fix it, please test' instead",
+      "resolved": {
+        "at": "2026-12-27T08:05:34Z",
+        "by": "Chief of staff (daily sweep)",
+        "evidence": "Later gated reply: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/104#issuecomment-8088783796"
+      }
     },
     {
       "at": "2026-12-17T07:16:34Z",
       "by": "workflow:a6b721c956e24ba65d341e81ff944f64",
       "kind": "post-refused",
-      "detail": "REFUSED: a claim backed by a test names it: tests/test_vacuum_viomi.py::test_map_in_zlib_or_gzip_is_read[gzip] (fails before PR #164 with 'incorrect header check', passes at v1.3.1)"
+      "detail": "REFUSED: a claim backed by a test names it: tests/test_vacuum_viomi.py::test_map_in_zlib_or_gzip_is_read[gzip] (fails before PR #164 with 'incorrect header check', passes at v1.3.1)",
+      "resolved": {
+        "at": "2026-12-27T08:05:34Z",
+        "by": "Chief of staff (daily sweep)",
+        "evidence": "Later gated reply: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/104#issuecomment-8088783796"
+      }
     }
   ],
   "comments": [
@@ -270,6 +280,11 @@
       "at": "2026-12-27T08:05:31Z",
       "by": "Chief of staff (daily sweep)",
       "action": "resolve flag critic-rejected"
+    },
+    {
+      "at": "2026-12-27T08:05:34Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "resolve flag post-refused"
     }
   ],
   "pending": {
