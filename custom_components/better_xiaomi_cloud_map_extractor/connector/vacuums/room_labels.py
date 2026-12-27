@@ -26,6 +26,11 @@ def _font_bytes() -> bytes:
     return _FONT.read_bytes()
 
 
+@cache
+def _warn_font_unavailable() -> None:
+    _LOGGER.warning("Room label font unavailable, using Pillow's default font")
+
+
 def install_room_labels(parser: MapDataParser, config: VacuumConfig, zoom: float = 1) -> None:
     parser._image_generator = RoomLabelGenerator(config, zoom)
 
@@ -39,12 +44,15 @@ class RoomLabelGenerator(ImageGenerator):
     @cached_property
     def _fallback(self) -> ImageFont.FreeTypeFont | None:
         try:
-            return ImageFont.truetype(BytesIO(_font_bytes()), self._size)
+            font = ImageFont.truetype(BytesIO(_font_bytes()), self._size)
         except (OSError, ImportError):
-            _LOGGER.warning("Room label font unavailable, using Pillow's default font")
+            _warn_font_unavailable()
             if self._health is not None:
                 self._health.record("room_labels", "degraded", "font_unavailable")
             return None
+        if self._health is not None:
+            self._health.record("room_labels", "ok", "ok")
+        return font
 
     @cached_property
     def _default(self) -> ImageFont.FreeTypeFont | ImageFont.ImageFont | None:

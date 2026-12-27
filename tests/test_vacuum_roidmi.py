@@ -158,7 +158,7 @@ def test_viomi_draws_both_accents_on_the_map() -> None:
         assert box[0] > 80
 
 
-@pytest.mark.parametrize("name", ["Łazienka", "Oturma odası", "Kuchyň", "Phòng ngủ", "Κουζίνα", "Кухня", "Кімната"])
+@pytest.mark.parametrize("name", ["Łazienka", "Oturma odası", "Kuchyň", "Phòng ngủ", "Κουζίνα", "Кухня", "Кімната", "Kitchen™"])
 def test_room_label_letters_have_glyphs(name: str) -> None:
     pixels = _label_map(name).image.data.tobytes()
     for i, letter in enumerate(name):
@@ -201,3 +201,14 @@ def test_ascii_room_pixels_match_the_original_parser() -> None:
     )
     original = _label_map("Living+room", vacuum)
     assert _label_map("Living+room").image.data.tobytes() == original.image.data.tobytes()
+
+
+def test_new_renderers_warn_once_and_record_font_recovery(caplog) -> None:
+    room_labels._warn_font_unavailable.cache_clear()
+    config = _config(VIOMI_MODEL)
+    with patch.object(room_labels, "_font_bytes", side_effect=FileNotFoundError):
+        for _ in range(2):
+            _label_map("éő", RoidmiCloudVacuum(config))
+    assert caplog.text.count("Room label font unavailable") == 1
+    _label_map("éő", RoidmiCloudVacuum(config))
+    assert config.health.as_dict()["stages"]["room_labels"]["status"] == "ok"

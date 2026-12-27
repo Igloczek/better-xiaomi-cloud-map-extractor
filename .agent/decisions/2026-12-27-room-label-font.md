@@ -15,5 +15,5 @@ Ship the [licence](https://github.com/dejavu-fonts/dejavu-fonts/blob/version_2_3
 beside the subset. To reproduce it in the component's `connector/vacuums/fonts` directory:
 
 ```sh
-uvx --from fonttools==4.69.1 pyftsubset DejaVuSans.ttf --unicodes=U+0020-024F,U+0300-052F,U+1E00-1FFF,U+2000-206F,U+20AC,U+2116 --output-file=better_xiaomi_room_names.ttf
+uvx --from fonttools==4.69.1 pyftsubset DejaVuSans.ttf --unicodes=U+0020-024F,U+0300-052F,U+1E00-1FFF,U+2000-206F,U+20AC,U+2116,U+2122 --output-file=better_xiaomi_room_names.ttf
 ```
