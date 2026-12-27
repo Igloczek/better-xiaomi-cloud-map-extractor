@@ -599,3 +599,24 @@ async def test_closed_flow_cannot_stage_a_session_after_read(
     assert result["type"] is FlowResultType.ABORT
     assert not hass.data.get(original_flow.PENDING_SESSIONS)
     assert original.disabled_by is None
+
+
+async def test_closing_import_discards_handoff_when_setup_never_starts(
+    hass: HomeAssistant, hass_storage: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homeassistant.exceptions import ConfigEntryNotReady
+    from custom_components import better_xiaomi_cloud_map_extractor as integration
+    from .original_entries import CONFIG_FLOW
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+
+    async def unavailable(hass, entry):
+        assert (entry.source, MAC) in hass.data[original_flow.PENDING_SESSIONS]
+        raise ConfigEntryNotReady("Setup unavailable")
+
+    monkeypatch.setattr(integration, "async_setup_entry", unavailable)
+    entry = (await _import_from_menu(hass, original))["result"]
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert not hass.data.get(original_flow.PENDING_SESSIONS)
+    assert original.disabled_by is None
+    assert f"{DOMAIN}_{MAC}" not in hass_storage
