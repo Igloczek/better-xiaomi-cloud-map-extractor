@@ -7,9 +7,9 @@
   "reporter": "denymen",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:3c33612569f25323e5742ad702778ad7",
-    "since": "2026-12-27T08:20:52Z",
-    "from": "workflow:2af9b03f048cdac300578800418ec1d4"
+    "name": "workflow:e124e9126592012e96a3d79014b7dd61",
+    "since": "2026-12-27T08:25:20Z",
+    "from": "workflow:3c33612569f25323e5742ad702778ad7"
   },
   "resolution": "fix",
   "problem": "Viomi S9 map draws boxes for accented letters in room names",
@@ -105,6 +105,11 @@
       "at": "2026-12-27T08:23:49Z",
       "by": "Build #234",
       "action": "position"
+    },
+    {
+      "at": "2026-12-27T08:25:20Z",
+      "by": "workflow:e124e9126592012e96a3d79014b7dd61",
+      "action": "claim"
     }
   ]
 }
