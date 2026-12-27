@@ -7,9 +7,9 @@
   "reporter": "IoannisArmamentos",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:4c1fef3e24f6deb53a6273d1ecd6369c",
-    "since": "2026-12-27T10:41:58Z",
-    "from": "workflow:21e4b87907559e516fdea7eed890099b"
+    "name": "workflow:4d9e26b0b3144573a245cee7399b033a",
+    "since": "2026-12-27T12:34:43Z",
+    "from": "workflow:4c1fef3e24f6deb53a6273d1ecd6369c"
   },
   "resolution": "fix",
   "problem": "Contributor pull request: a map update still running while its config entry is removed could renew the cloud session and write it back to storage, password included. Explicit request: accept the pull request's change so that a session is not stored for an entry that was removed.",
@@ -235,6 +235,11 @@
       "at": "2026-12-27T10:44:02Z",
       "by": "workflow:4c1fef3e24f6deb53a6273d1ecd6369c",
       "action": "position"
+    },
+    {
+      "at": "2026-12-27T12:34:43Z",
+      "by": "workflow:4d9e26b0b3144573a245cee7399b033a",
+      "action": "claim"
     }
   ],
   "pending": {
