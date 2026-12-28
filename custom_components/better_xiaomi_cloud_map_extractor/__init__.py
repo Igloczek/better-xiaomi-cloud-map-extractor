@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from enum import Enum
+from types import MappingProxyType
 from typing import Any
 
 from aiohttp import ClientSession
@@ -29,7 +30,7 @@ from homeassistant.helpers import discovery_flow
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.device_registry import format_mac
 from vacuum_map_parser_base.config.color import ColorsPalette, SupportedColor
@@ -65,11 +66,16 @@ from .const import (
 from .coordinator import XiaomiCloudMapExtractorDataUpdateCoordinator
 from .migration import (
     async_adopt_original_entities,
+    async_disable_original,
     async_fill_unique_id,
     async_flag_leftover_originals,
     async_follow_device_id,
     async_imported_entry_removed,
     async_link_original,
+    async_recover_original_session,
+    async_read_original_session,
+    same_import_account,
+    vacuum_mac,
     async_original_changed,
     entries_of_other_vacuums,
     importable_original_entries,
@@ -84,8 +90,21 @@ from .issues import (
     async_warn_unknown_format,
     issue_ids,
 )
-from .store import remove_connector_config, restore_connector_config, save_connector_config
-from .types import YAML_SESSIONS, XiaomiCloudMapExtractorConfigEntry, XiaomiCloudMapExtractorRuntimeData
+from .store import (
+    PENDING_SESSIONS,
+    STAGED_LOGINS,
+    login_guard,
+    import_receipt,
+    record_import,
+    has_committed_owner,
+    owns_session,
+    UNSAVED_SESSIONS,
+    parse_session_data,
+    remove_connector_config,
+    restore_connector_config,
+    save_connector_config,
+)
+from .types import XiaomiCloudMapExtractorConfigEntry, XiaomiCloudMapExtractorRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -140,10 +159,73 @@ def _async_enable_force_update_button(
             registry.async_update_entity(entity_entry.entity_id, **updates)
 
 
+async def _prepare_import(hass: HomeAssistant, entry: ConfigEntry, address: str, errors: list[str]) -> None:
+    pending = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(address)), None)
+    keys = entry.discovery_keys.get(DOMAIN)
+    retries = hass.data.setdefault(UNSAVED_SESSIONS, {})
+    if pending is not None and pending[2] is not None:
+        original_id = pending[2]
+    elif keys and isinstance(keys[0].key, tuple) and len(keys[0].key) == 2:
+        original_id = keys[0].key[0]
+    else:
+        return
+    source = hass.config_entries.async_get_entry(original_id)
+    current = login_guard(hass, address)
+
+    def valid() -> bool:
+        return (
+            current() and owns_session(hass, entry, address)
+            and (not keys or (
+                source is not None and source is hass.config_entries.async_get_entry(original_id)
+                and source.domain == ORIGINAL_DOMAIN and vacuum_mac(source) == format_mac(address)
+                and keys[0].key == (source.entry_id, source.modified_at.isoformat())
+                and same_import_account(source, entry)
+            ))
+        )
+
+    def consume_confirmation() -> None:
+        if keys and owns_session(hass, entry, address):
+            remaining = {k: v for k, v in entry.discovery_keys.items() if k != DOMAIN}
+            hass.config_entries.async_update_entry(entry, discovery_keys=MappingProxyType(remaining))
+
+    if not valid():
+        consume_confirmation()
+        return
+    try:
+        session = pending[1] if pending else await async_read_original_session(hass, address)
+    except (HomeAssistantError, OSError) as err:
+        raise ConfigEntryNotReady("Could not read the original login. Check Home Assistant storage") from err
+    if session is None or not valid():
+        consume_confirmation()
+        return
+    # Leave the original enabled until either the confirmation or the session survives a restart.
+    try:
+        await record_import(hass, entry, address, original_id, current=valid)
+    except (HomeAssistantError, OSError) as err:
+        errors.append(type(err).__name__)
+        try:
+            await save_connector_config(hass, address, session, owner=entry, current=valid)
+        except (HomeAssistantError, OSError) as failure:
+            raise ConfigEntryNotReady("Could not save the import. Check Home Assistant storage") from failure
+    # HA records both changes together. Never persist a disabled source with permission to disable it again.
+    consume_confirmation()
+    if valid():
+        retries[entry.entry_id] = session
+        if source is not None:
+            await async_disable_original(hass, source)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorConfigEntry) -> bool:
-    pending = None
-    if entry.source == SOURCE_IMPORT and (yaml_mac := entry.data.get(CONF_MAC)):
-        pending = hass.data.get(YAML_SESSIONS, {}).pop(yaml_mac, None)
+    if entry.entry_id in hass.data.get(STAGED_LOGINS, {}):
+        raise ConfigEntryNotReady("Waiting for the first login to finish")
+    unreadable_session: list[str] = []
+    yaml_session = None
+    if address := entry.data.get(CONF_MAC):
+        if entry.source == SOURCE_IMPORT:
+            yaml_session = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(address)), None)
+            yaml_current = login_guard(hass, address)
+        else:
+            await _prepare_import(hass, entry, address, unreadable_session)
     async_fill_unique_id(hass, entry)
     async_check_original_yaml(hass, entry, entries_of_other_vacuums(hass, entry))
     async_link_original(hass, entry)
@@ -163,26 +245,55 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     def session_creator() -> ClientSession:
         return async_create_clientsession(hass)
 
-    unreadable_session: list[str] = []
-    session_config = pending.config if pending else await restore_connector_config(hass, mac, unreadable_session.append)
+    current = login_guard(hass, mac)
+    if yaml_session is not None and address and yaml_current() and owns_session(hass, entry, address):
+        hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = yaml_session[1]
+    imported = hass.data.get(UNSAVED_SESSIONS, {}).get(entry.entry_id)
+    session_config = None
+    if imported is None:
+        try:
+            receipt = await import_receipt(hass, mac).async_load()
+            if isinstance(receipt, dict) and receipt.get("entry") == entry.entry_id:
+                recovered = await async_recover_original_session(hass, entry, mac, receipt.get("original", ""))
+                if recovered is not None and current() and owns_session(hass, entry, mac):
+                    imported = recovered
+                    hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = imported
+        except (HomeAssistantError, OSError) as err:
+            unreadable_session.append(type(err).__name__)
+        if imported is None:
+            current = login_guard(hass, mac)
+            try:
+                session_config = await restore_connector_config(hass, mac, unreadable_session.append)
+            except (HomeAssistantError, OSError) as err:
+                unreadable_session.append(type(err).__name__)
+    if imported is not None:
+        session_config = parse_session_data(imported, unreadable_session.append)
 
     async def session_saver(config: XiaomiCloudClientConfig) -> None:
         # Renewed sessions and background logins must survive a restart, otherwise every restart
         # after the stored session expires means another password login (and another captcha).
-        await save_connector_config(hass, mac, config)
+        try:
+            await save_connector_config(hass, mac, config, owner=entry, current=current)
+        except Exception:
+            if current() and owns_session(hass, entry, mac):
+                hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = config
+            raise
 
     xcme_connector = XiaomiCloudMapExtractorConnector(
         session_creator, xcme_configuration, session_config, session_saver
     )
-    if pending is not None:
+    if imported is not None:
         try:
-            await session_saver(pending.config)
+            await save_connector_config(
+                hass, mac, imported, owner=entry,
+                current=lambda: current() and hass.data.get(UNSAVED_SESSIONS, {}).get(entry.entry_id) is imported,
+            )
         except Exception as err:
             error_type = type(err).__name__
             xcme_connector.health.record(
-                "cloud_session", "degraded", "yaml_session_save_failed", {"error_type": error_type}
+                "cloud_session", "degraded", "imported_session_save_failed", {"error_type": error_type}
             )
-            _LOGGER.warning("Could not save the YAML import session (%s). Using it in memory", error_type)
+            _LOGGER.warning("Could not save the imported session (%s). Using it in memory", error_type)
     for error_type in unreadable_session:
         xcme_connector.health.record(
             "cloud_session", "degraded", "stored_session_unreadable", {"error_type": error_type}
@@ -206,13 +317,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractor
     for issue_id in issue_ids(entry.entry_id):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
     ir.async_delete_issue(hass, DOMAIN, original_yaml_issue_id(entry))
+    hass.data.get(UNSAVED_SESSIONS, {}).pop(entry.entry_id, None)
     async_imported_entry_removed(hass, entry)
-    mac = entry.data.get(CONF_MAC)
-    if mac and not any(
-        other.data.get(CONF_MAC) and format_mac(other.data[CONF_MAC]) == format_mac(mac)
-        for other in hass.config_entries.async_entries(DOMAIN)
-        if other.entry_id != entry.entry_id
-    ):
+    mac = entry.data.get(CONF_MAC) or hass.data.get(STAGED_LOGINS, {}).get(entry.entry_id)
+    if mac and not has_committed_owner(hass, mac, excluding=entry):
         # The stored session holds the password and session tokens; it must not outlive the entry.
         await remove_connector_config(hass, mac)
 

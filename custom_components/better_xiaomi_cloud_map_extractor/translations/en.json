@@ -6,6 +6,7 @@
       "unknown": "Unexpected error",
       "cloud_no_devices": "No vacuums found for this Xiaomi Cloud account.",
       "reauth_successful": "Re-authentication was successful",
+      "entry_removed": "This vacuum was removed. Add it again to set it up.",
       "no_original_entries": "Every vacuum from Xiaomi Cloud Map Extractor is already set up here.",
       "reauth_wrong_vacuum": "The selected vacuum is not the one this entry was configured for.",
       "original_unknown_map_format": "{name} uses the {map_format} map format in {original_name}, which this version of Better Xiaomi Cloud Map Extractor can't read yet. Nothing was changed: the vacuum keeps working in {original_name}. Import it once a release supports {map_format}.",
@@ -251,6 +252,10 @@
           "color_zones_alpha": "Zones - transparency",
           "color_zones_outline": "Zones outline",
           "color_zones_outline_alpha": "Zones outline - transparency"
+        },
+        "data_description": {
+          "color_scan": "In the Roidmi map format, also floor that belongs to no room, unless you changed Unknown.",
+          "color_unknown": "Parts of the map this integration doesn't recognise. In the Roidmi map format, any colour other than solid black also colours floor that belongs to no room."
         }
       },
       "room_colors_step1": {

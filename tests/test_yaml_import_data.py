@@ -29,8 +29,11 @@ from custom_components.better_xiaomi_cloud_map_extractor.defaults import default
 from custom_components.better_xiaomi_cloud_map_extractor.legacy import create_config_entry_data_from_yaml
 from custom_components.better_xiaomi_cloud_map_extractor.legacy_schema import LEGACY_PLATFORM_SCHEMA
 from custom_components.better_xiaomi_cloud_map_extractor.diagnostics import async_get_config_entry_diagnostics
-from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config, save_connector_config
-from custom_components.better_xiaomi_cloud_map_extractor.types import YAML_SESSIONS
+from custom_components.better_xiaomi_cloud_map_extractor.store import (
+    PENDING_SESSIONS,
+    restore_connector_config,
+    save_connector_config,
+)
 
 from .cloud import MAP_URL, list_devices_in, stored_config, vacuum_cloud
 from .harness import MockConfigEntry
@@ -267,17 +270,19 @@ async def test_yaml_import_preserves_other_sessions(hass: HomeAssistant, duplica
 @pytest.mark.usefixtures("no_map_parsing")
 async def test_yaml_session_save_failure_is_redacted(hass: HomeAssistant, caplog: pytest.LogCaptureFixture) -> None:
     cloud = _import_cloud()
-    with patch(f"{PACKAGE}.save_connector_config", side_effect=OSError("private detail")):
+    with patch(f"{PACKAGE}.save_connector_config", side_effect=OSError("private detail")) as save:
         result = await _import(hass, cloud, country="de")
 
     entry = result["result"]
     assert entry.state is ConfigEntryState.LOADED
     assert len(cloud.calls(MAP_URL)) == 1
     assert cloud.password_login_count() == 1
-    assert not hass.data.get(YAML_SESSIONS)
+    save.assert_awaited_once()
+    assert save.await_args.kwargs["owner"] is entry
+    assert not hass.data.get(PENDING_SESSIONS)
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     events = diagnostics["health"]["recent_events"]
-    assert any(e["reason"] == "yaml_session_save_failed" and e["detail"]["error_type"] == "OSError" for e in events)
+    assert any(e["reason"] == "imported_session_save_failed" and e["detail"]["error_type"] == "OSError" for e in events)
     assert "private detail" not in str(diagnostics)
     assert "private detail" not in caplog.text
 
@@ -311,7 +316,7 @@ async def test_two_yaml_cameras_for_one_vacuum(hass: HomeAssistant, caplog: pyte
     assert entry.state is ConfigEntryState.LOADED
     assert "same unique ID" not in caplog.text
     assert cloud.password_login_count() <= 2
-    assert not hass.data.get(YAML_SESSIONS)
+    assert not hass.data.get(PENDING_SESSIONS)
     assert await restore_connector_config(hass, MAC) is not None
 
 
@@ -323,12 +328,29 @@ async def test_failed_yaml_import_discards_session(hass: HomeAssistant, stage: s
             patch.object(hass.config_entries, "async_add", side_effect=RuntimeError("creation failed")),
             pytest.raises(RuntimeError, match="creation failed"),
         ):
-            await _import(hass, cloud, country="de")
+            await hass.async_create_task(_import(hass, cloud, country="de"))
+        await hass.async_block_till_done()
     else:
         with patch(f"{PACKAGE}.async_fill_unique_id", side_effect=RuntimeError("setup failed")):
             result = await _import(hass, cloud, country="de")
         assert result["result"].state is ConfigEntryState.SETUP_ERROR
 
-    assert not hass.data.get(YAML_SESSIONS)
+    assert not hass.data.get(PENDING_SESSIONS)
     assert await restore_connector_config(hass, MAC) is None
     assert "yaml-service-token" not in caplog.text
+
+
+async def test_closed_yaml_flow_does_not_hand_off_a_login(hass: HomeAssistant) -> None:
+    cloud = _import_cloud()
+
+    async def close_during_lookup(*args):
+        flow = hass.config_entries.flow
+        active = next(f for f in flow.async_progress_by_handler(DOMAIN, include_uninitialized=True) if f["context"]["source"] == SOURCE_IMPORT)
+        flow.async_abort(active["flow_id"])
+        return await create_config_entry_data_from_yaml(*args)
+
+    with patch(f"{PACKAGE}.flow.original.create_config_entry_data_from_yaml", close_during_lookup):
+        result = await _import(hass, cloud, country="de")
+    assert result["type"] == "abort"
+    assert not hass.data.get(PENDING_SESSIONS)
+    assert not hass.config_entries.async_entries(DOMAIN)

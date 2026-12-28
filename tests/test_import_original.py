@@ -480,3 +480,207 @@ async def test_menu_import_of_an_original_in_an_unknown_map_format_changes_nothi
     assert original.disabled_by is None
     assert hass.config_entries.async_entries(DOMAIN) == []
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"original_left_{original.entry_id}") is None
+
+
+async def test_import_stops_if_destination_claimed_while_copy_waits(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from .original_entries import CONFIG_FLOW
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    copying = asyncio.Event()
+    resume = asyncio.Event()
+    copy = original_flow.async_read_original_session
+
+    async def copy_session(*args):
+        copying.set()
+        await resume.wait()
+        return await copy(*args)
+
+    monkeypatch.setattr(original_flow, "async_read_original_session", copy_session)
+    importing = hass.async_create_task(_import_from_menu(hass, original))
+    await copying.wait()
+    MockConfigEntry(domain=DOMAIN, unique_id=None, data=ENTRY_DATA).add_to_hass(hass)
+    resume.set()
+    result = await importing
+    assert f"{DOMAIN}_{MAC}" not in hass_storage
+    assert original.disabled_by is None
+    assert result["reason"] == "already_configured"
+
+
+async def test_yaml_registration_during_disable_never_receives_original_session(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from custom_components import better_xiaomi_cloud_map_extractor as integration
+    from .original_entries import CONFIG_FLOW
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    disable = integration.async_disable_original
+    attempts = []
+
+    async def disable_and_import(hass, entry):
+        assert f"{DOMAIN}_import_{MAC}" in hass_storage
+        assert f"{DOMAIN}_{MAC}" not in hass_storage
+        await disable(hass, entry)
+        attempts.append(await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_IMPORT}, data={"host": HOST}
+        ))
+
+    monkeypatch.setattr(integration, "async_disable_original", disable_and_import)
+    replacement = (await _import_from_menu(hass, original))["result"]
+    assert replacement.state is ConfigEntryState.LOADED
+    assert [attempt["type"] for attempt in attempts] == [FlowResultType.ABORT]
+    assert hass.config_entries.async_entries(DOMAIN) == [replacement]
+    assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
+    assert not hass.data.get(original_flow.PENDING_SESSIONS)
+
+
+@pytest.mark.usefixtures("no_map_parsing")
+async def test_import_uses_session_in_memory_when_save_fails(
+    hass: HomeAssistant, hass_storage: dict, caplog: pytest.LogCaptureFixture
+) -> None:
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    from custom_components import better_xiaomi_cloud_map_extractor as integration
+    from custom_components.better_xiaomi_cloud_map_extractor.diagnostics import async_get_config_entry_diagnostics
+
+    from .cloud import MAP_URL, device_listing, list_devices_in, stored_session, stored_session_data, vacuum_cloud
+    from .original_entries import CONFIG_FLOW
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    session = stored_session(expires_in=timedelta(days=20))
+    hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"] = stored_session_data(session)["data"]
+    cloud = vacuum_cloud()
+    list_devices_in(cloud, "de", device_listing())
+    cloud.valid_service_tokens.add(session.service_token)
+    with (
+        patch.object(integration, "async_create_clientsession", lambda _: cloud.session_creator()),
+        patch.object(integration, "save_connector_config", side_effect=OSError("private detail")),
+    ):
+        result = await _import_from_menu(hass, original)
+
+    entry = result["result"]
+    assert entry.state is ConfigEntryState.LOADED
+    assert len(cloud.calls(MAP_URL)) == 1
+    assert cloud.password_login_count() == 0
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    events = diagnostics["health"]["recent_events"]
+    event = next(e for e in events if e["reason"] == "imported_session_save_failed")
+    assert event["stage"] == "cloud_session"
+    assert event["status"] == "degraded"
+    assert event["detail"] == {"error_type": "OSError"}
+    assert "private detail" not in str(diagnostics)
+    assert "private detail" not in caplog.text
+
+    assert entry.entry_id in hass.data[integration.UNSAVED_SESSIONS]
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert not hass.data[integration.UNSAVED_SESSIONS]
+
+
+async def test_closed_flow_cannot_stage_a_session_after_read(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from .original_entries import CONFIG_FLOW
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    read = original_flow.async_read_original_session
+
+    async def close_during_read(*args):
+        flow = hass.config_entries.flow
+        active = next(f for f in flow.async_progress_by_handler(DOMAIN) if f["context"]["source"] == "user")
+        flow.async_abort(active["flow_id"])
+        return await read(*args)
+
+    monkeypatch.setattr(original_flow, "async_read_original_session", close_during_read)
+    result = await _import_from_menu(hass, original)
+    assert result["type"] is FlowResultType.ABORT
+    assert not hass.data.get(original_flow.PENDING_SESSIONS)
+    assert original.disabled_by is None
+
+
+@pytest.mark.parametrize("restart", [
+    "normal", "removed", "unreadable", "missing", "reauth", "changed", "receipt", "host", "interrupted",
+    "source_host", "source_options",
+])
+async def test_closing_import_discards_handoff_when_setup_never_starts(
+    restart: str, map_connector: MagicMock, hass: HomeAssistant, hass_storage: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homeassistant.exceptions import ConfigEntryNotReady
+    from custom_components import better_xiaomi_cloud_map_extractor as integration
+    from .original_entries import CONFIG_FLOW
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+
+    async def unavailable(hass, entry):
+        assert (entry.source, MAC) in hass.data[original_flow.PENDING_SESSIONS]
+        raise ConfigEntryNotReady("Setup unavailable")
+
+    setup = integration.async_setup_entry
+    monkeypatch.setattr(integration, "async_setup_entry", unavailable)
+    entry = (await _import_from_menu(hass, original))["result"]
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert not hass.data.get(original_flow.PENDING_SESSIONS)
+    assert original.disabled_by is None
+    assert f"{DOMAIN}_{MAC}" not in hass_storage
+    monkeypatch.setattr(integration, "async_setup_entry", setup)
+    if restart == "source_host":
+        hass.config_entries.async_update_entry(original, data={**original.data, "host": OTHER_HOST})
+    if restart == "source_options":
+        hass.config_entries.async_update_entry(original, options={**original.options, "drawables": []})
+    if restart == "host":
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "host": OTHER_HOST})
+    if restart in ("reauth", "changed", "receipt"):
+        from datetime import timedelta
+        from .cloud import stored_session
+
+        new = stored_session(expires_in=timedelta(days=10))
+        operation = "record_import" if restart == "receipt" else "async_read_original_session"
+        original_operation = getattr(integration, operation)
+
+        async def change(*args, **kwargs):
+            result = await original_operation(*args, **kwargs)
+            if restart == "reauth":
+                await integration.save_connector_config(hass, MAC, new, owner=entry, reauth=True)
+            else:
+                hass.config_entries.async_update_entry(original, data={**original.data, "mac": OTHER_MAC})
+            return result
+
+        monkeypatch.setattr(integration, operation, change)
+    if restart == "interrupted":
+        disable = integration.async_disable_original
+
+        async def interrupt(*args):
+            await disable(*args)
+            raise ConfigEntryNotReady("Interrupted")
+
+        with monkeypatch.context() as context:
+            context.setattr(integration, "async_disable_original", interrupt)
+            await hass.config_entries.async_reload(entry.entry_id)
+        assert original.disabled_by is config_entries.ConfigEntryDisabler.USER
+        await hass.config_entries.async_set_disabled_by(original.entry_id, None)
+        hass.data[integration.UNSAVED_SESSIONS].clear()
+    if restart == "removed":
+        await hass.config_entries.async_remove(original.entry_id)
+    elif restart == "missing":
+        del hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]
+    elif restart == "unreadable":
+        with monkeypatch.context() as context:
+            context.setattr(integration, "async_read_original_session", AsyncMock(side_effect=OSError))
+            await hass.config_entries.async_reload(entry.entry_id)
+            assert entry.state is ConfigEntryState.SETUP_RETRY
+            assert original.disabled_by is None
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    if restart == "reauth":
+        assert await integration.restore_connector_config(hass, MAC) == new
+        return
+    if restart in ("removed", "missing", "changed", "receipt", "interrupted", "source_host", "source_options"):
+        assert f"{DOMAIN}_{MAC}" not in hass_storage
+        assert original.disabled_by is None
+        return
+    assert DOMAIN not in entry.discovery_keys
+    assert original.disabled_by is config_entries.ConfigEntryDisabler.USER
+    assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]

@@ -29,8 +29,9 @@ An earlier version of this note, from the upstream description, had 0 and 255 sw
 **Confirmed by a user** on a real `viomi.vacuum.v18` with released 1.5.0 and the Roidmi format
 ([comment](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/220#issuecomment-8070832176)):
 all 10 rooms with names, the charger, the 3 restricted areas and the path show; cleaning a room from the
-map card works; 255 is floor in no room, drawn black
-([#223](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/223)); room names keep `+` for
+map card works; 255 is floor in no room, which the parser draws black
+([#223](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/223); the fork
+[draws it in the Scan colour](../decisions/2026-12-26-roidmi-floor-in-no-room-is-scan.md)); room names keep `+` for
 spaces ([#222](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222)); room coordinates
 are in millimetres.
 
@@ -40,3 +41,9 @@ walls (2 vertices) nor no-mop areas (`forbidType: mop`) were in that capture. It
 `posArray`, only `pathId`; the Roidmi parser draws a path only from `posArray`. The fork still has no raw map.
 
 The inflate has no output-size limit, [on purpose](../decisions/2026-12-24-no-https-or-size-check-on-map-downloads.md).
+
+Room names come form-encoded: that user's S9 showed `Living+room`
+([#222](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222)). `vacuum_roidmi.py`
+decodes them with `unquote_plus` for `viomi.vacuum.*` only, before the parser draws them. A real S9 confirmed
+the form encoding ([denymen's test](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222#issuecomment-8093258255)): the raw map has `+` for a space, `%2B` for a plus and
+percent-encoded UTF-8 (`Living+%C3%A9%C5%91`).

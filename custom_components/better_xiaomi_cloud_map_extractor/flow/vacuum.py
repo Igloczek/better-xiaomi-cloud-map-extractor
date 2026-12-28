@@ -34,7 +34,7 @@ from ..const import (
     CONF_SERVER,
 )
 from ..defaults import default_options
-from ..store import save_connector_config
+from ..store import has_committed_owner, remove_connector_config, save_connector_config
 from ..types import XiaomiCloudMapExtractorConfigEntry
 
 
@@ -148,37 +148,46 @@ class VacuumSteps(FlowBase):
 
                 await self.async_set_unique_id(unique_id, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
-                # Entries imported from YAML have no unique_id; adopt the one with the same host.
-                existing_entry = next(
-                    filter(
-                        lambda entry: entry.unique_id is None and entry.data.get(CONF_HOST) == host,
-                        self._async_current_entries(include_ignore=False),
-                    ),
-                    None,
-                )
+                # A duplicate YAML entry can switch vacuums while the original keeps its own entry.
+                entries = self._async_current_entries(include_ignore=False)
+                eligible = {unique_id, *(entry.unique_id for entry in entries if entry.unique_id)}
+                existing_entry = next((
+                    entry for entry in entries
+                    if entry.unique_id is None and entry.data.get(CONF_HOST) == host
+                    and (not entry.data.get(CONF_MAC) or format_mac(entry.data[CONF_MAC]) in eligible)
+                ), None)
                 self._client.server = vacuum.server
+                data = {
+                    CONF_HOST: host,
+                    CONF_TOKEN: token,
+                    CONF_DEVICE_ID: vacuum.device_id,
+                    CONF_MODEL: vacuum.model,
+                    CONF_MAC: format_mac(mac),
+                    CONF_NAME: vacuum.name,
+                    CONF_USERNAME: self._username,
+                    CONF_PASSWORD: self._password,
+                    CONF_SERVER: vacuum.server,
+                    CONF_USED_MAP_API: used_map_api,
+                }
                 try:
-                    await save_connector_config(self.hass, mac, self._client.to_config())
+                    with self._login_mac(existing_entry, unique_id, data):
+                        if not await save_connector_config(
+                            self.hass, mac, self._client.to_config(), owner=existing_entry, adopting=True
+                        ):
+                            return self.async_abort(reason="entry_removed")
                 except Exception:  # without the session the entry could not log in
                     _LOGGER.exception("Could not save the Xiaomi Cloud session")
                     errors["base"] = "session_not_saved"
                 else:
-                    data = {
-                        CONF_HOST: host,
-                        CONF_TOKEN: token,
-                        CONF_DEVICE_ID: vacuum.device_id,
-                        CONF_MODEL: vacuum.model,
-                        CONF_MAC: format_mac(mac),
-                        CONF_NAME: vacuum.name,
-                        CONF_USERNAME: self._username,
-                        CONF_PASSWORD: self._password,
-                        CONF_SERVER: vacuum.server,
-                        CONF_USED_MAP_API: used_map_api,
-                    }
                     if existing_entry:
-                        return self._update_and_reload(
+                        previous = existing_entry.data.get(CONF_MAC)
+                        result = self._update_and_reload(
                             existing_entry, self._unique_id_for(existing_entry, unique_id), data
                         )
+                        # The peer that made adoption eligible may have left during verification.
+                        if previous and format_mac(previous) != unique_id and not has_committed_owner(self.hass, previous):
+                            await remove_connector_config(self.hass, previous)
+                        return result
                     return self.async_create_entry(title=vacuum.name, data=data, options=default_options())
 
         detected_api = VacuumApi.detect(vacuum.model)

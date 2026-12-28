@@ -564,9 +564,14 @@ async def test_an_original_holding_another_vacuums_settings_is_not_advised_away(
     """alpha-24 lets a vacuum added at a used address replace that entry's data, but not its unique id."""
     shape = dataclasses.replace(CONFIG_FLOW, data={**CONFIG_FLOW.data, **OTHER_DATA})
     original = add_original(hass, hass_storage, shape)
+    for mac in (MAC, OTHER_MAC):
+        key = f"{ORIGINAL_DOMAIN}_{mac}"
+        hass_storage[key] = {"version": 1, "key": key, "data": {"connector_config": {}}}
     _answers(map_connector, shown_map())
 
     await _import(hass, original)
+    assert f"{DOMAIN}_{MAC}" not in hass_storage
+    assert f"{DOMAIN}_{OTHER_MAC}" not in hass_storage
 
     assert original.disabled_by is ConfigEntryDisabler.USER
     assert _said(hass, original) is None
@@ -976,3 +981,271 @@ async def test_importing_from_the_menu_takes_the_vacuum_off_discovered(
         DOMAIN, match_context={"source": config_entries.SOURCE_INTEGRATION_DISCOVERY}
     )
     assert OTHER_DATA["host"] in card["context"]["title_placeholders"]["name"]
+
+
+@pytest.mark.parametrize("retry", [False, True])
+async def test_import_retries_unsaved_session_before_recommending_deletion(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, retry: bool
+) -> None:
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    _answers(map_connector, NO_MAP["cloud_down"] if retry else shown_map())
+    with patch.object(integration, "save_connector_config", side_effect=OSError("read-only")):
+        entry = await _import(hass, original)
+    assert _said(hass, original) == "kept"
+
+    _answers(map_connector, shown_map())
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
+    assert _said(hass, original) == "left"
+
+
+@pytest.mark.parametrize("fault", ["write", "serialization"])
+async def test_import_verifies_the_saved_copy_before_deletion_advice(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, fault: str
+) -> None:
+    from homeassistant.helpers.storage import Store
+    from homeassistant.util.file import WriteError
+    from homeassistant.util.json import SerializationError
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    _answers(map_connector, shown_map())
+    key = f"{DOMAIN}_{MAC}"
+    hass_storage[key] = {"version": 1, "key": key, "data": {"connector_config": {}}}
+    error = WriteError if fault == "write" else SerializationError
+    write = Store._async_write_data
+
+    async def fail(self, data):
+        if self.key == key:
+            raise error("write failed")
+        await write(self, data)
+
+    with patch.object(Store, "_async_write_data", fail):
+        entry = await _import(hass, original)
+    assert entry.state is ConfigEntryState.LOADED
+    assert _said(hass, original) == "kept"
+    assert any(e["reason"] == "imported_session_save_failed" for e in map_connector.health.as_dict()["recent_events"])
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass_storage[key]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
+    assert _said(hass, original) == "left"
+
+
+@pytest.mark.usefixtures("no_map_parsing")
+async def test_restart_after_failed_import_needs_a_saved_background_login(
+    hass: HomeAssistant, hass_storage: dict
+) -> None:
+    from .cloud import MAP_URL, device_listing, list_devices_in, vacuum_cloud
+
+    # Only the entries and the original's file survived the failed import.
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=MAC, data=original.data, options=OPTIONS)
+    entry.add_to_hass(hass)
+    cloud = vacuum_cloud()
+    list_devices_in(cloud, "de", device_listing())
+    cloud.pass_token_login(accepted=False)
+    cloud.password_login("ok")
+    cloud.sts_issuing("new-login")
+    with (
+        patch.object(integration, "async_create_clientsession", lambda _: cloud.session_creator()),
+        patch.object(ViomiCloudVacuum, "decode_and_parse", return_value=shown_map().map_data),
+    ):
+        with patch.object(integration, "save_connector_config", side_effect=OSError("read-only")):
+            assert await async_setup_component(hass, DOMAIN, {})
+            await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.LOADED
+        assert cloud.password_login_count() == 1
+        assert len(cloud.calls(MAP_URL)) == 1
+        assert _said(hass, original) == "kept"
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert cloud.password_login_count() == 1
+    assert f"{DOMAIN}_{MAC}" in hass_storage
+    assert _said(hass, original) == "left"
+
+
+async def test_import_setup_retry_before_entity_adoption_keeps_handoff(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock
+) -> None:
+    from homeassistant.exceptions import ConfigEntryNotReady
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    with patch.object(integration, "async_adopt_original_entities", side_effect=ConfigEntryNotReady):
+        entry = await _import(hass, original)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert _said(hass, original) == "kept"
+    _answers(map_connector, shown_map())
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
+    assert _said(hass, original) == "left"
+
+
+@pytest.mark.parametrize("source", [config_entries.SOURCE_USER, config_entries.SOURCE_IMPORT])
+async def test_restart_resumes_exact_import(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, source: str
+) -> None:
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=MAC, source=source, title=original.title, data=original.data, options=original.options
+    )
+    entry.add_to_hass(hass)
+    _receipt(hass_storage, entry, original)
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+    if source == config_entries.SOURCE_USER:
+        assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
+    else:
+        assert f"{DOMAIN}_{MAC}" not in hass_storage
+
+
+@pytest.mark.parametrize("changed_account", [False, True])
+async def test_restart_resumes_reconfigured_import(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, changed_account: bool
+) -> None:
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    data = {**original.data, "host": "changed.local", "used_map_api": "VIOMI"}
+    if changed_account:
+        data["username"] = "another"
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=MAC, source=config_entries.SOURCE_USER, title="Renamed", data=data, options=OPTIONS
+    )
+    entry.add_to_hass(hass)
+    _receipt(hass_storage, entry, original)
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+    assert (f"{DOMAIN}_{MAC}" in hass_storage) is not changed_account
+
+
+async def test_staged_mac_does_not_move_entities(hass: HomeAssistant, hass_storage: dict) -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=None, source=config_entries.SOURCE_IMPORT,
+                            data={**original.data, "mac": None, "device_id": None}, options=OPTIONS)
+    entry.add_to_hass(hass)
+    flow = XiaomiCloudMapExtractorFlowHandler()
+    flow.hass = hass
+    registry = er.async_get(hass)
+    before = er.async_entries_for_config_entry(registry, original.entry_id)
+    assert before
+    with pytest.raises(OSError, match="failed"):
+        with flow._login_mac(entry, MAC):
+            await hass.config_entries.async_setup(entry.entry_id)
+            raise OSError("failed")
+    assert er.async_entries_for_config_entry(registry, original.entry_id) == before
+
+
+def _receipt(hass_storage, entry, original):
+    key = f"{DOMAIN}_import_{MAC}"
+    hass_storage[key] = {"version": 1, "key": key, "data": {"entry": entry.entry_id, "original": original.entry_id}}
+
+
+@pytest.mark.parametrize("case", [
+    "manual", "read_error", "stale", "missing_original", "storage_error", "enabled", "login", "source_changed",
+])
+async def test_import_retry_receipt(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, case: str
+) -> None:
+    from homeassistant.exceptions import HomeAssistantError
+    from homeassistant.helpers.storage import Store
+    from .cloud import stored_session, stored_session_data
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    await hass.config_entries.async_set_disabled_by(original.entry_id, ConfigEntryDisabler.USER)
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=MAC, source=config_entries.SOURCE_USER, title=original.title,
+        data=original.data, options=original.options,
+    )
+    entry.add_to_hass(hass)
+    if case != "manual":
+        _receipt(hass_storage, entry, original)
+    key = f"{DOMAIN}_{MAC}"
+    if case == "missing_original":
+        await hass.config_entries.async_remove(original.entry_id)
+    if case in ("stale", "missing_original"):
+        hass_storage[key] = {**stored_session_data(stored_session(expires_in=timedelta(days=8))), "key": key}
+    new = stored_session(expires_in=timedelta(days=12))
+    load = Store.async_load
+
+    async def read(self):
+        if self.key == key and case == "storage_error":
+            raise OSError("read failed")
+        if self.key == f"{ORIGINAL_DOMAIN}_{MAC}" and case in ("read_error", "storage_error"):
+            raise HomeAssistantError("private detail")
+        if self.key == f"{ORIGINAL_DOMAIN}_{MAC}":
+            if case == "enabled":
+                await hass.config_entries.async_set_disabled_by(original.entry_id, None)
+            elif case == "login":
+                await integration.save_connector_config(hass, MAC, new, owner=entry, reauth=True)
+            elif case == "source_changed":
+                hass.config_entries.async_update_entry(original, data={**original.data, "username": "different"})
+        return await load(self)
+
+    with patch.object(Store, "async_load", read):
+        assert await async_setup_component(hass, DOMAIN, {})
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    if case == "login":
+        assert await integration.restore_connector_config(hass, MAC) == new
+        assert integration.XiaomiCloudMapExtractorConnector.call_args.args[2] == new
+        return
+    if case in ("enabled", "source_changed"):
+        assert integration.XiaomiCloudMapExtractorConnector.call_args.args[2] is None
+    if case == "missing_original":
+        assert integration.XiaomiCloudMapExtractorConnector.call_args.args[2] is not None
+    elif case == "stale":
+        assert hass_storage[key]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
+        assert f"{DOMAIN}_import_{MAC}" not in hass_storage
+    else:
+        assert key not in hass_storage
+    if case in ("read_error", "storage_error"):
+        assert any(e["reason"] == "stored_session_unreadable" for e in map_connector.health.as_dict()["recent_events"])
+
+
+async def test_failed_import_records_confirmation(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock
+) -> None:
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    with patch.object(integration, "save_connector_config", side_effect=OSError):
+        entry = await _import(hass, original)
+    assert hass_storage[f"{DOMAIN}_import_{MAC}"]["data"] == {"entry": entry.entry_id, "original": original.entry_id}
+
+
+async def test_import_confirmation_write_failure_still_uses_current_handoff(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock
+) -> None:
+    from homeassistant.helpers.storage import Store
+
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    save = Store.async_save
+
+    async def skip(self, data):
+        if self.key != f"{DOMAIN}_import_{MAC}":
+            await save(self, data)
+
+    with patch.object(Store, "async_save", skip):
+        entry = await _import(hass, original)
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
+    assert any(e["reason"] == "stored_session_unreadable" for e in map_connector.health.as_dict()["recent_events"])
+
+
+async def test_import_waits_for_durable_handoff(
+    hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock
+) -> None:
+    original = add_original(hass, hass_storage, CONFIG_FLOW)
+    with patch.object(integration, "record_import", side_effect=OSError), patch.object(
+        integration, "save_connector_config", side_effect=OSError
+    ):
+        entry = await _import(hass, original)
+    assert original.disabled_by is None
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert original.disabled_by is ConfigEntryDisabler.USER
+    assert hass_storage[f"{DOMAIN}_{MAC}"]["data"] == hass_storage[f"{ORIGINAL_DOMAIN}_{MAC}"]["data"]
