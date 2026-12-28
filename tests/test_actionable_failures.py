@@ -388,7 +388,7 @@ async def test_session_that_cannot_be_saved_shows_error_and_retries(
     hass: HomeAssistant, cloud_connector: MagicMock, no_store: AsyncMock
 ) -> None:
     """Without the stored session the entry could not log in after setup (QR logins have no password)."""
-    no_store.side_effect = [OSError("No space left on device"), None]
+    no_store.side_effect = [OSError("No space left on device"), True]
     result = await _submit_credentials(hass, await _start(hass))
     user_input = {"host": "192.168.1.50", "token": "0" * 32, "used_map_api": "VIOMI"}
 

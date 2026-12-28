@@ -35,7 +35,7 @@ from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .flow.errors import valid_token
 from .flow.match import listings_of, same_value
 from .issues import CLOUD_REFUSED, LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
-from .store import restore_connector_config, save_connector_config
+from .store import UNSAVED_SESSIONS, login_guard, owns_session, parse_session_data, restore_connector_config, save_connector_config
 from .issues import async_check_settings
 
 
@@ -99,6 +99,8 @@ class VacuumLookupRepairFlow(RepairsFlow):
         except (
             FailedLoginException, FailedConnectionException, CloudRefusedException, ClientError, TimeoutError
         ) as err:
+            if self.hass.config_entries.async_get_entry(self._entry_id) is None:
+                return self.async_create_entry(data={})
             if self._failure in LAN_FAILURES:
                 # The vacuum's own settings can be typed in without the cloud.
                 return await self.async_step_vacuum()
@@ -106,6 +108,8 @@ class VacuumLookupRepairFlow(RepairsFlow):
                 return await self.async_step_login_needed()
             self._error = "cloud_refused" if isinstance(err, CloudRefusedException) else "cannot_connect"
             return await self.async_step_lookup_failed()
+        if self.hass.config_entries.async_get_entry(self._entry_id) is None:
+            return self.async_create_entry(data={})
         self._device = pick_listing(self._listings, self._entry.data.get(CONF_SERVER))
         if self._failure in LAN_FAILURES:
             return await self.async_step_vacuum()
@@ -123,14 +127,24 @@ class VacuumLookupRepairFlow(RepairsFlow):
     async def _find_vacuum(self) -> list[XiaomiCloudDeviceInfo]:
         entry = self._entry
         mac = entry.data.get(CONF_MAC)
-        if not mac or (config := await restore_connector_config(self.hass, mac)) is None:
+        if not mac:
+            raise FailedLoginException()
+        current = login_guard(self.hass, mac)
+        active = self.hass.data.get(UNSAVED_SESSIONS, {}).get(entry.entry_id)
+        config = parse_session_data(active, None) if active is not None else await restore_connector_config(self.hass, mac)
+        if config is None:
             raise FailedLoginException()
 
         def session_creator() -> ClientSession:
             return async_create_clientsession(self.hass)
 
         async def save(session: XiaomiCloudClientConfig) -> None:
-            await save_connector_config(self.hass, mac, session)
+            try:
+                await save_connector_config(self.hass, mac, session, owner=entry, current=current)
+            except Exception:
+                if current() and owns_session(self.hass, entry, mac):
+                    self.hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = session
+                raise
 
         # The stored session, renewed with its passToken when needed; a password login is left to reauth.
         cloud = CloudSession(session_creator, StoredSessionOnly(config.server), config, save)

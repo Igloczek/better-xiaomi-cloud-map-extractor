@@ -8,8 +8,10 @@ import voluptuous as vol
 from aiohttp import ClientSession
 from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_MAC
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers.discovery_flow import DiscoveryKey
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -19,9 +21,10 @@ from homeassistant.helpers.selector import (
 
 from .base import FlowBase
 from ..const import DOMAIN, NAME, ORIGINAL_NAME
+from ..store import PENDING_SESSIONS
 from ..legacy import create_config_entry_data_from_yaml
 from ..migration import (
-    async_copy_original_session,
+    async_read_original_session,
     async_disable_original,
     importable_original_entries,
     original_label,
@@ -32,6 +35,17 @@ from ..migration import (
 
 
 class OriginalImportSteps(FlowBase):
+    _import_closed = False
+    _pending_key: tuple[str, str] | None = None
+
+    @callback
+    def async_remove(self) -> None:
+        """Discard the handoff if setup never took it."""
+        self._import_closed = True
+        sessions = self.hass.data.get(PENDING_SESSIONS, {})
+        if self._pending_key and (pending := sessions.get(self._pending_key)) and pending[0] == self.flow_id:
+            del sessions[self._pending_key]
+        super().async_remove()
 
     async def async_step_import(
             self, import_info: Mapping[str, Any]
@@ -132,9 +146,21 @@ class OriginalImportSteps(FlowBase):
         # a MAC (the YAML import's cloud lookup failed), setup asks to log in, which fills it in.
         await self.async_set_unique_id(vacuum_mac(original), raise_on_progress=False)
         self._abort_if_unique_id_configured()
-        if (mac := vacuum_mac(original)) is not None:
-            await async_copy_original_session(self.hass, mac)
-        await async_disable_original(self.hass, original)
+        mac = vacuum_mac(original)
+        if mac and format_mac(original.data.get(CONF_MAC) or mac) == format_mac(mac):
+            before = original.data
+            session = await async_read_original_session(self.hass, mac)
+            if self._import_closed or original.data != before or original not in importable_original_entries(self.hass):
+                return self.async_abort(reason="already_configured")
+            if session is not None:
+                # HA persists discovery provenance together with the replacement, before setup runs.
+                self.context["discovery_key"] = DiscoveryKey(
+                    domain=DOMAIN, key=(original.entry_id, original.modified_at.isoformat()), version=1
+                )
+                self._pending_key = (self.context["source"], format_mac(mac))
+                self.hass.data.setdefault(PENDING_SESSIONS, {})[self._pending_key] = (self.flow_id, session, original.entry_id)
+        if self._pending_key is None:
+            await async_disable_original(self.hass, original)
         self._async_close_discovered(original.entry_id)
         return self.async_create_entry(title=original.title, data=dict(original.data), options=dict(original.options))
 

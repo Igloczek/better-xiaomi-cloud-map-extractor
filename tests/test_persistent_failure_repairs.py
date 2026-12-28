@@ -666,3 +666,71 @@ async def test_token_fix_refuses_a_token_that_is_not_32_hex_characters(
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.data["token"] == CLOUD_TOKEN
+
+
+async def test_repair_renewal_after_removal(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    entry = await _entry(hass, cloud, map_connector)
+    cloud.valid_service_tokens.clear()
+    cloud.pass_token_login()
+    cloud.sts_issuing("renewed")
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    async def save(*args, **kwargs):
+        await hass.config_entries.async_remove(entry.entry_id)
+        await save_connector_config(*args, **kwargs)
+
+    with patch(f"custom_components.{DOMAIN}.repairs.save_connector_config", save):
+        _, result = await _fix(hass, "device_not_found")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "renewed" in cloud.valid_service_tokens
+    assert await restore_connector_config(hass, MAC) is None
+
+
+async def test_repair_lookup_fails_after_removal(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    entry = await _entry(hass, cloud, map_connector)
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+
+    async def lookup():
+        await hass.config_entries.async_remove(entry.entry_id)
+        raise TimeoutError
+
+    with patch(f"custom_components.{DOMAIN}.repairs.VacuumLookupRepairFlow._find_vacuum", side_effect=lookup):
+        _, result = await _fix(hass, "device_not_found")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_fix_uses_active_import(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock, hass_storage: dict
+) -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.store import UNSAVED_SESSIONS
+
+    entry = await _entry(hass, cloud, map_connector)
+    hass.data[UNSAVED_SESSIONS] = {entry.entry_id: hass_storage.pop(f"{DOMAIN}_{MAC}")["data"]}
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+    _, result = await _fix(hass, "device_not_found")
+    assert result["step_id"] == "confirm_device"
+
+
+async def test_repair_retries_renewal(
+    hass: HomeAssistant, cloud: FakeXiaomiCloud, map_connector: MagicMock
+) -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor.store import UNSAVED_SESSIONS
+
+    entry = await _entry(hass, cloud, map_connector)
+    hass.data[UNSAVED_SESSIONS] = {entry.entry_id: await restore_connector_config(hass, MAC)}
+    cloud.valid_service_tokens.clear()
+    cloud.pass_token_login()
+    cloud.sts_issuing("renewed")
+    _fails(map_connector, DeviceNotFoundException())
+    await _updates(entry, FAILURE_THRESHOLD)
+    with patch(f"custom_components.{DOMAIN}.repairs.save_connector_config", side_effect=OSError):
+        _, result = await _fix(hass, "device_not_found")
+    assert result["step_id"] == "confirm_device"
+    assert hass.data[UNSAVED_SESSIONS][entry.entry_id].service_token == "renewed"

@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 from asyncio import Task
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigFlow, ConfigFlowResult
+from homeassistant.const import CONF_MAC
+from homeassistant.util.hass_dict import HassKey
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -17,7 +21,12 @@ from ..connector.xiaomi_cloud.client import XiaomiCloudClient, XiaomiCloudDevice
 from ..connector.vacuums.base.model import VacuumApi
 from ..coordinator import AuthIssue
 from ..issues import async_check_settings
+from ..const import DOMAIN
+from ..store import LoginCommitted, STAGED_LOGINS, owns_session
 from ..types import XiaomiCloudMapExtractorConfigEntry
+
+
+_ACTIVE_LOGINS: HassKey[set[str]] = HassKey(f"{DOMAIN}_active_logins")
 
 
 def map_format_selector(detected: VacuumApi) -> SelectSelector:
@@ -53,6 +62,31 @@ class FlowBase(ConfigFlow):
         self._reauth_cloud_values: dict[str, str] = {}
         self._preselected_vacuum: XiaomiCloudDeviceInfo | None = None
         self._reconfigure_values: dict[str, str] | None = None
+
+    @contextmanager
+    def _login_mac(self, entry: ConfigEntry | None, mac: str, updates: dict[str, Any] | None = None) -> Iterator[None]:
+        """Two different vacuum locks cannot protect a single entry from competing switches."""
+        if entry is None:
+            yield
+            return
+        active = self.hass.data.setdefault(_ACTIVE_LOGINS, set())
+        if entry.entry_id in active:
+            raise OSError("Another login is in progress")
+        active.add(entry.entry_id)
+        # The removal hook needs the address, but HA must never persist an unverified selection.
+        staged = self.hass.data.setdefault(STAGED_LOGINS, {})
+        if not entry.data.get(CONF_MAC):
+            staged[entry.entry_id] = mac
+        try:
+            yield
+        except LoginCommitted:
+            if updates is not None and owns_session(self.hass, entry, mac):
+                staged.pop(entry.entry_id, None)
+                self._update_and_reload(entry, self._unique_id_for(entry, mac), updates)
+            raise
+        finally:
+            staged.pop(entry.entry_id, None)
+            active.remove(entry.entry_id)
 
     def _update_and_reload(
             self, entry: ConfigEntry, unique_id: str | None, data_updates: dict[str, Any]
