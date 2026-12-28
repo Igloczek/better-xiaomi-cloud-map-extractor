@@ -164,13 +164,12 @@ async def _prepare_import(hass: HomeAssistant, entry: ConfigEntry, address: str,
     retries = hass.data.setdefault(UNSAVED_SESSIONS, {})
     if pending is not None:
         original_id = pending[2]
-    elif keys and isinstance(keys[0].key, str):
-        original_id = keys[0].key
+    elif keys and isinstance(keys[0].key, tuple) and len(keys[0].key) == 2:
+        original_id = keys[0].key[0]
     else:
         return
     source = hass.config_entries.async_get_entry(original_id)
     current = login_guard(hass, address)
-    before = source.data if source is not None else None
 
     def valid() -> bool:
         return (
@@ -178,7 +177,8 @@ async def _prepare_import(hass: HomeAssistant, entry: ConfigEntry, address: str,
             and (not keys or (
                 source is not None and source is hass.config_entries.async_get_entry(original_id)
                 and source.domain == ORIGINAL_DOMAIN and vacuum_mac(source) == format_mac(address)
-                and source.data == before and same_import_account(source, entry)
+                and keys[0].key == (source.entry_id, source.modified_at.isoformat())
+                and same_import_account(source, entry)
             ))
         )
 
@@ -246,12 +246,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
         try:
             receipt = await import_receipt(hass, mac).async_load()
             if isinstance(receipt, dict) and receipt.get("entry") == entry.entry_id:
-                imported = await async_recover_original_session(hass, entry, mac, receipt.get("original", ""))
-                if imported is not None and current() and owns_session(hass, entry, mac):
+                recovered = await async_recover_original_session(hass, entry, mac, receipt.get("original", ""))
+                if recovered is not None and current() and owns_session(hass, entry, mac):
+                    imported = recovered
                     hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = imported
         except (HomeAssistantError, OSError) as err:
             unreadable_session.append(type(err).__name__)
         if imported is None:
+            current = login_guard(hass, mac)
             try:
                 session_config = await restore_connector_config(hass, mac, unreadable_session.append)
             except (HomeAssistantError, OSError) as err:

@@ -154,7 +154,9 @@ class OriginalImportSteps(FlowBase):
                 return self.async_abort(reason="already_configured")
             if session is not None:
                 # HA persists discovery provenance together with the replacement, before setup runs.
-                self.context["discovery_key"] = DiscoveryKey(domain=DOMAIN, key=original.entry_id, version=1)
+                self.context["discovery_key"] = DiscoveryKey(
+                    domain=DOMAIN, key=(original.entry_id, original.modified_at.isoformat()), version=1
+                )
                 self._pending_key = (self.context["source"], format_mac(mac))
                 self.hass.data.setdefault(PENDING_SESSIONS, {})[self._pending_key] = (self.flow_id, session, original.entry_id)
         if self._pending_key is None:

@@ -1145,7 +1145,9 @@ def _receipt(hass_storage, entry, original):
     hass_storage[key] = {"version": 1, "key": key, "data": {"entry": entry.entry_id, "original": original.entry_id}}
 
 
-@pytest.mark.parametrize("case", ["manual", "read_error", "stale", "missing_original", "storage_error"])
+@pytest.mark.parametrize("case", [
+    "manual", "read_error", "stale", "missing_original", "storage_error", "enabled", "login", "source_changed",
+])
 async def test_import_retry_receipt(
     hass: HomeAssistant, hass_storage: dict, map_connector: MagicMock, case: str
 ) -> None:
@@ -1167,6 +1169,7 @@ async def test_import_retry_receipt(
         await hass.config_entries.async_remove(original.entry_id)
     if case in ("stale", "missing_original"):
         hass_storage[key] = {**stored_session_data(stored_session(expires_in=timedelta(days=8))), "key": key}
+    new = stored_session(expires_in=timedelta(days=12))
     load = Store.async_load
 
     async def read(self):
@@ -1174,12 +1177,25 @@ async def test_import_retry_receipt(
             raise OSError("read failed")
         if self.key == f"{ORIGINAL_DOMAIN}_{MAC}" and case in ("read_error", "storage_error"):
             raise HomeAssistantError("private detail")
+        if self.key == f"{ORIGINAL_DOMAIN}_{MAC}":
+            if case == "enabled":
+                await hass.config_entries.async_set_disabled_by(original.entry_id, None)
+            elif case == "login":
+                await integration.save_connector_config(hass, MAC, new, owner=entry, reauth=True)
+            elif case == "source_changed":
+                hass.config_entries.async_update_entry(original, data={**original.data, "username": "different"})
         return await load(self)
 
     with patch.object(Store, "async_load", read):
         assert await async_setup_component(hass, DOMAIN, {})
         await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
+    if case == "login":
+        assert await integration.restore_connector_config(hass, MAC) == new
+        assert integration.XiaomiCloudMapExtractorConnector.call_args.args[2] == new
+        return
+    if case in ("enabled", "source_changed"):
+        assert integration.XiaomiCloudMapExtractorConnector.call_args.args[2] is None
     if case == "missing_original":
         assert integration.XiaomiCloudMapExtractorConnector.call_args.args[2] is not None
     elif case == "stale":

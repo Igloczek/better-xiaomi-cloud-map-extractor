@@ -603,6 +603,7 @@ async def test_closed_flow_cannot_stage_a_session_after_read(
 
 @pytest.mark.parametrize("restart", [
     "normal", "removed", "unreadable", "missing", "reauth", "changed", "receipt", "host", "interrupted",
+    "source_host", "source_options",
 ])
 async def test_closing_import_discards_handoff_when_setup_never_starts(
     restart: str, map_connector: MagicMock, hass: HomeAssistant, hass_storage: dict, monkeypatch: pytest.MonkeyPatch
@@ -625,6 +626,10 @@ async def test_closing_import_discards_handoff_when_setup_never_starts(
     assert original.disabled_by is None
     assert f"{DOMAIN}_{MAC}" not in hass_storage
     monkeypatch.setattr(integration, "async_setup_entry", setup)
+    if restart == "source_host":
+        hass.config_entries.async_update_entry(original, data={**original.data, "host": OTHER_HOST})
+    if restart == "source_options":
+        hass.config_entries.async_update_entry(original, options={**original.options, "drawables": []})
     if restart == "host":
         hass.config_entries.async_update_entry(entry, data={**entry.data, "host": OTHER_HOST})
     if restart in ("reauth", "changed", "receipt"):
@@ -672,7 +677,7 @@ async def test_closing_import_discards_handoff_when_setup_never_starts(
     if restart == "reauth":
         assert await integration.restore_connector_config(hass, MAC) == new
         return
-    if restart in ("removed", "missing", "changed", "receipt", "interrupted"):
+    if restart in ("removed", "missing", "changed", "receipt", "interrupted", "source_host", "source_options"):
         assert f"{DOMAIN}_{MAC}" not in hass_storage
         assert original.disabled_by is None
         return

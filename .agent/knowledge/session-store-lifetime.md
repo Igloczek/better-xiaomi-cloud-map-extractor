@@ -30,8 +30,9 @@ because otherwise a deferred write can run after removal releases the lock.
 A confirmed import holds the original session in memory until setup for the same source
 and MAC takes it. Closing the flow discards any unused session. Only the normal setup
 form saves before registration so it can report a failed write to the user.
-Home Assistant saves the confirmed source entry ID as a discovery key with
-the replacement. This allows setup to resume before the first session write.
+Home Assistant saves the confirmed source entry ID and modification time as a
+discovery key with the replacement. Setup can resume before the first session
+write without disabling a source whose settings have since changed.
 Setup clears that key immediately before disabling the source so a later
 manual re-enable is respected. It checks the source, account and login again
 after reading the session and recording the transfer. Setup records both entry IDs in a private per-vacuum store.
@@ -39,7 +40,9 @@ For a session transfer the original stays enabled until setup verifies either
 this record or the destination session. Repairs uses the same in-memory retry
 as the map update. After restart this record distinguishes a confirmed but unfinished import from an
 ordinary setup with identical settings. A Repairs link alone cannot authorize a copy.
-Retry the confirmed import first. If the source is gone, try the saved destination. A successful save or
+Retry the confirmed import first. Recheck that the source is still disabled and
+linked after reading it. If the source is gone or a newer login completed during
+the read, use the saved destination. A successful save or
 last-owner removal retires the record. If the original is unreadable, setup can still
 log in normally. No account credentials are stored in the confirmation record.
 

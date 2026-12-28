@@ -394,16 +394,22 @@ async def async_recover_original_session(hass: HomeAssistant, entry: ConfigEntry
     """Resume an import interrupted before its in-memory handoff reached storage."""
     if entry.source not in (SOURCE_USER, SOURCE_INTEGRATION_DISCOVERY):
         return None
-    for original in hass.config_entries.async_entries(ORIGINAL_DOMAIN):
-        if (
-            original.entry_id == original_id
-            and original.disabled_by == ConfigEntryDisabler.USER
-            and _is_about(_active_issue(hass, original_kept_issue_id(original)), entry)
-            and same_import_account(original, entry)
-            and vacuum_mac(original) == format_mac(mac)
-        ):
-            return await async_read_original_session(hass, mac)
-    return None
+    original = hass.config_entries.async_get_entry(original_id)
+
+    def confirmed(source: ConfigEntry) -> bool:
+        return (
+            hass.config_entries.async_get_entry(original_id) is source
+            and source.domain == ORIGINAL_DOMAIN
+            and source.disabled_by == ConfigEntryDisabler.USER
+            and _is_about(_active_issue(hass, original_kept_issue_id(source)), entry)
+            and same_import_account(source, entry)
+            and vacuum_mac(source) == format_mac(mac)
+        )
+
+    if original is None or not confirmed(original):
+        return None
+    session = await async_read_original_session(hass, mac)
+    return session if confirmed(original) else None
 
 
 async def async_adopt_original_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
