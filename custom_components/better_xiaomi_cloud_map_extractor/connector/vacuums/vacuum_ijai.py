@@ -83,6 +83,7 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
         self._miot_device = MiotDevice(self._host, self._token, timeout=2, mapping={})
 
         self._render_config = vacuum_config
+        self._fit_to_explored = vacuum_config.fit_to_explored
         self._ijai_map_data_parser = IjaiMapDataParser(
             vacuum_config.palette, vacuum_config.sizes, vacuum_config.drawables,
             vacuum_config.image_config, vacuum_config.texts,
@@ -361,7 +362,7 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
         }
 
     def _parser_for(self, decoded_map: bytes) -> IjaiMapDataParser:
-        if self._render_config.fit_to_explored:
+        if self._fit_to_explored:
             # The crop and zoom depend on what each map has explored (upstream PR #794).
             fitted = fitted_parser(decoded_map, self._render_config)
             if fitted is not None:
