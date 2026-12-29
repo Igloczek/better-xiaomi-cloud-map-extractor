@@ -8,6 +8,17 @@
   includes a font for Latin, Greek and Cyrillic names, even on systems without installed fonts.
   Thanks @denymen for the report ([#234](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/234)).
 
+## 1.7.1 - 2026-12-29
+
+### Fixed
+
+- **Removing a vacuum no longer leaves its Xiaomi login stored behind.** A map update still running when you
+  removed the vacuum could renew its cloud session and write it back to Home Assistant storage. Session reads,
+  saves and removals for a vacuum now wait for each other, and interrupted imports from the original
+  integration or failed first logins clean up without overwriting another entry's session. Thanks
+  @IoannisArmamentos for the report, fix and test
+  ([#228](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/228)).
+
 ## 1.7.0 - 2026-12-26
 
 ### Fixed
