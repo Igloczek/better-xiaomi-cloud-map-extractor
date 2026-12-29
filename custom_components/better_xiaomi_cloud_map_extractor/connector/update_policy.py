@@ -51,6 +51,8 @@ FAILURE_BACKOFF = (timedelta(minutes=1), timedelta(minutes=5))
 # again (#135, a healthy S8 for a whole clean). These answers are not failures and start no backoff.
 # Only once a run of them has lasted NOT_UPLOADED_STUCK_AFTER does the upload look stuck: then it is asked
 # once per NOT_UPLOADED_RETRY, fewer requests while the `map_not_uploaded` repair explains it.
+# A vacuum without a map shown is asked whether it moves before each try but the first after setup, so the
+# same holds for it, and an idle one is asked once per try with the failure backoff (#169).
 NOT_UPLOADED_STUCK_AFTER = timedelta(minutes=10)
 NOT_UPLOADED_RETRY = timedelta(seconds=30)
 
@@ -149,11 +151,18 @@ class MapUpdatePolicy:
             self._failed_downloads = 0
             return DOWNLOAD
         if self.retry_after() is not None:
-            if can_ask and auto_update and self._ask_moving_in_backoff:
-                return None  # waiting, unless it started moving since (`decide`)
+            if can_ask and auto_update and (self._ask_moving_in_backoff or not has_map):
+                # Waiting, unless it started moving since (`decide`). Without a map it is always asked (a
+                # status read, never a map request): its first reads after setup can say it moves while it
+                # stands docked (the vendors' idle debounce), and a clean starting during the wait must not
+                # wait for the map it has never shown.
+                return None
             return _skip("skipped_failure_backoff")
-        if not has_map and (auto_update or not self._tried):
-            # Without a map, auto update off still gets one try per setup; then only "Force map update".
+        if not has_map and not self._tried:
+            # The first try after setup does not wait for a status read; with auto update off it is the
+            # only one per setup, then only "Force map update".
+            return DOWNLOAD
+        if not has_map and auto_update and not can_ask:
             return DOWNLOAD
         if not auto_update:
             return _skip("skipped_auto_update_off")
@@ -182,11 +191,16 @@ class MapUpdatePolicy:
         self._signal_downloads = UNCHANGED_MAP_DOWNLOADS
         return True
 
-    def decide(self: Self, moving: bool | None, *, lan_reachable: bool | None, last_failed: bool) -> UpdateDecision:
+    def decide(
+        self: Self, moving: bool | None, *, lan_reachable: bool | None, last_failed: bool, has_map: bool = True
+    ) -> UpdateDecision:
         """The decision once the vacuum said whether it moves (None: it cannot tell).
 
         `last_failed`: the last download failed (the map status says so), so an idle vacuum is tried
         again after FAILED_MAP_RETRY_INTERVAL instead of the hourly check.
+        `has_map`: a map is shown. Without one every update tries, unless a failure backoff holds: asking
+        first lets a moving vacuum's "not uploaded" answers be moving ones (asked at every update, then
+        every NOT_UPLOADED_RETRY once stuck, as with a map), and an idle one is asked once per try.
         """
         if self.retry_after() is not None:
             if moving and (self._idle_in_backoff or self._not_uploaded_unasked):
@@ -201,7 +215,7 @@ class MapUpdatePolicy:
                 # happen while it moves, so the wait holds without asking again.
                 self._ask_moving_in_backoff = False
             return _skip("skipped_failure_backoff")
-        if moving:
+        if moving or not has_map:
             return DOWNLOAD
         since = self._since(self._last_download)
         if moving is None:

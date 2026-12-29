@@ -293,6 +293,13 @@ class _Homes:
         return self._vacuums[index].home
 
 
+def without_region(entry: MockConfigEntry) -> MockConfigEntry:
+    return MockConfigEntry(
+        domain=DOMAIN, unique_id=MAC, title="Living room vacuum", options=entry.options,
+        data={**entry.data, CONF_SERVER: None},
+    )
+
+
 class AsyncVacuum:
     def __init__(self, hass: HomeAssistant, home: VacuumHome, drawables: list[str] | None = None) -> None:
         self.hass = hass

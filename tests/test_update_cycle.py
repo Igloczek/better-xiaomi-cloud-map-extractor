@@ -11,6 +11,7 @@ vacuum causes (upstream #764, #719).
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import datetime
 import json
 import logging
@@ -833,10 +834,9 @@ async def test_roborock_map_not_uploaded_yet_is_downloaded_by_a_later_update(
     await vacuum.setup()
     await vacuum.cycles(freezer, FAILURE_BACKOFF_AFTER + 1, failing=None)
 
-    # Without a map shown it is not asked whether it moves, so its first "retry" answers count as failures;
-    # once the backoff asks and it moves, its answers are a moving vacuum's and every update asks again.
+    # Without a map shown it is asked whether it moves too (#169), so its answers are a moving vacuum's.
     asks = await _asking_times(vacuum, freezer, 2 * CYCLES_PER_MINUTE)
-    assert len(asks) >= 2 * CYCLES_PER_MINUTE - FAILURE_BACKOFF_AFTER, "asked at (nearly) every update"
+    assert len(asks) == 2 * CYCLES_PER_MINUTE, "asked at every update"
     assert vacuum.home.downloads == 0
 
     lan.roborock_map_name = ROBOROCK_MAP_NAME
@@ -1911,3 +1911,89 @@ async def test_force_presses_alone_raise_no_not_uploaded_repair(
         await vacuum.cycles(freezer, 1, failing=None)
 
     assert _not_uploaded_issue(hass, vacuum.entry.entry_id) is None
+
+
+# --- a Roborock without a map shown (#169, #158) ----------------------------------------------------------
+
+# The S6 MaxV of #169 and the rockrobo.vacuum.v1 of #158: Roborocks that answered "retry" for good.
+RETRY_ROBOROCKS = [dataclasses.replace(ROBOROCK, model=model) for model in ("roborock.vacuum.a10", "rockrobo.vacuum.v1")]
+
+
+@pytest.mark.parametrize("vendor", RETRY_ROBOROCKS, ids=str)
+async def test_cleaning_roborock_without_a_map_is_asked_like_one_with_a_map(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """#169: restarted with no map shown, the S6 MaxV answered "retry" through a whole clean: 596 map
+    name requests in an hour. Without a map it was never asked whether it moves, so its answers counted
+    as failures that reset the "looks stuck" run: every update asked 4 times, for good. It is now asked
+    at every update until the run has lasted NOT_UPLOADED_STUCK_AFTER, then every NOT_UPLOADED_RETRY,
+    the same as with a map shown, and the map shows as soon as it is named."""
+    vacuum = setup_vacuum(vendor)
+    vacuum.home.start_cleaning()
+    vacuum.home.lan.roborock_map_name = "retry"
+    await vacuum.setup()
+
+    wait = int(NOT_UPLOADED_RETRY / DEFAULT_UPDATE_INTERVAL)
+    asks = await _asking_times(vacuum, freezer, int(NOT_UPLOADED_STUCK_AFTER / DEFAULT_UPDATE_INTERVAL) + 4 * wait)
+    _assert_not_uploaded_spacing(asks)
+    assert vacuum.home.downloads == 0
+    health = vacuum.entry.runtime_data.coordinator.connector.health.as_dict()
+    assert sum(health["map_name_requests"]["last_1h"].values()) == _map_name_asks(vacuum)
+
+    vacuum.home.lan.roborock_map_name = ROBOROCK_MAP_NAME
+    await vacuum.cycles(freezer, wait, failing=None)
+    assert vacuum.home.downloads == 1
+    assert vacuum.entry.runtime_data.coordinator.data.status.name == "OK"
+
+
+@pytest.mark.parametrize("vendor", RETRY_ROBOROCKS, ids=str)
+async def test_docked_roborock_without_a_map_is_asked_once_per_try(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """#169: docked after a restart with no map shown, the S6 MaxV answered "retry" 1132 times in a day:
+    every try of the failure backoff asked 4 times. A docked Roborock that has uploaded nothing answers
+    "retry" to every re-ask, so a docked try asks once, and the 1- and 5-minute backoff spaces the tries."""
+    vacuum = setup_vacuum(vendor)
+    vacuum.home.lan.roborock_map_name = "retry"
+    await vacuum.setup()
+    assert _map_name_asks(vacuum) == ASKS_PER_UPDATE, "the first try cannot know whether it moves"
+
+    per_update = []
+    for _ in range(HOUR_CYCLES):
+        asked = _map_name_asks(vacuum)
+        await vacuum.cycles(freezer, 1, failing=None)
+        per_update.append(_map_name_asks(vacuum) - asked)
+
+    # The idle debounce reads the first OFF_UPDATES docked statuses after setup as moving (a clean ending).
+    assert per_update[:OFF_UPDATES] == [ASKS_PER_UPDATE] * OFF_UPDATES
+    tries = [update for update, asks in enumerate(per_update) if asks]
+    docked = tries[OFF_UPDATES:]
+    assert all(per_update[update] == 1 for update in docked), "docked: one ask per try"
+    gaps = [later - earlier for earlier, later in zip(docked, docked[1:], strict=False)]
+    assert gaps[:FAILURE_BACKOFF_AFTER - 1] == [1] * (FAILURE_BACKOFF_AFTER - 1)
+    assert gaps[FAILURE_BACKOFF_AFTER - 1] == int(FAILURE_BACKOFF[0] / DEFAULT_UPDATE_INTERVAL)
+    assert set(gaps[FAILURE_BACKOFF_AFTER:]) == {int(FAILURE_BACKOFF[-1] / DEFAULT_UPDATE_INTERVAL)}
+    assert sum(per_update) <= ASKS_PER_UPDATE * OFF_UPDATES + 20, "about 30 asks in the first hour, then 12 an hour"
+    assert vacuum.home.downloads == 0
+
+
+@pytest.mark.parametrize("vendor", REPORTS_STATE, ids=str)
+async def test_cleaning_start_ends_a_backoff_of_a_vacuum_without_a_map(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, vendor: Vendor
+) -> None:
+    """A docked vacuum whose map has never downloaded backs off (up to 5 minutes between tries). Once it
+    starts cleaning, its map is downloaded at the next update."""
+    vacuum = setup_vacuum(vendor)
+    vacuum.home.cloud.on("GET", MAP_URL, lambda _request: FakeResponse(status=502, body="Bad Gateway"))
+    await vacuum.setup()
+    await vacuum.cycles(freezer, 2 * CYCLES_PER_MINUTE + FAILURE_BACKOFF_AFTER, failing=None)
+    assert vacuum.entry.runtime_data.coordinator.connector.retry_after() is not None, "backing off"
+    assert vacuum.entry.runtime_data.coordinator.data is None or vacuum.entry.runtime_data.coordinator.data.map_data is None
+
+    vacuum.home.cloud.on("GET", MAP_URL, lambda _r: FakeResponse(body=vendor.raw_map(vacuum.home.map_version)))
+    vacuum.home.start_cleaning()
+    before = vacuum.home.downloads
+    await vacuum.cycles(freezer, 1)
+
+    assert vacuum.home.downloads - before == 1
+    assert vacuum.entry.runtime_data.coordinator.data.map_data is not None

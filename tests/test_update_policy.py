@@ -236,14 +236,19 @@ def test_backoff_of_a_vacuum_that_kept_failing_while_moving_holds() -> None:
 
 def test_backoff_of_a_vacuum_moving_since_its_unasked_failures_holds() -> None:
     """Failures without a status read (no map yet) of a vacuum that then says it moves happened while it
-    moved: the wait holds, and it is not asked again at every update."""
+    moved: the wait holds. Without a map it is still asked whether it moves at every update (a status
+    read, no download: #169, its first reads after setup can say it moves while docked); once a map is
+    shown it is not asked again until the wait ends."""
     policy, _ = _policy()
     _failed_while(policy, None)
 
-    assert policy.decide_before_status(has_map=False, auto_update=True, can_ask=True) is None
-    assert policy.decide(True, lan_reachable=True, last_failed=True) == skip("skipped_failure_backoff")
+    for _ in range(2):
+        assert policy.decide_before_status(has_map=False, auto_update=True, can_ask=True) is None
+        assert policy.decide(True, lan_reachable=True, last_failed=True, has_map=False) == skip(
+            "skipped_failure_backoff"
+        )
     assert policy.failed_downloads == FAILURE_BACKOFF_AFTER
-    assert policy.decide_before_status(has_map=False, auto_update=True, can_ask=True) == skip(
+    assert policy.decide_before_status(has_map=True, auto_update=True, can_ask=True) == skip(
         "skipped_failure_backoff"
     )
 

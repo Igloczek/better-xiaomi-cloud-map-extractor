@@ -86,6 +86,8 @@ class XiaomiCloudMapExtractorData:
     additional_vacuum_data: dict[str, Any] | None = field(default=None, compare=False)
     # Whether the vacuum answered on the local network during this update; None when it was not asked.
     lan_reachable: bool | None = field(default=None, compare=False)
+    # Whether the map itself needs the vacuum on the local network (`BaseXiaomiCloudVacuum.map_needs_lan`).
+    map_needs_lan: bool = field(default=False, compare=False)
     # The last download failed because the vacuum named no map: it has not uploaded one (coordinator.py).
     map_not_uploaded: bool = field(default=False, compare=False)
     # This update asked for the map and the vacuum itself answered that it has not uploaded one (a
@@ -98,6 +100,12 @@ class XiaomiCloudMapExtractorData:
     # Whether this update tried to download the map. An update that showed the cached map (a docked
     # vacuum) repeats the last status without trying again, so it is no new failure (issues.py).
     map_requested: bool = field(default=False, compare=False)
+
+    @property
+    def map_waits_for_lan(self: Self) -> bool:
+        """Whether the vacuum's silence on the local network explains a missing map: other maps come from the
+        cloud whether or not it answers there."""
+        return self.map_needs_lan and self.lan_reachable is False
 
     @property
     def shows_map(self: Self) -> bool:

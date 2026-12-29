@@ -21,16 +21,13 @@ from custom_components.better_xiaomi_cloud_map_extractor.connector.model import 
 )
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.const import AVAILABLE_SERVERS
-from custom_components.better_xiaomi_cloud_map_extractor.const import CONF_SERVER, DOMAIN
 
 from .cloud import (
     SessionSaver, list_vacuum_in, map_configuration, other_regions_empty, pass_token_renewals, stored_session,
 )
-from .const import MAC
 from .dreame_map import build_frame, encrypted_map
 from .fake_xiaomi import FakeResponse, FakeXiaomiCloud, api_host, connection_timeout, rc4_request_value
-from .harness import MockConfigEntry
-from .vacuum_home import DEVICE_ID, USER_ID, VENDORS, Vendor
+from .vacuum_home import DEVICE_ID, USER_ID, VENDORS, Vendor, without_region
 
 RPC = f"/v2/home/rpc/{DEVICE_ID}"
 LOOKUP = ("/v2/homeroom/gethome", "/v2/home/home_device_list")
@@ -49,13 +46,6 @@ COMMANDED = [DREAME, *(v for v in VENDORS if v.model in ("ijai.vacuum.v3", "xiao
 
 def _session(server: str | None, *, valid_for: datetime.timedelta = datetime.timedelta(days=20)):
     return dataclasses.replace(stored_session(expires_in=valid_for), server=server)
-
-
-def _without_region(entry: MockConfigEntry) -> MockConfigEntry:
-    return MockConfigEntry(
-        domain=DOMAIN, unique_id=MAC, title="Living room vacuum", options=entry.options,
-        data={**entry.data, CONF_SERVER: None},
-    )
 
 
 @pytest.mark.parametrize("vendor", COMMANDED, ids=str)
@@ -86,7 +76,7 @@ async def test_an_entry_without_a_region_uses_the_one_its_vacuum_is_found_in(
     hass: HomeAssistant, setup_vacuum, vendor: Vendor, login: str | None
 ) -> None:
     vacuum = setup_vacuum(vendor)
-    vacuum.entry = _without_region(vacuum.entry)
+    vacuum.entry = without_region(vacuum.entry)
     cloud = vacuum.home.cloud
     if vendor.api != "ROBOROCK":  # a Roborock names its map only on the LAN
         vacuum.home.lan.reachable = False
@@ -120,7 +110,7 @@ async def test_a_stale_copy_is_left_once_the_vacuums_region_answers_again(
 ) -> None:
     """One region that fails during the lookup used to leave only its stale copy in another one, for good."""
     vacuum = setup_vacuum(next(v for v in VENDORS if v.model == "viomi.vacuum.v8"))
-    vacuum.entry = _without_region(vacuum.entry)
+    vacuum.entry = without_region(vacuum.entry)
     cloud = vacuum.home.cloud
     other_regions_empty(cloud)
     listing = {"did": DEVICE_ID, "model": vacuum.home.vendor.model}
@@ -152,7 +142,7 @@ async def test_a_stale_copy_is_left_once_the_vacuums_region_answers_again(
 async def test_an_offline_vacuum_loads_while_another_region_is_down(hass: HomeAssistant, setup_vacuum) -> None:
     """A region the user's network blocks never answers (#700)."""
     vacuum = setup_vacuum(next(v for v in VENDORS if v.model == "viomi.vacuum.v8"))
-    vacuum.entry = _without_region(vacuum.entry)
+    vacuum.entry = without_region(vacuum.entry)
     cloud = vacuum.home.cloud
     other_regions_empty(cloud)
     list_vacuum_in(cloud, "de", isOnline=False, did=DEVICE_ID, model=vacuum.home.vendor.model)
@@ -168,7 +158,7 @@ async def test_a_vacuum_that_is_off_is_not_looked_up_at_every_update(
 ) -> None:
     """A Roborock off the LAN fails every update without a backoff: the LAN repair counts them."""
     vacuum = setup_vacuum(next(v for v in VENDORS if v.api == "ROBOROCK"))
-    vacuum.entry = _without_region(vacuum.entry)
+    vacuum.entry = without_region(vacuum.entry)
     cloud = vacuum.home.cloud
     other_regions_empty(cloud)
     list_vacuum_in(cloud, "de", isOnline=False, did=DEVICE_ID, model=vacuum.home.vendor.model)
@@ -188,7 +178,7 @@ async def test_an_outage_of_the_vacuums_region_keeps_its_map(
 ) -> None:
     """The lookup after a failed download answers without the region that is down: nothing to act on."""
     vacuum = setup_vacuum(next(v for v in VENDORS if v.model == "viomi.vacuum.v8"))
-    vacuum.entry = _without_region(vacuum.entry)
+    vacuum.entry = without_region(vacuum.entry)
     cloud = vacuum.home.cloud
     other_regions_empty(cloud)
     listing = {"did": DEVICE_ID, "model": vacuum.home.vendor.model, "isOnline": False}
@@ -215,7 +205,7 @@ async def test_the_lookup_after_a_failure_keeps_what_the_vacuum_was_told(
 ) -> None:
     """An encrypted Dreame answers first without a map name, with a stamp the next request must send back."""
     vacuum = setup_vacuum(DREAME)  # its listing does not say whether it is online
-    vacuum.entry = _without_region(vacuum.entry)
+    vacuum.entry = without_region(vacuum.entry)
     cloud = vacuum.home.cloud
     other_regions_empty(cloud)
     stamp = 1700000000
@@ -237,7 +227,7 @@ async def test_the_lookup_after_a_failure_keeps_what_the_vacuum_was_told(
 async def _failing_with_an_offline_listing(setup_vacuum, model: str):
     """A vacuum without a stored region, found offline in "de", whose map can't be downloaded."""
     vacuum = setup_vacuum(next(v for v in VENDORS if v.model == model))
-    vacuum.entry = _without_region(vacuum.entry)
+    vacuum.entry = without_region(vacuum.entry)
     cloud = vacuum.home.cloud
     other_regions_empty(cloud)
     listing = {"did": DEVICE_ID, "model": model}
