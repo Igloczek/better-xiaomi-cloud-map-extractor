@@ -18,11 +18,11 @@
     {
       "id": "original",
       "summary": "In the last setup step, an error resets the values the user typed instead of keeping them. Spaces around the host are saved, in setup and in the token repair. (Contributor's pull request; it asks to have this change merged.)",
-      "status": "test-passing",
+      "status": "fix-in-build",
       "evidence": {
-        "at": "2026-12-26T14:25:58Z",
+        "at": "2026-12-29T17:36:30Z",
         "by": "Build #232",
-        "test": "test_session_that_cannot_be_saved_shows_error_and_retries and test_token_fix_offers_the_cloud_values_and_saves_what_is_submitted"
+        "version": "v1.8.0-alpha.232.1"
       },
       "log": [
         {
@@ -30,6 +30,12 @@
           "at": "2026-12-26T14:25:58Z",
           "by": "Build #232",
           "test": "test_session_that_cannot_be_saved_shows_error_and_retries and test_token_fix_offers_the_cloud_values_and_saves_what_is_submitted"
+        },
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-29T17:36:30Z",
+          "by": "Build #232",
+          "version": "v1.8.0-alpha.232.1"
         }
       ]
     }
@@ -102,6 +108,11 @@
       "at": "2026-12-26T15:06:47Z",
       "by": "workflow:a781074bbb107cb278bb820fa3955a77",
       "action": "position"
+    },
+    {
+      "at": "2026-12-29T17:36:30Z",
+      "by": "Build #232",
+      "action": "item set original"
     }
   ],
   "pending": {
