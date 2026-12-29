@@ -18,6 +18,7 @@ from vacuum_map_parser_base.config.drawable import Drawable
 from vacuum_map_parser_base.config.image_config import ImageConfig
 from vacuum_map_parser_base.config.size import Sizes
 from vacuum_map_parser_base.image_generator import ImageGenerator
+from vacuum_map_parser_base.map_data import MapData
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
 from custom_components.better_xiaomi_cloud_map_extractor.connector.platforms import AVAILABLE_VACUUM_PLATFORMS
@@ -212,3 +213,8 @@ def test_new_renderers_warn_once_and_record_font_recovery(caplog) -> None:
     assert caplog.text.count("Room label font unavailable") == 1
     _label_map("éő", RoidmiCloudVacuum(config))
     assert config.health.as_dict()["stages"]["room_labels"]["status"] == "ok"
+
+
+def test_draw_room_names_skips_missing_rooms_or_image() -> None:
+    generator = room_labels.RoomLabelGenerator(_config(VIOMI_MODEL), zoom=1)
+    generator._draw_room_names(MapData())
