@@ -113,6 +113,12 @@
       "by": "workflow:27e6f785aa95b30ef91626dae3552800",
       "text": "Accept the goal of keeping a removed entry’s session out of storage. Broaden the proposed change and its regression tests to cover both cases. No further work is needed from the contributor.",
       "evidence": "Both removal cases failed on master and passed on f209fcfa. No session remained when removal occurred before saving or during the write."
+    },
+    {
+      "at": "2026-12-29T23:03:47Z",
+      "by": "workflow:9dd27b7dccfc3e1e92ef44df3034276d",
+      "text": "Accept the goal of keeping a removed entry’s session out of storage. Broaden the proposed change and its regression tests to cover both cases. No further work is needed from the contributor.",
+      "evidence": "Both map-update removal cases (before saving and during a write) are covered by tests/test_session_ownership.py::test_update_session_ownership, merged in 508b0d5cf43d811b3999b407488f7f23631e7f46 and shipped in stable release v1.7.1."
     }
   ],
   "flags": [],
@@ -299,6 +305,11 @@
       "at": "2026-12-29T23:01:24Z",
       "by": "workflow:9dd27b7dccfc3e1e92ef44df3034276d",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-29T23:03:47Z",
+      "by": "workflow:9dd27b7dccfc3e1e92ef44df3034276d",
+      "action": "position"
     }
   ],
   "pending": {
