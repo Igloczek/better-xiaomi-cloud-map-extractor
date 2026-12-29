@@ -204,15 +204,23 @@ def test_ascii_room_pixels_match_the_original_parser() -> None:
     assert _label_map("Living+room").image.data.tobytes() == original.image.data.tobytes()
 
 
-def test_new_renderers_warn_once_and_record_font_recovery(caplog) -> None:
+def test_new_renderers_warn_once_and_record_font_recovery(tmp_path, monkeypatch, caplog) -> None:
     room_labels._warn_font_unavailable.cache_clear()
+    room_labels._font_bytes.cache_clear()
+    real_font = room_labels._FONT.read_bytes()
+    font_file = tmp_path / "better_xiaomi_room_names.ttf"
+    font_file.write_bytes(b"broken font")
+    monkeypatch.setattr(room_labels, "_FONT", font_file)
     config = _config(VIOMI_MODEL)
-    with patch.object(room_labels, "_font_bytes", side_effect=FileNotFoundError):
-        for _ in range(2):
-            _label_map("éő", RoidmiCloudVacuum(config))
+    for _ in range(2):
+        _label_map("éő", RoidmiCloudVacuum(config))
     assert caplog.text.count("Room label font unavailable") == 1
-    _label_map("éő", RoidmiCloudVacuum(config))
+    assert config.health.as_dict()["stages"]["room_labels"]["status"] == "degraded"
+    font_file.write_bytes(real_font)
+    recovered = _label_map("éő", RoidmiCloudVacuum(config))
     assert config.health.as_dict()["stages"]["room_labels"]["status"] == "ok"
+    assert recovered.image.data.tobytes() != _label_map("\uffff\uffff", RoidmiCloudVacuum(config)).image.data.tobytes()
+    room_labels._font_bytes.cache_clear()
 
 
 def test_draw_room_names_skips_missing_rooms_or_image() -> None:

@@ -46,6 +46,7 @@ class RoomLabelGenerator(ImageGenerator):
         try:
             font = ImageFont.truetype(BytesIO(_font_bytes()), self._size)
         except (OSError, ImportError):
+            _font_bytes.cache_clear()
             _warn_font_unavailable()
             if self._health is not None:
                 self._health.record("room_labels", "degraded", "font_unavailable")
