@@ -204,20 +204,23 @@ class VacuumLookupRepairFlow(RepairsFlow):
     async def async_step_vacuum(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            if (token := valid_token(user_input[CONF_TOKEN])) is None:
+            host = user_input[CONF_HOST].strip()
+            if not host:
+                errors[CONF_HOST] = "invalid_host"
+            elif (token := valid_token(user_input[CONF_TOKEN])) is None:
                 errors[CONF_TOKEN] = "invalid_token"
             else:
-                values = {CONF_HOST: user_input[CONF_HOST].strip(), CONF_TOKEN: token}
+                values = {CONF_HOST: host, CONF_TOKEN: token}
                 if self._device is not None:
                     values = {**self._cloud_values(), **values}
                 return self._apply(values)
         data = self._entry.data
-        cloud = self._cloud_values() if self._device is not None else {}
+        defaults = user_input if user_input is not None else self._cloud_values() if self._device is not None else {}
         return self.async_show_form(
             step_id="vacuum",
             data_schema=vol.Schema({
-                vol.Required(CONF_HOST, default=cloud.get(CONF_HOST, data.get(CONF_HOST))): str,
-                vol.Required(CONF_TOKEN, default=cloud.get(CONF_TOKEN, data.get(CONF_TOKEN))): str,
+                vol.Required(CONF_HOST, default=defaults.get(CONF_HOST, data.get(CONF_HOST))): str,
+                vol.Required(CONF_TOKEN, default=defaults.get(CONF_TOKEN, data.get(CONF_TOKEN))): str,
             }),
             errors=errors,
             description_placeholders=self._placeholders(),

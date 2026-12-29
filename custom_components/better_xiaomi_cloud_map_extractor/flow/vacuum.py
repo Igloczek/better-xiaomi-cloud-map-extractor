@@ -139,7 +139,9 @@ class VacuumSteps(FlowBase):
             token = valid_token(user_input.get(CONF_TOKEN))
             used_map_api = user_input[CONF_USED_MAP_API]
 
-            if token is None:
+            if not host:
+                errors[CONF_HOST] = "invalid_host"
+            elif token is None:
                 errors[CONF_TOKEN] = "invalid_token"
             elif not await self._validate_vacuum(host, token, VacuumApi(used_map_api)):
                 errors["base"] = "invalid_vacuum"
@@ -153,7 +155,9 @@ class VacuumSteps(FlowBase):
                 eligible = {unique_id, *(entry.unique_id for entry in entries if entry.unique_id)}
                 existing_entry = next((
                     entry for entry in entries
-                    if entry.unique_id is None and entry.data.get(CONF_HOST) == host
+                    if entry.unique_id is None
+                    and isinstance(stored_host := entry.data.get(CONF_HOST), str)
+                    and stored_host.strip() == host
                     and (not entry.data.get(CONF_MAC) or format_mac(entry.data[CONF_MAC]) in eligible)
                 ), None)
                 self._client.server = vacuum.server
