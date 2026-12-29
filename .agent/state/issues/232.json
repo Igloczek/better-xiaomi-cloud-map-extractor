@@ -18,11 +18,11 @@
     {
       "id": "original",
       "summary": "In the last setup step, an error resets the values the user typed instead of keeping them. Spaces around the host are saved, in setup and in the token repair. (Contributor's pull request; it asks to have this change merged.)",
-      "status": "fix-in-build",
+      "status": "test-passing",
       "evidence": {
-        "at": "2026-12-29T17:36:30Z",
+        "at": "2026-12-29T17:36:33Z",
         "by": "Build #232",
-        "version": "v1.8.0-alpha.232.1"
+        "test": "test_session_that_cannot_be_saved_shows_error_and_retries, test_token_fix_offers_the_cloud_values_and_saves_what_is_submitted, test_reconfigure_rejects_a_blank_host, test_setup_adopts_yaml_entry_with_padded_host_and_no_device_id"
       },
       "log": [
         {
@@ -36,6 +36,12 @@
           "at": "2026-12-29T17:36:30Z",
           "by": "Build #232",
           "version": "v1.8.0-alpha.232.1"
+        },
+        {
+          "status": "test-passing",
+          "at": "2026-12-29T17:36:33Z",
+          "by": "Build #232",
+          "test": "test_session_that_cannot_be_saved_shows_error_and_retries, test_token_fix_offers_the_cloud_values_and_saves_what_is_submitted, test_reconfigure_rejects_a_blank_host, test_setup_adopts_yaml_entry_with_padded_host_and_no_device_id"
         }
       ]
     }
@@ -111,6 +117,11 @@
     },
     {
       "at": "2026-12-29T17:36:30Z",
+      "by": "Build #232",
+      "action": "item set original"
+    },
+    {
+      "at": "2026-12-29T17:36:33Z",
       "by": "Build #232",
       "action": "item set original"
     }
