@@ -524,3 +524,181 @@ async def test_an_adopted_entry_is_set_up_once(
     assert setup.await_count == 1
     assert entry.state is ConfigEntryState.LOADED
     assert "has an update listener" not in caplog.text
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_interrupted_adoption_does_not_leave_the_new_login(
+    hass: HomeAssistant, map_connector: MagicMock, hass_storage: dict, cancel: bool
+) -> None:
+    from datetime import timedelta
+
+    from homeassistant.helpers.storage import Store
+    from custom_components.better_xiaomi_cloud_map_extractor.store import save_connector_config
+    from .cloud import stored_session
+
+    entry = await _second_entry_of_a_vacuum(hass, map_connector)
+    session = stored_session(expires_in=timedelta(days=20))
+    await save_connector_config(hass, MAC, session, owner=entry)
+    assert not await save_connector_config(hass, ANOTHER["mac"], session, owner=entry)
+    assert f"{DOMAIN}_{ANOTHER['mac']}" not in hass_storage
+    writing, finish = asyncio.Event(), asyncio.Event()
+    write = Store.async_save
+
+    async def pause(self, data):
+        await write(self, data)
+        if self.key == f"{DOMAIN}_{ANOTHER['mac']}":
+            writing.set()
+            await finish.wait()
+
+    with patch.object(Store, "async_save", pause):
+        saving = hass.async_create_task(
+            save_connector_config(hass, ANOTHER["mac"], session, owner=entry, adopting=True)
+        )
+        await writing.wait()
+        if cancel:
+            saving.cancel()
+        else:
+            await hass.config_entries.async_remove(entry.entry_id)
+        finish.set()
+        if cancel:
+            with pytest.raises(asyncio.CancelledError):
+                await saving
+        else:
+            assert not await saving
+    assert f"{DOMAIN}_{MAC}" in hass_storage
+    assert f"{DOMAIN}_{ANOTHER['mac']}" not in hass_storage
+
+
+async def test_adoption_write_survives_removal_of_previous_target(
+    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock
+) -> None:
+    from datetime import timedelta
+
+    from homeassistant.helpers.storage import Store
+    from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config
+    from .cloud import stored_session
+
+    entry = await _second_entry_of_a_vacuum(hass, map_connector)
+    old = MockConfigEntry(domain=DOMAIN, unique_id=None, data={**VIOMI, **ANOTHER, "host": OTHER_HOST})
+    old.add_to_hass(hass)
+    session = stored_session(expires_in=timedelta(days=10))
+    cloud_connector.to_config.return_value = session
+    write = Store.async_save
+    removing = None
+
+    async def pause(self, data):
+        nonlocal removing
+        if self.key == f"{DOMAIN}_{ANOTHER['mac']}":
+            removing = hass.async_create_task(hass.config_entries.async_remove(old.entry_id), eager_start=True)
+            await asyncio.sleep(0)
+        await write(self, data)
+
+    with patch.object(Store, "async_save", pause):
+        result = await _add_another_vacuum_at_its_address(hass, cloud_connector)
+    assert result["reason"] == "reauth_successful"
+    assert removing is not None
+    await removing
+    await hass.async_block_till_done()
+    assert entry.unique_id == ANOTHER["mac"]
+    assert await restore_connector_config(hass, entry.unique_id) == session
+
+
+@pytest.mark.parametrize("failed", [False, True])
+async def test_old_renewal_finishes_after_switch(
+    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock, failed: bool
+) -> None:
+    from datetime import timedelta
+
+    from homeassistant.helpers.storage import Store
+    from custom_components import better_xiaomi_cloud_map_extractor as integration
+    from custom_components.better_xiaomi_cloud_map_extractor import store
+    from .cloud import stored_session
+
+    entry = await _second_entry_of_a_vacuum(hass, map_connector)
+    peer = next(e for e in hass.config_entries.async_entries(DOMAIN) if e is not entry)
+    save = integration.XiaomiCloudMapExtractorConnector.call_args.args[3]
+    new = stored_session(expires_in=timedelta(days=20))
+    cloud_connector.to_config.return_value = new
+    write = Store.async_save
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def pause(self, data):
+        if self.key == f"{DOMAIN}_{MAC}":
+            started.set()
+            await finish.wait()
+            if failed:
+                raise OSError("write")
+        await write(self, data)
+
+    with patch.object(Store, "async_save", pause):
+        saving = hass.async_create_task(save(stored_session(expires_in=timedelta(days=1))))
+        await asyncio.wait_for(started.wait(), 5)
+        result = await _add_another_vacuum_at_its_address(hass, cloud_connector)
+        assert result["reason"] == "reauth_successful"
+        removing = hass.async_create_task(hass.config_entries.async_remove(peer.entry_id), eager_start=True)
+        await asyncio.sleep(0)
+        finish.set()
+        if failed:
+            with pytest.raises(OSError):
+                await saving
+        else:
+            await saving
+        await removing
+    await hass.async_block_till_done()
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert await store.restore_connector_config(hass, MAC) is None
+    assert await store.restore_connector_config(hass, ANOTHER["mac"]) == new
+
+
+@pytest.mark.parametrize("first_mac", [False, True])
+async def test_parallel_login_cannot_rebind_busy_entry(
+    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock, first_mac: bool
+) -> None:
+    from datetime import timedelta
+
+    from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
+    from custom_components.better_xiaomi_cloud_map_extractor.store import restore_connector_config
+    from .cloud import stored_session
+
+    entry = await _second_entry_of_a_vacuum(hass, map_connector)
+    if first_mac:
+        await hass.config_entries.async_unload(entry.entry_id)
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "mac": None})
+    flow = XiaomiCloudMapExtractorFlowHandler()
+    flow.hass = hass
+    cloud_connector.to_config.return_value = stored_session(expires_in=timedelta(days=10))
+    with pytest.raises(OSError, match="first failed"):
+        with flow._login_mac(entry, MAC):
+            result = await _add_another_vacuum_at_its_address(hass, cloud_connector)
+            raise OSError("first failed")
+    assert result.get("errors") == {"base": "session_not_saved"}
+    assert await restore_connector_config(hass, ANOTHER["mac"]) is None
+    assert entry.unique_id is None
+
+
+async def test_switch_loses_last_peer(
+    hass: HomeAssistant, map_connector: MagicMock, cloud_connector: MagicMock
+) -> None:
+    from datetime import timedelta
+    from homeassistant.helpers.storage import Store
+    from custom_components.better_xiaomi_cloud_map_extractor import store
+    from .cloud import stored_session
+
+    entry = await _second_entry_of_a_vacuum(hass, map_connector)
+    peer = next(e for e in hass.config_entries.async_entries(DOMAIN) if e is not entry)
+    session = stored_session(expires_in=timedelta(days=10))
+    await store.save_connector_config(hass, MAC, session, owner=peer)
+    cloud_connector.to_config.return_value = session
+    read = Store.async_load
+
+    async def verify(self):
+        if self.key == f"{DOMAIN}_{ANOTHER['mac']}" and hass.config_entries.async_get_entry(peer.entry_id):
+            await hass.config_entries.async_remove(peer.entry_id)
+        return await read(self)
+
+    with patch.object(Store, "async_load", verify):
+        result = await _add_another_vacuum_at_its_address(hass, cloud_connector)
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+    assert await store.restore_connector_config(hass, ANOTHER["mac"]) == session
+    assert await store.restore_connector_config(hass, MAC) is None
