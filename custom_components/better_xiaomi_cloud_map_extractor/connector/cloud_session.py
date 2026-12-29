@@ -128,7 +128,10 @@ class CloudSession:
         if self.client is None:
             if self._session_config is None:
                 _LOGGER.debug("Creating a new cloud client...")
-                self.client = XiaomiCloudClient(self._session_creator, server=self._config.server)
+                client = XiaomiCloudClient(self._session_creator, server=self._config.server)
+                # A refused login leaves only a pending session, but to_config reads the active one.
+                await client.create_session()
+                self.client = client
                 self._record("ok", "new")
             else:
                 _LOGGER.debug("Restoring the cloud client from the stored session...")
@@ -310,6 +313,10 @@ class CloudSession:
             if self._needs_user is not None:
                 config.needs_user = self._needs_user.reason
                 config.verification_url = self._needs_user.verification_url
+                if config.service_token is None and config.pass_token is None:
+                    # Reauth reads credentials from the entry. A refusal alone needs no copy.
+                    config.username = None
+                    config.password = None
             config.refused_status = self._refused_status
             await self._on_session_changed(config)
         except Exception as e:
