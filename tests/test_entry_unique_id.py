@@ -59,7 +59,7 @@ async def test_v2_yaml_import_gets_the_mac(
     """`camera: platform: better_xiaomi_cloud_map_extractor` next to the original's YAML-made entry."""
     add_original(hass, hass_storage, YAML_UPPER_MAC)
     monkeypatch.setattr(
-        original_flow, "create_config_entry_data_from_yaml", AsyncMock(return_value=(YAML_UPPER_MAC.data, OPTIONS))
+        original_flow, "create_config_entry_data_from_yaml", AsyncMock(return_value=(YAML_UPPER_MAC.data, OPTIONS, None))
     )
     yaml = {"platform": DOMAIN, "host": HOST, "token": TOKEN, "username": USERNAME, "password": PASSWORD}
 

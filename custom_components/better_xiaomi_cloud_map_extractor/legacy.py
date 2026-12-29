@@ -42,7 +42,7 @@ from .const import (
 )
 from .connector.vacuums.base.model import VacuumApi
 from .defaults import default_options, rgba_colors
-from .connector.xiaomi_cloud.client import XiaomiCloudClient, pick_listing
+from .connector.xiaomi_cloud.client import XiaomiCloudClient, XiaomiCloudClientConfig, pick_listing
 from .legacy_schema import (
     LEGACY_CONF_BOTTOM,
     LEGACY_CONF_COLORS,
@@ -100,7 +100,9 @@ def handle_old_config(hass: HomeAssistant, config: ConfigType) -> None:
 
 async def create_config_entry_data_from_yaml(
     import_info: Mapping[str, Any], session_creator: Callable[[], ClientSession]
-) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
+) -> tuple[Mapping[str, Any], Mapping[str, Any], XiaomiCloudClientConfig | None]:
+    """Return the entry settings and the matching session for separate private storage."""
+    session = None
     device_id = None
     model = None
     mac = None
@@ -125,6 +127,8 @@ async def create_config_entry_data_from_yaml(
             model = device.model
             mac = format_mac(device.mac)
             name = device.name
+            client.server = server
+            session = client.to_config()
     except Exception:  # the entry is created anyway; setup asks to log in when needed
         _LOGGER.exception("Failed to connect to Xiaomi Cloud")
 
@@ -162,5 +166,5 @@ async def create_config_entry_data_from_yaml(
         Size.OBSTACLE_WITH_PHOTO_RADIUS.value: sizes[LEGACY_CONF_SIZE_OBSTACLE_WITH_PHOTO_RADIUS],
         Size.CHARGER_RADIUS.value: sizes[LEGACY_CONF_SIZE_CHARGER_RADIUS],
     }
-    return data, options
+    return data, options, session
 

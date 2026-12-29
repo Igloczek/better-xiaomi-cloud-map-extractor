@@ -314,7 +314,7 @@ class CloudSession:
             await self._on_session_changed(config)
         except Exception as e:
             self._record("degraded", "session_save_failed", {"error_type": type(e).__name__})
-            _LOGGER.warning("Failed to store the Xiaomi Cloud session: %s", e)
+            _LOGGER.warning("Failed to store the Xiaomi Cloud session: %s", type(e).__name__)
 
 
 def _login_failure_reason(err: Exception) -> str:
