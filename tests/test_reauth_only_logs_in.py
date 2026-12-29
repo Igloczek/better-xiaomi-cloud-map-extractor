@@ -323,6 +323,21 @@ async def test_reconfigure_changes_the_vacuum_settings_without_logging_in(
     assert entry.state is ConfigEntryState.LOADED
 
 
+async def test_reconfigure_rejects_a_blank_host(hass: HomeAssistant, lan_check: AsyncMock) -> None:
+    entry = _entry()
+    entry.add_to_hass(hass)
+
+    result = await _reconfigure(hass, entry)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "   ", "token": OTHER_TOKEN, "used_map_api": "ROBOROCK"}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"host": "invalid_host"}
+    lan_check.assert_not_awaited()
+    assert entry.data == ROBOROCK_DATA
+
+
 async def test_reconfigure_rejects_a_malformed_token(hass: HomeAssistant, map_connector: MagicMock) -> None:
     entry = _entry()
     entry.add_to_hass(hass)

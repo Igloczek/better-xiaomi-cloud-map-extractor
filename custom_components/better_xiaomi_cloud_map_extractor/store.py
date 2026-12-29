@@ -49,7 +49,7 @@ STAGED_LOGINS: HassKey[dict[str, str]] = HassKey(f"{DOMAIN}_staged_logins")
 
 type SessionData = XiaomiCloudClientConfig | dict[str, Any]
 UNSAVED_SESSIONS: HassKey[dict[str, SessionData]] = HassKey(f"{DOMAIN}_unsaved_sessions")
-PENDING_SESSIONS: HassKey[dict[tuple[str, str], tuple[str, SessionData, str]]] = HassKey(f"{DOMAIN}_pending_sessions")
+PENDING_SESSIONS: HassKey[dict[tuple[str, str], tuple[str, SessionData, str | None]]] = HassKey(f"{DOMAIN}_pending_sessions")
 
 
 async def _finish[T](hass: HomeAssistant, operation: Coroutine[Any, Any, T]) -> T:

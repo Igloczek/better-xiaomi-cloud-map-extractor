@@ -34,7 +34,9 @@ class ReconfigureSteps(FlowBase):
             token = valid_token(user_input[CONF_TOKEN])
             used_map_api = VacuumApi(user_input[CONF_USED_MAP_API])
             self._reconfigure_values = {CONF_HOST: host, CONF_TOKEN: user_input[CONF_TOKEN], CONF_USED_MAP_API: used_map_api.value}
-            if token is None:
+            if not host:
+                errors[CONF_HOST] = "invalid_host"
+            elif token is None:
                 errors[CONF_TOKEN] = "invalid_token"
             else:
                 self._reconfigure_values[CONF_TOKEN] = token

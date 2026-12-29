@@ -18,6 +18,7 @@ from homeassistant.const import (
 )
 from homeassistant.config_entries import (
     SIGNAL_CONFIG_ENTRY_CHANGED,
+    SOURCE_IMPORT,
     SOURCE_INTEGRATION_DISCOVERY,
     ConfigEntry,
     ConfigEntryChange,
@@ -162,7 +163,7 @@ async def _prepare_import(hass: HomeAssistant, entry: ConfigEntry, address: str,
     pending = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(address)), None)
     keys = entry.discovery_keys.get(DOMAIN)
     retries = hass.data.setdefault(UNSAVED_SESSIONS, {})
-    if pending is not None:
+    if pending is not None and pending[2] is not None:
         original_id = pending[2]
     elif keys and isinstance(keys[0].key, tuple) and len(keys[0].key) == 2:
         original_id = keys[0].key[0]
@@ -218,8 +219,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
     if entry.entry_id in hass.data.get(STAGED_LOGINS, {}):
         raise ConfigEntryNotReady("Waiting for the first login to finish")
     unreadable_session: list[str] = []
+    yaml_session = None
     if address := entry.data.get(CONF_MAC):
-        await _prepare_import(hass, entry, address, unreadable_session)
+        if entry.source == SOURCE_IMPORT:
+            yaml_session = hass.data.get(PENDING_SESSIONS, {}).pop((entry.source, format_mac(address)), None)
+            yaml_current = login_guard(hass, address)
+        else:
+            await _prepare_import(hass, entry, address, unreadable_session)
     async_fill_unique_id(hass, entry)
     async_check_original_yaml(hass, entry, entries_of_other_vacuums(hass, entry))
     async_link_original(hass, entry)
@@ -240,6 +246,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: XiaomiCloudMapExtractorC
         return async_create_clientsession(hass)
 
     current = login_guard(hass, mac)
+    if yaml_session is not None and address and yaml_current() and owns_session(hass, entry, address):
+        hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = yaml_session[1]
     imported = hass.data.get(UNSAVED_SESSIONS, {}).get(entry.entry_id)
     session_config = None
     if imported is None:

@@ -67,7 +67,9 @@ async def _loaded(hass: HomeAssistant, **data) -> MockConfigEntry:
 def _answers(connector: MagicMock, outcome: Exception | Status) -> None:
     connector.get_data.side_effect = outcome if isinstance(outcome, Exception) else None
     if isinstance(outcome, Status):
-        connector.get_data.return_value = XiaomiCloudMapExtractorData(status=outcome, map_requested=True)
+        connector.get_data.return_value = XiaomiCloudMapExtractorData(
+            status=outcome, map_requested=True, cloud_map_answered=True
+        )
 
 
 async def _reconfigure(hass: HomeAssistant, entry: MockConfigEntry, **values) -> None:

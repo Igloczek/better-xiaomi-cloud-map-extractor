@@ -1,6 +1,7 @@
 """Importing a vacuum from the original integration (its config entry or its YAML camera)."""
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 from typing import Any, Self
 
@@ -21,7 +22,7 @@ from homeassistant.helpers.selector import (
 
 from .base import FlowBase
 from ..const import DOMAIN, NAME, ORIGINAL_NAME
-from ..store import PENDING_SESSIONS
+from ..store import PENDING_SESSIONS, SessionData
 from ..legacy import create_config_entry_data_from_yaml
 from ..migration import (
     async_read_original_session,
@@ -42,10 +43,17 @@ class OriginalImportSteps(FlowBase):
     def async_remove(self) -> None:
         """Discard the handoff if setup never took it."""
         self._import_closed = True
+        self._discard_pending_session()
+        super().async_remove()
+
+    def _discard_pending_session(self) -> None:
         sessions = self.hass.data.get(PENDING_SESSIONS, {})
         if self._pending_key and (pending := sessions.get(self._pending_key)) and pending[0] == self.flow_id:
             del sessions[self._pending_key]
-        super().async_remove()
+
+    def _handoff_session(self, mac: str, session: SessionData, original_id: str | None = None) -> None:
+        self._pending_key = (self.context["source"], format_mac(mac))
+        self.hass.data.setdefault(PENDING_SESSIONS, {})[self._pending_key] = (self.flow_id, session, original_id)
 
     async def async_step_import(
             self, import_info: Mapping[str, Any]
@@ -57,13 +65,21 @@ class OriginalImportSteps(FlowBase):
 
         # Checked before logging in: Home Assistant runs this for every YAML camera at each start.
         self._async_abort_entries_match({CONF_HOST: import_info[CONF_HOST]})
-        data, options = await create_config_entry_data_from_yaml(import_info, session_creator)
+        data, options, session = await create_config_entry_data_from_yaml(import_info, session_creator)
+        if self._import_closed:
+            return self.async_abort(reason="already_configured")
         if (mac := data.get(CONF_MAC)) is not None and any(
             vacuum_mac(entry) == format_mac(mac) for entry in self._async_current_entries(include_ignore=False)
         ):
             return self.async_abort(reason="already_configured")
         if mac is not None and not unique_id_taken(self.hass, format_mac(mac)):
             await self.async_set_unique_id(format_mac(mac), raise_on_progress=False)
+        if mac is not None and session is not None:
+            # Awaiting a store write here lets another YAML camera pass the duplicate check.
+            self._handoff_session(mac, session)
+            # HA 2026.9 skips async_remove when entry creation raises. Each YAML import runs in its own task.
+            if task := asyncio.current_task():
+                task.add_done_callback(lambda _: self._discard_pending_session())
         return self.async_create_entry(
             title=NAME,
             data=data,
@@ -157,8 +173,7 @@ class OriginalImportSteps(FlowBase):
                 self.context["discovery_key"] = DiscoveryKey(
                     domain=DOMAIN, key=(original.entry_id, original.modified_at.isoformat()), version=1
                 )
-                self._pending_key = (self.context["source"], format_mac(mac))
-                self.hass.data.setdefault(PENDING_SESSIONS, {})[self._pending_key] = (self.flow_id, session, original.entry_id)
+                self._handoff_session(mac, session, original.entry_id)
         if self._pending_key is None:
             await async_disable_original(self.hass, original)
         self._async_close_discovered(original.entry_id)
