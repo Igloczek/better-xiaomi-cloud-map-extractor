@@ -177,6 +177,11 @@ class XiaomiCloudMapExtractorConnector:
         return self._health
 
     @property
+    def cloud_map_answered(self: Self) -> bool:
+        """Whether Xiaomi replied during this map request, even if get_data raised."""
+        return self._map_cache.cloud_map_answered
+
+    @property
     def listed_vacuum(self: Self) -> XiaomiCloudDeviceInfo | None:
         """The vacuum Xiaomi Cloud lists for the configured one; None until its lookup succeeds."""
         return self._device
@@ -199,6 +204,7 @@ class XiaomiCloudMapExtractorConnector:
             # Whether the vacuum answered on the LAN during this update; None when it was not asked.
             self._map_cache.lan_reachable = None
             self._map_cache.map_requested = False
+            self._map_cache.cloud_map_answered = False
             self._moving = None
             if self._vacuum is not None:
                 self._vacuum.lan_reachable = None
@@ -270,7 +276,11 @@ class XiaomiCloudMapExtractorConnector:
 
         total_start = time.perf_counter()
         _LOGGER.debug("Downloading map...")
-        download = await self._vacuum.get_map(map_needed=self._map_needed)
+        before = client.api_replies
+        try:
+            download = await self._vacuum.get_map(map_needed=self._map_needed)
+        finally:
+            self._map_cache.cloud_map_answered = client.api_replies != before
         _LOGGER.debug("Downloaded map.")
         map_data = download.map_data
         timings = download.timings
