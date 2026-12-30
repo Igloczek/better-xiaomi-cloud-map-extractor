@@ -14,6 +14,7 @@ from vacuum_map_parser_base.map_data import MapData
 from vacuum_map_parser_xiaomi.aes_decryptor import gen_md5_key
 from vacuum_map_parser_xiaomi.map_data_parser import XiaomiMapDataParser
 
+from .room_labels import install_room_labels
 from .base.model import VacuumConfig, VacuumApi
 from .base.vacuum_base import MapDownload
 from .base.lan import LAN_FAILURES, lan_failure_reason
@@ -69,6 +70,7 @@ class XiaomiCloudVacuum(BaseInterimFileVacuum):
             vacuum_config.image_config,
             vacuum_config.texts
         )
+        install_room_labels(self._xiaomi_map_data_parser, vacuum_config)
 
         # Where this model keeps its status, current map and live position (xiaomi_miot.py).
         self._layout = layout_for(self.model)

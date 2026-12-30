@@ -14,6 +14,7 @@ from miio import DreameVacuum, DeviceException
 from vacuum_map_parser_base.map_data import MapData
 
 from vacuum_map_parser_dreame.map_data_parser import DreameMapDataParser
+from .room_labels import install_room_labels
 from .base.model import VacuumConfig, VacuumApi
 from .base.cloud_run_state import DREAME_RUN_STATES, CloudRunState
 from .base.interim_file import BaseInterimFileVacuum
@@ -108,6 +109,7 @@ class DreameCloudVacuum(BaseInterimFileVacuum):
             vacuum_config.texts,
             vacuum_config.model,
         )
+        install_room_labels(self._dreame_map_data_parser, vacuum_config)
         extra_iv = EXTRA_IVS.get(vacuum_config.model)
         if extra_iv is not None and vacuum_config.model not in DreameMapDataParser.IVs:
             # The parser reads its IV table only in __init__ and keeps the IV in `_iv`.

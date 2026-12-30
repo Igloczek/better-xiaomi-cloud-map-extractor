@@ -103,11 +103,9 @@ classes in [autonomy](.agent/oss/topics/autonomy.md#the-three-buckets).
   so. Take the fix in a parser release (the package is Home Assistant core's dependency too), or
   check the block chain before parsing, with a test map made to loop.
 
-- **Room names outside ASCII.** Every vendor draws room names with Pillow's default font (Aileron),
-  which has no glyphs beyond ASCII, so "Salon" renders but "Oturma odası" or "Łazienka" show boxes
-  where the letters are (seen while porting upstream PR #794, which bundles DejaVu Sans, about
-  760 KB). Options: a system font when Home Assistant's image has one, otherwise a bundled subset
-  of DejaVu; test with a room name per script through the real parser.
+- **Room names in other scripts.** The bundled font covers Latin, Greek and Cyrillic. For other
+  scripts, especially Chinese, Japanese and Korean, investigate coverage without adding several
+  megabytes to every installation. Check the pixels through the real parser.
 - **Ijai fit on by default for new setups.** "Fit to the explored area" is off for everyone (fork
   PR for upstream #794). New Ijai setups could start with it on; the maintainer's call.
 - **Waiting for a capture**: 20 upstream items need a raw map, a debug log or a tester before they

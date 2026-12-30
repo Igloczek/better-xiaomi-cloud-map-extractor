@@ -16,6 +16,7 @@ from vacuum_map_parser_ijai.map_data_parser import IjaiMapDataParser
 from vacuum_map_parser_ijai.status_mapping import get_status_mapping
 from vacuum_map_parser_ijai.RobotMap_pb2 import RobotMap
 
+from .room_labels import install_room_labels
 from .base.lan import LAN_FAILURES
 from .base.interim_file import BaseInterimFileVacuum
 from .ijai_render import fitted_parser
@@ -81,15 +82,13 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
         # Only raw properties are read, so no MIoT mapping (upstream #791: a warning at every start).
         self._miot_device = MiotDevice(self._host, self._token, timeout=2, mapping={})
 
-        self._render_config = (
-            vacuum_config.palette,
-            vacuum_config.sizes,
-            vacuum_config.drawables,
-            vacuum_config.image_config,
-            vacuum_config.texts,
-        )
-        self._ijai_map_data_parser = IjaiMapDataParser(*self._render_config)
+        self._render_config = vacuum_config
         self._fit_to_explored = vacuum_config.fit_to_explored
+        self._ijai_map_data_parser = IjaiMapDataParser(
+            vacuum_config.palette, vacuum_config.sizes, vacuum_config.drawables,
+            vacuum_config.image_config, vacuum_config.texts,
+        )
+        install_room_labels(self._ijai_map_data_parser, vacuum_config)
 
         self._status_mapping = get_status_mapping(self.model)
 
@@ -365,7 +364,7 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
     def _parser_for(self, decoded_map: bytes) -> IjaiMapDataParser:
         if self._fit_to_explored:
             # The crop and zoom depend on what each map has explored (upstream PR #794).
-            fitted = fitted_parser(decoded_map, *self._render_config)
+            fitted = fitted_parser(decoded_map, self._render_config)
             if fitted is not None:
                 return fitted
         return self.map_data_parser

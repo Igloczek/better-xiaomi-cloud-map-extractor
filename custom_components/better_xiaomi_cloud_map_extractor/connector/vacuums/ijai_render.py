@@ -7,33 +7,27 @@ a margin and zoomed to about `FIT_TARGET_DIMENSION` pixels on its longer edge. I
 names zoom by the same factor, so the fitted map looks like the full map enlarged.
 
 The trim and scale the user configured are only ever tightened, never loosened. Upstream's bundled
-font and transparent background are not taken: room names use Pillow's default font (the same face
-as without the option, only larger), and the background keeps the configured "map outside" color.
+font and transparent background are not taken: room names use the shared renderer at the fitted size.
+The background keeps the configured "map outside" color.
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any
 
-from PIL import Image, ImageFont
-from vacuum_map_parser_base.config.color import ColorsPalette, SupportedColor
-from vacuum_map_parser_base.config.drawable import Drawable
+from PIL import Image
 from vacuum_map_parser_base.config.image_config import ImageConfig, TrimConfig
 from vacuum_map_parser_base.config.size import Size, Sizes
-from vacuum_map_parser_base.config.text import Text
-from vacuum_map_parser_base.image_generator import ImageGenerator
-from vacuum_map_parser_base.map_data import ImageData, MapData
 from vacuum_map_parser_ijai.image_parser import IjaiImageParser
 from vacuum_map_parser_ijai.map_data_parser import IjaiMapDataParser
 from vacuum_map_parser_ijai.RobotMap_pb2 import RobotMap
+from .base.model import VacuumConfig
+from .room_labels import install_room_labels
 
 # Source pixels kept around the explored area.
 FIT_PADDING = 15
 # The cropped map is zoomed to at least this many pixels on its longer edge.
 FIT_TARGET_DIMENSION = 960
-# Size of Pillow's default font, which draws the room names without the option.
-DEFAULT_FONT_SIZE = 10
 
 Bounds = tuple[int, int, int, int]
 
@@ -83,52 +77,17 @@ def zoomed_sizes(sizes: Sizes, zoom: float) -> Sizes:
     return Sizes({size: sizes.get_size(size) * zoom for size in Size})
 
 
-class ZoomedImageGenerator(ImageGenerator):
-    """Draws room names in Pillow's default font, zoomed with the map."""
-
-    def __init__(self, *args: Any, zoom: float, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self._font = ImageFont.load_default(size=DEFAULT_FONT_SIZE * zoom)
-
-    def _draw_room_names(self, map_data: MapData) -> None:
-        if map_data.rooms is None or map_data.image is None:
-            return
-        color = self._get_color(SupportedColor.ROOM_NAMES)
-        for room in map_data.rooms.values():
-            point = room.point()
-            if point is not None and room.name is not None:
-                position = point.to_img(map_data.image.dimensions)
-                self._draw_name(map_data.image, room.name, position.x, position.y, color)
-
-    def _draw_name(self, image: ImageData, text: str, x: float, y: float, color: Any) -> None:
-        # ImageGenerator._draw_text with a font object; it only takes a font file.
-        def draw_func(draw: Any) -> None:
-            left, top, right, bottom = draw.textbbox((0, 0), text, self._font)
-            draw.text((x - (right - left) / 2, y - (bottom - top) / 2), text, font=self._font, fill=color)
-
-        ImageGenerator._draw_on_new_layer(image, draw_func, ImageGenerator._use_transparency(color))
-
-
-def fitted_parser(
-    decoded_map: bytes,
-    palette: ColorsPalette,
-    sizes: Sizes,
-    drawables: list[Drawable],
-    image_config: ImageConfig,
-    texts: list[Text],
-) -> IjaiMapDataParser | None:
+def fitted_parser(decoded_map: bytes, config: VacuumConfig) -> IjaiMapDataParser | None:
     """A parser that draws this map fitted to its explored area; None when nothing is explored."""
     robot_map = RobotMap()
     robot_map.ParseFromString(decoded_map)
     width, height = robot_map.mapHead.sizeX, robot_map.mapHead.sizeY
-    fitted = fit_image_config(image_config, width, height,
+    fitted = fit_image_config(config.image_config, width, height,
                               explored_bounds(robot_map.mapData.mapData, width, height))
-    if fitted is image_config:
+    if fitted is config.image_config:
         return None
-    zoom = fitted.scale / image_config.scale
-    fitted_sizes = zoomed_sizes(sizes, zoom)
-    parser = IjaiMapDataParser(palette, fitted_sizes, drawables, fitted, texts)
-    parser._image_generator = ZoomedImageGenerator(  # pylint: disable=protected-access
-        palette, fitted_sizes, drawables, fitted, texts, zoom=zoom
-    )
+    zoom = fitted.scale / config.image_config.scale
+    sizes = zoomed_sizes(config.sizes, zoom)
+    parser = IjaiMapDataParser(config.palette, sizes, config.drawables, fitted, config.texts)
+    install_room_labels(parser, replace(config, sizes=sizes, image_config=fitted), zoom)
     return parser

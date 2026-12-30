@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Accented room names on the map.** Names such as `Living éő` now show both accents. The map
+  includes a font for Latin, Greek and Cyrillic names, even on systems without installed fonts.
+  Thanks @denymen for the report ([#234](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/234)).
+
 ## 1.7.1 - 2026-12-29
 
 ### Fixed
