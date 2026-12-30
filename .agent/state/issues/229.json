@@ -31,7 +31,8 @@
           "by": "Build #229",
           "test": "tests/test_update_cycle.py::test_docked_vacuum_keeps_showing_a_failure_no_map_status_tells"
         }
-      ]
+      ],
+      "commit": "1783764d389daa2b4d9e149c032512a177a5180b"
     }
   ],
   "positions": [
@@ -217,6 +218,11 @@
       "at": "2026-12-26T15:37:14Z",
       "by": "workflow:2c737c2eb6b08bf19bf06e91e7d201d3",
       "action": "position"
+    },
+    {
+      "at": "2026-12-30T09:55:49Z",
+      "by": "mcp:launch:5ca40366302b95682c872d010b122d5771c1414104c7323a22e39c4df3c31983",
+      "action": "item commit original"
     }
   ],
   "pending": {
