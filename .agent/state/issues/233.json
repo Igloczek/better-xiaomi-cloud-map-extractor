@@ -43,7 +43,8 @@
           "by": "workflow:9e6bee388b2d5d9505faa8c28b964e60/agent",
           "test": "tests/test_cloud_session_recovery.py::test_password_retry_ignores_wall_clock_jump and tests/test_cloud_session_recovery.py::test_proactive_renewal_ignores_wall_clock_jump (each −1 and +1 hour, failed on c18726fe and passed on 3bbae9a8, v1.8.0-alpha.233.1)"
         }
-      ]
+      ],
+      "commit": "6ccb72f1091a8fb3cab91f8b23a35b0c2129beeb"
     }
   ],
   "positions": [
@@ -160,6 +161,11 @@
       "at": "2026-12-27T11:32:26Z",
       "by": "workflow:9e6bee388b2d5d9505faa8c28b964e60",
       "action": "post"
+    },
+    {
+      "at": "2026-12-30T08:49:09Z",
+      "by": "mcp:launch:5ca40366302b95682c872d010b122d5771c1414104c7323a22e39c4df3c31983",
+      "action": "item commit original"
     }
   ],
   "acceptanceCorrected": {
