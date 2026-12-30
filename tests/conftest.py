@@ -202,7 +202,7 @@ def no_store() -> Generator[AsyncMock]:
     """Skip persisting the cloud session; the flow tests do not read it back.
 
     New setup saves it in flow/vacuum.py, reauth in flow/reauth.py: one mock sees both."""
-    save = AsyncMock()
+    save = AsyncMock(return_value=True)
     with (
         patch("custom_components.better_xiaomi_cloud_map_extractor.flow.vacuum.save_connector_config", new=save),
         patch("custom_components.better_xiaomi_cloud_map_extractor.flow.reauth.save_connector_config", new=save),
@@ -223,6 +223,7 @@ def map_connector() -> Generator[MagicMock]:
         )
         connector.is_auto_updating = MagicMock(return_value=True)
         connector.retry_after = MagicMock(return_value=None)
+        connector.cloud_map_answered = False
         connector.map_source = connector.listed_vacuum = make_device()
         from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
 

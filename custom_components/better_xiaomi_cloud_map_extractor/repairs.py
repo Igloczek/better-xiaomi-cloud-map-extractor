@@ -35,7 +35,7 @@ from .const import CONF_SERVER, CONF_USED_MAP_API, DOMAIN
 from .flow.errors import valid_token
 from .flow.match import listings_of, same_value
 from .issues import CLOUD_REFUSED, LAN_FAILURES, PERSISTENT_FAILURES, vacuum_name
-from .store import restore_connector_config, save_connector_config
+from .store import UNSAVED_SESSIONS, login_guard, owns_session, parse_session_data, restore_connector_config, save_connector_config
 from .issues import async_check_settings
 
 
@@ -99,6 +99,8 @@ class VacuumLookupRepairFlow(RepairsFlow):
         except (
             FailedLoginException, FailedConnectionException, CloudRefusedException, ClientError, TimeoutError
         ) as err:
+            if self.hass.config_entries.async_get_entry(self._entry_id) is None:
+                return self.async_create_entry(data={})
             if self._failure in LAN_FAILURES:
                 # The vacuum's own settings can be typed in without the cloud.
                 return await self.async_step_vacuum()
@@ -106,6 +108,8 @@ class VacuumLookupRepairFlow(RepairsFlow):
                 return await self.async_step_login_needed()
             self._error = "cloud_refused" if isinstance(err, CloudRefusedException) else "cannot_connect"
             return await self.async_step_lookup_failed()
+        if self.hass.config_entries.async_get_entry(self._entry_id) is None:
+            return self.async_create_entry(data={})
         self._device = pick_listing(self._listings, self._entry.data.get(CONF_SERVER))
         if self._failure in LAN_FAILURES:
             return await self.async_step_vacuum()
@@ -123,14 +127,24 @@ class VacuumLookupRepairFlow(RepairsFlow):
     async def _find_vacuum(self) -> list[XiaomiCloudDeviceInfo]:
         entry = self._entry
         mac = entry.data.get(CONF_MAC)
-        if not mac or (config := await restore_connector_config(self.hass, mac)) is None:
+        if not mac:
+            raise FailedLoginException()
+        current = login_guard(self.hass, mac)
+        active = self.hass.data.get(UNSAVED_SESSIONS, {}).get(entry.entry_id)
+        config = parse_session_data(active, None) if active is not None else await restore_connector_config(self.hass, mac)
+        if config is None:
             raise FailedLoginException()
 
         def session_creator() -> ClientSession:
             return async_create_clientsession(self.hass)
 
         async def save(session: XiaomiCloudClientConfig) -> None:
-            await save_connector_config(self.hass, mac, session)
+            try:
+                await save_connector_config(self.hass, mac, session, owner=entry, current=current)
+            except Exception:
+                if current() and owns_session(self.hass, entry, mac):
+                    self.hass.data.setdefault(UNSAVED_SESSIONS, {})[entry.entry_id] = session
+                raise
 
         # The stored session, renewed with its passToken when needed; a password login is left to reauth.
         cloud = CloudSession(session_creator, StoredSessionOnly(config.server), config, save)
@@ -190,20 +204,23 @@ class VacuumLookupRepairFlow(RepairsFlow):
     async def async_step_vacuum(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            if (token := valid_token(user_input[CONF_TOKEN])) is None:
+            host = user_input[CONF_HOST].strip()
+            if not host:
+                errors[CONF_HOST] = "invalid_host"
+            elif (token := valid_token(user_input[CONF_TOKEN])) is None:
                 errors[CONF_TOKEN] = "invalid_token"
             else:
-                values = {CONF_HOST: user_input[CONF_HOST], CONF_TOKEN: token}
+                values = {CONF_HOST: host, CONF_TOKEN: token}
                 if self._device is not None:
                     values = {**self._cloud_values(), **values}
                 return self._apply(values)
         data = self._entry.data
-        cloud = self._cloud_values() if self._device is not None else {}
+        defaults = user_input if user_input is not None else self._cloud_values() if self._device is not None else {}
         return self.async_show_form(
             step_id="vacuum",
             data_schema=vol.Schema({
-                vol.Required(CONF_HOST, default=cloud.get(CONF_HOST, data.get(CONF_HOST))): str,
-                vol.Required(CONF_TOKEN, default=cloud.get(CONF_TOKEN, data.get(CONF_TOKEN))): str,
+                vol.Required(CONF_HOST, default=defaults.get(CONF_HOST, data.get(CONF_HOST))): str,
+                vol.Required(CONF_TOKEN, default=defaults.get(CONF_TOKEN, data.get(CONF_TOKEN))): str,
             }),
             errors=errors,
             description_placeholders=self._placeholders(),

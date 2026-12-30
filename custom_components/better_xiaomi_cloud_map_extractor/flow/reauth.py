@@ -200,7 +200,9 @@ class ReauthSteps(FlowBase):
             updates[CONF_USERNAME] = None
             updates[CONF_PASSWORD] = None
         try:
-            await save_connector_config(self.hass, mac, self._client.to_config())
+            with self._login_mac(entry, mac, updates):
+                if not await save_connector_config(self.hass, mac, self._client.to_config(), owner=entry, reauth=True):
+                    return self.async_abort(reason="entry_removed")
         except Exception:  # without the session the entry could not log in
             _LOGGER.exception("Could not save the Xiaomi Cloud session")
             self._devices_error = "session_not_saved"
