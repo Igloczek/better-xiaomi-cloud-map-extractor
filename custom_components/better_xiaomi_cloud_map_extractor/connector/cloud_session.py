@@ -256,11 +256,15 @@ class CloudSession:
         return (self._refused_pass_token is not None
                 and self._connected.current_pass_token() == self._refused_pass_token)
 
-    def _raise_if_password_login_throttled(self: Self) -> None:
+    def password_login_retry_after(self: Self) -> float | None:
+        """Seconds remaining before another password login, or None when it may proceed."""
         if self._last_failed_password_login is None:
-            return
+            return None
         wait = self._last_failed_password_login + PASSWORD_LOGIN_RETRY_INTERVAL.total_seconds() - time.monotonic()
-        if wait > 0:
+        return wait if wait > 0 else None
+
+    def _raise_if_password_login_throttled(self: Self) -> None:
+        if (wait := self.password_login_retry_after()) is not None:
             self._record("failed", "password_login_throttled")
             raise RetryLaterException(wait, self._last_login_failure_reason)
 

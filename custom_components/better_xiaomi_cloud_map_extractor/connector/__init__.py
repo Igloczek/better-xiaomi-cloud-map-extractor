@@ -134,6 +134,7 @@ class XiaomiCloudMapExtractorConnector:
     _config: XiaomiCloudMapExtractorConnectorConfiguration
     _cloud: CloudSession
     _vacuum: BaseXiaomiCloudVacuum | None
+    skipped_lan_reachable: bool | None = None
     _map_cache: XiaomiCloudMapExtractorData
     _server: str | None
     _auto_update: bool
@@ -177,6 +178,13 @@ class XiaomiCloudMapExtractorConnector:
         return self._health
 
     @property
+    def _failure_without_status(self: Self) -> Exception | None:
+        """A failure the cached map status cannot show."""
+        if self._failure is not None and _download_failure(self._failure)[0] is None:
+            return self._failure
+        return None
+
+    @property
     def cloud_map_answered(self: Self) -> bool:
         """Whether Xiaomi replied during this map request, even if get_data raised."""
         return self._map_cache.cloud_map_answered
@@ -202,6 +210,7 @@ class XiaomiCloudMapExtractorConnector:
     async def get_data(self: Self) -> XiaomiCloudMapExtractorData:
         async with self._lock:
             # Whether the vacuum answered on the LAN during this update; None when it was not asked.
+            self.skipped_lan_reachable = None
             self._map_cache.lan_reachable = None
             self._map_cache.map_requested = False
             self._map_cache.cloud_map_answered = False
@@ -228,9 +237,18 @@ class XiaomiCloudMapExtractorConnector:
                 _LOGGER.debug("Using cached map.")
                 assert decision.skipped is not None  # a decision not to download names why
                 self._health.record_update(decision.skipped, decision.skipped)
-                if decision.skipped == "skipped_failure_backoff" and self._failure is not None:
-                    # Nothing new to show: the update keeps failing the way the last attempt did.
-                    raise self._failure.with_traceback(None)
+                # A repeated exception hides the cached map from Repairs, but this poll is fresh.
+                self.skipped_lan_reachable = self._map_cache.lan_reachable
+                failure = None
+                if decision.skipped == "skipped_failure_backoff":
+                    failure = self._failure
+                elif decision.skipped in ("skipped_idle", "skipped_unchanged_throttle"):
+                    failure = self._failure_without_status
+                if isinstance(failure, RetryLaterException):
+                    # Replaying the original delay would restart the login wait on every skipped poll.
+                    raise RetryLaterException(self._cloud.password_login_retry_after(), failure.cause)
+                if failure is not None:
+                    raise failure.with_traceback(None)
             # A copy: the coordinator compares it with the previous one to skip unchanged updates.
             return dataclasses.replace(self._map_cache)
 
@@ -454,7 +472,7 @@ class XiaomiCloudMapExtractorConnector:
                 XiaomiCloudMapExtractorConnectorStatus.FAILED_MAP_DOWNLOAD,
                 XiaomiCloudMapExtractorConnectorStatus.CLOUD_UNAVAILABLE,
                 XiaomiCloudMapExtractorConnectorStatus.INVALID_TOKEN,
-            ),
+            ) or self._failure_without_status is not None,
         )
 
     async def _read_map_signal(self: Self, vacuum: BaseXiaomiCloudVacuum) -> None:
@@ -492,10 +510,12 @@ class XiaomiCloudMapExtractorConnector:
         try:
             changed = await self._try_download()
         except _IdleMapKept:
+            self._failure = None
             self._policy.download_not_uploaded_idle()
             return
-        except RetryLaterException:
+        except RetryLaterException as err:
             # No download was tried; the exception says when the login may be tried again.
+            self._failure = err
             self._policy.download_failed(counted=False)
             raise
         except Exception as err:

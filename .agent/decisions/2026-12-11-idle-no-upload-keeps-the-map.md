@@ -13,3 +13,13 @@ Why: the docked S8 got a false "map download failing" repair, and a clean starti
 5-minute wait showed no live map until it ended.
 
 Source: [#135](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/135), [#137](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/137).
+
+[PR #229](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/229): A skipped update cannot settle a prior failure.
+A completed retry that finds no new upload restores the current image. Waiting for new map bytes
+kept a docked Roborock unavailable even after a successful login, potentially until the next clean.
+The vacuum’s reply alone does not establish that the cloud accepts map downloads.
+
+A skipped download can still include a fresh LAN status poll. After one refusal, a docked Roborock
+off the LAN cannot name a map, so every later update may repeat the refusal. Passing only the error
+to Repairs hid hours of missed checks. Preserve that poll on skips. A new download failure still
+leaves the LAN count alone, as before #229.

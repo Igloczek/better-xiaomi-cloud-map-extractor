@@ -215,12 +215,14 @@ async def test_password_retry_ignores_wall_clock_jump(
     freezer.tick(timedelta(hours=hours))
     for elapsed in (0, 899):
         uptime.return_value = 1000.0 + elapsed
+        assert session.password_login_retry_after() == 900 - elapsed
         with pytest.raises(RetryLaterException) as waiting:
             await session.connect()
         assert waiting.value.retry_after == 900 - elapsed
         assert login.await_count == 1
 
     uptime.return_value += 1
+    assert session.password_login_retry_after() is None
     with pytest.raises(FailedConnectionException):
         await session.connect()
     assert login.await_count == 2
