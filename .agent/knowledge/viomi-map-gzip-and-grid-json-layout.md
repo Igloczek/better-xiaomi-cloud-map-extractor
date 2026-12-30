@@ -44,5 +44,6 @@ The inflate has no output-size limit, [on purpose](../decisions/2026-12-24-no-ht
 
 Room names come form-encoded: that user's S9 showed `Living+room`
 ([#222](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222)). `vacuum_roidmi.py`
-decodes them with `unquote_plus` for `viomi.vacuum.*` only, before the parser draws them. Form encoding is
-inferred from the `+`: no percent-encoded name and no raw S9 map have been seen.
+decodes them with `unquote_plus` for `viomi.vacuum.*` only, before the parser draws them. A real S9 confirmed
+the form encoding ([denymen's test](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/222#issuecomment-8093258255)): the raw map has `+` for a space, `%2B` for a plus and
+percent-encoded UTF-8 (`Living+%C3%A9%C5%91`).

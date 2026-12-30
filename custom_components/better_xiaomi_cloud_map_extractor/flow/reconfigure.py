@@ -34,7 +34,9 @@ class ReconfigureSteps(FlowBase):
             token = valid_token(user_input[CONF_TOKEN])
             used_map_api = VacuumApi(user_input[CONF_USED_MAP_API])
             self._reconfigure_values = {CONF_HOST: host, CONF_TOKEN: user_input[CONF_TOKEN], CONF_USED_MAP_API: used_map_api.value}
-            if token is None:
+            if not host:
+                errors[CONF_HOST] = "invalid_host"
+            elif token is None:
                 errors[CONF_TOKEN] = "invalid_token"
             else:
                 self._reconfigure_values[CONF_TOKEN] = token
@@ -93,5 +95,6 @@ class ReconfigureSteps(FlowBase):
     def async_remove(self) -> None:
         """Reload once this flow is gone: Home Assistant starts no login while a reconfigure is open, and the
         setup of a vacuum never looked up asks for one before it waits for anything."""
+        super().async_remove()
         if self._reconfigured_entry_id is not None:
             self.hass.config_entries.async_schedule_reload(self._reconfigured_entry_id)

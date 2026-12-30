@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from .harness import MockConfigEntry
 
-from custom_components.better_xiaomi_cloud_map_extractor.config_flow import XiaomiCloudMapExtractorFlowHandler
+from custom_components.better_xiaomi_cloud_map_extractor.flow import vacuum
 from custom_components.better_xiaomi_cloud_map_extractor.connector.xiaomi_cloud.client import XiaomiCloudClient
 from custom_components.better_xiaomi_cloud_map_extractor.defaults import default_options
 from custom_components.better_xiaomi_cloud_map_extractor.connector.utils.exceptions import (
@@ -236,12 +236,27 @@ async def test_same_vacuum_twice_aborts(hass: HomeAssistant, flow_cloud: FakeXia
 async def test_roborock_unreachable_shows_error(
     hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(XiaomiCloudMapExtractorFlowHandler, "_validate_vacuum", AsyncMock(return_value=False))
+    answers = AsyncMock(return_value=False)
+    monkeypatch.setattr(vacuum, "roborock_answers", answers)
     result = await _submit_credentials(hass, await _start_credentials_login(hass))
-    result = await _confirm(hass, result, used_map_api="ROBOROCK")
+    typed = {"host": " vacuum.local ", "token": "b" * 32, CONF_USED_MAP_API: "ROBOROCK"}
+    result = await _submit_shown_values(hass, result, **typed)
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "invalid_vacuum"}
+    assert result["data_schema"]({}) == typed
+    answers.assert_awaited_once_with("vacuum.local", typed["token"])
+
+
+async def test_blank_setup_host_is_a_field_error(
+    hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, no_store: AsyncMock
+) -> None:
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+    result = await _submit_shown_values(hass, result, host="   ")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"host": "invalid_host"}
+    no_store.assert_not_awaited()
 
 
 async def test_device_list_error_shows_retry_form(hass: HomeAssistant, cloud_connector: MagicMock) -> None:
@@ -400,29 +415,52 @@ async def test_reauth_with_another_vacuum_under_the_device_id_aborts(
     no_store.assert_not_awaited()
 
 
+@pytest.mark.parametrize("submitted", [HOST, f" {HOST} "])
 async def test_user_flow_adopts_yaml_entry_with_same_host(
-    hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock
+    hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock, submitted: str
 ) -> None:
     """A YAML-imported entry has no unique_id, so only its host ties it to the vacuum."""
     entry = _yaml_imported_entry(host=HOST)
     entry.add_to_hass(hass)
 
-    result = await _confirm(hass, await _submit_credentials(hass, await _start_credentials_login(hass)))
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+    result = await _submit_shown_values(hass, result, host=submitted)
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+    assert entry.data["host"] == HOST
     assert entry.unique_id == MAC
     assert entry.data["username"] == USERNAME
 
 
+async def test_setup_adopts_yaml_entry_with_padded_host_and_no_device_id(
+    hass: HomeAssistant, cloud_connector: MagicMock, map_connector: MagicMock
+) -> None:
+    padded = f" {HOST} "
+    entry = _yaml_imported_entry(host=padded, mac=None, device_id=None)
+    entry.add_to_hass(hass)
+
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+    result = await _submit_shown_values(hass, result, host=padded)
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert hass.config_entries.async_entries(DOMAIN) == [entry]
+    assert entry.unique_id == MAC
+    assert entry.data["host"] == HOST
+    assert entry.options == OPTIONS
+
+
+@pytest.mark.parametrize("unique_id", [None, "11:22:33:44:55:66"])
 async def test_user_flow_does_not_take_over_another_vacuums_entry_on_same_host(
-    hass: HomeAssistant, cloud_connector: MagicMock
+    hass: HomeAssistant, cloud_connector: MagicMock, unique_id: str | None
 ) -> None:
     """The vacuum's IP was reused by another vacuum: create a new entry, keep the old one."""
     other = MockConfigEntry(
-        domain=DOMAIN, unique_id="11:22:33:44:55:66", data={**ENTRY_DATA, "mac": "11:22:33:44:55:66"}
+        domain=DOMAIN, unique_id=unique_id, data={**ENTRY_DATA, "mac": "11:22:33:44:55:66"}
     )
     other.add_to_hass(hass)
 
@@ -458,6 +496,7 @@ async def test_token_that_is_not_32_hex_characters_is_a_field_error(
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "confirm_data"
     assert result["errors"] == {"token": "invalid_token"}
+    assert result["data_schema"]({}) == {"host": HOST, "token": NOT_HEX_TOKEN, CONF_USED_MAP_API: used_map_api}
     assert not hass.config_entries.async_entries(DOMAIN)
 
 
@@ -530,3 +569,88 @@ async def test_vacuum_without_a_mac_aborts_with_a_reason(
     assert result["reason"] == "vacuum_without_mac"
     no_store.assert_not_awaited()
     assert not hass.config_entries.async_entries(DOMAIN)
+
+
+async def test_user_flow_stops_if_yaml_entry_is_removed_during_adoption(
+    hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, no_store: AsyncMock
+) -> None:
+    from custom_components.better_xiaomi_cloud_map_extractor import store
+
+    entry = _yaml_imported_entry(host=HOST, mac=None)
+    entry.add_to_hass(hass)
+
+    observed = []
+
+    async def remove_before_save(*args, **kwargs):
+        observed.append((entry.data["mac"], hass.data[store.STAGED_LOGINS][entry.entry_id]))
+        await hass.config_entries.async_remove(entry.entry_id)
+        return await store.save_connector_config(*args, **kwargs)
+
+    no_store.side_effect = remove_before_save
+    result = await _confirm(hass, await _submit_credentials(hass, await _start_credentials_login(hass)))
+
+    assert observed == [(None, MAC)]
+    assert entry.entry_id not in hass.data[store.STAGED_LOGINS]
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "entry_removed"
+    assert await store.restore_connector_config(hass, MAC) is None
+
+
+async def test_failed_adoption_keeps_yaml_entry_unresolved(
+    hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, no_store: AsyncMock
+) -> None:
+    entry = _yaml_imported_entry(host=HOST, mac=None)
+    entry.add_to_hass(hass)
+    no_store.side_effect = OSError("read-only")
+    result = await _confirm(hass, await _submit_credentials(hass, await _start_credentials_login(hass)))
+    assert result["errors"] == {"base": "session_not_saved"}
+    assert entry.data["mac"] is None
+
+
+async def test_successful_setup_write_survives_old_entry_removal(
+    hass: HomeAssistant, flow_cloud: FakeXiaomiCloud, no_store: AsyncMock
+) -> None:
+    import asyncio
+    from unittest.mock import patch
+
+    from homeassistant.helpers.storage import Store
+    from custom_components.better_xiaomi_cloud_map_extractor import store
+
+    old = _yaml_imported_entry(host=OLD_HOST, mac=MAC)
+    old.add_to_hass(hass)
+    no_store.side_effect = store.save_connector_config
+    write = Store.async_save
+    removing = None
+
+    async def pause(self, data):
+        nonlocal removing
+        if self.key == f"{DOMAIN}_{MAC}":
+            removing = hass.async_create_task(hass.config_entries.async_remove(old.entry_id), eager_start=True)
+            await asyncio.sleep(0)
+        await write(self, data)
+
+    with patch.object(Store, "async_save", pause):
+        result = await _confirm(hass, await _submit_credentials(hass, await _start_credentials_login(hass)))
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert removing is not None
+    await removing
+    assert await store.restore_connector_config(hass, MAC) is not None
+
+
+async def test_form_error_keeps_what_the_user_typed(hass: HomeAssistant, flow_cloud: FakeXiaomiCloud) -> None:
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+    typed = {"host": "192.168.1.99", "token": "not-a-token", CONF_USED_MAP_API: "ROIDMI"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], typed)
+
+    assert result["errors"] == {"token": "invalid_token"}
+    assert {str(key): key.default() for key in result["data_schema"].schema} == typed
+
+
+async def test_spaces_around_the_host_are_not_saved(hass: HomeAssistant, flow_cloud: FakeXiaomiCloud) -> None:
+    result = await _submit_credentials(hass, await _start_credentials_login(hass))
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": " 192.168.1.99 ", "token": TOKEN, CONF_USED_MAP_API: "VIOMI"}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["host"] == "192.168.1.99"

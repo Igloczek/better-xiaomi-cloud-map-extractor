@@ -26,27 +26,30 @@ channel has none. There are no betas: the default branch is only ever released a
 
 ## Cutting one
 
-- **Review first.** `Chief of staff` reviews the pull request as it would for a merge (the alpha
-  replaces the merge, not the review), API changes have their council, and its checks are green.
+- **Review first.** The pull request has had its one independent review as for a merge (the Build's
+  reviewer or the batch council), API changes have their council, and its checks are green. The
+  Build then cuts the alpha without asking anyone.
   An alpha is no way around the council. The CodeRabbit gate ([coderabbit](coderabbit.md)) is
   `ready` on the exact head the alpha is cut from: every review fix pushed after an announced alpha
   means another build, another deletion and another public comment for a tester who has not tried
   the first (extractor PR #68, 2026-12-18: three alphas in nine hours).
 - **From a branch in this repository, up to date with the default branch**, whose release tooling
   is the default branch's: changes to release workflows and scripts go to the default branch first.
-  A playbook sync alone doesn't put it behind: when, after `git fetch origin`,
-  `git diff --name-only --no-renames HEAD...origin/<default branch>` lists only `.agent/oss/` files
-  and the release run executes nothing from there, cut the alpha from the reviewed head. Merging the
-  sync in would only cost another review.
+  A playbook sync or the daily installs chart alone doesn't put it behind: when, after
+  `git fetch origin`, `git diff --name-only --no-renames HEAD...origin/<default branch>` lists only
+  `.agent/oss/` files, `docs/media/installs-light.svg` and `docs/media/installs-dark.svg`, and the
+  release run neither executes nor packages any of them, cut the alpha from the reviewed head.
+  Merging them in would only cost another review.
 - **For an external contributor's pull request, from a temporary branch**: our changes go into
-  [their branch](external-prs.md#work-in-the-contributors-branch), then the exact reviewed head is
-  pushed here, `git push origin <head sha>:refs/heads/alpha/<issue>`. That branch has the same
+  [their branch, or our replacement when we can't push](external-prs.md#work-in-the-contributors-branch),
+  then the exact reviewed head is pushed here,
+  `git push origin <head sha>:refs/heads/alpha/<issue>`. That branch has the same
   commits, no pull request of its own, and nothing is ever added to it. Never push or tag a head
   whose diff touches workflows or release tooling. The release run executes the rest with a write
   token: read every change to dependencies, lockfiles, install scripts and build or test
   configuration (`conftest.py`) for that. Delete the branch once the alpha is published and
-  every check on it has finished: the tag keeps the commits. The next alpha pushes it anew. Theirs is
-  the pull request that merges.
+  every check on it has finished: the tag keeps the commits. The next alpha pushes it anew. Theirs (or
+  the replacement) is the pull request that merges.
 - **An alpha changes no file**: no version bump and no changelog section on the branch, so merging
   the fix leaves nothing to undo. The version comes from the tag.
 - Run `{config.verify}` and the regression guard `{config.guard}` ([issue-ledger](issue-ledger.md))

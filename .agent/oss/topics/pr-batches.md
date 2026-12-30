@@ -92,6 +92,35 @@ passing the note as a `nudge:` proposal from reading only. Each PR keeps its own
 decision, reply and merge rules. If the planner fails
 after retries, all waiting PRs start in arrival order without a plan.
 
+## Builds
+
+A run ends when it hands off, so the next PR of the batch starts while Build still works, and the
+default branch is about to move. So the Builds of one batch do the costly part once, at the end:
+
+- **Each Build** (its run's reason says `PR batch plan`) gets this brief: red-first and targeted tests
+  only and a local commit; no push, no full `{config.verify}`, no review and no test build yet. An API
+  change still gets [its council](autonomy.md) before it is built. Then it stops.
+- **One line per PR to `Chief of staff`**, so it knows when the batch is complete: from Build when it is
+  ready (branch, SHA, overlaps) or blocked, or from the run's handoff step when it starts no Build.
+- **One review for the batch.** With a line for every PR the batch started
+  a run for (`started` in `iglo.code workflow show <oss-batch run>`), `Chief of staff` starts one
+  council over all the ready diffs together, their overlaps and order. A line still missing after two
+  hours: it checks that run or Build (one `schedule_task`, set at the first line). A blocked or
+  urgent one is left out, and its Build gets its own reviewer when it goes on.
+- **Then the Builds take turns by themselves.** `Chief of staff` wakes only the first, with the order
+  (thread ids) and the council's notes for each. A turn: fix what the council found,
+  merge the fresh default branch in if the head is [behind it](alphas.md#cutting-one) (never
+  [rebase their commits](external-prs.md#work-in-the-contributors-branch)), one full
+  `{config.verify}` on that head, one push, its [test build](alphas.md) from
+  the same tree, or the merge when its path needs no
+  confirmation ([reported-fixes](reported-fixes.md)). Then it wakes the next one with the rest of the
+  order and notes. One that must wait arranges its own wake first ([`schedule_task`](coderabbit.md#waiting-for-a-review);
+  an answer comes through the workflow), then wakes the next: each passes the order on
+  exactly once, and nobody stops the line. The last one tells `Chief of staff` once.
+
+A run on several PRs combined proves none of them: each ships alone, maybe days apart. When a batch
+has only one PR, `Chief of staff` tells its Build to go on the normal way.
+
 ## Audit and sweep
 
 While a live `oss-sieve` or `oss-batch` run covers a waiting PR or its project, it is not
