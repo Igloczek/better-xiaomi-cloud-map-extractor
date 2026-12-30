@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.7.2 - 2026-12-30
+
+### Fixed
+
+- **A failed map update for a docked vacuum stays visible until it is retried.** When Xiaomi refused the map
+  update, a login retry was waiting, or an unexpected error occurred, the next poll used to show the cached
+  map as OK until the hourly check. The failure now stays visible, retries with the usual back-off while
+  respecting the remaining login wait, restores the map once a retry succeeds, and keeps counting fresh local
+  checks toward the connectivity repair. Thanks @IoannisArmamentos
+  ([#229](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/229)).
+- **Clock changes no longer stretch or skip login retry waits.** The 15-minute wait after a failed password
+  login and the 1-hour wait between proactive session renewals now measure elapsed time, so moving the system
+  clock back or forward leaves both waits unchanged. Thanks @IoannisArmamentos
+  ([#233](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/233)).
+- **A first login that needs your attention is remembered across restarts.** When a vacuum has no saved
+  session yet and a background login hits a captcha, identity check, or wrong password, Home Assistant now
+  remembers that it needs you and opens re-authentication instead of repeating the refused login on every
+  restart or reload. Thanks @IoannisArmamentos
+  ([#227](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/227)).
+- **Cloud repairs stay open when a Roborock is only off your network.** If a Roborock stopped answering on
+  the LAN, an earlier cloud outage or cloud refusal repair could be cleared even though Xiaomi had not
+  answered a map request. Cloud repairs now clear only after Xiaomi actually replies. Thanks
+  @IoannisArmamentos
+  ([#231](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/231)).
+- **Importing a v2 YAML camera reuses the session it just logged in with.** The first map download after a
+  YAML import no longer logs in to Xiaomi a second time. Thanks @IoannisArmamentos
+  ([#230](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/230)).
+- **The setup form keeps what you typed after an error and trims spaces around the IP address.** Leading or
+  trailing spaces in the vacuum host no longer fail setup, and fixing one field no longer wipes the others.
+  Thanks @IoannisArmamentos
+  ([#232](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/232)).
+
 ## 1.7.1 - 2026-12-29
 
 ### Fixed
