@@ -108,6 +108,12 @@
         "by": "sweep",
         "evidence": "Superseded: sdj60 split to #185 and #186, new P20 build v1.4.0-alpha.28.2 announced by a later run: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/29#issuecomment-7925315302"
       }
+    },
+    {
+      "at": "2026-12-31T13:35:56Z",
+      "by": "workflow:0f0d5036f60475e9c96bf74cdf5c90e4/agent",
+      "kind": "acceptance-gap",
+      "detail": "A Jonr P20 owner's confirmation cannot be recorded: the reporter is our own account and no tester is named. Chief of staff: name the P20 tester on PR #28 (tester 28). The acceptance check itself is unchanged."
     }
   ],
   "comments": [
@@ -258,6 +264,11 @@
       "at": "2026-12-31T13:35:37Z",
       "by": "workflow:0f0d5036f60475e9c96bf74cdf5c90e4",
       "action": "position"
+    },
+    {
+      "at": "2026-12-31T13:35:56Z",
+      "by": "workflow:0f0d5036f60475e9c96bf74cdf5c90e4/agent",
+      "action": "flag acceptance-gap"
     }
   ],
   "pending": {
