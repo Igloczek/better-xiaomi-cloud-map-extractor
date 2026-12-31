@@ -156,12 +156,21 @@
       "at": "2026-12-31T13:49:56Z",
       "by": "workflow:4e82554d500098f011a964ec995d001a/agent",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-31T13:50:49Z",
+      "by": "workflow:4e82554d500098f011a964ec995d001a",
+      "action": "about to post post"
     }
   ],
   "pending": {
     "8e883f50765117521e3c919fbebd133e:post": {
       "hash": "d0d559dbc6e63615",
       "at": "2026-12-26T13:56:51Z"
+    },
+    "4e82554d500098f011a964ec995d001a:post": {
+      "hash": "959ae4dfc31613bc",
+      "at": "2026-12-31T13:50:48Z"
     }
   }
 }
