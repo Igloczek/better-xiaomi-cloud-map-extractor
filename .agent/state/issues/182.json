@@ -7,9 +7,9 @@
   "reporter": "Triplehxh",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:14fec110ed265c1e649f5d6df14ce055",
-    "since": "2026-12-23T03:43:11Z",
-    "from": "workflow:4923d13866c1061988004f213822e648"
+    "name": "workflow:4f2567f53bde15912ea1a6ebb0bea41d",
+    "since": "2026-12-31T13:27:50Z",
+    "from": "workflow:14fec110ed265c1e649f5d6df14ce055"
   },
   "resolution": "fix",
   "problem": "A Roborock set to the Xiaomi map format gets a download-failure repair (map_download_failing) that says its settings are fine and never points to the map format; the wrong_map_format repair fires only on parse failures.",
@@ -166,6 +166,11 @@
       "at": "2026-12-23T03:49:04Z",
       "by": "workflow:14fec110ed265c1e649f5d6df14ce055",
       "action": "post"
+    },
+    {
+      "at": "2026-12-31T13:27:50Z",
+      "by": "workflow:4f2567f53bde15912ea1a6ebb0bea41d",
+      "action": "claim"
     }
   ],
   "pending": {
