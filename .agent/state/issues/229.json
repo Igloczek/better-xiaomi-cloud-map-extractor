@@ -69,6 +69,12 @@
       "by": "workflow:2c737c2eb6b08bf19bf06e91e7d201d3",
       "text": "Keep the latest map failure visible and the image unavailable on skipped updates. Respect normal backoff and the login wait. When a docked Roborock cannot provide its map name because it is unreachable, show the connectivity Repair after 30 unanswered local checks. Count only fresh local checks. Clear that warning when the vacuum answers and retry on the first eligible poll. Restore the image when a retry returns a map or reports nothing new. Handle cloud Repair clearing separately in #231.",
       "evidence": "All nine focused tests failed on master and passed locally on 4c6fc755. Home Assistant resumed 10-second polling after the login wait, warned on the 30th missed check and restored the map on the first eligible retry without a new upload."
+    },
+    {
+      "at": "2026-12-31T13:45:04Z",
+      "by": "workflow:eb1197ae665a36d0165ee00e6394dc86",
+      "text": "Keep the latest map failure visible and the image unavailable on skipped updates. Respect normal backoff and the login wait. When a docked Roborock cannot provide its map name because it is unreachable, show the connectivity Repair after 30 unanswered local checks. Count only fresh local checks. Clear that warning when the vacuum answers and retry on the first eligible poll. Restore the image when a retry returns a map or reports nothing new. Handle cloud Repair clearing separately in #231.",
+      "evidence": "The change merged as 1783764d and shipped in v1.7.2. The recorded test fails in all three cases on the pre-merge code, and it passes on the released code together with the recovery and local-check tests. A repeated-traceback log regression found after review is a separate problem and leaves this position unchanged."
     }
   ],
   "flags": [
@@ -228,6 +234,11 @@
       "at": "2026-12-31T13:42:23Z",
       "by": "workflow:eb1197ae665a36d0165ee00e6394dc86",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-31T13:45:04Z",
+      "by": "workflow:eb1197ae665a36d0165ee00e6394dc86",
+      "action": "position"
     }
   ],
   "pending": {
