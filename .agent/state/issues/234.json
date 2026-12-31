@@ -72,6 +72,12 @@
       "by": "workflow:e124e9126592012e96a3d79014b7dd61",
       "text": "Use an automatic bundled font for non-ASCII room labels, then seek denymen's S9 confirmation via an unmerged alpha after review and checks.",
       "evidence": "The Roidmi pixel test reproduced both missing glyphs on c18726fe. On 3a94bf13 it showed both accents in “Living éő” with unchanged calibration."
+    },
+    {
+      "at": "2026-12-31T13:25:06Z",
+      "by": "workflow:8734fd0f3c7b6908e01e681b4650cef4",
+      "text": "Use an automatic bundled font for non-ASCII room labels, then seek denymen's S9 confirmation via an unmerged alpha after review and checks.",
+      "evidence": "The Roidmi pixel test reproduced both missing glyphs before the fix and shows both accents with it. The published v1.8.0-alpha.234.1 includes the bundled font, which draws é and ő where Pillow's default does not. Not yet tested on a real S9."
     }
   ],
   "flags": [],
@@ -137,6 +143,11 @@
       "at": "2026-12-31T13:21:35Z",
       "by": "workflow:8734fd0f3c7b6908e01e681b4650cef4",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-31T13:25:06Z",
+      "by": "workflow:8734fd0f3c7b6908e01e681b4650cef4",
+      "action": "position"
     }
   ]
 }
