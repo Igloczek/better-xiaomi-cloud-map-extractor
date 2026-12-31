@@ -33,6 +33,11 @@
         }
       ],
       "commit": "1783764d389daa2b4d9e149c032512a177a5180b"
+    },
+    {
+      "id": "replayed-error-log",
+      "summary": "Since v1.7.2, a docked vacuum's unexpected map download error is logged with its traceback again on every skipped update that repeats it, not once per failed attempt (found in review and reproduced by us; no user report).",
+      "status": "open"
     }
   ],
   "positions": [
@@ -239,6 +244,11 @@
       "at": "2026-12-31T13:45:04Z",
       "by": "workflow:eb1197ae665a36d0165ee00e6394dc86",
       "action": "position"
+    },
+    {
+      "at": "2026-12-31T13:45:24Z",
+      "by": "workflow:eb1197ae665a36d0165ee00e6394dc86/agent",
+      "action": "item add replayed-error-log"
     }
   ],
   "pending": {
