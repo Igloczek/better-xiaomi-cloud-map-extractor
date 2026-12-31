@@ -18,11 +18,11 @@
     {
       "id": "original",
       "summary": "Contributor pull request: when the first login of an entry without a stored session needed a captcha, a verification code or a new password, that state could not be saved, so every restart or reload logged in with the password again. The author asks to merge a fix for this.",
-      "status": "fix-in-build",
+      "status": "test-passing",
       "evidence": {
-        "at": "2026-12-27T09:24:44Z",
-        "by": "Build #227",
-        "version": "1.8.0-alpha.227.1"
+        "at": "2026-12-31T13:40:05Z",
+        "by": "workflow:154401c726ac77fe3c047aa0b46c2e7b/agent",
+        "test": "tests/test_session_recovery_refusals.py::test_setup_after_a_restart_starts_reauth_without_calling_xiaomi"
       },
       "log": [
         {
@@ -36,6 +36,12 @@
           "at": "2026-12-27T09:24:44Z",
           "by": "Build #227",
           "version": "1.8.0-alpha.227.1"
+        },
+        {
+          "status": "test-passing",
+          "at": "2026-12-31T13:40:05Z",
+          "by": "workflow:154401c726ac77fe3c047aa0b46c2e7b/agent",
+          "test": "tests/test_session_recovery_refusals.py::test_setup_after_a_restart_starts_reauth_without_calling_xiaomi"
         }
       ]
     }
@@ -171,6 +177,11 @@
       "at": "2026-12-31T13:39:54Z",
       "by": "workflow:154401c726ac77fe3c047aa0b46c2e7b",
       "action": "position"
+    },
+    {
+      "at": "2026-12-31T13:40:05Z",
+      "by": "workflow:154401c726ac77fe3c047aa0b46c2e7b/agent",
+      "action": "item set original"
     }
   ],
   "pending": {
