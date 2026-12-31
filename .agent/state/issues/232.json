@@ -43,7 +43,8 @@
           "by": "Build #232",
           "test": "test_session_that_cannot_be_saved_shows_error_and_retries, test_token_fix_offers_the_cloud_values_and_saves_what_is_submitted, test_reconfigure_rejects_a_blank_host, test_setup_adopts_yaml_entry_with_padded_host_and_no_device_id"
         }
-      ]
+      ],
+      "commit": "4d5f4131afc9b9edbec081e77cbb6ccedf2054bc"
     }
   ],
   "positions": [
@@ -145,6 +146,11 @@
       "at": "2026-12-31T13:59:22Z",
       "by": "workflow:39ef724f2f85734fa5c65297b7865cc5",
       "action": "position"
+    },
+    {
+      "at": "2026-12-31T13:59:35Z",
+      "by": "workflow:39ef724f2f85734fa5c65297b7865cc5/agent",
+      "action": "item commit original"
     }
   ],
   "pending": {
