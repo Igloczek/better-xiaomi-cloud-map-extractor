@@ -58,6 +58,12 @@
       "by": "workflow:cb72582ee21a4449a296d94669b105c3",
       "text": "Accept the approach of reusing the successful v2 YAML import session for the matched vacuum. Adapt the tests to cover storage, setup and first refresh, and report save failures without logging sensitive exception details. No changes are requested from the contributor.",
       "evidence": "With both configured and detected regions, setup and first download took two password logins on master and one in local tests. Saving after registration also prevented duplicate entries and kept the session usable when saving failed."
+    },
+    {
+      "at": "2026-12-31T13:49:40Z",
+      "by": "workflow:4e82554d500098f011a964ec995d001a",
+      "text": "Accept the approach of reusing the successful v2 YAML import session for the matched vacuum. Adapt the tests to cover storage, setup and first refresh, and report save failures without logging sensitive exception details. No changes are requested from the contributor.",
+      "evidence": "With both configured and detected regions, setup and first download took two password logins on master and one in local tests. Saving after registration also prevented duplicate entries and kept the session usable when saving failed."
     }
   ],
   "flags": [],
@@ -139,6 +145,11 @@
       "at": "2026-12-31T13:47:53Z",
       "by": "workflow:4e82554d500098f011a964ec995d001a",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-31T13:49:40Z",
+      "by": "workflow:4e82554d500098f011a964ec995d001a",
+      "action": "position"
     }
   ],
   "pending": {
