@@ -37,7 +37,8 @@
           "by": "workflow:cb72582ee21a4449a296d94669b105c3/agent",
           "test": "tests/test_yaml_import_data.py::test_yaml_import_reuses_login_on_first_download (configured and detected, red on 53cff4ec and green on 617de24d)"
         }
-      ]
+      ],
+      "commit": "0a7e20aa86a1ff683a02882c0b1f35cb22630f71"
     }
   ],
   "positions": [
@@ -150,6 +151,11 @@
       "at": "2026-12-31T13:49:40Z",
       "by": "workflow:4e82554d500098f011a964ec995d001a",
       "action": "position"
+    },
+    {
+      "at": "2026-12-31T13:49:56Z",
+      "by": "workflow:4e82554d500098f011a964ec995d001a/agent",
+      "action": "item commit original"
     }
   ],
   "pending": {
