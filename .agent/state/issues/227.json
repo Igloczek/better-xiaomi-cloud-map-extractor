@@ -43,7 +43,8 @@
           "by": "workflow:154401c726ac77fe3c047aa0b46c2e7b/agent",
           "test": "tests/test_session_recovery_refusals.py::test_setup_after_a_restart_starts_reauth_without_calling_xiaomi"
         }
-      ]
+      ],
+      "commit": "5c5ef640fa15f7f6f122d568b33d7980f9e837a7"
     }
   ],
   "positions": [
@@ -182,6 +183,11 @@
       "at": "2026-12-31T13:40:05Z",
       "by": "workflow:154401c726ac77fe3c047aa0b46c2e7b/agent",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-31T13:40:09Z",
+      "by": "workflow:154401c726ac77fe3c047aa0b46c2e7b/agent",
+      "action": "item commit original"
     }
   ],
   "pending": {
