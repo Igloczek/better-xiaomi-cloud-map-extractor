@@ -88,6 +88,12 @@
       "by": "workflow:167d7223b2baaec6183ddc97383087e3",
       "text": "Accept the LAN-only repair fix for batch work and retain the contributor’s regression test. Adapt the shared check to use evidence from the current cloud map request, independently of retry scheduling. A local miss leaves both repairs and the outage timer intact. Clear each repair only when Xiaomi’s response shows that condition has ended. No changes are needed from the contributor.",
       "evidence": "All six LAN-only cases and six startup recovery cases failed on master. All 14 simulated checks passed on v1.8.0-alpha.231.1, including repeated refusal and recovery without a map."
+    },
+    {
+      "at": "2026-12-31T13:53:50Z",
+      "by": "workflow:da86b6c38749d7569c87e3ed5f800d54",
+      "text": "Accept the LAN-only repair fix for batch work and retain the contributor’s regression test. Adapt the shared check to use evidence from the current cloud map request, independently of retry scheduling. A local miss leaves both repairs and the outage timer intact. Clear each repair only when Xiaomi’s response shows that condition has ended. No changes are needed from the contributor.",
+      "evidence": "Merged as c0b2fa92 and shipped in stable v1.7.2, with the same integration code as the tested alpha head 8740db4e. The regression tests are in the release and its checks passed. Simulated evidence only: no confirmation on the contributor's hardware."
     }
   ],
   "flags": [],
@@ -214,6 +220,11 @@
       "at": "2026-12-31T13:52:00Z",
       "by": "workflow:da86b6c38749d7569c87e3ed5f800d54",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-31T13:53:50Z",
+      "by": "workflow:da86b6c38749d7569c87e3ed5f800d54",
+      "action": "position"
     }
   ],
   "acceptanceCorrected": {
