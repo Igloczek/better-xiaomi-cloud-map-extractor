@@ -43,7 +43,8 @@
           "by": "workflow:167d7223b2baaec6183ddc97383087e3/agent",
           "test": "tests/test_cloud_outage.py::test_roborock_off_the_lan_keeps_the_repair_about_the_cloud with test_another_refusal_ends_only_the_outage and test_cloud_map_name_reply_ends_repairs_even_off_lan (v1.8.0-alpha.231.1, 8740db4e, simulated)"
         }
-      ]
+      ],
+      "commit": "c0b2fa92df798bd9e83af6610875b44972d5f5c5"
     }
   ],
   "positions": [
@@ -225,6 +226,11 @@
       "at": "2026-12-31T13:53:50Z",
       "by": "workflow:da86b6c38749d7569c87e3ed5f800d54",
       "action": "position"
+    },
+    {
+      "at": "2026-12-31T13:54:00Z",
+      "by": "workflow:da86b6c38749d7569c87e3ed5f800d54/agent",
+      "action": "item commit original"
     }
   ],
   "acceptanceCorrected": {
