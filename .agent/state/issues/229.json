@@ -249,6 +249,11 @@
       "at": "2026-12-31T13:45:24Z",
       "by": "workflow:eb1197ae665a36d0165ee00e6394dc86/agent",
       "action": "item add replayed-error-log"
+    },
+    {
+      "at": "2026-12-31T13:45:36Z",
+      "by": "workflow:eb1197ae665a36d0165ee00e6394dc86",
+      "action": "about to post split-replayed-error-log"
     }
   ],
   "pending": {
@@ -259,6 +264,10 @@
     "9e51a5ec9e091b34eeba74e97a1a602c:post": {
       "hash": "98783968ac59cc2f",
       "at": "2026-12-26T14:57:39Z"
+    },
+    "eb1197ae665a36d0165ee00e6394dc86:split-replayed-error-log": {
+      "hash": "44d2ce74d6868c8b",
+      "at": "2026-12-31T13:45:34Z"
     }
   },
   "acceptanceCorrected": [
