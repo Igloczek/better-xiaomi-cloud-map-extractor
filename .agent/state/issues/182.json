@@ -78,7 +78,14 @@
       "evidence": "On current master, tests from the open PR #198 still get only map_download_failing for roborock.vacuum.a65 and s5 and other affected models saved as Xiaomi (Xiaomi Cloud and vacuum simulated). The fix is in test build v1.4.0-alpha.182.1, which is older than stable v1.7.2. It is not merged, PR #198 now conflicts with master, and the new repair is not confirmed on a real vacuum."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-31T13:32:11Z",
+      "by": "workflow:4f2567f53bde15912ea1a6ebb0bea41d",
+      "kind": "post-refused",
+      "detail": "REFUSED: the comment claims a result (\"confirmed\") but no --claim-basis item is test-passing or reporter-confirmed: write 'this should fix it, please test' instead"
+    }
+  ],
   "comments": [
     {
       "kind": "post",
@@ -182,6 +189,11 @@
       "at": "2026-12-31T13:31:01Z",
       "by": "workflow:4f2567f53bde15912ea1a6ebb0bea41d",
       "action": "position"
+    },
+    {
+      "at": "2026-12-31T13:32:11Z",
+      "by": "workflow:4f2567f53bde15912ea1a6ebb0bea41d",
+      "action": "flag post-refused"
     }
   ],
   "pending": {
