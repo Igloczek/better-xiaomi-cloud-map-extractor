@@ -65,6 +65,12 @@
       "by": "workflow:9e6bee388b2d5d9505faa8c28b964e60",
       "text": "Accept the monotonic clock approach in #233 for both retry timers. Preserve the 15-minute wait after a transient password login failure and the separate one-hour interval for proactive renewal. Verification should cover both clock directions, remaining retry time, actual retry boundaries and persisted reauthentication. No code changes are requested from the author.",
       "evidence": "All four clock-jump cases failed on master and passed on 3bbae9a8 at both retry boundaries. The published v1.8.0-alpha.233.1 ZIP contains the reviewed session code."
+    },
+    {
+      "at": "2026-12-31T14:04:14Z",
+      "by": "workflow:465551a62890ff806e5b48cbcf472de4",
+      "text": "Accept the monotonic clock approach in #233 for both retry timers. Preserve the 15-minute wait after a transient password login failure and the separate one-hour interval for proactive renewal. Verification should cover both clock directions, remaining retry time, actual retry boundaries and persisted reauthentication. No code changes are requested from the author.",
+      "evidence": "#233 is merged (6ccb72f1) and in stable v1.7.2. The four clock-jump tests (both timers, one hour back and forward) pass on v1.7.2 and fail with the pre-fix session code. The reporter has not confirmed it."
     }
   ],
   "flags": [],
@@ -171,6 +177,11 @@
       "at": "2026-12-31T14:01:31Z",
       "by": "workflow:465551a62890ff806e5b48cbcf472de4",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-31T14:04:14Z",
+      "by": "workflow:465551a62890ff806e5b48cbcf472de4",
+      "action": "position"
     }
   ],
   "acceptanceCorrected": {
