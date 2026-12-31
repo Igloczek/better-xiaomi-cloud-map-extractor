@@ -58,6 +58,12 @@
       "by": "workflow:a781074bbb107cb278bb820fa3955a77",
       "text": "Keep both changes together in #232. Preserve the submitted host, token and map format after final setup errors, and trim the host in setup and token repair. Show a field error if trimming leaves the host empty. Extend regression coverage to retrying after a session save failure. No action is needed from the contributor.",
       "evidence": "Local regression tests cover both acceptance points. Retrying after a session save error preserves all three submitted values, and setup and token repair save the trimmed host. Both forms reject whitespace-only addresses."
+    },
+    {
+      "at": "2026-12-31T13:59:22Z",
+      "by": "workflow:39ef724f2f85734fa5c65297b7865cc5",
+      "text": "Keep both changes together in #232. Preserve the submitted host, token and map format after final setup errors, and trim the host in setup and token repair. Show a field error if trimming leaves the host empty. Extend regression coverage to retrying after a session save failure. No action is needed from the contributor.",
+      "evidence": "#232 is merged and contained in stable release v1.7.2, and the CHANGELOG credits the contributor. Selected setup, token repair and Reconfigure tests pass (15). Nobody has confirmed it on a real setup."
     }
   ],
   "flags": [],
@@ -134,6 +140,11 @@
       "at": "2026-12-31T13:56:18Z",
       "by": "workflow:39ef724f2f85734fa5c65297b7865cc5",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-31T13:59:22Z",
+      "by": "workflow:39ef724f2f85734fa5c65297b7865cc5",
+      "action": "position"
     }
   ],
   "pending": {
