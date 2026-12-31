@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/better-xiaomi-cloud-map-extractor",
+  "issue": 236,
+  "title": "Since v1.7.2, a docked vacuum's unexpected map download error is logged with its traceback again on every skipped update that repeats it, not once per failed attempt (found in review and reproduced by us; no user report).",
+  "kind": "issue",
+  "reporter": "IoannisArmamentos",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Since v1.7.2, a docked vacuum's unexpected map download error is logged with its traceback again on every skipped update that repeats it, not once per failed attempt (found in review and reproduced by us; no user report).",
+  "acceptance": "When a docked vacuum's map download fails with an unexpected error, the traceback is logged once for that failure, not again on skipped updates that repeat it. A new download attempt that fails is still logged, and the failure stays visible as it does now.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Since v1.7.2, a docked vacuum's unexpected map download error is logged with its traceback again on every skipped update that repeats it, not once per failed attempt (found in review and reproduced by us; no user report).",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-31T13:45:47Z",
+      "by": "workflow:eb1197ae665a36d0165ee00e6394dc86",
+      "action": "init"
+    }
+  ]
+}
