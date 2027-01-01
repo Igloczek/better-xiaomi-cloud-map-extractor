@@ -17,7 +17,8 @@
     {
       "id": "original",
       "summary": "Since v1.7.2, a docked vacuum's unexpected map download error is logged with its traceback again on every skipped update that repeats it, not once per failed attempt (found in review and reproduced by us; no user report).",
-      "status": "open"
+      "status": "open",
+      "commit": "a74266f565048ed5b81c6d788fc37e913a8a3f6e"
     }
   ],
   "positions": [
@@ -51,6 +52,11 @@
       "at": "2027-01-01T08:21:24Z",
       "by": "workflow:6e8d65745ca7f4f1b6168ce6c58367f6",
       "action": "position"
+    },
+    {
+      "at": "2027-01-01T09:33:58Z",
+      "by": "mcp:launch:da82d4420a7b3245e3da301be838fbd1d6edf5eaea0236da2f6d2d793b46ef3a",
+      "action": "item commit original"
     }
   ],
   "own": {
