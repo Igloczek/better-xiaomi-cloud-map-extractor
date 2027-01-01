@@ -34,8 +34,8 @@ from ..utils.exceptions import (
 _LOGGER = logging.getLogger(__name__)
 
 # The map key is md5(wifi_sn + owner uid + "device id"). The "device id" is usually the cloud
-# device id, but ijai.vacuum.v3, v17 and v18 also encrypt maps with a small index ("0", "2"),
-# and the same vacuum switches between them from one map to the next. These are tried after
+# device id, but ijai.vacuum.v3, v17, v18 and v19 also encrypt maps with a small index ("0", "2",
+# "7"), and the same vacuum switches between them from one map to the next. These are tried after
 # the cloud device id.
 MAP_KEY_FALLBACK_DEVICE_IDS = [str(i) for i in range(10)]
 # The key is either the MD5 digest as 16 bytes ("hex") or its middle 16 hex digits. v3.0.0-alpha-24
@@ -59,8 +59,10 @@ MAP_SAVING_OFF = 0
 
 # Models that only upload a fresh map when asked to, like the Mi Home app does: action
 # "upload-by-maptype" (siid 10, aiid 6) with map type 0 (real-time map). Without it the cloud keeps
-# the map uploaded at the end of the previous cleaning.
+# the map uploaded at the end of the previous cleaning. Every ijai model has the action in its spec,
+# but only a model an owner saw it work on is listed (v19: upstream issue 807).
 REALTIME_UPLOAD_ACTION: dict[str, tuple[int, int]] = {
+    "ijai.vacuum.v19": (10, 6),
     "xiaomi.vacuum.b106eu": (10, 6),
 }
 
@@ -76,7 +78,8 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
         self._wifi_info_sn: str | None = None
         # (owner id, device id, hex key) the last map was encrypted with; tried first next time.
         self._map_key_ids: tuple[str, str, bool] | None = None
-        self._realtime_upload: str | None = None
+        # What came of the last real-time upload request, for the `map_url` health detail.
+        self._realtime_upload: dict[str, Any] = {}
 
         # Only raw properties are read, so no MIoT mapping (upstream #791: a warning at every start).
         self._miot_device = MiotDevice(self._host, self._token, timeout=2, mapping={})
@@ -142,9 +145,7 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
 
     async def get_map_url(self, map_name: str) -> str | None:
         action = REALTIME_UPLOAD_ACTION.get(self.model)
-        self._realtime_upload = None
-        if action is not None:
-            self._realtime_upload = "ok" if await self._request_realtime_upload(*action) else "failed"
+        self._realtime_upload = {} if action is None else await self._request_realtime_upload(*action)
         # The "pro" endpoint first: v3.0.0-alpha-24 asked only that one, for every model. Then the
         # standard one: ijai.vacuum.v1 and v3 answer "pro" with code -8 ("get none
         # fileStorageConfig of the model and bucket").
@@ -158,20 +159,31 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
         return await super().get_map_url(map_name)
 
     def _map_url_health_detail(self: Self) -> dict[str, Any]:
-        return {"realtime_upload": self._realtime_upload} if self._realtime_upload is not None else {}
+        return self._realtime_upload
 
-    async def _request_realtime_upload(self, siid: int, aiid: int) -> bool:
+    async def _request_realtime_upload(self, siid: int, aiid: int) -> dict[str, Any]:
         # The vacuum uploads asynchronously, so the map fetched right after may still be the
         # previous one. Sent over the LAN this action times out ("user ack timeout").
         params = {"did": str(self._device_id), "siid": siid, "aiid": aiid, "in": [0]}
         try:
-            await self._client.execute_api_call_encrypted(
+            reply = await self._client.call_api(
                 self._client.get_api_url(self._server) + "/v2/miotspec/action",
                 {"data": json.dumps({"params": params})})
-            return True
         except Exception as ex:  # the last uploaded map is still usable
             _LOGGER.debug("Failed to request a real-time map upload (%s)", type(ex).__name__)
-            return False
+            return {"realtime_upload": "failed", "realtime_upload_error_type": type(ex).__name__}
+        # Refused by the cloud (`code`) or by the vacuum (`result.code`, where 1 is accepted too, as
+        # in Xiaomi's own ha_xiaomi_home).
+        codes = (
+            (reply.api_code, (0,)),
+            (path_extractor(reply.result, "code"), (0,)),
+            (path_extractor(reply.result, "result.code"), (0, 1)),
+        )
+        refusal = next((code for code, accepted in codes if isinstance(code, int) and code not in accepted), None)
+        if not isinstance(reply.result, dict) or refusal is not None:
+            _LOGGER.debug("The real-time map upload request was refused (code %s)", refusal)
+            return {"realtime_upload": "refused", "realtime_upload_code": refusal}
+        return {"realtime_upload": "ok"}
 
     async def get_raw_map_data(self, map_name: str | None) -> bytes | None:
         raw_map = await super().get_raw_map_data(map_name)

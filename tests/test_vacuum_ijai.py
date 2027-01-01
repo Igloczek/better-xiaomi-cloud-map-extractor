@@ -23,6 +23,7 @@ from vacuum_map_parser_base.map_data import Point
 from vacuum_map_parser_ijai.RobotMap_pb2 import RobotMap
 
 from custom_components.better_xiaomi_cloud_map_extractor.connector import XiaomiCloudMapExtractorConnector
+from custom_components.better_xiaomi_cloud_map_extractor.connector.health import HealthRecorder
 from custom_components.better_xiaomi_cloud_map_extractor.connector.model import (
     XiaomiCloudMapExtractorConnectorStatus,
 )
@@ -377,13 +378,93 @@ async def test_s12_requests_a_realtime_map_upload_through_the_cloud(ijai) -> Non
     await vacuum.get_map()
 
     assert cloud.calls[0] == ACTION_URL
-    params = cloud.connector.execute_api_call_encrypted.await_args_list[0].args[1]
+    params = cloud.connector.call_api.await_args_list[0].args[1]
     assert params == {"data": f'{{"params": {{"did": "{DEVICE_ID}", "siid": 10, "aiid": 6, "in": [0]}}}}'}
+
+
+async def test_v19_requests_a_realtime_map_upload(ijai) -> None:
+    """An ijai.vacuum.v19 owner saw the map recover while cleaning with this request (upstream issue 807)."""
+    vacuum, cloud = ijai("ijai.vacuum.v19")
+
+    await vacuum.get_map()
+
+    assert cloud.calls[0] == ACTION_URL
+    params = cloud.connector.call_api.await_args_list[0].args[1]
+    assert params == {"data": f'{{"params": {{"did": "{DEVICE_ID}", "siid": 10, "aiid": 6, "in": [0]}}}}'}
+
+
+@pytest.mark.parametrize(
+    ("answer", "detail"),
+    [
+        (ApiReply(None, -8), {"realtime_upload": "refused", "realtime_upload_code": -8}),
+        (ApiReply({"code": -6, "message": "no"}), {"realtime_upload": "refused", "realtime_upload_code": -6}),
+        (
+            ApiReply({"code": 0, "result": {"code": -704042011}}),
+            {"realtime_upload": "refused", "realtime_upload_code": -704042011},
+        ),
+        (
+            FailedConnectionException(TimeoutError()),
+            {"realtime_upload": "failed", "realtime_upload_error_type": "FailedConnectionException"},
+        ),
+    ],
+)
+async def test_unaccepted_realtime_upload_is_recorded_and_the_map_downloaded(ijai, answer, detail) -> None:
+    health = HealthRecorder()
+    vacuum, cloud = ijai("ijai.vacuum.v19", health=health)
+
+    async def call(url: str, params: dict[str, str]) -> ApiReply:
+        if url != ACTION_URL:
+            return await cloud._reply(url, params)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    cloud.connector.call_api.side_effect = call
+
+    map_data = (await vacuum.get_map()).map_data
+
+    assert map_data.image is not None
+    recorded = health.as_dict()["stages"]["map_url"]["detail"]
+    assert {key: value for key, value in recorded.items() if key.startswith("realtime")} == detail
+
+
+@pytest.mark.parametrize(
+    ("answer", "outcome"),
+    [
+        (ApiReply({"code": 0, "result": {"code": 0}}), "ok"),
+        # Xiaomi's own integration (ha_xiaomi_home) takes 1 from an action as accepted too.
+        (ApiReply({"code": 0, "result": {"code": 1}}), "ok"),
+        (ApiReply({"code": 1}), "refused"),
+        (ApiReply([]), "refused"),
+    ],
+)
+async def test_realtime_upload_outcome(ijai, answer, outcome) -> None:
+    health = HealthRecorder()
+    vacuum, cloud = ijai("ijai.vacuum.v19", health=health)
+
+    async def call(url: str, params: dict[str, str]) -> ApiReply:
+        return answer if url == ACTION_URL else await cloud._reply(url, params)
+
+    cloud.connector.call_api.side_effect = call
+
+    await vacuum.get_map()
+
+    assert health.as_dict()["stages"]["map_url"]["detail"]["realtime_upload"] == outcome
+
+
+def test_only_models_with_evidence_ask_for_a_realtime_upload() -> None:
+    assert set(vacuum_ijai.REALTIME_UPLOAD_ACTION) == {"ijai.vacuum.v19", "xiaomi.vacuum.b106eu"}
 
 
 async def test_failed_realtime_upload_request_still_downloads_the_map(ijai) -> None:
     vacuum, cloud = ijai("xiaomi.vacuum.b106eu")
-    cloud.connector.execute_api_call_encrypted.side_effect = FailedConnectionException(TimeoutError())
+
+    async def call(url: str, params: dict[str, str]) -> ApiReply:
+        if url == ACTION_URL:
+            raise FailedConnectionException(TimeoutError())
+        return await cloud._reply(url, params)
+
+    cloud.connector.call_api.side_effect = call
 
     map_data = (await vacuum.get_map()).map_data
 
@@ -393,7 +474,6 @@ async def test_failed_realtime_upload_request_still_downloads_the_map(ijai) -> N
 async def test_expired_session_on_the_upload_request_is_not_swallowed(ijai) -> None:
     """The extractor renews the session when Xiaomi rejects it; the upload request must let that through."""
     vacuum, cloud = ijai("xiaomi.vacuum.b106eu")
-    cloud.connector.execute_api_call_encrypted.side_effect = SessionExpiredException()
     cloud.connector.call_api.side_effect = SessionExpiredException()
 
     with pytest.raises(SessionExpiredException):
@@ -401,11 +481,12 @@ async def test_expired_session_on_the_upload_request_is_not_swallowed(ijai) -> N
 
 
 async def test_other_models_do_not_request_an_upload(ijai) -> None:
-    vacuum, cloud = ijai("ijai.vacuum.v3")
+    for model in ("ijai.vacuum.v3", "ijai.vacuum.v18"):
+        vacuum, cloud = ijai(model)
 
-    await vacuum.get_map()
+        await vacuum.get_map()
 
-    assert ACTION_URL not in cloud.calls
+        assert ACTION_URL not in cloud.calls
 
 
 # WiFi serial number --------------------------------------------------------------------------
@@ -539,6 +620,20 @@ async def test_key_switches_between_maps(ijai) -> None:
 
     assert map_data.image is not None
     assert vacuum.additional_data()["enc_key"] == map_key(model, WIFI_SN, OWNER_ID, DEVICE_ID).hex()
+
+
+async def test_v19_key_id_changes_from_one_map_to_the_next(ijai) -> None:
+    """A v19 owner saw "2" and "7" open maps of one cleaning (upstream issue 807)."""
+    model = "ijai.vacuum.v19"
+    vacuum, cloud = ijai(model, encrypt_map(model, device_id="2"))
+    await vacuum.get_map()
+
+    for device_id in ["7", DEVICE_ID, "2"]:
+        cloud.raw_map = encrypt_map(model, device_id=device_id)
+        map_data = (await vacuum.get_map()).map_data
+
+        assert map_data.image is not None
+        assert vacuum.additional_data()["enc_key"] == map_key(model, WIFI_SN, OWNER_ID, device_id).hex()
 
 
 async def test_shared_vacuum_map_encrypted_with_the_logged_in_account(ijai) -> None:
