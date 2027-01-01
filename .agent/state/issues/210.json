@@ -7,8 +7,9 @@
   "reporter": "Rozerfrodi",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:63d1a86fdbb6d2928b041180f47b9843",
-    "since": "2026-12-23T18:21:01Z"
+    "name": "workflow:4c9f17fb06ce5d1d589233c3583ac00f",
+    "since": "2027-01-01T08:14:44Z",
+    "from": "workflow:63d1a86fdbb6d2928b041180f47b9843"
   },
   "resolution": "fix",
   "problem": "New vacuum support request for the \"dem-x80 pro\" (model deerma.vacuum.a2514): the reporter asks for this model to be supported by the integration. They ticked only the Xiaomi map format as tried and gave no error text or description of what happened.",
@@ -62,6 +63,11 @@
       "at": "2026-12-23T18:25:54Z",
       "by": "workflow:63d1a86fdbb6d2928b041180f47b9843",
       "action": "post"
+    },
+    {
+      "at": "2027-01-01T08:14:44Z",
+      "by": "workflow:4c9f17fb06ce5d1d589233c3583ac00f",
+      "action": "claim"
     }
   ],
   "pending": {
