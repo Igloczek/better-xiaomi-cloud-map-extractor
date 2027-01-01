@@ -13,6 +13,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
@@ -73,7 +74,20 @@ def _answers(connector: MagicMock, outcome: Exception | Status) -> None:
 
 
 async def _reconfigure(hass: HomeAssistant, entry: MockConfigEntry, **values) -> None:
-    result = await entry.start_reconfigure_flow(hass)
+    await _save_reconfigure(hass, await entry.start_reconfigure_flow(hass), **values)
+
+
+async def _reconfigure_form_of_a_disabled_entry(hass: HomeAssistant, entry: MockConfigEntry) -> dict:
+    """From 2027.1 Home Assistant starts no reconfigure of a disabled entry, but still saves a form that was
+    open when the entry was disabled."""
+    opens_first = (MAJOR_VERSION, MINOR_VERSION) >= (2027, 1)
+    result = await entry.start_reconfigure_flow(hass) if opens_first else None
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, config_entries.ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    return result or await entry.start_reconfigure_flow(hass)
+
+
+async def _save_reconfigure(hass: HomeAssistant, result: dict, **values) -> None:
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"host": HOST, "token": TOKEN, "used_map_api": "VIOMI", **values}
     )
@@ -192,13 +206,11 @@ async def test_reconfigure_withdraws_the_repairs_of_the_old_settings(
     hass: HomeAssistant, map_connector: MagicMock, key: str, disabled: bool
 ) -> None:
     entry = await _raised(hass, map_connector, key)
-    if disabled:
-        await hass.config_entries.async_set_disabled_by(entry.entry_id, config_entries.ConfigEntryDisabler.USER)
-        await hass.async_block_till_done()
+    form = await _reconfigure_form_of_a_disabled_entry(hass, entry) if disabled else None
     # The new settings fail another way, so no map comes to clear anything.
     _answers(map_connector, Status.FAILED_MAP_PARSING)
 
-    await _reconfigure(hass, entry, used_map_api="ROIDMI")
+    await _save_reconfigure(hass, form or await entry.start_reconfigure_flow(hass), used_map_api="ROIDMI")
 
     # The account decides these, whatever the vacuum's own settings are; an answer from Xiaomi ends a refusal.
     assert _issues(hass) == {key} & ({"device_not_found", "cloud_refused"} if disabled else {"device_not_found"})
@@ -334,11 +346,10 @@ async def test_a_login_that_changes_what_a_repair_is_about_withdraws_it(
 async def test_reconfigure_remembers_a_change_no_setup_has_seen(hass: HomeAssistant, map_connector: MagicMock) -> None:
     """A login changed the region of a disabled entry; saving the same values must not forget that."""
     entry = await _raised(hass, map_connector, "device_not_found")
-    await hass.config_entries.async_set_disabled_by(entry.entry_id, config_entries.ConfigEntryDisabler.USER)
-    await hass.async_block_till_done()
+    form = await _reconfigure_form_of_a_disabled_entry(hass, entry)
     hass.config_entries.async_update_entry(entry, data={**entry.data, "server": "cn"})
 
-    await _reconfigure(hass, entry)
+    await _save_reconfigure(hass, form)
 
     assert _issues(hass) == set()
 
