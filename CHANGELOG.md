@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.7.4 - 2027-01-01
+
+### Changed
+
+- **`ijai.vacuum.v19` is now asked to upload a real-time map.** Its map could stay old or missing while it
+  cleaned. The integration now asks the vacuum for a current map before each download, as the Xiaomi Home app
+  does. This follows an owner's report in upstream issue 807 that the request helped while cleaning; it has
+  not yet been confirmed on a v19 running this integration
+  ([#240](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/240)).
+
+### Fixed
+
+- **A refused real-time map request is no longer recorded as successful** in the diagnostics file of
+  `xiaomi.vacuum.b106eu` and `ijai.vacuum.v19`
+  ([#240](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/240)).
+
 ## 1.7.3 - 2027-01-01
 
 ### Fixed
