@@ -428,8 +428,37 @@ async def test_unaccepted_realtime_upload_is_recorded_and_the_map_downloaded(ija
     assert {key: value for key, value in recorded.items() if key.startswith("realtime")} == detail
 
 
+@pytest.mark.parametrize(
+    ("answer", "outcome"),
+    [
+        (ApiReply({"code": 0, "result": {"code": 0}}), "ok"),
+        # Xiaomi's own integration (ha_xiaomi_home) takes 1 from an action as accepted too.
+        (ApiReply({"code": 0, "result": {"code": 1}}), "ok"),
+        (ApiReply({"code": 1}), "refused"),
+        (ApiReply([]), "refused"),
+    ],
+)
+async def test_realtime_upload_outcome(ijai, answer, outcome) -> None:
+    health = HealthRecorder()
+    vacuum, cloud = ijai("ijai.vacuum.v19", health=health)
+
+    async def call(url: str, params: dict[str, str]) -> ApiReply:
+        return answer if url == ACTION_URL else await cloud._reply(url, params)
+
+    cloud.connector.call_api.side_effect = call
+
+    await vacuum.get_map()
+
+    assert health.as_dict()["stages"]["map_url"]["detail"]["realtime_upload"] == outcome
+
+
+def test_only_models_with_evidence_ask_for_a_realtime_upload() -> None:
+    assert set(vacuum_ijai.REALTIME_UPLOAD_ACTION) == {"ijai.vacuum.v19", "xiaomi.vacuum.b106eu"}
+
+
 async def test_failed_realtime_upload_request_still_downloads_the_map(ijai) -> None:
     vacuum, cloud = ijai("xiaomi.vacuum.b106eu")
+
     async def call(url: str, params: dict[str, str]) -> ApiReply:
         if url == ACTION_URL:
             raise FailedConnectionException(TimeoutError())

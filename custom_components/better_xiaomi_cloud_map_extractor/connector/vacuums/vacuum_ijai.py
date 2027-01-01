@@ -172,10 +172,15 @@ class IjaiCloudVacuum(BaseInterimFileVacuum):
         except Exception as ex:  # the last uploaded map is still usable
             _LOGGER.debug("Failed to request a real-time map upload (%s)", type(ex).__name__)
             return {"realtime_upload": "failed", "realtime_upload_error_type": type(ex).__name__}
-        # Refused by the cloud (`code`) or by the vacuum (`result.code`).
-        codes = (reply.api_code, path_extractor(reply.result, "code"), path_extractor(reply.result, "result.code"))
-        refusal = next((code for code in codes if isinstance(code, int) and code != 0), None)
-        if reply.result is None or refusal is not None:
+        # Refused by the cloud (`code`) or by the vacuum (`result.code`, where 1 is accepted too, as
+        # in Xiaomi's own ha_xiaomi_home).
+        codes = (
+            (reply.api_code, (0,)),
+            (path_extractor(reply.result, "code"), (0,)),
+            (path_extractor(reply.result, "result.code"), (0, 1)),
+        )
+        refusal = next((code for code, accepted in codes if isinstance(code, int) and code not in accepted), None)
+        if not isinstance(reply.result, dict) or refusal is not None:
             _LOGGER.debug("The real-time map upload request was refused (code %s)", refusal)
             return {"realtime_upload": "refused", "realtime_upload_code": refusal}
         return {"realtime_upload": "ok"}
