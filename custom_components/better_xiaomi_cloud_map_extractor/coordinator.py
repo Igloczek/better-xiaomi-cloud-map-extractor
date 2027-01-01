@@ -186,7 +186,7 @@ class XiaomiCloudMapExtractorDataUpdateCoordinator(DataUpdateCoordinator[XiaomiC
                 )
             key = update_failure_key(err)
             if key == "unexpected_error" and not self.connector.replayed_failure:
-                _LOGGER.error("Unexpected error while updating the map", exc_info=err)
+                _LOGGER.exception("Unexpected error while updating the map")
             # Only the integration's own messages are known to be redacted: python-miio's name the
             # vacuum's address, and Home Assistant logs this message with every failed update.
             message = (str(err) if isinstance(err, XiaomiCloudMapExtractorException) else "") or key

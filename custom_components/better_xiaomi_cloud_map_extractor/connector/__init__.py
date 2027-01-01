@@ -246,11 +246,11 @@ class XiaomiCloudMapExtractorConnector:
                     failure = self._failure
                 elif decision.skipped in ("skipped_idle", "skipped_unchanged_throttle"):
                     failure = self._failure_without_status
+                self.replayed_failure = failure is not None
                 if isinstance(failure, RetryLaterException):
                     # Replaying the original delay would restart the login wait on every skipped poll.
                     raise RetryLaterException(self._cloud.password_login_retry_after(), failure.cause)
                 if failure is not None:
-                    self.replayed_failure = True
                     raise failure.with_traceback(None)
             # A copy: the coordinator compares it with the previous one to skip unchanged updates.
             return dataclasses.replace(self._map_cache)
