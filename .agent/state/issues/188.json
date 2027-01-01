@@ -124,6 +124,12 @@
       "by": "workflow:e8e4c9aebbda653931ccf5b5d78abe92",
       "text": "Confirmed bug. xiaomi.vacuum.c102gl (X20+) uses the Dreame map service, and the Dreame-style download in PR #191 brings its map: the reporter confirmed that on v1.4.0-alpha.188.1. PR #191 does not merge as tested, because our review found a rare case in it where the X20+ stays without a map until the integration is reloaded. The fix is to count an upload as shown only once its map has been rendered and stored. That changes shipped code, so it needs a new test build and a new confirmation from the reporter; only then does PR #191 merge and ship in a stable release, and the final comment follows that release. X20+ support is not part of v1.4.0. The \"Vacuum room name\" sensor staying unknown is a separate problem, handled in #204.",
       "evidence": "v1.6.0 is out without X20+ support: its code has no Dreame-style download for c102gl, and its release notes tell testers of v1.5.0-alpha builds to stay on their build. Its version sorts above v1.5.0-alpha.188.2, so it can be offered as an update over that test build; this was checked by version comparison, not in a real Home Assistant. PR #191 is still open at 7131c31, the commit of that test build, with green checks on that commit. It conflicts with master in CHANGELOG.md and FORK.md only; the merged code has not been tested. The reporter has confirmed only v1.4.0-alpha.188.1 (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188#issuecomment-7982260412) and has not yet reported on v1.5.0-alpha.188.2."
+    },
+    {
+      "at": "2027-01-01T08:12:16Z",
+      "by": "workflow:ceda9060c9a63cf900cd750ddcbb4b97",
+      "text": "Confirmed bug. xiaomi.vacuum.c102gl (X20+) uses the Dreame map service, and the Dreame-style download in PR #191 brings its map: the reporter confirmed that on v1.4.0-alpha.188.1. PR #191 does not merge as tested, because our review found a rare case in it where the X20+ stays without a map until the integration is reloaded. The fix is to count an upload as shown only once its map has been rendered and stored. That changes shipped code, so it needs a new test build and a new confirmation from the reporter; only then does PR #191 merge and ship in a stable release, and the final comment follows that release. X20+ support is not part of v1.4.0. The \"Vacuum room name\" sensor staying unknown is a separate problem, handled in #204.",
+      "evidence": "The reporter confirmed only v1.4.0-alpha.188.1 (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/188#issuecomment-7982260412). The request to test v1.5.0-alpha.188.2, posted 2026-12-23, is unanswered, and no reminder has been sent. The test build is still published. Stable releases up to v1.7.2 sort above it and have no X20+ support. PR #191 is open at 7131c31, with green checks on that commit, and now conflicts with master. The docked check and whether the map_download_failing repair cleared are still open."
     }
   ],
   "flags": [
@@ -352,6 +358,11 @@
       "at": "2027-01-01T08:09:20Z",
       "by": "workflow:ceda9060c9a63cf900cd750ddcbb4b97",
       "action": "claim"
+    },
+    {
+      "at": "2027-01-01T08:12:16Z",
+      "by": "workflow:ceda9060c9a63cf900cd750ddcbb4b97",
+      "action": "position"
     }
   ],
   "pending": {
