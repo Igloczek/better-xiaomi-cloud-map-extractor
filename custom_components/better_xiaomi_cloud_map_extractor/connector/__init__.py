@@ -135,6 +135,7 @@ class XiaomiCloudMapExtractorConnector:
     _cloud: CloudSession
     _vacuum: BaseXiaomiCloudVacuum | None
     skipped_lan_reachable: bool | None = None
+    replayed_failure: bool = False
     _map_cache: XiaomiCloudMapExtractorData
     _server: str | None
     _auto_update: bool
@@ -211,6 +212,7 @@ class XiaomiCloudMapExtractorConnector:
         async with self._lock:
             # Whether the vacuum answered on the LAN during this update; None when it was not asked.
             self.skipped_lan_reachable = None
+            self.replayed_failure = False
             self._map_cache.lan_reachable = None
             self._map_cache.map_requested = False
             self._map_cache.cloud_map_answered = False
@@ -248,6 +250,7 @@ class XiaomiCloudMapExtractorConnector:
                     # Replaying the original delay would restart the login wait on every skipped poll.
                     raise RetryLaterException(self._cloud.password_login_retry_after(), failure.cause)
                 if failure is not None:
+                    self.replayed_failure = True
                     raise failure.with_traceback(None)
             # A copy: the coordinator compares it with the previous one to skip unchanged updates.
             return dataclasses.replace(self._map_cache)

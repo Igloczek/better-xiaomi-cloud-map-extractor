@@ -2106,6 +2106,35 @@ async def test_latest_failure_until_download(
     assert vacuum.home.downloads > before
 
 
+@pytest.mark.parametrize("cleaning", [False, True], ids=["docked", "cleaning"])
+async def test_repeated_unexpected_error_logs_one_traceback_per_attempt(
+    hass: HomeAssistant, setup_vacuum, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture,
+    cleaning: bool,
+) -> None:
+    """Skipped updates repeat a saved failure; only a new attempt is news for the log."""
+    vacuum = setup_vacuum(VENDORS[0])
+    await vacuum.setup()
+    await vacuum.cycles(freezer, 6)
+    coordinator = vacuum.entry.runtime_data.coordinator
+    freezer.tick(datetime.timedelta(hours=1))
+    if cleaning:
+        vacuum.home.start_cleaning()
+    caplog.clear()
+
+    with patch.object(coordinator.connector, "_update", AsyncMock(side_effect=RuntimeError("bug"))) as download:
+        await vacuum.cycles(freezer, 8 * CYCLES_PER_MINUTE + 1, failing=True)
+        assert 1 < download.await_count < 8 * CYCLES_PER_MINUTE, "some updates repeated a saved failure"
+        with pytest.raises(HomeAssistantError):
+            await coordinator.force_update_data()
+
+    loud = integration_records(caplog, logging.WARNING)
+    tracebacks = [r for r in loud if r.getMessage() == "Unexpected error while updating the map"]
+    assert len(tracebacks) == download.await_count
+    assert all(r.exc_info for r in tracebacks)
+    others = [r.getMessage() for r in loud if r not in tracebacks and not r.name.endswith(".repairs")]
+    assert len(others) == len(set(others)), others
+
+
 @pytest.mark.parametrize(
     ("error", "key"),
     [
