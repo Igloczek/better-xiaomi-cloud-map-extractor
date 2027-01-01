@@ -76,6 +76,12 @@
       "by": "workflow:4f2567f53bde15912ea1a6ebb0bea41d",
       "text": "This is a real gap, worth a fix. A vacuum saved with the Xiaomi map format, whose vendor has its own format, should be offered the existing one-click switch to that format when its map download keeps failing and no map is shown, instead of a repair that says its settings are not the problem. The switch stays the user's choice: nothing changes automatically, and a vacuum whose map works in the Xiaomi format is left alone.",
       "evidence": "On current master, tests from the open PR #198 still get only map_download_failing for roborock.vacuum.a65 and s5 and other affected models saved as Xiaomi (Xiaomi Cloud and vacuum simulated). The fix is in test build v1.4.0-alpha.182.1, which is older than stable v1.7.2. It is not merged, PR #198 now conflicts with master, and the new repair is not confirmed on a real vacuum."
+    },
+    {
+      "at": "2027-01-01T08:07:22Z",
+      "by": "workflow:c0e681a96ec5fcb7f26b5d22ef64ae22",
+      "text": "This is a real gap, worth a fix. A vacuum saved with the Xiaomi map format, whose vendor has its own format, should be offered the existing one-click switch to that format when its map download keeps failing and no map is shown, instead of a repair that says its settings are not the problem. The switch stays the user's choice: nothing changes automatically, and a vacuum whose map works in the Xiaomi format is left alone.",
+      "evidence": "On current master (385f4482), the reproducing tests from the open PR #198 still get only map_download_failing for roborock.vacuum.a65 and s5 saved as Xiaomi; the same two pass on the PR's code. Xiaomi Cloud and the vacuum are simulated and Roborock map decoding is stubbed. The fix is in test build v1.4.0-alpha.182.1, which is older than stable v1.7.2. It is not merged, PR #198 conflicts with master, and the new repair has not been checked on a real vacuum."
     }
   ],
   "flags": [
@@ -199,6 +205,11 @@
       "at": "2027-01-01T08:04:09Z",
       "by": "workflow:c0e681a96ec5fcb7f26b5d22ef64ae22",
       "action": "claim"
+    },
+    {
+      "at": "2027-01-01T08:07:22Z",
+      "by": "workflow:c0e681a96ec5fcb7f26b5d22ef64ae22",
+      "action": "position"
     }
   ],
   "pending": {
