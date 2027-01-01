@@ -41,6 +41,12 @@
       "by": "workflow:6e8d65745ca7f4f1b6168ce6c58367f6",
       "text": "Fix it: a docked vacuum's unexpected map download error should log its traceback once per failed attempt, not on skipped updates that repeat it, while new failed attempts still log and the failure stays visible. The existing Build #236 owns the fix through release.",
       "evidence": "Reproduced on master at 385f4482 with a simulated download error against the test fake cloud: 50 tracebacks for 6 download attempts. The Build's local, not yet published fix passes the same test. Found in review of #229; no user report."
+    },
+    {
+      "at": "2027-01-01T09:54:59Z",
+      "by": "workflow:07c833eae1f6e25bec690d5e6d508982",
+      "text": "Fix it: a docked vacuum's unexpected map download error should log its traceback once per failed attempt, not on skipped updates that repeat it, while new failed attempts still log and the failure stays visible. The existing Build #236 owns the fix through release.",
+      "evidence": "The fix from #238 (a74266f5) shipped in stable v1.7.3. test_repeated_unexpected_error_logs_one_traceback_per_attempt passes on v1.7.3 for a docked and a cleaning vacuum and fails with the fix reverted (50 tracebacks for 6 download attempts). Found in review of #229; no user report. Not checked on a real vacuum."
     }
   ],
   "flags": [],
@@ -81,6 +87,11 @@
       "at": "2027-01-01T09:46:49Z",
       "by": "workflow:07c833eae1f6e25bec690d5e6d508982",
       "action": "claim"
+    },
+    {
+      "at": "2027-01-01T09:54:59Z",
+      "by": "workflow:07c833eae1f6e25bec690d5e6d508982",
+      "action": "position"
     }
   ],
   "own": {
