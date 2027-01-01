@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.3 - 2027-01-01
+
+### Fixed
+
+- **An unexpected map error is logged once per failed attempt.** Since 1.7.2, Home Assistant's log repeated
+  the full error details at every skipped update, about every 10 seconds for a docked vacuum, until the
+  next retry. The failure stays visible as before
+  ([#236](https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/236)).
+
 ## 1.7.2 - 2026-12-30
 
 ### Fixed
