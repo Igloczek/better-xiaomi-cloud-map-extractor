@@ -62,7 +62,12 @@
       "at": "2026-12-14T07:18:54Z",
       "by": "workflow:bc46164097a54b802af041c220edf505",
       "kind": "post-refused",
-      "detail": "REFUSED: #130 was closed by the maintainer by hand: only they reopen it"
+      "detail": "REFUSED: #130 was closed by the maintainer by hand: only they reopen it",
+      "resolved": {
+        "at": "2027-01-02T08:03:06Z",
+        "by": "Chief of staff (daily sweep)",
+        "evidence": "Nothing left to post: the maintainer closed #130 by hand on 2026-12-13 and the original is recorded reporter-confirmed."
+      }
     }
   ],
   "comments": [],
@@ -107,6 +112,11 @@
       "at": "2026-12-14T07:18:54Z",
       "by": "workflow:bc46164097a54b802af041c220edf505",
       "action": "flag post-refused"
+    },
+    {
+      "at": "2027-01-02T08:03:06Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "resolve flag post-refused"
     }
   ]
 }
