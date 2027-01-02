@@ -104,6 +104,14 @@
       "by": "workflow:72b42847b228cf621aa45a7208e89060",
       "text": "Test build v1.4.0-alpha.68.3 (pre-release, built from PR head 1950190 on top of stable v1.3.1) carries the md1808 live-map change and replaces the deleted v1.4.0-alpha.68.2. Nothing is confirmed yet: acceptance (on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks) can only be checked on their device. The PR's tests use synthetic data and do not prove it. Waiting for the tester's result; Download diagnostics if it does not work.",
       "evidence": "Checked 2026-12-26: pre-release v1.4.0-alpha.68.3 is available, its tag is PR head 1950190 and its zip manifest version matches. GabrielGGuerreiro has not commented on this PR. The md1808 tests pass on the alpha (49 passed) but use synthetic data."
+    },
+    {
+      "at": "2027-01-02T09:10:10Z",
+      "by": "Chief of staff",
+      "text": "Stays open with the awaiting-confirmation label until an md1808 owner reports on a test build; silence has no deadline and is no reason to drop or merge it. Before any merge: a live I-frame that is empty or has no rooms must fall back to the saved map, an impossible robot position must be rejected, and a docked md1808 should keep the one-minute map check. Those changes need a new test build and a confirmation on it.",
+      "evidence": "The maintainer's answer of 2027-01-02: leave it open, labelled as waiting. Code at 1950190b: vacuum_dreame.py draws any live I-frame the parser can read, with no check of its content; update_policy.py IDLE_MAP_CHECK_INTERVAL is one hour. Independent check of 2027-01-02.",
+      "newEvidence": "The maintainer decided to keep waiting, and an independent check found the unguarded live frame and the slower docked check",
+      "replaces": "Test build v1.4.0-alpha.68.3 (pre-release, built from PR head 1950190 on top of stable v1.3.1) carries the md1808 live-map change and replaces the deleted v1.4.0-alpha.68.2. Nothing is confirmed yet: acceptance (on GabrielGGuerreiro's md1808, the map or vacuum icon moves during a clean and the saved map refreshes after it docks) can only be checked on their device. The PR's tests use synthetic data and do not prove it. Waiting for the tester's result; Download diagnostics if it does not work."
     }
   ],
   "flags": [
@@ -307,6 +315,11 @@
       "at": "2026-12-27T08:05:26Z",
       "by": "Chief of staff (daily sweep)",
       "action": "resolve flag critic-rejected"
+    },
+    {
+      "at": "2027-01-02T09:10:10Z",
+      "by": "Chief of staff",
+      "action": "position"
     }
   ],
   "pending": {
