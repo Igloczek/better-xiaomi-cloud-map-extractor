@@ -113,7 +113,12 @@
       "at": "2026-12-31T13:35:56Z",
       "by": "workflow:0f0d5036f60475e9c96bf74cdf5c90e4/agent",
       "kind": "acceptance-gap",
-      "detail": "A Jonr P20 owner's confirmation cannot be recorded: the reporter is our own account and no tester is named. Chief of staff: name the P20 tester on PR #28 (tester 28). The acceptance check itself is unchanged."
+      "detail": "A Jonr P20 owner's confirmation cannot be recorded: the reporter is our own account and no tester is named. Chief of staff: name the P20 tester on PR #28 (tester 28). The acceptance check itself is unchanged.",
+      "resolved": {
+        "at": "2027-01-02T08:23:38Z",
+        "by": "Chief of staff",
+        "evidence": "The step this flag asked for is done: smitec11 (Jonr P20 owner) was recorded as tester on PR #28 on 2027-01-01T08:23:15Z (tester 28), from https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#issuecomment-7735109535. Their confirmation on 1.4.0-alpha.28.2 is recorded there and is still awaited"
+      }
     }
   ],
   "comments": [
@@ -284,6 +289,11 @@
       "at": "2026-12-31T13:36:53Z",
       "by": "workflow:0f0d5036f60475e9c96bf74cdf5c90e4",
       "action": "post"
+    },
+    {
+      "at": "2027-01-02T08:23:38Z",
+      "by": "Chief of staff",
+      "action": "resolve flag acceptance-gap"
     }
   ],
   "pending": {
