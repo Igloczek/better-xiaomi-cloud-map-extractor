@@ -60,6 +60,12 @@
       "evidence": "PR #170 at 2dc62547 passed 63 focused tests. Docked requests settled to 12 per hour in simulation. The tests supplied a successful upload and cannot establish whether the S6 MaxV’s own stall will recur.",
       "newEvidence": "The published v1.8.0-alpha.169.2 ZIP includes PR #170 on v1.7.0. Both earlier replies link v1.3.2-alpha.169.1, which is being retired.",
       "replaces": "Our side of the break is real and fixed in test build v1.3.2-alpha.169.1 (PR #170): with no map shown, a docked vacuum is asked once per try instead of 4 times, and a cleaning one is asked like one with a map. Whether the S6 MaxV's own upload stall is gone needs @shogun160 to confirm on that build."
+    },
+    {
+      "at": "2027-01-02T08:13:48Z",
+      "by": "workflow:a84cc59bd1a09bd443c80a4b331a1cc8",
+      "text": "Test build v1.8.0-alpha.169.2 replaces v1.3.2-alpha.169.1. Once the vacuum is recognized as docked with no map shown, the integration asks once per try. During cleaning it follows the same schedule as when a map is shown. Only @shogun160 can confirm whether the S6 MaxV’s map keeps updating through subsequent cleans.",
+      "evidence": "PR #170 at 2dc62547: its backoff tests pass (27) and 3 of them fail against current master. Stable releases 1.7.1 to 1.7.4 do not include PR #170. No test can show whether the S6 MaxV's own upload stall recurs."
     }
   ],
   "flags": [],
@@ -161,6 +167,11 @@
       "at": "2027-01-02T08:04:06Z",
       "by": "workflow:a84cc59bd1a09bd443c80a4b331a1cc8",
       "action": "claim"
+    },
+    {
+      "at": "2027-01-02T08:13:48Z",
+      "by": "workflow:a84cc59bd1a09bd443c80a4b331a1cc8",
+      "action": "position"
     }
   ],
   "pending": {
