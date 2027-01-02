@@ -89,7 +89,12 @@
       "at": "2026-12-31T13:32:11Z",
       "by": "workflow:4f2567f53bde15912ea1a6ebb0bea41d",
       "kind": "post-refused",
-      "detail": "REFUSED: the comment claims a result (\"confirmed\") but no --claim-basis item is test-passing or reporter-confirmed: write 'this should fix it, please test' instead"
+      "detail": "REFUSED: the comment claims a result (\"confirmed\") but no --claim-basis item is test-passing or reporter-confirmed: write 'this should fix it, please test' instead",
+      "resolved": {
+        "at": "2027-01-02T08:03:03Z",
+        "by": "Chief of staff (daily sweep)",
+        "evidence": "The reminder went through the gate on the next run: https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/182#issuecomment-8276661788"
+      }
     }
   ],
   "comments": [
@@ -225,6 +230,11 @@
       "at": "2027-01-01T08:08:24Z",
       "by": "workflow:c0e681a96ec5fcb7f26b5d22ef64ae22",
       "action": "post"
+    },
+    {
+      "at": "2027-01-02T08:03:03Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "resolve flag post-refused"
     }
   ],
   "pending": {
