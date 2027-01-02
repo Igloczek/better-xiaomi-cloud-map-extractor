@@ -165,7 +165,12 @@
       "at": "2026-12-21T21:31:25Z",
       "by": "workflow:002cb86c8f9e986961aad3421ddead7a/agent",
       "kind": "acceptance-gap",
-      "detail": "Recorded acceptance still requires an sdj60 owner, but sdj60 left PR #28 (tracked in #185). Maintainer (reporter) to agree narrowing it to the Jonr P20 only; the gate narrows acceptance only via split."
+      "detail": "Recorded acceptance still requires an sdj60 owner, but sdj60 left PR #28 (tracked in #185). Maintainer (reporter) to agree narrowing it to the Jonr P20 only; the gate narrows acceptance only via split.",
+      "resolved": {
+        "at": "2027-01-02T08:23:28Z",
+        "by": "Chief of staff",
+        "evidence": "Acceptance restated to the Jonr P20 only on 2026-12-21T21:32:03Z, in the same run right after this flag (ledger history: split to #194); sdj60 is tracked in https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/issues/185"
+      }
     }
   ],
   "comments": [
@@ -411,6 +416,11 @@
       "at": "2027-01-01T08:23:15Z",
       "by": "Chief of staff",
       "action": "tester smitec11 (https://github.com/Igloczek/better-xiaomi-cloud-map-extractor/pull/28#issuecomment-7735109535)"
+    },
+    {
+      "at": "2027-01-02T08:23:28Z",
+      "by": "Chief of staff",
+      "action": "resolve flag acceptance-gap"
     }
   ],
   "pending": {
